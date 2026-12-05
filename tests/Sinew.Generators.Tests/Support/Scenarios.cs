@@ -429,6 +429,27 @@ internal static class Scenarios
         }
         """;
 
+    public const string ContractsAssembly = Usings + """
+        namespace Shop.Contracts;
+
+        public interface IAuditable : IEvent { }
+
+        public sealed record OrderPlaced(Guid OrderId) : IAuditable;
+
+        public sealed record StockLow(string Sku) : IEvent;
+
+        internal sealed record InternalOnly(string Note) : IAuditable;
+        """;
+
+    public const string HandlerForForeignInterface = Usings + """
+        namespace Shop.Handlers;
+
+        public sealed class AuditTrail : IEventHandler<Shop.Contracts.IAuditable>
+        {
+            public ValueTask HandleAsync(Shop.Contracts.IAuditable evt, CancellationToken ct) => default;
+        }
+        """;
+
     public const string EventWithoutHandlers = Usings + """
         namespace Shop.Orders;
 

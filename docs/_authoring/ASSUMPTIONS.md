@@ -115,3 +115,5 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
   - A handler for an abstract class or interface message reports `SNW0004` and gets no route, because routes are found by the runtime type. `SNW0004` is not in the design's analyzer catalog; the code uses its own numbering for `SNW0001`-`SNW0004`.
   - The MSBuild property `SinewModuleName` replaces the assembly-derived module name (`Add{Name}Module()`), taken whole instead of the last segment, so assemblies that end alike can coexist. It is passed through `buildTransitive/Sinew.props` in the `Sinew` package.
   - `[Use]` of a behavior with a `new()` constraint reports `SNW0012` for a message (or result) without a public parameterless constructor; an assembly-wide behavior is skipped for it.
+  - A handler for a base type or interface from another assembly gets a route in this module for each public concrete event of referenced Sinew assemblies that implements it, so an event can have routes in several modules.
+  - `FakeDispatcher.Strict()` makes an unconfigured command or query with a result throw; commands without a result are not affected.

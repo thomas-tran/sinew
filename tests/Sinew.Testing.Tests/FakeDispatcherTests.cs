@@ -33,6 +33,32 @@ public class FakeDispatcherTests
     }
 
     [Fact]
+    public async Task Strict_dispatcher_throws_for_a_message_that_needs_a_result_nobody_set_up()
+    {
+        var dispatcher = new FakeDispatcher().Strict();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await dispatcher.SendAsync(new GetProduct("SKU-1"), TestContext.Current.CancellationToken));
+        var tried = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await dispatcher.TrySendAsync(new GetProduct("SKU-1"), TestContext.Current.CancellationToken));
+
+        Assert.Contains(nameof(GetProduct), error.Message, StringComparison.Ordinal);
+        Assert.Contains("Returns<", tried.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Strict_dispatcher_still_records_a_command_without_a_result_and_uses_set_up_results()
+    {
+        var dispatcher = new FakeDispatcher().Strict().Returns<GetProduct, string>(q => q.Sku);
+
+        var sku = await dispatcher.SendAsync(new GetProduct("SKU-1"), TestContext.Current.CancellationToken);
+        await dispatcher.SendAsync(new ReserveStock(Guid.Empty), TestContext.Current.CancellationToken);
+
+        Assert.Equal("SKU-1", sku);
+        Assert.Equal(2, dispatcher.Sent.Count);
+    }
+
+    [Fact]
     public async Task Message_without_a_set_up_result_returns_default()
     {
         var dispatcher = new FakeDispatcher();

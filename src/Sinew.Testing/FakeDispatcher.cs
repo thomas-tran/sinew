@@ -7,12 +7,14 @@ namespace Sinew.Testing;
 
 /// <summary>
 /// An <see cref="IDispatcher"/> for testing a handler on its own. It records what the handler dispatches and returns
-/// the results you set up; nothing runs. A message without a set-up result returns <see langword="default"/>.
+/// the results you set up; nothing runs. By default a message without a set-up result returns <see langword="default"/>;
+/// call <see cref="Strict"/> to make that an error.
 /// </summary>
 public sealed class FakeDispatcher : IDispatcher
 {
     private readonly Dictionary<Type, Func<object, object?>> _results = [];
     private readonly MessageLog _log = new();
+    private bool _strict;
 
     /// <summary>The commands and queries dispatched so far.</summary>
     public IReadOnlyList<object> Sent => _log.Sent;
@@ -30,6 +32,17 @@ public sealed class FakeDispatcher : IDispatcher
     {
         ArgumentNullException.ThrowIfNull(result);
         _results[typeof(TMessage)] = message => result((TMessage)message);
+        return this;
+    }
+
+    /// <summary>
+    /// Makes a command or query that returns a result, and has none set up, throw instead of returning <see langword="default"/>.
+    /// A missing set-up then fails the test where it is dispatched, not later as a null. A command without a result is unaffected.
+    /// </summary>
+    /// <returns>This dispatcher, for chaining.</returns>
+    public FakeDispatcher Strict()
+    {
+        _strict = true;
         return this;
     }
 
@@ -69,6 +82,17 @@ public sealed class FakeDispatcher : IDispatcher
     private TResult Record<TResult>(object message)
     {
         _log.RecordSent(message);
-        return _results.TryGetValue(message.GetType(), out var result) ? (TResult)result(message)! : default!;
+        if (_results.TryGetValue(message.GetType(), out var result))
+        {
+            return (TResult)result(message)!;
+        }
+
+        if (_strict && typeof(TResult) != typeof(Unit))
+        {
+            throw new InvalidOperationException(
+                $"No result is set up for {message.GetType().Name}. Call Returns<{message.GetType().Name}, {typeof(TResult).Name}>(...) before it is dispatched.");
+        }
+
+        return default!;
     }
 }

@@ -46,7 +46,7 @@ internal static class RoutePlanner
         var declared = Distinct(usable.Where(t => t.DeclaredMessage is not null), t => t.DeclaredMessage!.Fqn);
 
         var routes = PlanRoutes(impls, declared, assembly, diagnostics);
-        var events = PlanEvents(impls, declared);
+        var events = PlanEvents(impls, declared, assembly);
         return new GenerationPlan([.. routes], [.. events], [.. diagnostics], ModuleName(string.IsNullOrWhiteSpace(assembly.ModuleNameOverride) ? assembly.AssemblyName : assembly.ModuleNameOverride!, fromAssembly: string.IsNullOrWhiteSpace(assembly.ModuleNameOverride)));
     }
 
@@ -137,11 +137,12 @@ internal static class RoutePlanner
                 || impls.Any(i => Applies(i, ImplKind.AfterHook, matchResult: true) && i.ResultFqn != message.ResultFqn));
     }
 
-    private static List<EventPlan> PlanEvents(List<ImplFact> impls, List<TypeFacts> declared)
+    private static List<EventPlan> PlanEvents(List<ImplFact> impls, List<TypeFacts> declared, AssemblyFacts assembly)
     {
         var handlers = impls.Where(i => i.Kind == ImplKind.EventHandler).ToList();
         var events = declared.Select(t => t.DeclaredMessage!)
             .Concat(handlers.Select(h => h.Message))
+            .Concat(assembly.ReferencedEvents)
             .Where(m => m is { Kind: MessageKind.Event, IsConcrete: true })
             .GroupBy(m => m.Fqn)
             .Select(g => g.First())
