@@ -19,6 +19,7 @@ internal static class ShopHost
             services: s =>
             {
                 s.AddSingleton<ShopLog>();
+                s.AddSingleton<AuditLog>();
                 s.AddSingleton<ProductCatalog>();
                 services?.Invoke(s);
             });

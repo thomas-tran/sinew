@@ -46,14 +46,17 @@ public sealed class GetProductHandler(ProductCatalog catalog, ShopLog log) : IRe
 
 public sealed record PlaceOrder(string Sku, int Quantity) : IRequest<OrderReceipt>;
 
-public sealed class PlaceOrderHandler(ProductCatalog catalog, ShopLog log) : IRequestHandler<PlaceOrder, OrderReceipt>
+public sealed class PlaceOrderHandler(ProductCatalog catalog, ShopLog log, IPublisher publisher) : IRequestHandler<PlaceOrder, OrderReceipt>
 {
-    public Task<OrderReceipt> Handle(PlaceOrder request, CancellationToken cancellationToken)
+    public async Task<OrderReceipt> Handle(PlaceOrder request, CancellationToken cancellationToken)
     {
         log.Add("handler:PlaceOrder");
         var product = catalog.Find(request.Sku)
             ?? throw new InvalidOperationException($"No product with SKU {request.Sku}.");
-        return Task.FromResult(new OrderReceipt(Guid.Parse("00000000-0000-0000-0000-0000000000a1"), product.Price * request.Quantity));
+
+        var orderId = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
+        await publisher.Publish(new OrderPlaced(orderId, request.Sku, request.Quantity), cancellationToken);
+        return new OrderReceipt(orderId, product.Price * request.Quantity);
     }
 }
 
@@ -84,4 +87,67 @@ public sealed record WhichToken : IRequest<CancellationToken>;
 public sealed class WhichTokenHandler : IRequestHandler<WhichToken, CancellationToken>
 {
     public Task<CancellationToken> Handle(WhichToken request, CancellationToken cancellationToken) => Task.FromResult(cancellationToken);
+}
+
+public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity) : INotification;
+
+public sealed class ReserveStockOnOrderPlaced(ShopLog log) : INotificationHandler<OrderPlaced>
+{
+    public Task Handle(OrderPlaced notification, CancellationToken cancellationToken)
+    {
+        log.Add("reserve-stock");
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class SendOrderConfirmationEmail(ShopLog log) : INotificationHandler<OrderPlaced>
+{
+    public Task Handle(OrderPlaced notification, CancellationToken cancellationToken)
+    {
+        log.Add("email");
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Nobody handles this one.</summary>
+public sealed record ProductViewed(string Sku) : INotification;
+
+/// <summary>Two handlers for one notification; the first by name fails, so the second shows whether a failure stops the loop.</summary>
+public sealed record PaymentCaptured(Guid OrderId) : INotification;
+
+public sealed class BrokenLedgerHandler(ShopLog log) : INotificationHandler<PaymentCaptured>
+{
+    public Task Handle(PaymentCaptured notification, CancellationToken cancellationToken)
+    {
+        log.Add("ledger");
+        throw new InvalidOperationException("Ledger is unavailable.");
+    }
+}
+
+public sealed class WarehouseHandler(ShopLog log) : INotificationHandler<PaymentCaptured>
+{
+    public Task Handle(PaymentCaptured notification, CancellationToken cancellationToken)
+    {
+        log.Add("warehouse");
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class AuditLog
+{
+    private readonly ConcurrentQueue<string> _entries = new();
+
+    public IReadOnlyList<string> Entries => [.. _entries];
+
+    public void Add(string entry) => _entries.Enqueue(entry);
+}
+
+/// <summary>A handler of the base interface: it receives every notification.</summary>
+public sealed class AuditEveryNotification(AuditLog audit) : INotificationHandler<INotification>
+{
+    public Task Handle(INotification notification, CancellationToken cancellationToken)
+    {
+        audit.Add(notification.GetType().Name);
+        return Task.CompletedTask;
+    }
 }
