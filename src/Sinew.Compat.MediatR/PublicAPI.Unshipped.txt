@@ -1,6 +1,11 @@
 #nullable enable
 MediatR.IBaseRequest
 MediatR.IMediator
+MediatR.INotification
+MediatR.INotificationHandler<TNotification>
+MediatR.INotificationHandler<TNotification>.Handle(TNotification notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+MediatR.IPublisher
+MediatR.IPublisher.Publish<TNotification>(TNotification notification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 MediatR.IRequest
 MediatR.IRequest<TResponse>
 MediatR.IRequestHandler<TRequest, TResponse>

@@ -9,7 +9,7 @@ namespace Sinew;
 public static class MediatRCompatibilityExtensions
 {
     /// <summary>
-    /// Makes <see cref="IMediator"/> and <see cref="ISender"/> available and applies the
+    /// Makes <see cref="IMediator"/>, <see cref="ISender"/> and <see cref="IPublisher"/> available and applies the
     /// MediatR configuration. Replaces <c>services.AddMediatR(...)</c>; call it inside <c>AddSinew(o =&gt; ...)</c>.
     /// </summary>
     /// <param name="options">The options passed to <c>AddSinew</c>.</param>
@@ -26,6 +26,7 @@ public static class MediatRCompatibilityExtensions
         {
             services.TryAddScoped<IMediator, Mediator>();
             services.TryAddScoped<ISender>(provider => provider.GetRequiredService<IMediator>());
+            services.TryAddScoped<IPublisher>(provider => provider.GetRequiredService<IMediator>());
         });
         return options;
     }

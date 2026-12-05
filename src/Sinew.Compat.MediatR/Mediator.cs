@@ -22,8 +22,19 @@ public interface ISender
         where TRequest : IRequest;
 }
 
+/// <summary>Publishes notifications to their handlers. Maps onto <see cref="IDispatcher"/>.</summary>
+public interface IPublisher
+{
+    /// <summary>Publishes a notification to every handler registered for it, or for a base type of it.</summary>
+    /// <typeparam name="TNotification">The notification type.</typeparam>
+    /// <param name="notification">The notification.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default)
+        where TNotification : INotification;
+}
+
 /// <summary>The MediatR entry point. Maps onto <see cref="IDispatcher"/>, so it is scoped and needs a caller in the scope.</summary>
-public interface IMediator : ISender
+public interface IMediator : ISender, IPublisher
 {
 }
 
@@ -35,4 +46,8 @@ internal sealed class Mediator(IDispatcher dispatcher) : IMediator
     public Task Send<TRequest>(TRequest request, CancellationToken cancellationToken = default)
         where TRequest : IRequest =>
         dispatcher.SendAsync<Unit>(request, cancellationToken).AsTask();
+
+    public Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default)
+        where TNotification : INotification =>
+        dispatcher.PublishAsync(notification, cancellationToken).AsTask();
 }
