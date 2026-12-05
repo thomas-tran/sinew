@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
 
         var options = GetOrAddOptions(services);
         configure?.Invoke(options);
+        options.ApplyServiceRegistrations(services);
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SinewTelemetry>();
