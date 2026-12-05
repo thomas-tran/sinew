@@ -12,15 +12,21 @@ internal static class ShopHost
 {
     public static ValueTask<TestHost> StartAsync(
         Action<MediatRServiceConfiguration>? mediatr = null,
-        Action<IServiceCollection>? services = null) =>
+        Action<IServiceCollection>? services = null,
+        Action<SinewOptions>? sinew = null) =>
         TestHost.StartAsync(
             modules: s => s.AddTestsModule(),
-            configure: o => o.UseMediatRCompatibility(mediatr),
+            configure: o =>
+            {
+                o.UseMediatRCompatibility(mediatr);
+                sinew?.Invoke(o);
+            },
             services: s =>
             {
                 s.AddSingleton<ShopLog>();
                 s.AddSingleton<AuditLog>();
                 s.AddSingleton<ProductCatalog>();
+                s.AddSingleton<TokenBox>();
                 services?.Invoke(s);
             });
 

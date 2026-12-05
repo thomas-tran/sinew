@@ -44,7 +44,7 @@ public sealed class GetProductHandler(ProductCatalog catalog, ShopLog log) : IRe
     }
 }
 
-public sealed record PlaceOrder(string Sku, int Quantity) : IRequest<OrderReceipt>;
+public sealed record PlaceOrder(string Sku, int Quantity) : IRequest<OrderReceipt>, IAudited;
 
 public sealed class PlaceOrderHandler(ProductCatalog catalog, ShopLog log, IPublisher publisher) : IRequestHandler<PlaceOrder, OrderReceipt>
 {
@@ -150,4 +150,92 @@ public sealed class AuditEveryNotification(AuditLog audit) : INotificationHandle
         audit.Add(notification.GetType().Name);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Counts products; its response is a value type.</summary>
+public sealed record CountProducts : IRequest<int>;
+
+public sealed class CountProductsHandler : IRequestHandler<CountProducts, int>
+{
+    public Task<int> Handle(CountProducts request, CancellationToken cancellationToken) => Task.FromResult(1);
+}
+
+/// <summary>A route written against Sinew contracts, next to the MediatR-shaped ones.</summary>
+public sealed record NativeGreeting(string Name) : Sinew.IQuery<string>;
+
+public sealed class NativeGreetingHandler : Sinew.IQueryHandler<NativeGreeting, string>
+{
+    public ValueTask<string> HandleAsync(NativeGreeting query, CancellationToken ct) => new($"Hello, {query.Name}.");
+}
+
+/// <summary>Marks requests that must be audited.</summary>
+public interface IAudited
+{
+}
+
+// Behaviors, written as in a MediatR 12 code base.
+
+public sealed class LoggingBehavior<TRequest, TResponse>(ShopLog log) : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
+    {
+        log.Add($"logging:before:{typeof(TRequest).Name}");
+        var response = await next();
+        log.Add($"logging:after:{typeof(TRequest).Name}");
+        return response;
+    }
+}
+
+public sealed class TimingBehavior<TRequest, TResponse>(ShopLog log) : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IRequest<TResponse>
+{
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
+    {
+        log.Add("timing:before");
+        var response = await next(cancellationToken);
+        log.Add("timing:after");
+        return response;
+    }
+}
+
+/// <summary>Applies to requests that implement IAudited; the constraint keeps it off every other request.</summary>
+public sealed class AuditBehavior<TRequest, TResponse>(ShopLog log) : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : IAudited
+{
+    public Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
+    {
+        log.Add("audit");
+        return next();
+    }
+}
+
+/// <summary>A behavior for one request type: answers a cached product without calling the handler.</summary>
+public sealed class CachedProductBehavior : IPipelineBehavior<GetProduct, Product?>
+{
+    public Task<Product?> Handle(GetProduct request, RequestHandlerDelegate<Product?> next, CancellationToken cancellationToken) =>
+        request.Sku == "CACHED"
+            ? Task.FromResult<Product?>(new Product("CACHED", "From cache", 1m))
+            : next();
+}
+
+public sealed class RejectOrdersBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    public Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken) =>
+        request is PlaceOrder
+            ? throw new InvalidOperationException("Orders are closed.")
+            : next();
+}
+
+public sealed class TokenBox
+{
+    public CancellationToken Value { get; set; }
+}
+
+/// <summary>Continues with a different token, which MediatR 13 allows through next(token).</summary>
+public sealed class ReplaceTokenBehavior(TokenBox box) : IPipelineBehavior<WhichToken, CancellationToken>
+{
+    public Task<CancellationToken> Handle(WhichToken request, RequestHandlerDelegate<CancellationToken> next, CancellationToken cancellationToken) =>
+        next(box.Value);
 }
