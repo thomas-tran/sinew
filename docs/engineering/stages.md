@@ -40,10 +40,9 @@ The decisions taken while building are listed in [ASSUMPTIONS](../_authoring/ASS
 Found by independent reviews of this stage and not fixed. Each is a gap a user can hit; none is hidden by a test. The items that were fixed after the second review are listed in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
 
 - **Events and base types from other assemblies.** A handler for a base type or interface that lives in another assembly is not attached to events declared there: the generator only sees events declared in, or named by a handler in, its own compilation. No diagnostic is reported.
-- **Concurrent dispatches in one scope share one nesting counter.** Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
-- **Explicit implementations of behaviors.** Handlers, validators, authorizers and hooks may implement their contract explicitly. A behavior (`IBehavior<,>`) that does makes the generated code fail to compile.
-- **Result types are compared as text.** `ICommand<string?>` handled by `IQueryHandler<Q, string>`, or tuples that differ only in element names, report `SNW0001` although the compiler accepts them. After hooks match the result type exactly, not by base type.
-- **Generator edge cases.** Behavior `new()` constraints are not checked; a derived record of a handled message reports `SNW0001`; handlers for abstract or interface messages produce a route nothing can call; the module name is only the last assembly segment, so `A.Core` and `B.Core` collide.
+- **Concurrent dispatches in one scope share one nesting counter.** Kept on purpose: tracking depth per async flow needs an `AsyncLocal`, which costs an allocation per dispatch and would give back the gain in [Performance](#performance). Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
+- **Result types after hooks.** Result types are compared by symbol, ignoring nullable annotations and tuple element names, but an after hook (`IAfterHandler<,>`) must still be declared on the same result type as its handler.
+- **Generator edge cases.** A behavior's `unmanaged`, `notnull` and `allows ref struct` constraints are not checked (`new()`, `class` and `struct` are); a derived record of a handled message reports `SNW0001`; handlers for abstract or interface messages produce a route nothing can call; the module name is only the last assembly segment, so `A.Core` and `B.Core` collide.
 - **Incremental cache.** Source locations are part of the extracted facts, so adding a line above a handler in the same file re-runs planning and emission for the assembly. The emitted text does not change, so later compilation steps still use the cache.
 - **Parallel publish and exceptions.** Parallel publish throws an `AggregateException` of every failure where sequential throws the original exception. This is the designed behaviour, so catch both when the strategy can change.
 - **Telemetry.** `docs/reference/metrics.md` lists many instruments and tags that are designed but not emitted; the page says which ones stage 1 emits.
@@ -73,7 +72,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 
 | Check | Status |
 |---|---|
-| Tests on `net10.0` | Pass (154 tests across three projects) |
+| Tests on `net10.0` | Pass (157 tests across three projects) |
 | Tests on `net11.0` | **Not run.** No .NET 11 SDK was installed; the projects add `net11.0` automatically when it is |
 | Native AOT publish and run | Passes on win-x64 with the sample. The Linux job in CI has not run yet |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |

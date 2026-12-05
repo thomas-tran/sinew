@@ -15,7 +15,8 @@ internal sealed record RoutePlan(
     ImmutableArray<ImplRef> BeforeHooks,
     ImmutableArray<ImplRef> AfterHooks,
     ImmutableArray<ImplRef> FinallyHooks,
-    ImmutableArray<string> Behaviors);
+    ImmutableArray<ImplRef> Behaviors,
+    bool ResultAnnotationsDiffer);
 
 internal sealed record EventPlan(MessageFact Event, ImmutableArray<ImplRef> Handlers);
 
@@ -68,7 +69,7 @@ internal static class RoutePlanner
         foreach (var group in handlers.GroupBy(h => h.Message.Fqn).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var message = group.First().Message;
-            var matching = group.Where(h => h.ResultFqn == message.ResultFqn).ToList();
+            var matching = group.Where(h => h.ResultKey == message.ResultKey).ToList();
             var before = diagnostics.Count;
 
             if (matching.Count == 0)
@@ -102,9 +103,12 @@ internal static class RoutePlanner
         AssemblyFacts assembly,
         List<Diagnostic> diagnostics)
     {
+        bool Applies(ImplFact i, ImplKind kind, bool matchResult) =>
+            i.Kind == kind && (i.Message.Fqn == message.Fqn || message.Ancestors.Contains(i.Message.Fqn)) && (!matchResult || i.ResultKey == message.ResultKey);
+
         ImmutableArray<ImplRef> For(ImplKind kind, bool matchResult = false) =>
             [.. impls
-                .Where(i => i.Kind == kind && (i.Message.Fqn == message.Fqn || message.Ancestors.Contains(i.Message.Fqn)) && (!matchResult || i.ResultFqn == message.ResultFqn))
+                .Where(i => Applies(i, kind, matchResult))
                 .Select(Reference)
                 .Distinct()
                 .OrderBy(r => r.Type, StringComparer.Ordinal)];
@@ -117,7 +121,9 @@ internal static class RoutePlanner
             For(ImplKind.BeforeHook),
             For(ImplKind.AfterHook, matchResult: true),
             For(ImplKind.FinallyHook),
-            BehaviorMatcher.Resolve(message, assembly, diagnostics));
+            BehaviorMatcher.Resolve(message, assembly, diagnostics),
+            ResultAnnotationsDiffer: handler.ResultFqn != message.ResultFqn
+                || impls.Any(i => Applies(i, ImplKind.AfterHook, matchResult: true) && i.ResultFqn != message.ResultFqn));
     }
 
     private static List<EventPlan> PlanEvents(List<ImplFact> impls, List<TypeFacts> declared)

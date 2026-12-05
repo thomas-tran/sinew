@@ -14,12 +14,15 @@ public class DiagnosticTests
     [InlineData(Scenarios.FullRoute)]
     [InlineData(Scenarios.EventWithoutHandlers)]
     [InlineData(Scenarios.ExplicitImplementations)]
+    [InlineData(Scenarios.ResultTypesThatDifferOnlyInAnnotations)]
+    [InlineData(Scenarios.NewConstraintSatisfied)]
     public void Valid_sources_report_nothing_and_the_emitted_code_compiles(string source)
     {
         var run = GeneratorRun.Execute(source);
 
         Assert.Empty(run.Diagnostics);
         Assert.Empty(run.CompilationErrors);
+        Assert.Empty(run.GeneratedCodeWarnings);
     }
 
     [Theory]
@@ -104,6 +107,16 @@ public class DiagnosticTests
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("SNW0012", diagnostic.Id);
+    }
+
+    [Fact]
+    public void Use_with_a_new_constraint_the_message_cannot_meet_reports_SNW0012_instead_of_emitting_code_that_does_not_compile()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithNewConstraint);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0012", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
     }
 
     [Fact]

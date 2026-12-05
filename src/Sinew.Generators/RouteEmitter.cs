@@ -17,6 +17,14 @@ internal static class RouteEmitter
         var m = plan.Message;
         var w = new SourceWriter();
         Naming.WriteHeader(w);
+        if (plan.ResultAnnotationsDiffer)
+        {
+            // The compiler counts string and string? as one type, so a handler may differ from its message in the annotation alone.
+            // The warning would then land in generated code the user cannot edit.
+            w.Line("#pragma warning disable CS8619");
+            w.Line();
+        }
+
         w.Line("namespace Sinew.Generated;");
         w.Line();
         w.Line(Naming.GeneratedCodeAttribute);
@@ -122,7 +130,7 @@ internal static class RouteEmitter
         w.Line("{");
         for (var i = 0; i < plan.Behaviors.Length; i++)
         {
-            w.Line($"    {i} => scope.GetRequiredService<{plan.Behaviors[i]}>().HandleAsync(message, new global::Sinew.Next<{m.Fqn}, {m.ResultFqn}>(this, scope, {i + 1}), ct),");
+            w.Line($"    {i} => {Resolve(plan.Behaviors[i])}.HandleAsync(message, new global::Sinew.Next<{m.Fqn}, {m.ResultFqn}>(this, scope, {i + 1}), ct),");
         }
 
         w.Line("    _ => InvokeHandlerAsync(message, scope, ct),");

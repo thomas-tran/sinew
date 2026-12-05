@@ -128,7 +128,13 @@ internal static class Scenarios
     public const string ExplicitImplementations = Usings + """
         namespace Shop.Orders;
 
+        [Use(typeof(QuietTiming<,>))]
         public sealed record GetOrderState(string OrderId) : IQuery<string>;
+
+        public sealed class QuietTiming<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage
+        {
+            ValueTask<TResult> IBehavior<TMessage, TResult>.HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
 
         public sealed class GetOrderStateHandler : IQueryHandler<GetOrderState, string>
         {
@@ -165,6 +171,26 @@ internal static class Scenarios
         public sealed class StatusChangedHandler : IEventHandler<StatusChanged>
         {
             ValueTask IEventHandler<StatusChanged>.HandleAsync(StatusChanged evt, CancellationToken ct) => default;
+        }
+        """;
+
+    // The compiler treats these result types as the same type; the generator has to as well.
+    public const string ResultTypesThatDifferOnlyInAnnotations = Usings + """
+        #nullable enable
+        namespace Shop.Orders;
+
+        public sealed record FindNote(string OrderId) : IQuery<string?>;
+
+        public sealed class FindNoteHandler : IQueryHandler<FindNote, string>
+        {
+            public ValueTask<string> HandleAsync(FindNote query, CancellationToken ct) => new("gift wrap");
+        }
+
+        public sealed record ReserveStock(string Sku) : ICommand<(Guid ReservationId, int Quantity)>;
+
+        public sealed class ReserveStockHandler : ICommandHandler<ReserveStock, (Guid Id, int Count)>
+        {
+            public ValueTask<(Guid Id, int Count)> HandleAsync(ReserveStock command, CancellationToken ct) => new((Guid.NewGuid(), 1));
         }
         """;
 
@@ -328,6 +354,53 @@ internal static class Scenarios
         }
 
         public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IAuditable
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string UseWithNewConstraint = Usings + """
+        namespace Shop.Orders;
+
+        [Use(typeof(Blank<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Blank<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage, new()
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    // Satisfies new() on both type parameters: a message with a public parameterless constructor, a struct result.
+    public const string NewConstraintSatisfied = Usings + """
+        [assembly: ApplyBehavior(typeof(Shop.Orders.Blank<,>))]
+
+        namespace Shop.Orders;
+
+        public sealed record Ping : IQuery<int>
+        {
+            public Ping() { }
+        }
+
+        public sealed class PingHandler : IQueryHandler<Ping, int>
+        {
+            public ValueTask<int> HandleAsync(Ping query, CancellationToken ct) => new(1);
+        }
+
+        // No parameterless constructor: the assembly-wide behavior is skipped for it, as for any message it does not fit.
+        public sealed record GetProduct(string Sku) : IQuery<int>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, int>
+        {
+            public ValueTask<int> HandleAsync(GetProduct query, CancellationToken ct) => new(2);
+        }
+
+        public sealed class Blank<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage, new() where TResult : struct
         {
             public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
         }

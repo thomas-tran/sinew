@@ -11,7 +11,7 @@ internal static class MessageFactory
 
     public static MessageFact? TryCreate(INamedTypeSymbol type)
     {
-        if (!TryGetKind(type, out var kind, out var result, out var resultIsValueType))
+        if (!TryGetKind(type, out var kind, out var result, out var resultKey, out var resultType))
         {
             return null;
         }
@@ -21,8 +21,11 @@ internal static class MessageFactory
             type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString(),
             kind,
             result,
+            resultKey,
             type.IsValueType,
-            resultIsValueType,
+            resultType?.IsValueType ?? true,
+            SymbolMatching.HasDefaultConstructor(type),
+            resultType is null || SymbolMatching.HasDefaultConstructor(resultType),
             ReadAccess(type),
             ReadPublishStrategy(type),
             Ancestors(type),
@@ -37,27 +40,30 @@ internal static class MessageFactory
             type.ContainingNamespace.IsGlobalNamespace ? string.Empty : type.ContainingNamespace.ToDisplayString(),
             MessageKind.Command,
             SymbolMatching.UnitFqn,
+            SymbolMatching.UnitFqn,
             type.IsValueType,
             ResultIsValueType: true,
+            SymbolMatching.HasDefaultConstructor(type),
+            ResultHasDefaultConstructor: true,
             Access: null,
             PublishStrategy: null,
             Ancestors(type),
             System.Array.Empty<UseFact>().ToEquatableArray(),
             IsConcrete: false);
 
-    private static bool TryGetKind(INamedTypeSymbol type, out MessageKind kind, out string result, out bool resultIsValueType)
+    private static bool TryGetKind(INamedTypeSymbol type, out MessageKind kind, out string result, out string resultKey, out ITypeSymbol? resultType)
     {
         INamedTypeSymbol? Find(string name, int arity) => type.AllInterfaces.FirstOrDefault(i => SymbolMatching.IsSinew(i, name, arity));
 
-        (kind, result, resultIsValueType) = (default, SymbolMatching.UnitFqn, true);
+        (kind, result, resultKey, resultType) = (default, SymbolMatching.UnitFqn, SymbolMatching.UnitFqn, null);
 
         if (Find("ICommand", 1) is { } command)
         {
-            (kind, result, resultIsValueType) = (MessageKind.Command, SymbolMatching.Display(command.TypeArguments[0]), command.TypeArguments[0].IsValueType);
+            (kind, result, resultKey, resultType) = (MessageKind.Command, SymbolMatching.Display(command.TypeArguments[0]), SymbolMatching.Key(command.TypeArguments[0]), command.TypeArguments[0]);
         }
         else if (Find("IQuery", 1) is { } query)
         {
-            (kind, result, resultIsValueType) = (MessageKind.Query, SymbolMatching.Display(query.TypeArguments[0]), query.TypeArguments[0].IsValueType);
+            (kind, result, resultKey, resultType) = (MessageKind.Query, SymbolMatching.Display(query.TypeArguments[0]), SymbolMatching.Key(query.TypeArguments[0]), query.TypeArguments[0]);
         }
         else if (Find("ICommand", 0) is not null)
         {

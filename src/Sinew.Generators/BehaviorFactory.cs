@@ -23,7 +23,16 @@ internal static class BehaviorFactory
         var open = type.ToDisplayString(SymbolMatching.Fqn);
         var format = open.Substring(0, open.LastIndexOf('<')) + "<{0}, {1}>";
         var constraints = definition.TypeParameters.Select(p => Constraint(p, definition.TypeParameters)).ToEquatableArray();
-        return new BehaviorFact(format, definition.Name, constraints, IsValid: true);
+        return new BehaviorFact(format, definition.Name, constraints, IsValid: true, ExplicitContractFormat(definition));
+    }
+
+    // Same rule as for handlers: a method that is not public on the type is only reachable through the interface.
+    private static string? ExplicitContractFormat(INamedTypeSymbol definition)
+    {
+        var contract = definition.AllInterfaces.First(i => SymbolMatching.IsSinew(i, "IBehavior", 2));
+        var member = contract.GetMembers().OfType<IMethodSymbol>().FirstOrDefault();
+        var implementation = member is null ? null : definition.FindImplementationForInterfaceMember(member) as IMethodSymbol;
+        return implementation is { ExplicitInterfaceImplementations.Length: > 0 } ? Template(contract, definition.TypeParameters) : null;
     }
 
     private static BehaviorFact Invalid(string name) =>
@@ -36,6 +45,7 @@ internal static class BehaviorFactory
         new(
             parameter.HasReferenceTypeConstraint,
             parameter.HasValueTypeConstraint,
+            parameter.HasConstructorConstraint,
             parameter.ConstraintTypes.Select(t => Template(t, parameters)).ToEquatableArray());
 
     // Renders a constraint with {0} and {1} where the behavior's own type parameters appear, so it can be

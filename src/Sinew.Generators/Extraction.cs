@@ -51,7 +51,8 @@ internal static class Extraction
         }
 
         var result = resultIndex is { } index ? SymbolMatching.Display(contract.TypeArguments[index]) : SymbolMatching.UnitFqn;
-        return new ImplFact(kind, SymbolMatching.Display(type), message, result, LocationInfo.From(type.Locations.FirstOrDefault()), ExplicitContractOf(type, contract));
+        var resultKey = resultIndex is { } at ? SymbolMatching.Key(contract.TypeArguments[at]) : SymbolMatching.UnitFqn;
+        return new ImplFact(kind, SymbolMatching.Display(type), message, result, resultKey, LocationInfo.From(type.Locations.FirstOrDefault()), ExplicitContractOf(type, contract));
     }
 
     // A method that is not public on the type cannot be called directly, so the generated call goes through the interface.

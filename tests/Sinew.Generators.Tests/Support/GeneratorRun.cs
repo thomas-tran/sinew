@@ -34,6 +34,10 @@ internal sealed class GeneratorRun
     public ImmutableArray<Diagnostic> CompilationErrors =>
         [.. Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)];
 
+    /// <summary>Warnings in the generated files only. A consumer that treats warnings as errors would fail on these.</summary>
+    public ImmutableArray<Diagnostic> GeneratedCodeWarnings =>
+        [.. Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Warning && d.Location.SourceTree?.FilePath.Contains(".g.cs", System.StringComparison.Ordinal) == true)];
+
     public static GeneratorRun Execute(string source, string assemblyName = "Shop.Orders") =>
         ExecuteAll(assemblyName, source);
 
