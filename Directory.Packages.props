@@ -26,6 +26,7 @@
 
   <ItemGroup Label="Source generator (Roslyn 5.0 matches the .NET 10 SDK, so it loads in the .NET 10 and 11 SDKs)">
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.0.0-1.25277.114" />
   </ItemGroup>
 

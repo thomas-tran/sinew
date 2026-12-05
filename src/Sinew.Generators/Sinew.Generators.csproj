@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sinew.Generators.Tests" />
+    <InternalsVisibleTo Include="Sinew.Analyzers.Tests" />
   </ItemGroup>
 
 </Project>
