@@ -80,3 +80,27 @@ public sealed class PriceHandlerB(CallLog log) : IEventHandler<PriceChanged>
         return default;
     }
 }
+
+[Access(Callers = CallerKinds.Service)]
+public sealed record RefundIssued(Guid OrderId) : IEvent;
+
+public sealed class NotifyCustomerOfRefund(CallLog log) : IEventHandler<RefundIssued>
+{
+    public ValueTask HandleAsync(RefundIssued evt, CancellationToken ct)
+    {
+        log.Add("refund-notice");
+        return default;
+    }
+}
+
+[Access(Policy = "Refunds.Publish", Callers = CallerKinds.All)]
+public sealed record RefundAudited(Guid OrderId) : IEvent;
+
+public sealed class RecordRefundAudit(CallLog log) : IEventHandler<RefundAudited>
+{
+    public ValueTask HandleAsync(RefundAudited evt, CancellationToken ct)
+    {
+        log.Add("refund-audit");
+        return default;
+    }
+}

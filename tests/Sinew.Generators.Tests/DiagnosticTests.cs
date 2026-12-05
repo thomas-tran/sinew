@@ -13,6 +13,7 @@ public class DiagnosticTests
     [InlineData(Scenarios.BehaviorsAndHooks)]
     [InlineData(Scenarios.FullRoute)]
     [InlineData(Scenarios.EventWithoutHandlers)]
+    [InlineData(Scenarios.ExplicitImplementations)]
     public void Valid_sources_report_nothing_and_the_emitted_code_compiles(string source)
     {
         var run = GeneratorRun.Execute(source);
@@ -84,6 +85,16 @@ public class DiagnosticTests
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("SNW0011", diagnostic.Id);
+    }
+
+    [Fact]
+    public void ApplyBehavior_with_a_type_that_is_not_an_open_behavior_reports_SNW0011_once_at_the_attribute()
+    {
+        var run = GeneratorRun.Execute(Scenarios.InvalidAssemblyBehavior);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0011", diagnostic.Id);
+        Assert.Equal(4, diagnostic.Location.GetLineSpan().StartLinePosition.Line); // the [assembly: ...] line, after the four usings
     }
 
     [Fact]

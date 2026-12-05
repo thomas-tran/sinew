@@ -37,21 +37,18 @@ The decisions taken while building are listed in [ASSUMPTIONS](../_authoring/ASS
 
 ### Known limitations
 
-Found by an independent review of this stage and not fixed. Each is a gap a user can hit; none is hidden by a test.
+Found by independent reviews of this stage and not fixed. Each is a gap a user can hit; none is hidden by a test. The items that were fixed after the second review are listed in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
 
 - **Events and base types from other assemblies.** A handler for a base type or interface that lives in another assembly is not attached to events declared there: the generator only sees events declared in, or named by a handler in, its own compilation. No diagnostic is reported.
-- **`[Access]` on events is ignored.** Event routes are always internal, so any caller kind can publish.
 - **Concurrent dispatches in one scope share one nesting counter.** Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
-- **Explicit interface implementations.** A handler that implements `HandleAsync` only explicitly (`ValueTask<string> IQueryHandler<Q, string>.HandleAsync(...)`) makes the generated code fail to compile.
+- **Explicit implementations of behaviors.** Handlers, validators, authorizers and hooks may implement their contract explicitly. A behavior (`IBehavior<,>`) that does makes the generated code fail to compile.
 - **Result types are compared as text.** `ICommand<string?>` handled by `IQueryHandler<Q, string>`, or tuples that differ only in element names, report `SNW0001` although the compiler accepts them. After hooks match the result type exactly, not by base type.
-- **Generator edge cases.** An invalid assembly-wide `[ApplyBehavior]` is dropped without `SNW0011`; behavior `new()` constraints are not checked; a derived record of a handled message reports `SNW0001`; handlers for abstract or interface messages produce a route nothing can call; the module name is only the last assembly segment, so `A.Core` and `B.Core` collide.
+- **Generator edge cases.** Behavior `new()` constraints are not checked; a derived record of a handled message reports `SNW0001`; handlers for abstract or interface messages produce a route nothing can call; the module name is only the last assembly segment, so `A.Core` and `B.Core` collide.
 - **Incremental cache.** Source locations are part of the extracted facts, so adding a line above a handler in the same file re-runs planning and emission for the assembly. The emitted text does not change, so later compilation steps still use the cache.
-- **Cancellation.** A finally hook receives the caller's cancelled token, so cleanup after cancellation is itself cancelled. Cancellation is tagged `outcome=error` in telemetry. Parallel publish throws an `AggregateException` where sequential throws the original exception.
-- **Event publishing and callers.** An event with no handlers returns before the caller check, so publishing without a caller to an unhandled event succeeds.
-- **Telemetry.** The metric tags are `route` and `outcome` while activity tags are `sinew.route` and `sinew.outcome`; `docs/reference/metrics.md` lists tags and an instrument that are not emitted; a `route-not-found` dispatch is not counted.
-- **`HookResult.Stop` on a void command** needs a `Unit` argument. Passing `null` throws.
-- **Dead members.** `CallerContext.Entry`, `CallerContext.Reason` and `RouteDescriptor.Kind` are stored and never read.
-- **Test host.** `FakeDispatcher` returns `default` for messages nobody configured, which hides missing set-up. `TelemetryTests` filter by route and outcome but share the process with other tests; no flake was seen in 25 runs.
+- **Parallel publish and exceptions.** Parallel publish throws an `AggregateException` of every failure where sequential throws the original exception. This is the designed behaviour, so catch both when the strategy can change.
+- **Telemetry.** `docs/reference/metrics.md` lists many instruments and tags that are designed but not emitted; the page says which ones stage 1 emits.
+- **Stored but unused.** `CallerContext.Entry` and `CallerContext.Reason` are kept for the audit records of a later stage. Nothing reads them yet.
+- **Test host.** `FakeDispatcher` returns `default` for messages nobody configured, which hides missing set-up. Making it throw would break tests that only inspect `Sent` for a command whose result they ignore, so it is left lenient until there is a decision on an opt-in strict mode.
 
 ### Performance
 
@@ -72,11 +69,11 @@ The 24 B is the message object that the benchmark creates for each call. The all
 
 | Check | Status |
 |---|---|
-| Tests on `net10.0` | Pass (141 tests across three projects) |
+| Tests on `net10.0` | Pass (154 tests across three projects) |
 | Tests on `net11.0` | **Not run.** No .NET 11 SDK was installed; the projects add `net11.0` automatically when it is |
 | Native AOT publish and run | Passes on win-x64 with the sample. The Linux job in CI has not run yet |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
-| Package validation (`dotnet pack`) | Passed for the three packages after the review fixes |
+| Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
 | Release workflow | Written, never run. It needs a `nuget` environment with a required reviewer and a `NUGET_API_KEY` secret |
 
 ### Repository caveat

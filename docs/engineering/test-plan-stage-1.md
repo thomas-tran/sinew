@@ -14,7 +14,7 @@ This plan covers what is built in stage 1: the dispatcher and pipeline, the sour
 | A recursive handler never stops | Nesting-depth test | `FailureTests` |
 | An expired deadline still does work | Admission tests with a fake clock | `FailureTests` |
 | The hot path allocates | Allocation gates (Release only, 0 B asserted) | `AllocationTests` |
-| Telemetry costs something when nobody listens, or labels are wrong | Listener-based tests for activity tags and the duration histogram | `TelemetryTests` |
+| Telemetry costs something when nobody listens, or labels are wrong | Listener-based tests for activity tags and the duration histogram. Listeners see the whole process, so these tests dispatch routes (`MeasureStockLevel`, `ExplodeOnPurpose`) that no other test uses | `TelemetryTests` |
 | Event handlers run in the wrong order, twice, or lose a failure | Sequential and parallel strategy tests, polymorphic handler test, double-registration test | `EventTests`, `RegistrationTests` |
 | Generated code does not compile, or silently changes shape | Snapshot tests of emitted code; every valid scenario is compiled with zero errors | `EmissionTests`, `DiagnosticTests` |
 | A misuse is not reported at build time | One test per diagnostic (`SNW0001`, `SNW0002`, `SNW0003`, `SNW0011`, `SNW0012`) | `DiagnosticTests` |
@@ -35,8 +35,8 @@ This plan covers what is built in stage 1: the dispatcher and pipeline, the sour
 
 | Measure | Target | Result when this plan was written |
 |---|---|---|
-| Line coverage, per source assembly | 90% | Sinew 93.6%, Sinew.Abstractions 93.8%, Sinew.Generators 97.2%, Sinew.Testing 98.9% |
-| Branch coverage, per source assembly | 85% | Sinew 86.5%, Sinew.Abstractions 92.9%, Sinew.Generators 86.3%, Sinew.Testing 100% |
+| Line coverage, per source assembly | 90% | Sinew 96.0%, Sinew.Abstractions 93.8%, Sinew.Generators 97.3%, Sinew.Testing 98.9% |
+| Branch coverage, per source assembly | 85% | Sinew 89.9%, Sinew.Abstractions 92.9%, Sinew.Generators 86.5%, Sinew.Testing 100% |
 | Allocation on a warmed local dispatch (no behaviors, two behaviors, `TrySend`, denied `TrySend`) | 0 B | 0 B on `net10.0` |
 | Added latency over a direct call | at most 50 ns | Not met; see [stage status](/engineering/stages) |
 

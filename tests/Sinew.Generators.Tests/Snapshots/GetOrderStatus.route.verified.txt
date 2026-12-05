@@ -47,7 +47,7 @@ internal sealed class Shop_Orders_GetOrderStatus_Route : global::Sinew.Infrastru
         {
             try
             {
-                await scope.GetRequiredService<global::Shop.Orders.ReleaseLock>().FinallyAsync(message, failure, ct).ConfigureAwait(false);
+                await scope.GetRequiredService<global::Shop.Orders.ReleaseLock>().FinallyAsync(message, failure, global::System.Threading.CancellationToken.None).ConfigureAwait(false);
             }
             catch (global::System.Exception hookFailure)
             {

@@ -54,7 +54,7 @@ Sinew.Infrastructure.DispatchScope.Services.get -> System.IServiceProvider!
 Sinew.Infrastructure.EventRoute
 Sinew.Infrastructure.EventRoute.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
 Sinew.Infrastructure.EventRoute<TEvent>
-Sinew.Infrastructure.EventRoute<TEvent>.EventRoute(string! id, Sinew.PublishStrategy? strategy) -> void
+Sinew.Infrastructure.EventRoute<TEvent>.EventRoute(string! id, Sinew.PublishStrategy? strategy, Sinew.Infrastructure.AccessLevel access, string? policy, Sinew.CallerKinds callers) -> void
 Sinew.Infrastructure.Route
 Sinew.Infrastructure.Route.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
 Sinew.Infrastructure.Route<TMessage, TResult>

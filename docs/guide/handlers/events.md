@@ -67,7 +67,11 @@ Local events have no outbox, no retries and no dedupe. If the process crashes ha
 
 ### Zero handlers
 
-Publishing a local event with no handlers is valid and does nothing. This lets one module publish `CartAbandoned` before any other module reacts to it.
+Publishing a local event with no handlers is valid and does nothing, as long as a caller is set. This lets one module publish `CartAbandoned` before any other module reacts to it. A publish with no caller fails with `no-caller-context` whether or not anything listens.
+
+### Restricting who may publish
+
+`[Access]` on an event type applies to its route in the same way as on a command: callers whose kind is not allowed, or that the policy refuses, get a `Denied` failure and no handler runs. An event with no `[Access]` is internal and needs only a caller.
 
 ### Nested events
 

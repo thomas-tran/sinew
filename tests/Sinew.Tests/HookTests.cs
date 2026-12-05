@@ -1,5 +1,7 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sinew.Tests.Shop;
 using Sinew.Tests.Support;
@@ -56,5 +58,40 @@ public class HookTests
         var logged = Assert.Single(harness.Logs.Entries, e => e.Level == LogLevel.Error);
         Assert.IsType<InvalidOperationException>(logged.Exception);
         Assert.Contains(nameof(ShipOrderFailingCleanup), logged.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Send_void_command_when_before_hook_stops_with_null_succeeds_without_the_handler()
+    {
+        await using var harness = Harness.Create();
+
+        await harness.Send(new HoldShipment("already-held"));
+
+        Assert.Empty(harness.Log.Entries);
+    }
+
+    [Fact]
+    public async Task Send_void_command_when_before_hook_continues_runs_the_handler()
+    {
+        await using var harness = Harness.Create();
+
+        await harness.Send(new HoldShipment("o-1"));
+
+        Assert.Equal(["hold-handler"], harness.Log.Entries);
+    }
+
+    [Fact]
+    public async Task Send_when_the_caller_cancels_runs_finally_hooks_with_a_token_that_is_not_cancelled()
+    {
+        var signal = new CartSignal();
+        await using var harness = Harness.Create(configure: services => services.AddSingleton(signal));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var dispatch = harness.Dispatcher.SendAsync(new AbandonCart("cart-1"), cancellation.Token).AsTask();
+        await signal.Started;
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dispatch);
+        Assert.Equal(["cleanup:cancelled-exception=True:token-cancelled=False"], harness.Log.Entries);
     }
 }

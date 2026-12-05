@@ -125,6 +125,61 @@ internal static class Scenarios
         }
         """;
 
+    public const string ExplicitImplementations = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetOrderState(string OrderId) : IQuery<string>;
+
+        public sealed class GetOrderStateHandler : IQueryHandler<GetOrderState, string>
+        {
+            ValueTask<string> IQueryHandler<GetOrderState, string>.HandleAsync(GetOrderState query, CancellationToken ct) => new("packed");
+        }
+
+        public sealed class GetOrderStateValidator : IValidator<GetOrderState>
+        {
+            ValueTask<ValidationResult> IValidator<GetOrderState>.ValidateAsync(GetOrderState message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+
+        public sealed class GetOrderStateGuard : IBeforeHandler<GetOrderState>
+        {
+            ValueTask<HookResult> IBeforeHandler<GetOrderState>.BeforeAsync(GetOrderState message, CancellationToken ct) => new(HookResult.Continue);
+        }
+
+        public sealed class GetOrderStateAudit : IAfterHandler<GetOrderState, string>
+        {
+            ValueTask IAfterHandler<GetOrderState, string>.AfterAsync(GetOrderState message, string result, CancellationToken ct) => default;
+        }
+
+        public sealed class GetOrderStateCleanup : IFinallyHandler<GetOrderState>
+        {
+            ValueTask IFinallyHandler<GetOrderState>.FinallyAsync(GetOrderState message, Exception? exception, CancellationToken ct) => default;
+        }
+
+        public sealed class GetOrderStateOwner : IResourceAuthorizer<GetOrderState>
+        {
+            ValueTask<AuthorizationOutcome> IResourceAuthorizer<GetOrderState>.AuthorizeAsync(GetOrderState message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Allow);
+        }
+
+        public sealed record StatusChanged(string OrderId) : IEvent;
+
+        public sealed class StatusChangedHandler : IEventHandler<StatusChanged>
+        {
+            ValueTask IEventHandler<StatusChanged>.HandleAsync(StatusChanged evt, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string ProtectedEvent = Usings + """
+        namespace Shop.Orders;
+
+        [Access(Policy = "Refunds.Publish", Callers = CallerKinds.Service)]
+        public sealed record RefundIssued(Guid OrderId) : IEvent;
+
+        public sealed class NotifyCustomer : IEventHandler<RefundIssued>
+        {
+            public ValueTask HandleAsync(RefundIssued evt, CancellationToken ct) => default;
+        }
+        """;
+
     public const string PolymorphicEventHandler = Usings + """
         namespace Shop.Orders;
 
@@ -200,6 +255,26 @@ internal static class Scenarios
         public sealed class ReleaseLock : IFinallyHandler<GetOrderStatus>
         {
             public ValueTask FinallyAsync(GetOrderStatus message, Exception? exception, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string InvalidAssemblyBehavior = Usings + """
+        [assembly: ApplyBehavior(typeof(string))]
+
+        namespace Shop.Orders;
+
+        public sealed record PlaceOrder(string Sku) : ICommand;
+
+        public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder>
+        {
+            public ValueTask HandleAsync(PlaceOrder command, CancellationToken ct) => default;
+        }
+
+        public sealed record CancelOrder(string Sku) : ICommand;
+
+        public sealed class CancelOrderHandler : ICommandHandler<CancelOrder>
+        {
+            public ValueTask HandleAsync(CancelOrder command, CancellationToken ct) => default;
         }
         """;
 

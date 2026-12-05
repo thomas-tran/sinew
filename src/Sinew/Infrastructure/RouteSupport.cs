@@ -44,7 +44,7 @@ public static class RouteSupport
     private static TResult? StopResult<TResult>(object? value) => value switch
     {
         TResult typed => typed,
-        null when default(TResult) is null => default,
+        null when default(TResult) is null || typeof(TResult) == typeof(Unit) => default,
         _ => throw new InvalidOperationException(
             $"A before hook stopped with {value?.GetType().ToString() ?? "null"}, but the route returns {typeof(TResult)}. Pass a {typeof(TResult)} to HookResult.Stop."),
     };

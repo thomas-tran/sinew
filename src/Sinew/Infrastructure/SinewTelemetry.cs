@@ -10,6 +10,10 @@ internal sealed class SinewTelemetry : IDisposable
 {
     public const string Name = "Sinew";
 
+    // The same tag names on activities and metrics, so a trace and a dashboard can be joined on them.
+    private const string RouteTag = "sinew.route";
+    private const string OutcomeTag = "sinew.outcome";
+
     private static readonly ActivitySource Source = new(Name);
 
     private readonly Meter _meter;
@@ -34,22 +38,28 @@ internal sealed class SinewTelemetry : IDisposable
     {
         if (observation.Started != 0)
         {
-            _duration.Record(
-                Stopwatch.GetElapsedTime(observation.Started).TotalSeconds,
-                new KeyValuePair<string, object?>("route", route.Id),
-                new KeyValuePair<string, object?>("outcome", outcome));
+            RecordDuration(Stopwatch.GetElapsedTime(observation.Started).TotalSeconds, route.Id, outcome);
         }
 
         if (observation.Activity is { } activity)
         {
-            activity.SetTag("sinew.route", route.Id);
-            activity.SetTag("sinew.outcome", outcome);
+            activity.SetTag(RouteTag, route.Id);
+            activity.SetTag(OutcomeTag, outcome);
             if (outcome == Outcomes.Error)
             {
                 activity.SetStatus(ActivityStatusCode.Error);
             }
 
             activity.Dispose();
+        }
+    }
+
+    /// <summary>Counts a dispatch that found no route. The route tag is the message type, which the code fixes, so it stays low cardinality.</summary>
+    public void RecordNotFound(string messageType)
+    {
+        if (_duration.Enabled)
+        {
+            RecordDuration(0, messageType, Outcomes.For(FailureKind.NotFound));
         }
     }
 
@@ -61,6 +71,12 @@ internal sealed class SinewTelemetry : IDisposable
         }
     }
 
+    private void RecordDuration(double seconds, string route, string outcome) =>
+        _duration.Record(
+            seconds,
+            new KeyValuePair<string, object?>(RouteTag, route),
+            new KeyValuePair<string, object?>(OutcomeTag, outcome));
+
     public readonly record struct Observation(Activity? Activity, long Started);
 }
 
@@ -69,6 +85,9 @@ internal static class Outcomes
 {
     public const string Success = "success";
     public const string Error = "error";
+
+    // The caller left; nothing failed, so it is neither an error status nor an expected failure kind.
+    public const string Cancelled = "cancelled";
 
     public static string For(FailureKind? failure) => failure switch
     {

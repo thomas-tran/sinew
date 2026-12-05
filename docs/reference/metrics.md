@@ -16,7 +16,7 @@ Sinew publishes metrics through one `System.Diagnostics.Metrics.Meter` named `Si
 |---|---|---|
 | `sinew.route` | Route ID from the manifest (the `[Message]` name, or the CLR type's full name) | Most metrics |
 | `sinew.message.kind` | `command`, `query`, `event`, `integration_event`, `stream_query` | Dispatch |
-| `sinew.outcome` | `success`, `shed`, `denied`, `invalid`, `not_found`, `conflict`, `error` | Dispatch, sagas, tools |
+| `sinew.outcome` | `success`, `shed`, `denied`, `invalid`, `not_found`, `conflict`, `error`, `cancelled` | Dispatch, sagas, tools |
 | `sinew.caller.kind` | `user`, `service`, `workload`, `system`, `agent`, `device` | Dispatch, access, tools |
 | `sinew.priority` | `critical`, `high`, `normal`, `best_effort` | Admission |
 | `sinew.reason` | Metric-specific enum (listed below) | Admission, access, quarantine |
@@ -33,8 +33,10 @@ Sinew publishes metrics through one `System.Diagnostics.Metrics.Meter` named `Si
 
 | Metric | Type | Unit | Attributes | Description |
 |---|---|---|---|---|
-| `sinew.dispatch.duration` | Histogram | s | `route`, `message.kind`, `outcome`, `caller.kind` | Time from pipeline entry to result, including rejected dispatches |
-| `sinew.dispatch.active` | UpDownCounter | {dispatch} | `route` | Dispatches in flight |
+| `sinew.dispatch.duration` | Histogram | s | `sinew.route`, `sinew.message.kind`, `sinew.outcome`, `sinew.caller.kind` | Time from pipeline entry to result, including rejected dispatches |
+| `sinew.dispatch.active` | UpDownCounter | {dispatch} | `sinew.route` | Dispatches in flight |
+
+**Emitted today (stage 1).** Only `sinew.dispatch.duration`, tagged `sinew.route` and `sinew.outcome`; the activity named `dispatch <route>` carries the same two tags. A dispatch that finds no route is recorded with the message type as `sinew.route`, outcome `not_found` and a duration of 0, because no pipeline ran. A caller that cancels is tagged `cancelled` and is not an error. `sinew.message.kind`, `sinew.caller.kind` and `sinew.dispatch.active` are designed, not emitted yet.
 
 Histogram buckets: 0.00001, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 seconds.
 

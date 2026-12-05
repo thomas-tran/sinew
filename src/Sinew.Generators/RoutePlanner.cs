@@ -9,15 +9,15 @@ namespace Sinew.Generators;
 
 internal sealed record RoutePlan(
     MessageFact Message,
-    string Handler,
-    ImmutableArray<string> Validators,
-    ImmutableArray<string> Authorizers,
-    ImmutableArray<string> BeforeHooks,
-    ImmutableArray<string> AfterHooks,
-    ImmutableArray<string> FinallyHooks,
+    ImplRef Handler,
+    ImmutableArray<ImplRef> Validators,
+    ImmutableArray<ImplRef> Authorizers,
+    ImmutableArray<ImplRef> BeforeHooks,
+    ImmutableArray<ImplRef> AfterHooks,
+    ImmutableArray<ImplRef> FinallyHooks,
     ImmutableArray<string> Behaviors);
 
-internal sealed record EventPlan(MessageFact Event, ImmutableArray<string> Handlers);
+internal sealed record EventPlan(MessageFact Event, ImmutableArray<ImplRef> Handlers);
 
 internal sealed record GenerationPlan(
     ImmutableArray<RoutePlan> Routes,
@@ -34,6 +34,11 @@ internal static class RoutePlanner
             .Where(t => !t.IsNameable)
             .Select(t => Diagnostic.Create(Diagnostics.UnreachableType, t.Location?.ToLocation(), t.Name))
             .ToList();
+
+        // Reported here, once, rather than per route: an assembly-wide behavior that is invalid applies to no route at all.
+        diagnostics.AddRange(assembly.Behaviors
+            .Where(b => !b.Behavior.IsValid)
+            .Select(b => Diagnostic.Create(Diagnostics.InvalidBehavior, b.Location?.ToLocation(), b.Behavior.Name)));
 
         var usable = types.Where(t => t.IsNameable).ToList();
         var impls = Distinct(usable.SelectMany(t => t.Impls), i => (i.Kind, i.ImplFqn, i.Message.Fqn, i.ResultFqn));
@@ -97,16 +102,16 @@ internal static class RoutePlanner
         AssemblyFacts assembly,
         List<Diagnostic> diagnostics)
     {
-        ImmutableArray<string> For(ImplKind kind, bool matchResult = false) =>
+        ImmutableArray<ImplRef> For(ImplKind kind, bool matchResult = false) =>
             [.. impls
                 .Where(i => i.Kind == kind && (i.Message.Fqn == message.Fqn || message.Ancestors.Contains(i.Message.Fqn)) && (!matchResult || i.ResultFqn == message.ResultFqn))
-                .Select(i => i.ImplFqn)
+                .Select(Reference)
                 .Distinct()
-                .OrderBy(n => n, StringComparer.Ordinal)];
+                .OrderBy(r => r.Type, StringComparer.Ordinal)];
 
         return new RoutePlan(
             message,
-            handler.ImplFqn,
+            Reference(handler),
             For(ImplKind.Validator),
             For(ImplKind.ResourceAuthorizer),
             For(ImplKind.BeforeHook),
@@ -130,9 +135,9 @@ internal static class RoutePlanner
         {
             var receivers = handlers
                 .Where(h => h.Message.Fqn == evt.Fqn || evt.Ancestors.Contains(h.Message.Fqn))
-                .Select(h => h.ImplFqn)
+                .Select(Reference)
                 .Distinct()
-                .OrderBy(n => n, StringComparer.Ordinal)
+                .OrderBy(r => r.Type, StringComparer.Ordinal)
                 .ToImmutableArray();
 
             if (receivers.Length > 0)
@@ -143,6 +148,8 @@ internal static class RoutePlanner
 
         return plans;
     }
+
+    private static ImplRef Reference(ImplFact impl) => new(impl.ImplFqn, impl.ExplicitContract);
 
     private static Diagnostic NoHandler(MessageFact message, LocationInfo? location)
     {

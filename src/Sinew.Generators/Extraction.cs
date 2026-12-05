@@ -33,7 +33,8 @@ internal static class Extraction
             .Select(a => new ApplyBehaviorFact(
                 BehaviorFactory.Create(a.ConstructorArguments[0]),
                 a.NamedArguments.FirstOrDefault(n => n.Key == "Order").Value.Value is int order ? order : 0,
-                a.NamedArguments.FirstOrDefault(n => n.Key == "Namespace").Value.Value as string ?? string.Empty))
+                a.NamedArguments.FirstOrDefault(n => n.Key == "Namespace").Value.Value as string ?? string.Empty,
+                LocationInfo.From(a.ApplicationSyntaxReference?.GetSyntax().GetLocation())))
             .ToEquatableArray();
 
         return new AssemblyFacts(compilation.AssemblyName ?? "Module", behaviors);
@@ -50,7 +51,15 @@ internal static class Extraction
         }
 
         var result = resultIndex is { } index ? SymbolMatching.Display(contract.TypeArguments[index]) : SymbolMatching.UnitFqn;
-        return new ImplFact(kind, SymbolMatching.Display(type), message, result, LocationInfo.From(type.Locations.FirstOrDefault()));
+        return new ImplFact(kind, SymbolMatching.Display(type), message, result, LocationInfo.From(type.Locations.FirstOrDefault()), ExplicitContractOf(type, contract));
+    }
+
+    // A method that is not public on the type cannot be called directly, so the generated call goes through the interface.
+    private static string? ExplicitContractOf(INamedTypeSymbol type, INamedTypeSymbol contract)
+    {
+        var member = contract.GetMembers().OfType<IMethodSymbol>().FirstOrDefault();
+        var implementation = member is null ? null : type.FindImplementationForInterfaceMember(member) as IMethodSymbol;
+        return implementation is { ExplicitInterfaceImplementations.Length: > 0 } ? SymbolMatching.Display(contract) : null;
     }
 
     // Validators, authorizers and hooks may target a plain interface or base type shared by several messages. Handlers may not.

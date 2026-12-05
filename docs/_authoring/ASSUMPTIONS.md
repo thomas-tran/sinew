@@ -95,10 +95,17 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
 - Sequential event strategy runs handlers in fully-qualified-name order and stops at the first failure. Parallel runs each handler in a child scope with the caller copied and throws an `AggregateException` of all failures.
 - A failing finally hook is logged and does not change the result. Finally hooks receive the exception of the handler or of a failing before hook.
 - A handler exception becomes the `unhandled-exception` error only in `TrySendAsync`. `SendAsync` lets it propagate, and cancellation is never mapped.
-- Metric `sinew.dispatch.duration` has tags `route` and `outcome`; the activity source is `Sinew`. The meter comes from `IMeterFactory` when registered.
+- Metric `sinew.dispatch.duration` and the dispatch activity carry the tags `sinew.route` and `sinew.outcome`; the activity source is `Sinew`. The meter comes from `IMeterFactory` when registered. A caller that cancels is tagged `cancelled`, and a dispatch with no route is recorded under the message type with outcome `not_found`.
 - Source link is switched off because the repository uses the SHA-256 object format, which the SourceLink targets cannot read.
 - An independent review changed these behaviours: an evaluator's `Reason` is never returned to callers (the code is always `policy-denied`); `AuthorizationOutcome.Deny` is the zero value so an uninitialised outcome denies; an undefined `CallerKind` is denied; `ICallerContextAccessor.Set` treats claims and deadline as part of the identity; a token that is already cancelled stops a dispatch before any work.
 - Validators, resource authorizers and hooks written for a base type or interface (including a plain `IMessage` interface) apply to every message that has it, the same rule events use. A type that implements a Sinew contract but is private, protected or generic is reported as `SNW0003` instead of being skipped.
 - Each module generates its own route for an event, so one event may have several routes. The dispatcher runs them one after another in registration order and stops at the first failure.
 - Generated type and file names escape `_` as `__` and `.` as `_`, so names that differ only in separators stay distinct.
 - The Native AOT sample overrides the SDK-bundled ILCompiler version (10.0.9, which carries CVE-2026-111497) with 10.0.15. Remove the override when the installed SDK bundles a patched version.
+- A second review round changed these behaviours:
+  - Publishing an event requires a caller even when no handler exists, so a missing caller shows up in development rather than only once a handler is added.
+  - `[Access]` on an event type applies to its route; before, it was ignored and any caller kind could publish.
+  - Finally hooks receive `CancellationToken.None`, because cleanup that runs with an already-cancelled token cannot do its work.
+  - `HookResult.Stop(null)` is accepted on a command that returns nothing.
+  - A handler, validator, authorizer or hook that implements its contract only explicitly is called through the interface instead of producing code that does not compile.
+  - An invalid assembly-wide `[ApplyBehavior]` reports `SNW0011` once, at the attribute.

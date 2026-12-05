@@ -27,7 +27,7 @@ internal static class EventAndModuleEmitter
             w.Line($"public static readonly {className} Instance = new();");
             w.Line();
             w.Line($"private {className}()");
-            w.Line($"    : base({Naming.Literal(Naming.RouteId(evt))}, {strategy})");
+            w.Line($"    : base({Naming.Literal(Naming.RouteId(evt))}, {strategy}, {Naming.AccessArguments(plan.Event.Access)})");
             w.Line("{");
             w.Line("}");
             w.Line();
@@ -37,7 +37,9 @@ internal static class EventAndModuleEmitter
             w.Line("{");
             for (var i = 0; i < plan.Handlers.Length; i++)
             {
-                w.Line($"    {i} => global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{plan.Handlers[i]}>(services).HandleAsync(evt, ct),");
+                var handler = plan.Handlers[i];
+                var instance = handler.Receiver($"global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<{handler.Type}>(services)");
+                w.Line($"    {i} => {instance}.HandleAsync(evt, ct),");
             }
 
             w.Line("    _ => throw new global::System.ArgumentOutOfRangeException(nameof(index)),");
@@ -91,8 +93,9 @@ internal static class EventAndModuleEmitter
                 .Concat(r.BeforeHooks)
                 .Concat(r.AfterHooks)
                 .Concat(r.FinallyHooks)
+                .Select(i => i.Type)
                 .Concat(r.Behaviors))
-            .Concat(plan.Events.SelectMany(e => e.Handlers))
+            .Concat(plan.Events.SelectMany(e => e.Handlers).Select(i => i.Type))
             .Distinct()
             .OrderBy(t => t, StringComparer.Ordinal);
 }
