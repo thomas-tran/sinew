@@ -20,6 +20,24 @@ public interface IBehavior<TMessage, TResult>
     ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct);
 }
 
+/// <summary>Wraps the handler of a stream query. Applies to stream queries only, as <see cref="IBehavior{TMessage, TResult}"/> applies to commands and queries only.</summary>
+/// <typeparam name="TQuery">The stream query type.</typeparam>
+/// <typeparam name="TItem">The item type.</typeparam>
+/// <remarks>
+/// A behavior returns a sequence, so it may drop, add or change items. It runs when the caller starts enumerating, after
+/// admission, access, validation and resource authorization. <c>next</c> allocates a delegate per stage; streams are long-lived
+/// enough that this does not matter, which is why they do not use the allocation-free <see cref="Next{TMessage, TResult}"/>.
+/// </remarks>
+public interface IStreamBehavior<TQuery, TItem>
+    where TQuery : IStreamQuery<TItem>
+{
+    /// <summary>Wraps the rest of the stream.</summary>
+    /// <param name="query">The query; behaviors may substitute a different one.</param>
+    /// <param name="next">The rest of the pipeline.</param>
+    /// <param name="ct">Cancellation. Mark it <c>[EnumeratorCancellation]</c> in an iterator.</param>
+    IAsyncEnumerable<TItem> HandleAsync(TQuery query, Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next, CancellationToken ct);
+}
+
 /// <summary>The rest of a route's pipeline as seen by a behavior.</summary>
 /// <typeparam name="TMessage">The message type.</typeparam>
 /// <typeparam name="TResult">The result type.</typeparam>

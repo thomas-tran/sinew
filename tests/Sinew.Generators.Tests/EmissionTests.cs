@@ -33,6 +33,45 @@ public class EmissionTests
     }
 
     [Fact]
+    public void Stream_route_with_behavior_hooks_and_validation_matches_the_snapshot()
+    {
+        var run = GeneratorRun.Execute(Scenarios.StreamWithHooksAndBehavior);
+
+        Snapshot.Verify("WatchStock.streamroute", run.GeneratedSource("Shop_Orders_WatchStock_Route.g.cs"));
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void Stream_route_without_hooks_or_behaviors_calls_the_handler_directly()
+    {
+        var run = GeneratorRun.Execute(Scenarios.PlainStream);
+
+        var route = run.GeneratedSource("Shop_Orders_ListProducts_Route.g.cs");
+
+        Assert.Contains("StreamRoute<global::Shop.Orders.ListProducts, string>", route, StringComparison.Ordinal);
+        Assert.Contains("RouteKind.Stream", route, StringComparison.Ordinal);
+        Assert.DoesNotContain("async", route, StringComparison.Ordinal);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void Assembly_wide_behaviors_apply_only_to_the_kind_of_message_they_were_written_for()
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorsSkipOtherKind);
+
+        var query = run.GeneratedSource("Shop_Orders_GetProduct_Route.g.cs");
+        var stream = run.GeneratedSource("Shop_Orders_ListProducts_Route.g.cs");
+
+        Assert.Contains("Audit<", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("Throttle<", query, StringComparison.Ordinal);
+        Assert.Contains("Throttle<", stream, StringComparison.Ordinal);
+        Assert.DoesNotContain("Audit<", stream, StringComparison.Ordinal);
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void Event_route_matches_the_snapshot()
     {
         var run = GeneratorRun.Execute(Scenarios.OrderPlacedEvent);

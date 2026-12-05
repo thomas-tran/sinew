@@ -89,4 +89,19 @@ public class TestHostTests
     {
         await Assert.ThrowsAsync<ArgumentNullException>(async () => await TestHost.StartAsync(null!));
     }
+
+    [Fact]
+    public async Task Stream_runs_the_real_handler_in_one_scope_and_records_the_query()
+    {
+        await using var host = await StartAsync();
+
+        var items = new System.Collections.Generic.List<string>();
+        await foreach (var item in host.StreamAsync(new ListSkus("kettle"), ct: TestContext.Current.CancellationToken))
+        {
+            items.Add(item);
+        }
+
+        Assert.Equal(["kettle-1", "kettle-2"], items);
+        Assert.Equal("kettle", Assert.Single(host.Messages.SentOf<ListSkus>()).Category);
+    }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -36,6 +37,18 @@ public interface IQueryHandler<in TQuery, TResult>
     /// <param name="query">The query to handle.</param>
     /// <param name="ct">Cancellation from the caller.</param>
     ValueTask<TResult> HandleAsync(TQuery query, CancellationToken ct);
+}
+
+/// <summary>Handles a stream query. There must be exactly one handler per stream query type.</summary>
+/// <typeparam name="TQuery">The stream query type.</typeparam>
+/// <typeparam name="TItem">The item type; must match the query's declared item.</typeparam>
+public interface IStreamQueryHandler<in TQuery, TItem>
+    where TQuery : IStreamQuery<TItem>
+{
+    /// <summary>Produces the items for <paramref name="query"/>. Mark <paramref name="ct"/> with <c>[EnumeratorCancellation]</c> in an iterator.</summary>
+    /// <param name="query">The query to handle.</param>
+    /// <param name="ct">Cancellation from the caller.</param>
+    IAsyncEnumerable<TItem> HandleAsync(TQuery query, CancellationToken ct);
 }
 
 /// <summary>Handles an event. Any number of handlers may handle one event type.</summary>

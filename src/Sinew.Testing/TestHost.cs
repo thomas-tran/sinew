@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,6 +106,29 @@ public sealed class TestHost : IAsyncDisposable
     /// <returns>The value or the failure.</returns>
     public ValueTask<DispatchResult<TResult>> TrySendAsync<TResult>(IQuery<TResult> query, ICallerContext? caller = null, CancellationToken ct = default) =>
         InScopeAsync(caller, dispatcher => dispatcher.TrySendAsync(query, ct));
+
+    /// <summary>Dispatches a stream query. The scope and caller live until the stream is fully read or disposed.</summary>
+    /// <typeparam name="TItem">The item type.</typeparam>
+    /// <param name="query">The stream query.</param>
+    /// <param name="caller">The caller. Defaults to a system caller named <c>test</c>.</param>
+    /// <param name="ct">Cancellation.</param>
+    /// <returns>The items. Failures surface from the first <c>MoveNextAsync</c> as <see cref="DispatchFailedException"/>.</returns>
+    public async IAsyncEnumerable<TItem> StreamAsync<TItem>(
+        IStreamQuery<TItem> query,
+        ICallerContext? caller = null,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var scope = _provider.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(caller ?? DefaultCaller);
+            var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+            await foreach (var item in dispatcher.StreamAsync(query, ct).WithCancellation(ct).ConfigureAwait(false))
+            {
+                yield return item;
+            }
+        }
+    }
 
     /// <summary>Publishes an event to its handlers.</summary>
     /// <typeparam name="TEvent">The event type.</typeparam>

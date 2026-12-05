@@ -62,7 +62,8 @@ internal static class BehaviorMatcher
         var message0 = behavior.Constraints[0];
         var result1 = behavior.Constraints[1];
 
-        return SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
+        return behavior.IsStream == (message.Kind == MessageKind.StreamQuery)
+            && SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
             && SatisfiesKind(result1, message.ResultIsValueType, message.ResultHasDefaultConstructor)
             && message0.TypeTemplates
                 .Select(template => template.Replace("{0}", message.Fqn).Replace("{1}", message.ResultFqn))

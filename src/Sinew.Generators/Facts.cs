@@ -12,6 +12,7 @@ internal enum MessageKind
     Command,
     CommandWithoutResult,
     Query,
+    StreamQuery,
     Event,
 }
 
@@ -19,6 +20,7 @@ internal enum ImplKind
 {
     CommandHandler,
     QueryHandler,
+    StreamQueryHandler,
     EventHandler,
     Validator,
     ResourceAuthorizer,
@@ -42,7 +44,8 @@ internal sealed record ConstraintFact(bool RequiresClass, bool RequiresStruct, b
 
 /// <summary>An open generic behavior with the constraints needed to decide which messages it can close over.</summary>
 /// <param name="ExplicitContractFormat">The interface to cast to, with {0} and {1} for the message and result, when the behavior implements it explicitly; otherwise null.</param>
-internal sealed record BehaviorFact(string OpenTypeFormat, string Name, EquatableArray<ConstraintFact> Constraints, bool IsValid, string? ExplicitContractFormat = null);
+/// <param name="IsStream">True for an <c>IStreamBehavior</c>, which applies to stream queries only; false for an <c>IBehavior</c>, which applies to commands and queries.</param>
+internal sealed record BehaviorFact(string OpenTypeFormat, string Name, EquatableArray<ConstraintFact> Constraints, bool IsValid, string? ExplicitContractFormat = null, bool IsStream = false);
 
 internal sealed record UseFact(BehaviorFact Behavior, int Order, LocationInfo? Location);
 

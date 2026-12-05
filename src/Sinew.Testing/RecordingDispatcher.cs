@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -40,6 +41,12 @@ internal sealed class RecordingDispatcher(IDispatcher inner, MessageLog log) : I
     {
         log.RecordSent(query);
         return inner.TrySendAsync(query, ct);
+    }
+
+    public IAsyncEnumerable<TItem> StreamAsync<TItem>(IStreamQuery<TItem> query, CancellationToken ct = default)
+    {
+        log.RecordSent(query);
+        return inner.StreamAsync(query, ct);
     }
 
     public ValueTask PublishAsync<TEvent>(TEvent evt, CancellationToken ct = default)

@@ -50,3 +50,18 @@ public sealed class WhoAmIHandler(ICallerContext caller) : IQueryHandler<WhoAmI,
 {
     public ValueTask<string?> HandleAsync(WhoAmI query, CancellationToken ct) => new(caller.UserId);
 }
+
+/// <summary>A stream of SKUs in a category, to show streams through the fake and the host.</summary>
+public sealed record ListSkus(string Category) : IStreamQuery<string>;
+
+public sealed class ListSkusHandler : IStreamQueryHandler<ListSkus, string>
+{
+    public async System.Collections.Generic.IAsyncEnumerable<string> HandleAsync(
+        ListSkus query,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await Task.Yield();
+        yield return query.Category + "-1";
+        yield return query.Category + "-2";
+    }
+}

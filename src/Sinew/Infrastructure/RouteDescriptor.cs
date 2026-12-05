@@ -13,6 +13,9 @@ public enum RouteKind
 
     /// <summary>An event.</summary>
     Event = 2,
+
+    /// <summary>A stream query.</summary>
+    Stream = 3,
 }
 
 /// <summary>Who may reach a route.</summary>

@@ -67,7 +67,7 @@ internal static class RoutePlanner
         AssemblyFacts assembly,
         List<Diagnostic> diagnostics)
     {
-        var handlers = impls.Where(i => i.Kind is ImplKind.CommandHandler or ImplKind.QueryHandler).ToList();
+        var handlers = impls.Where(i => i.Kind is ImplKind.CommandHandler or ImplKind.QueryHandler or ImplKind.StreamQueryHandler).ToList();
         var plans = new List<RoutePlan>();
 
         foreach (var group in handlers.GroupBy(h => h.Message.Fqn).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -130,7 +130,8 @@ internal static class RoutePlanner
             For(ImplKind.Validator),
             For(ImplKind.ResourceAuthorizer),
             For(ImplKind.BeforeHook),
-            For(ImplKind.AfterHook, matchResult: true),
+            // A stream has no single result for an after hook to observe, so none is attached.
+            message.Kind == MessageKind.StreamQuery ? [] : For(ImplKind.AfterHook, matchResult: true),
             For(ImplKind.FinallyHook),
             BehaviorMatcher.Resolve(message, assembly, diagnostics),
             ResultAnnotationsDiffer: handler.ResultFqn != message.ResultFqn
@@ -174,6 +175,7 @@ internal static class RoutePlanner
         var contract = message.Kind switch
         {
             MessageKind.Query => $"IQueryHandler<{Short(message.Fqn)}, {Short(message.ResultFqn)}>",
+            MessageKind.StreamQuery => $"IStreamQueryHandler<{Short(message.Fqn)}, {Short(message.ResultFqn)}>",
             MessageKind.CommandWithoutResult => $"ICommandHandler<{Short(message.Fqn)}>",
             _ => $"ICommandHandler<{Short(message.Fqn)}, {Short(message.ResultFqn)}>",
         };

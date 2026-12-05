@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -53,6 +54,26 @@ internal sealed class Dispatcher : IDispatcher
 
     public ValueTask<DispatchResult<TResult>> TrySendAsync<TResult>(IQuery<TResult> query, CancellationToken ct = default) =>
         TrySendCoreAsync<TResult>(query, ct);
+
+    public IAsyncEnumerable<TItem> StreamAsync<TItem>(IStreamQuery<TItem> query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var type = query.GetType();
+        return _routes.FindRoute(type) is IStreamRouteInvoker<TItem> route
+            ? route.Stream(query, _scope, ct)
+            : UnroutedStream<TItem>(type);
+    }
+
+    // Lazy like a routed stream: the failure surfaces from the first MoveNextAsync, not from the call.
+    private async IAsyncEnumerable<TItem> UnroutedStream<TItem>(Type messageType)
+    {
+        _scope.Telemetry.RecordNotFound(messageType.FullName ?? messageType.Name);
+        throw NoRoute(messageType).ToException();
+#pragma warning disable CS0162 // An iterator needs a yield to be an iterator; this stream has no items.
+        yield break;
+#pragma warning restore CS0162
+    }
 
     public ValueTask PublishAsync<TEvent>(TEvent evt, CancellationToken ct = default)
         where TEvent : IEvent

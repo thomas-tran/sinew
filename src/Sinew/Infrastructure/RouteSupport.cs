@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.ComponentModel;
 using System.Threading.Tasks;
 
@@ -27,6 +30,70 @@ public static class RouteSupport
                 return true;
             default:
                 throw FailureOf(hook).ToException();
+        }
+    }
+
+    /// <summary>
+    /// Applies a before hook's decision on a stream: returns <see langword="true"/> to end the stream with no items,
+    /// <see langword="false"/> to continue, and throws <see cref="DispatchFailedException"/> for a failure.
+    /// </summary>
+    /// <param name="hook">The hook decision.</param>
+    /// <remarks>A stream has no single result for <see cref="HookResult.Stop(object?)"/> to return, so stopping ends it empty.</remarks>
+    public static bool ShouldEndStream(HookResult hook) => hook.Kind switch
+    {
+        HookKind.Continue => false,
+        HookKind.Stop => true,
+        _ => throw FailureOf(hook).ToException(),
+    };
+
+    /// <summary>
+    /// Runs <paramref name="cleanup"/> when <paramref name="source"/> ends: after the last item, after a failure (which it receives) or
+    /// when the caller stops early. Not in the generated iterator itself because an iterator cannot yield inside a try that has a catch.
+    /// </summary>
+    /// <typeparam name="TItem">The item type.</typeparam>
+    /// <param name="source">The sequence to guard.</param>
+    /// <param name="cleanup">Runs once, last, with the exception that ended the sequence or <see langword="null"/>.</param>
+    /// <param name="ct">Cancellation from the caller.</param>
+    public static async IAsyncEnumerable<TItem> WithFinally<TItem>(
+        IAsyncEnumerable<TItem> source,
+        Func<Exception?, ValueTask> cleanup,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        Exception? failure = null;
+        var items = source.GetAsyncEnumerator(ct);
+        try
+        {
+            while (true)
+            {
+                bool more;
+                try
+                {
+                    more = await items.MoveNextAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    throw;
+                }
+
+                if (!more)
+                {
+                    yield break;
+                }
+
+                yield return items.Current;
+            }
+        }
+        finally
+        {
+            try
+            {
+                await items.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await cleanup(failure).ConfigureAwait(false);
+            }
         }
     }
 

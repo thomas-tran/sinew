@@ -98,7 +98,7 @@ internal static class Extraction
     // Validators, authorizers and hooks may target a plain interface or base type shared by several messages. Handlers may not.
     private static MessageFact? MessageFor(ImplKind kind, INamedTypeSymbol messageType) =>
         MessageFactory.TryCreate(messageType)
-        ?? (kind is ImplKind.CommandHandler or ImplKind.QueryHandler or ImplKind.EventHandler ? null : MessageFactory.Reference(messageType));
+        ?? (kind is ImplKind.CommandHandler or ImplKind.QueryHandler or ImplKind.StreamQueryHandler or ImplKind.EventHandler ? null : MessageFactory.Reference(messageType));
 
     // resultIndex is the type argument that carries the result type; null when the contract has no result.
     private static bool TryClassify(INamedTypeSymbol contract, out ImplKind kind, out int? resultIndex)
@@ -119,6 +119,7 @@ internal static class Extraction
         ("ICommandHandler", 1, ImplKind.CommandHandler, null),
         ("ICommandHandler", 2, ImplKind.CommandHandler, 1),
         ("IQueryHandler", 2, ImplKind.QueryHandler, 1),
+        ("IStreamQueryHandler", 2, ImplKind.StreamQueryHandler, 1),
         ("IEventHandler", 1, ImplKind.EventHandler, null),
         ("IValidator", 1, ImplKind.Validator, null),
         ("IResourceAuthorizer", 1, ImplKind.ResourceAuthorizer, null),

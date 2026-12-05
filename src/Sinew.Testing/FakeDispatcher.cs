@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,6 +33,19 @@ public sealed class FakeDispatcher : IDispatcher
     {
         ArgumentNullException.ThrowIfNull(result);
         _results[typeof(TMessage)] = message => result((TMessage)message);
+        return this;
+    }
+
+    /// <summary>Sets the items returned for stream queries of type <typeparamref name="TQuery"/>.</summary>
+    /// <typeparam name="TQuery">The stream query type.</typeparam>
+    /// <typeparam name="TItem">The item type.</typeparam>
+    /// <param name="items">Computes the items from the query.</param>
+    /// <returns>This dispatcher, for chaining.</returns>
+    public FakeDispatcher ReturnsStream<TQuery, TItem>(Func<TQuery, IEnumerable<TItem>> items)
+        where TQuery : IStreamQuery<TItem>
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        _results[typeof(TQuery)] = query => items((TQuery)query);
         return this;
     }
 
@@ -70,6 +84,26 @@ public sealed class FakeDispatcher : IDispatcher
     /// <inheritdoc />
     public ValueTask<DispatchResult<TResult>> TrySendAsync<TResult>(IQuery<TResult> query, CancellationToken ct = default) =>
         new(new DispatchResult<TResult>(Record<TResult>(query)));
+
+    /// <inheritdoc />
+    /// <remarks>Records the query when the call is made, not when the caller enumerates, so a test that never enumerates still sees it.</remarks>
+    public IAsyncEnumerable<TItem> StreamAsync<TItem>(IStreamQuery<TItem> query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        _log.RecordSent(query);
+        if (_results.TryGetValue(query.GetType(), out var items))
+        {
+            return ((IEnumerable<TItem>)items(query)!).ToAsyncEnumerable();
+        }
+
+        if (_strict)
+        {
+            throw new InvalidOperationException(
+                $"No items are set up for {query.GetType().Name}. Call ReturnsStream<{query.GetType().Name}, {typeof(TItem).Name}>(...) before it is dispatched.");
+        }
+
+        return Array.Empty<TItem>().ToAsyncEnumerable();
+    }
 
     /// <inheritdoc />
     public ValueTask PublishAsync<TEvent>(TEvent evt, CancellationToken ct = default)

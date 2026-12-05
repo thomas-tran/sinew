@@ -455,4 +455,132 @@ internal static class Scenarios
 
         public sealed record ProductViewed(string Sku) : IEvent;
         """;
+
+    public const string StreamWithHooksAndBehavior = Usings + """
+        using System.Collections.Generic;
+
+        namespace Shop.Orders;
+
+        [Use(typeof(Throttle<,>))]
+        public sealed record WatchStock(string Sku) : IStreamQuery<int>;
+
+        public sealed class WatchStockHandler : IStreamQueryHandler<WatchStock, int>
+        {
+            public async IAsyncEnumerable<int> HandleAsync(WatchStock query, CancellationToken ct)
+            {
+                await Task.Yield();
+                yield return 1;
+            }
+        }
+
+        public sealed class WatchStockValidator : IValidator<WatchStock>
+        {
+            public ValueTask<ValidationResult> ValidateAsync(WatchStock message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+
+        public sealed class WatchStockGuard : IBeforeHandler<WatchStock>
+        {
+            public ValueTask<HookResult> BeforeAsync(WatchStock message, CancellationToken ct) => new(HookResult.Continue);
+        }
+
+        public sealed class WatchStockCleanup : IFinallyHandler<WatchStock>
+        {
+            public ValueTask FinallyAsync(WatchStock message, Exception? exception, CancellationToken ct) => default;
+        }
+
+        public sealed class Throttle<TQuery, TItem> : IStreamBehavior<TQuery, TItem> where TQuery : IStreamQuery<TItem>
+        {
+            public IAsyncEnumerable<TItem> HandleAsync(TQuery query, Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next, CancellationToken ct) => next(query, ct);
+        }
+        """;
+
+    public const string PlainStream = Usings + """
+        using System.Collections.Generic;
+
+        namespace Shop.Orders;
+
+        public sealed record ListProducts(string Category) : IStreamQuery<string>;
+
+        public sealed class ListProductsHandler : IStreamQueryHandler<ListProducts, string>
+        {
+            public IAsyncEnumerable<string> HandleAsync(ListProducts query, CancellationToken ct) => default!;
+        }
+        """;
+
+    public const string StreamWithoutHandler = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record ListProducts(string Category) : IStreamQuery<string>;
+        """;
+
+    public const string UseStreamBehaviorOnQuery = Usings + """
+        using System.Collections.Generic;
+
+        namespace Shop.Orders;
+
+        [Use(typeof(Throttle<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Throttle<TQuery, TItem> : IStreamBehavior<TQuery, TItem> where TQuery : IStreamQuery<TItem>
+        {
+            public IAsyncEnumerable<TItem> HandleAsync(TQuery query, Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next, CancellationToken ct) => next(query, ct);
+        }
+        """;
+
+    public const string UseRegularBehaviorOnStream = Usings + """
+        using System.Collections.Generic;
+
+        namespace Shop.Orders;
+
+        [Use(typeof(Audit<,>))]
+        public sealed record ListProducts(string Category) : IStreamQuery<string>;
+
+        public sealed class ListProductsHandler : IStreamQueryHandler<ListProducts, string>
+        {
+            public IAsyncEnumerable<string> HandleAsync(ListProducts query, CancellationToken ct) => default!;
+        }
+
+        public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string AssemblyBehaviorsSkipOtherKind = Usings + """
+        using System.Collections.Generic;
+
+        [assembly: ApplyBehavior(typeof(Shop.Orders.Audit<,>))]
+        [assembly: ApplyBehavior(typeof(Shop.Orders.Throttle<,>))]
+
+        namespace Shop.Orders;
+
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed record ListProducts(string Category) : IStreamQuery<string>;
+
+        public sealed class ListProductsHandler : IStreamQueryHandler<ListProducts, string>
+        {
+            public IAsyncEnumerable<string> HandleAsync(ListProducts query, CancellationToken ct) => default!;
+        }
+
+        public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+
+        public sealed class Throttle<TQuery, TItem> : IStreamBehavior<TQuery, TItem> where TQuery : IStreamQuery<TItem>
+        {
+            public IAsyncEnumerable<TItem> HandleAsync(TQuery query, Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next, CancellationToken ct) => next(query, ct);
+        }
+        """;
 }

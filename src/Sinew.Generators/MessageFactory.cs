@@ -65,6 +65,10 @@ internal static class MessageFactory
         {
             (kind, result, resultKey, resultType) = (MessageKind.Query, SymbolMatching.Display(query.TypeArguments[0]), SymbolMatching.Key(query.TypeArguments[0]), query.TypeArguments[0]);
         }
+        else if (Find("IStreamQuery", 1) is { } stream)
+        {
+            (kind, result, resultKey, resultType) = (MessageKind.StreamQuery, SymbolMatching.Display(stream.TypeArguments[0]), SymbolMatching.Key(stream.TypeArguments[0]), stream.TypeArguments[0]);
+        }
         else if (Find("ICommand", 0) is not null)
         {
             kind = MessageKind.CommandWithoutResult;
