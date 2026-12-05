@@ -14,7 +14,7 @@ What is built, what is not, and where the code differs from the design. Updated 
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
 | Sample | `samples/GettingStarted`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
-| Repository | CI, CodeQL, dependency review, release workflow (not yet exercised), docs site build |
+| Repository | CI, CodeQL, dependency review, release workflow (never run), docs site build |
 
 ### Not built in stage 1
 
@@ -73,12 +73,12 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Check | Status |
 |---|---|
 | Tests on `net10.0` | Pass (165 tests across three projects) |
-| Tests on `net11.0` | Pass (the same 165 tests) on SDK 11.0.100 and runtime 11.0.0, run once after the SDK was installed. Not supported yet: no benchmark, Native AOT or CI run on .NET 11, and the support decision is deferred |
-| Native AOT publish and run | Passes on win-x64 with the sample. The Linux job in CI has not run yet |
+| Tests on `net11.0` | Pass (the same 165 tests), locally on SDK 11.0.100 and in CI on Linux and Windows. Not supported yet: no benchmark or Native AOT run on .NET 11, and the support decision is deferred |
+| Native AOT publish and run | Passes on win-x64 with the sample, and the Linux job in CI passed on `develop` |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
 | Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
 | Release workflow | Written, never run. It needs a `nuget` environment with a required reviewer and a `NUGET_API_KEY` secret |
 
 ### Repository caveat
 
-The repository uses the SHA-256 object format (64-character commit IDs). A push to `github.com` succeeded, and the GitHub API reports the 64-character commit IDs. Not yet known: whether `actions/checkout` and the GitHub-hosted runners can read such a repository, because no workflow has run. `ci.yml` runs on pushes to `main` and on pull requests, so pushing this branch alone starts nothing; opening a pull request would. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If CI cannot check out the repository, recreate it with the default SHA-1 format and move the commits across.
+The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.
