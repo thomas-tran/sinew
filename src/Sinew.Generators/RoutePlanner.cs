@@ -47,12 +47,16 @@ internal static class RoutePlanner
 
         var routes = PlanRoutes(impls, declared, assembly, diagnostics);
         var events = PlanEvents(impls, declared);
-        return new GenerationPlan([.. routes], [.. events], [.. diagnostics], ModuleName(assembly.AssemblyName));
+        return new GenerationPlan([.. routes], [.. events], [.. diagnostics], ModuleName(string.IsNullOrWhiteSpace(assembly.ModuleNameOverride) ? assembly.AssemblyName : assembly.ModuleNameOverride!, fromAssembly: string.IsNullOrWhiteSpace(assembly.ModuleNameOverride)));
     }
 
-    public static string ModuleName(string assemblyName)
+    /// <summary>
+    /// The identifier used in <c>Add{Name}Module</c>. From an assembly name only the last segment is used, so two assemblies
+    /// that end alike (<c>A.Core</c>, <c>B.Core</c>) collide; a configured name is used whole and avoids that.
+    /// </summary>
+    public static string ModuleName(string name, bool fromAssembly = true)
     {
-        var last = assemblyName.Substring(assemblyName.LastIndexOf('.') + 1);
+        var last = fromAssembly ? name.Substring(name.LastIndexOf('.') + 1) : name;
         var cleaned = new string(last.Where(char.IsLetterOrDigit).ToArray());
         return cleaned.Length == 0 || char.IsDigit(cleaned[0]) ? "Module" + cleaned : cleaned;
     }
@@ -69,6 +73,13 @@ internal static class RoutePlanner
         foreach (var group in handlers.GroupBy(h => h.Message.Fqn).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var message = group.First().Message;
+            if (!message.IsConcrete)
+            {
+                diagnostics.AddRange(group.Select(h => Diagnostic.Create(
+                    Diagnostics.HandlerForNonConcreteMessage, h.Location?.ToLocation(), Short(h.ImplFqn), Short(message.Fqn))));
+                continue;
+            }
+
             var matching = group.Where(h => h.ResultKey == message.ResultKey).ToList();
             var before = diagnostics.Count;
 

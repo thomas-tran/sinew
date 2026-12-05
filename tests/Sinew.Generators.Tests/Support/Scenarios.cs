@@ -406,6 +406,29 @@ internal static class Scenarios
         }
         """;
 
+    // Routes are found by the runtime type of the message, which is never abstract or an interface.
+    public const string HandlerForAbstractMessage = Usings + """
+        namespace Shop.Orders;
+
+        public abstract record OrderCommand : ICommand;
+
+        public sealed class OrderCommandHandler : ICommandHandler<OrderCommand>
+        {
+            public ValueTask HandleAsync(OrderCommand command, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string HandlerForInterfaceMessage = Usings + """
+        namespace Shop.Orders;
+
+        public interface IPriced : IQuery<decimal> { }
+
+        public sealed class PricedHandler : IQueryHandler<IPriced, decimal>
+        {
+            public ValueTask<decimal> HandleAsync(IPriced query, CancellationToken ct) => new(1m);
+        }
+        """;
+
     public const string EventWithoutHandlers = Usings + """
         namespace Shop.Orders;
 

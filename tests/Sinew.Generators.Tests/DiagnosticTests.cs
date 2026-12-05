@@ -119,6 +119,34 @@ public class DiagnosticTests
         Assert.Empty(run.CompilationErrors);
     }
 
+    [Theory]
+    [InlineData(Scenarios.HandlerForAbstractMessage, "OrderCommandHandler")]
+    [InlineData(Scenarios.HandlerForInterfaceMessage, "PricedHandler")]
+    public void A_handler_for_an_abstract_or_interface_message_reports_SNW0004_and_gets_no_route(string source, string handler)
+    {
+        var run = GeneratorRun.Execute(source);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0004", diagnostic.Id);
+        Assert.Contains($"'{handler}'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Result.Results[0].GeneratedSources, s => s.HintName.EndsWith("_Route.g.cs", System.StringComparison.Ordinal));
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Theory]
+    [InlineData("A.Core", null, "CoreModule")]
+    [InlineData("A.Core", "AlphaCore", "AlphaCoreModule")]
+    [InlineData("A.Core", "", "CoreModule")]
+    public void The_module_name_comes_from_SinewModuleName_when_set_so_assemblies_that_end_alike_can_coexist(string assembly, string? configured, string expectedClass)
+    {
+        var run = GeneratorRun.ExecuteWith(assembly, configured, Scenarios.PlaceOrder);
+
+        Assert.Empty(run.Diagnostics);
+        var module = run.GeneratedSource("Sinew.Module.g.cs");
+        Assert.Contains($"public static class {expectedClass}ServiceCollectionExtensions", module, System.StringComparison.Ordinal);
+        Assert.Contains($"Add{expectedClass}(this", module, System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Assembly_without_messages_emits_nothing()
     {

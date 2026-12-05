@@ -35,7 +35,12 @@ public sealed class SinewGenerator : IIncrementalGenerator
         var assembly = context.CompilationProvider.Select(static (compilation, _) => Extraction.ReadAssembly(compilation))
             .WithTrackingName(Steps.Assembly);
 
-        context.RegisterSourceOutput(types.Collect().Combine(assembly), static (output, input) => Generate(output, input.Left, input.Right));
+        // Set in the project file; see build/Sinew.props, which makes the property visible to the generator.
+        var moduleName = context.AnalyzerConfigOptionsProvider.Select(static (options, _) =>
+            options.GlobalOptions.TryGetValue("build_property.SinewModuleName", out var value) ? value : null);
+        var assemblyWithName = assembly.Combine(moduleName).Select(static (pair, _) => pair.Left with { ModuleNameOverride = pair.Right });
+
+        context.RegisterSourceOutput(types.Collect().Combine(assemblyWithName), static (output, input) => Generate(output, input.Left, input.Right));
     }
 
     private static void Generate(SourceProductionContext output, ImmutableArray<TypeFacts> types, AssemblyFacts assembly)

@@ -90,4 +90,5 @@ internal sealed record ImplRef(string Type, string? ExplicitContract)
 /// <param name="IsNameable">False when generated code cannot refer to the type (private, protected or generic), so its impls are ignored and reported.</param>
 internal sealed record TypeFacts(MessageFact? DeclaredMessage, LocationInfo? Location, EquatableArray<ImplFact> Impls, string Name, bool IsNameable);
 
-internal sealed record AssemblyFacts(string AssemblyName, EquatableArray<ApplyBehaviorFact> Behaviors);
+/// <param name="ModuleNameOverride">The <c>SinewModuleName</c> MSBuild property, when set; it replaces the name taken from the assembly.</param>
+internal sealed record AssemblyFacts(string AssemblyName, EquatableArray<ApplyBehaviorFact> Behaviors, string? ModuleNameOverride = null);

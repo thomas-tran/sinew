@@ -47,7 +47,7 @@ These come from this repository's tests and a local benchmark on one machine (In
 - A warmed local dispatch allocates **0 bytes** on `net10.0` (allocation gate, Release builds).
 - The design target of at most 50 ns added over a direct call is met for a dispatch with no behaviors (about 38 to 52 ns across runs, so with little margin) and **not met** with behaviors: two behaviors add about 110 ns. The benchmark and its numbers are in [stage status](docs/engineering/stages.md).
 - Coverage of the four source assemblies is at least 90% of lines and 85% of branches.
-- `net11.0` has **not** been run, because no .NET 11 SDK was available when this was written.
+- The tests also pass on `net11.0` (SDK 11.0.100), but .NET 11 is not supported yet: benchmarks, Native AOT and CI have only been run on .NET 10.
 
 ## Build and test
 
