@@ -1,1 +1,7 @@
 #nullable enable
+Sinew.AspNetCore.AspNetCoreServiceCollectionExtensions
+Sinew.AspNetCore.SinewEndpointRouteBuilderExtensions
+static Sinew.AspNetCore.AspNetCoreServiceCollectionExtensions.AddSinewAspNetCore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Sinew.AspNetCore.SinewEndpointRouteBuilderExtensions.MapCommand<TCommand, TResult>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern, string! method = "POST") -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder!
+static Sinew.AspNetCore.SinewEndpointRouteBuilderExtensions.MapCommand<TCommand>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern, string! method = "POST") -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder!
+static Sinew.AspNetCore.SinewEndpointRouteBuilderExtensions.MapQuery<TQuery, TResult>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! pattern) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder!

@@ -17,6 +17,20 @@ internal static class HttpCaller
     // Order matters: client_id is the OAuth claim, azp the OpenID Connect and Entra v2 one, appid Entra v1.
     private static readonly string[] ClientIdClaims = ["client_id", "azp", "appid"];
 
+    /// <summary><see langword="true"/> when authentication verified at least one identity of the principal.</summary>
+    public static bool IsAuthenticated(ClaimsPrincipal user)
+    {
+        foreach (var identity in user.Identities)
+        {
+            if (identity.IsAuthenticated)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Returns <see langword="null"/> when the request has no caller: not authenticated, or authenticated with a token
     /// that names neither a user nor a client. Fails closed, so the dispatcher denies the route.
