@@ -1,0 +1,26 @@
+#nullable enable
+MediatR.IBaseRequest
+MediatR.IMediator
+MediatR.IRequest
+MediatR.IRequest<TResponse>
+MediatR.IRequestHandler<TRequest, TResponse>
+MediatR.IRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResponse>!
+MediatR.IRequestHandler<TRequest>
+MediatR.IRequestHandler<TRequest>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+MediatR.ISender
+MediatR.ISender.Send<TRequest>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+MediatR.ISender.Send<TResponse>(MediatR.IRequest<TResponse>! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResponse>!
+MediatR.MediatRServiceConfiguration
+MediatR.MediatRServiceConfiguration.MediatRServiceConfiguration() -> void
+MediatR.Unit
+MediatR.Unit.Equals(MediatR.Unit other) -> bool
+MediatR.Unit.Unit() -> void
+Sinew.MediatRCompatibilityExtensions
+override MediatR.Unit.Equals(object? obj) -> bool
+override MediatR.Unit.GetHashCode() -> int
+override MediatR.Unit.ToString() -> string!
+static MediatR.Unit.Task.get -> System.Threading.Tasks.Task<MediatR.Unit>!
+static MediatR.Unit.Value.get -> MediatR.Unit
+static MediatR.Unit.operator !=(MediatR.Unit left, MediatR.Unit right) -> bool
+static MediatR.Unit.operator ==(MediatR.Unit left, MediatR.Unit right) -> bool
+static Sinew.MediatRCompatibilityExtensions.UseMediatRCompatibility(this Sinew.SinewOptions! options, System.Action<MediatR.MediatRServiceConfiguration!>? configure = null) -> Sinew.SinewOptions!
