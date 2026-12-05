@@ -77,6 +77,7 @@ Rules that keep the loop honest:
 - Code with no sensible test (for example a generated-file header) is the rare exception; say so in the change description.
 - Commit when green. A commit may hold the test and its implementation together, or a failing test may be committed on its own only on a branch that is not shared, never on `main`. Use a `test:` commit when a change adds tests alone.
 - State in the change description which tests were seen failing first and which commands were run.
+- CI builds are deterministic (`ContinuousIntegrationBuild`, set when `GITHUB_ACTIONS=true`), which rewrites compile-time source paths. A test must not read files through `[CallerFilePath]`. To reproduce a CI-only failure, build with `GITHUB_ACTIONS=true` and run the tests with `--no-build`.
 
 ## Clean code
 
