@@ -47,6 +47,37 @@ Work like the owner of a library thousands of services will depend on.
 10. **Security.** No secrets or personal data in logs, exceptions or metrics. Validate at boundaries. No new dependency without checking its licence, maintenance and AOT story.
 11. **Small, reviewable changes.** One concern per pull request. Do not refactor unrelated code. Update the docs page that describes the behaviour in the same change.
 
+## Development workflow: test-driven
+
+Every behaviour change, new feature and bug fix is built test-first. No production code is written without a failing test that demands it.
+
+1. **Red.** Write one test that states the next behaviour (name it per the QA rules below), then run it and read the failure. It must fail for the right reason: an assertion about the missing behaviour, not a typo or a broken fixture. A compile error is a valid first red for a new member; add the smallest body that compiles (throwing `NotImplementedException`) so the failure becomes an assertion. Never commit that body.
+2. **Green.** Write the simplest code that passes. No behaviour the tests do not ask for, no speculative parameters or extension points.
+3. **Refactor.** With everything green, remove duplication and improve names (see Clean code). Do not change behaviour and do not edit tests in this step; if a test must change, the behaviour changed, so go back to red.
+4. **Repeat in small steps.** One behaviour per cycle. Run the single new test while iterating, then the whole suite before moving on.
+
+```powershell
+dotnet test --project tests/Sinew.Tests -c Release --filter-method "*already_cancelled*"       # fast loop on one test (exit code 8 means the filter matched nothing)
+dotnet test --solution Sinew.slnx -c Release                                                   # full suite before each commit
+```
+
+How it applies to each part of this repository:
+
+- **Dispatcher and pipeline.** Write the test through `IDispatcher` using the real container (`TestHost`), including the failure and boundary cases from the QA list, before touching `src/Sinew`.
+- **Generator.** Add the scenario to `tests/Sinew.Generators.Tests/Support/Scenarios.cs` and the expected diagnostic or snapshot first. Write the expected output by hand or from the design; never regenerate a snapshot with `SINEW_UPDATE_SNAPSHOTS=1` to turn a failing test green. Use it only after an intended change, and review the diff.
+- **Public API.** A new public member starts as a test that calls it. Update `PublicAPI.Unshipped.txt` in the green step, as a deliberate act.
+- **Zero allocation.** Add the allocation-gate case first. It fails in Release until the path is allocation-free.
+- **Performance.** Write or extend the benchmark first, record the baseline, then change code. Report the measured before and after, not an expectation.
+- **Bugs.** Reproduce with a failing test at the lowest layer that shows the defect, watch it fail, fix, then keep the test. A fix with no test that failed before it is not accepted.
+
+Rules that keep the loop honest:
+
+- Do not weaken, skip, delete or loosen an assertion to get green. If a test is wrong, say why and fix the test in its own step, with the reason in the commit body.
+- Do not write the implementation first and add tests afterwards. If that happened, delete the production change, write the tests, and re-derive it.
+- Code with no sensible test (for example a generated-file header) is the rare exception; say so in the change description.
+- Commit when green. A commit may hold the test and its implementation together, or a failing test may be committed on its own only on a branch that is not shared, never on `main`. Use a `test:` commit when a change adds tests alone.
+- State in the change description which tests were seen failing first and which commands were run.
+
 ## Clean code
 
 - **SOLID, DRY, KISS.** One reason to change per class (access guard, telemetry, route table and dispatcher are separate types). Depend on interfaces at boundaries (`IDispatcher`, `IAccessPolicyEvaluator`), not on concrete types. Extract a helper the second time code repeats, not the first. Choose the simplest design that meets the invariants; no speculative extension points.
@@ -59,7 +90,7 @@ A feature is not done until its failure modes are tested, not only its happy pat
 
 1. **Pyramid.** Many fast unit tests, fewer integration tests (real DI, real generator output), few end-to-end and AOT tests. Every layer runs in CI; the strategy is in `docs/design/testing-strategy.md`.
 2. **Test the contract, not the implementation.** Assert observable behaviour: results, failures, ordering, emitted telemetry, allocation counts. Do not assert private structure.
-3. **Every bug gets a regression test first.** Write the failing test, then the fix.
+3. **Tests come first, always.** Follow "Development workflow: test-driven" above. Every bug gets a regression test that was seen failing before the fix.
 4. **Deterministic always.** No `Thread.Sleep`, no real clocks, no network in unit tests. Use `FakeTimeProvider`, explicit synchronization (`TaskCompletionSource`, `SemaphoreSlim`) and fixed seeds. A flaky test is a defect: quarantine it with an issue link within a day, never retry it into green.
 5. **Cover failure and boundary cases:** cancellation (before, during, after), timeouts, nested depth limit, exceptions at each stage, multiple handlers failing, empty and null inputs, reentrancy, disposal.
 6. **Property tests** (CsCheck, fixed seeds in CI) for invariants: stage order, hook ordering, "failure never reaches the handler", behavior order is a total order.
@@ -89,7 +120,7 @@ A feature is not done until its failure modes are tested, not only its happy pat
 ## Definition of done
 
 1. Behaviour matches `docs/design`, or the design is updated in the same change.
-2. Tests: unit, failure cases, and (where relevant) generator, allocation, AOT. All green on every target that was available.
+2. Tests: written first and seen failing, then green. Unit, failure cases, and (where relevant) generator, allocation, AOT. All green on every target that was available.
 3. `dotnet build -c Release` has zero warnings. Public API files updated and reviewed.
 4. Docs page updated; sample compiles; `docs/_authoring/ASSUMPTIONS.md` updated if a decision was assumed.
 5. The change description says what was verified and what was not.
