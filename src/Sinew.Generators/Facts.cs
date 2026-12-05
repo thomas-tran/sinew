@@ -45,7 +45,7 @@ internal sealed record BehaviorFact(string OpenTypeFormat, string Name, Equatabl
 
 internal sealed record UseFact(BehaviorFact Behavior, int Order, LocationInfo? Location);
 
-internal sealed record ApplyBehaviorFact(BehaviorFact Behavior, int Order, string Namespace);
+internal sealed record ApplyBehaviorFact(BehaviorFact Behavior, int Order, string Namespace, LocationInfo? Location);
 
 internal sealed record MessageFact(
     string Fqn,
@@ -61,12 +61,21 @@ internal sealed record MessageFact(
     bool IsConcrete);
 
 /// <summary>One handler interface (or hook, validator, authorizer) that a type implements.</summary>
+/// <param name="ExplicitContract">The interface to cast to before calling, when the type implements it explicitly; otherwise null.</param>
 internal sealed record ImplFact(
     ImplKind Kind,
     string ImplFqn,
     MessageFact Message,
     string ResultFqn,
-    LocationInfo? Location);
+    LocationInfo? Location,
+    string? ExplicitContract);
+
+/// <summary>A type that generated code resolves from DI and calls, and how to reach its contract method.</summary>
+internal sealed record ImplRef(string Type, string? ExplicitContract)
+{
+    /// <summary>Wraps <paramref name="instance"/> in a cast when the contract method is not public on the type.</summary>
+    public string Receiver(string instance) => ExplicitContract is null ? instance : $"(({ExplicitContract}){instance})";
+}
 
 /// <summary>Everything the generator needs to know about one declared type.</summary>
 /// <param name="DeclaredMessage">The message the type declares, if it is one.</param>

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Sinew.Tests.Shop;
 using Sinew.Tests.Support;
 
@@ -88,5 +89,59 @@ public class EventTests
         var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Publish(new OrderPlaced(Guid.NewGuid())));
 
         Assert.Equal(FailureKind.Denied, failure.Kind);
+    }
+
+    [Fact]
+    public async Task Publish_event_without_handlers_still_requires_a_caller()
+    {
+        await using var harness = Harness.WithoutCaller();
+
+        var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Publish(new ProductViewed("SKU-1")));
+
+        Assert.Equal("no-caller-context", failure.Problem.Code);
+    }
+
+    [Fact]
+    public async Task Publish_protected_event_denies_a_caller_kind_that_is_not_allowed()
+    {
+        await using var harness = Harness.Create(TestCallers.User());
+
+        var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Publish(new RefundIssued(Guid.NewGuid())));
+
+        Assert.Equal("caller-kind-not-allowed", failure.Problem.Code);
+        Assert.Empty(harness.Log.Entries);
+    }
+
+    [Fact]
+    public async Task Publish_protected_event_runs_handlers_for_an_allowed_caller_kind()
+    {
+        await using var harness = Harness.Create(TestCallers.Service());
+
+        await harness.Publish(new RefundIssued(Guid.NewGuid()));
+
+        Assert.Equal(["refund-notice"], harness.Log.Entries);
+    }
+
+    [Fact]
+    public async Task Publish_protected_event_with_a_policy_and_no_evaluator_is_denied()
+    {
+        await using var harness = Harness.Create(TestCallers.User());
+
+        var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Publish(new RefundAudited(Guid.NewGuid())));
+
+        Assert.Equal("no-policy-evaluator", failure.Problem.Code);
+        Assert.Empty(harness.Log.Entries);
+    }
+
+    [Fact]
+    public async Task Publish_protected_event_with_a_policy_runs_handlers_when_the_policy_allows()
+    {
+        await using var harness = Harness.Create(
+            TestCallers.User(),
+            configure: services => services.AddSingleton<IAccessPolicyEvaluator>(new FakePolicyEvaluator("Refunds.Publish")));
+
+        await harness.Publish(new RefundAudited(Guid.NewGuid()));
+
+        Assert.Equal(["refund-audit"], harness.Log.Entries);
     }
 }

@@ -115,7 +115,7 @@ public class BoundaryTests
     }
 
     // Stands in for the route a second module would generate for the same event.
-    private abstract class ModuleRoute(string name) : EventRoute<ProductViewed>("Shop.ProductViewed", null)
+    private abstract class ModuleRoute(string name) : EventRoute<ProductViewed>("Shop.ProductViewed", null, AccessLevel.Internal, null, CallerKinds.None)
     {
         protected override int HandlerCount => 1;
 

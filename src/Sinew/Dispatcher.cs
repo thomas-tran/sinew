@@ -64,11 +64,15 @@ internal sealed class Dispatcher : IDispatcher
         var routes = _routes.FindEventRoutes(evt.GetType());
         return routes.Length switch
         {
-            0 => default,
+            0 => PublishToNobody(),
             1 => PublishToAsync(routes[0], evt, ct),
             _ => PublishToAllAsync(routes, evt, ct),
         };
     }
+
+    // An event nobody handles is valid, but publishing without a caller is a bug in the publisher and must not depend on who listens.
+    private ValueTask PublishToNobody() =>
+        Gate.RequireCaller(_scope) is { } failure ? ValueTask.FromException(failure.ToException()) : default;
 
     private ValueTask PublishToAsync<TEvent>(EventRoute route, TEvent evt, CancellationToken ct)
         where TEvent : IEvent =>
@@ -119,9 +123,13 @@ internal sealed class Dispatcher : IDispatcher
         ArgumentNullException.ThrowIfNull(message);
 
         var type = message.GetType();
-        return _routes.FindRoute(type) is IRouteInvoker<TResult> route
-            ? route.RunAsync(message, _scope, ct)
-            : new(Outcome<TResult>.Fail(NoRoute(type)));
+        if (_routes.FindRoute(type) is IRouteInvoker<TResult> route)
+        {
+            return route.RunAsync(message, _scope, ct);
+        }
+
+        _scope.Telemetry.RecordNotFound(type.FullName ?? type.Name);
+        return new(Outcome<TResult>.Fail(NoRoute(type)));
     }
 
     private static Failure NoRoute(Type messageType) => new(

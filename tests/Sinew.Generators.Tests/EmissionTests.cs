@@ -41,6 +41,16 @@ public class EmissionTests
     }
 
     [Fact]
+    public void Event_route_carries_the_access_attribute_of_the_event()
+    {
+        var run = GeneratorRun.Execute(Scenarios.ProtectedEvent);
+
+        var route = run.GeneratedSource("Shop_Orders_RefundIssued_EventRoute.g.cs");
+
+        Assert.Contains("AccessLevel.Protected, \"Refunds.Publish\", (global::Sinew.CallerKinds)2", route, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Module_registration_matches_the_snapshot()
     {
         var run = GeneratorRun.ExecuteAll("Shop.Orders", Scenarios.PlaceOrder, Scenarios.OrderPlacedEvent);

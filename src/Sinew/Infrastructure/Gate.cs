@@ -35,9 +35,9 @@ internal static class Gate
     /// <remarks>Completes synchronously unless a policy evaluator has to be awaited.</remarks>
     public static ValueTask<Failure?> AuthorizeAsync(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
     {
-        if (!scope.Accessor.HasCaller)
+        if (RequireCaller(scope) is { } noCaller)
         {
-            return new(Denied("no-caller-context", "No caller is set for this scope."));
+            return new(noCaller);
         }
 
         if (route.Access == AccessLevel.Internal)
@@ -60,6 +60,10 @@ internal static class Gate
             ? EvaluatePolicyAsync(route, caller, evaluator, ct)
             : new(Denied("no-policy-evaluator", $"{route.Id} requires policy '{route.Policy}' but no IAccessPolicyEvaluator is registered."));
     }
+
+    /// <summary>The check that holds even when no route exists, so a missing caller surfaces whether or not anything listens.</summary>
+    public static Failure? RequireCaller(DispatchScope scope) =>
+        scope.Accessor.HasCaller ? null : Denied("no-caller-context", "No caller is set for this scope.");
 
     private static async ValueTask<Failure?> EvaluatePolicyAsync(RouteDescriptor route, ICallerContext caller, IAccessPolicyEvaluator evaluator, CancellationToken ct)
     {

@@ -52,13 +52,10 @@ internal static class RouteEmitter
     {
         var m = plan.Message;
         var kind = m.Kind == MessageKind.Query ? "Query" : "Command";
-        var access = m.Access is null
-            ? $"{Infra}.AccessLevel.Internal, null, global::Sinew.CallerKinds.None"
-            : $"{Infra}.AccessLevel.Protected, {Naming.Literal(m.Access.Policy)}, (global::Sinew.CallerKinds){m.Access.Callers}";
 
         w.Line($"private {Naming.RouteClass(m.Fqn)}()");
         w.Line($"    : base(new {Infra}.RouteDescriptor(");
-        w.Line($"        {Naming.Literal(Naming.RouteId(m.Fqn))}, {Infra}.RouteKind.{kind}, {access},");
+        w.Line($"        {Naming.Literal(Naming.RouteId(m.Fqn))}, {Infra}.RouteKind.{kind}, {Naming.AccessArguments(m.Access)},");
         w.Line($"        hasValidation: {Naming.Bool(plan.Validators.Length > 0)}, hasResourceAuthorizer: {Naming.Bool(plan.Authorizers.Length > 0)}))");
         w.Line("{");
         w.Line("}");
@@ -81,7 +78,7 @@ internal static class RouteEmitter
                 }
 
                 var declare = i == 0 ? "var " : string.Empty;
-                w.Line($"{declare}result = await scope.GetRequiredService<{plan.Validators[i]}>().ValidateAsync(message, ct).ConfigureAwait(false);");
+                w.Line($"{declare}result = await {Resolve(plan.Validators[i])}.ValidateAsync(message, ct).ConfigureAwait(false);");
             }
 
             w.Line("return result;");
@@ -95,7 +92,7 @@ internal static class RouteEmitter
         {
             for (var i = 0; i < plan.Authorizers.Length; i++)
             {
-                w.Line($"var outcome{i} = await scope.GetRequiredService<{plan.Authorizers[i]}>().AuthorizeAsync(message, caller, ct).ConfigureAwait(false);");
+                w.Line($"var outcome{i} = await {Resolve(plan.Authorizers[i])}.AuthorizeAsync(message, caller, ct).ConfigureAwait(false);");
                 w.Line($"if (outcome{i} != global::Sinew.AuthorizationOutcome.Allow)");
                 w.Line("{");
                 w.Line($"    return outcome{i};");
@@ -106,6 +103,8 @@ internal static class RouteEmitter
             w.Line("return global::Sinew.AuthorizationOutcome.Allow;");
         }
     }
+
+    private static string Resolve(ImplRef impl) => impl.Receiver($"scope.GetRequiredService<{impl.Type}>()");
 
     private static void EmitInvokeStage(SourceWriter w, RoutePlan plan)
     {
@@ -135,7 +134,7 @@ internal static class RouteEmitter
         var m = plan.Message;
         var hasHooks = plan.BeforeHooks.Length + plan.AfterHooks.Length + plan.FinallyHooks.Length > 0;
         var signature = $"{Task}<{m.ResultFqn}> InvokeHandlerAsync({m.Fqn} message, {Scope} scope, {Ct} ct)";
-        var call = $"scope.GetRequiredService<{plan.Handler}>().HandleAsync(message, ct)";
+        var call = $"{Resolve(plan.Handler)}.HandleAsync(message, ct)";
         var isVoid = m.Kind == MessageKind.CommandWithoutResult;
 
         if (!hasHooks)
@@ -177,7 +176,7 @@ internal static class RouteEmitter
         var m = plan.Message;
         for (var i = 0; i < plan.BeforeHooks.Length; i++)
         {
-            w.Line($"if ({Infra}.RouteSupport.ShouldStop<{m.ResultFqn}>(await scope.GetRequiredService<{plan.BeforeHooks[i]}>().BeforeAsync(message, ct).ConfigureAwait(false), out var stopped{i}))");
+            w.Line($"if ({Infra}.RouteSupport.ShouldStop<{m.ResultFqn}>(await {Resolve(plan.BeforeHooks[i])}.BeforeAsync(message, ct).ConfigureAwait(false), out var stopped{i}))");
             w.Line("{");
             w.Line($"    return stopped{i}!;");
             w.Line("}");
@@ -196,7 +195,7 @@ internal static class RouteEmitter
 
         foreach (var hook in plan.AfterHooks)
         {
-            w.Line($"await scope.GetRequiredService<{hook}>().AfterAsync(message, result, ct).ConfigureAwait(false);");
+            w.Line($"await {Resolve(hook)}.AfterAsync(message, result, ct).ConfigureAwait(false);");
         }
 
         w.Line("return result;");
@@ -209,12 +208,12 @@ internal static class RouteEmitter
         {
             using (w.Block("try"))
             {
-                w.Line($"await scope.GetRequiredService<{hook}>().FinallyAsync(message, failure, ct).ConfigureAwait(false);");
+                w.Line($"await {Resolve(hook)}.FinallyAsync(message, failure, global::System.Threading.CancellationToken.None).ConfigureAwait(false);");
             }
 
             w.Line("catch (global::System.Exception hookFailure)");
             w.Line("{");
-            w.Line($"    scope.ReportFinallyHookFailure({routeId}, {Naming.Literal(Naming.RouteId(hook))}, hookFailure);");
+            w.Line($"    scope.ReportFinallyHookFailure({routeId}, {Naming.Literal(Naming.RouteId(hook.Type))}, hookFailure);");
             w.Line("}");
         }
     }
@@ -240,6 +239,11 @@ internal static class Naming
     public static string Literal(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, quote: true);
 
     public static string Bool(bool value) => value ? "true" : "false";
+
+    /// <summary>The access level, policy and caller kinds, in the order the route constructors take them.</summary>
+    public static string AccessArguments(AccessFact? access) => access is null
+        ? "global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None"
+        : $"global::Sinew.Infrastructure.AccessLevel.Protected, {Literal(access.Policy)}, (global::Sinew.CallerKinds){access.Callers}";
 
     // Injective on valid type names: "." becomes "_" and a literal "_" becomes "__", so N.A_B and N_A.B stay distinct.
     // Colliding hint names would make AddSource throw and drop every route.

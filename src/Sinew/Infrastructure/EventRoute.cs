@@ -35,8 +35,11 @@ public abstract class EventRoute<TEvent> : EventRoute
     /// <summary>Creates the route. Called by generated code.</summary>
     /// <param name="id">The route ID.</param>
     /// <param name="strategy">The strategy chosen with <see cref="PublishStrategyAttribute"/>, or <see langword="null"/> for the default.</param>
-    protected EventRoute(string id, PublishStrategy? strategy)
-        : base(new RouteDescriptor(id, RouteKind.Event), typeof(TEvent))
+    /// <param name="access">The access level.</param>
+    /// <param name="policy">The policy to evaluate, or <see langword="null"/>.</param>
+    /// <param name="callers">The caller kinds allowed on a protected route.</param>
+    protected EventRoute(string id, PublishStrategy? strategy, AccessLevel access, string? policy, CallerKinds callers)
+        : base(new RouteDescriptor(id, RouteKind.Event, access, policy, callers), typeof(TEvent))
     {
         _strategy = strategy;
     }
@@ -66,6 +69,11 @@ public abstract class EventRoute<TEvent> : EventRoute
         catch (DispatchFailedException ex)
         {
             outcomeTag = Outcomes.For(ex.Kind);
+            throw;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            outcomeTag = Outcomes.Cancelled;
             throw;
         }
         finally

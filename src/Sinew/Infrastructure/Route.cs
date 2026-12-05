@@ -89,6 +89,11 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
             outcomeTag = Outcomes.For(outcome.Failure?.Kind);
             return outcome;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            outcomeTag = Outcomes.Cancelled;
+            throw;
+        }
         finally
         {
             if (entered)

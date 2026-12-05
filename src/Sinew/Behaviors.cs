@@ -90,7 +90,7 @@ public readonly struct HookResult
     public static HookResult Continue => default;
 
     /// <summary>Skip the handler and return <paramref name="result"/>, which must be of the route's result type.</summary>
-    /// <param name="result">The result to return.</param>
+    /// <param name="result">The result to return. Pass <see langword="null"/> for a command that returns nothing.</param>
     public static HookResult Stop(object? result) => new(HookKind.Stop, result, null, null);
 
     /// <summary>Fail with <see cref="FailureKind.NotFound"/>.</summary>
@@ -155,6 +155,6 @@ public interface IFinallyHandler<in TMessage>
     /// <summary>Cleans up after a dispatch.</summary>
     /// <param name="message">The message.</param>
     /// <param name="exception">The exception that ended the dispatch, or <see langword="null"/>.</param>
-    /// <param name="ct">Cancellation.</param>
+    /// <param name="ct">Never cancelled, even when the caller cancelled the dispatch, because cleanup must still run. Bound long cleanup with your own timeout.</param>
     ValueTask FinallyAsync(TMessage message, Exception? exception, CancellationToken ct);
 }
