@@ -10,8 +10,13 @@
       The native Sinew types stay AOT-compatible; only this migration layer is not.
     -->
     <IsAotCompatible>false</IsAotCompatible>
-    <!-- RS0026: Send has the optional CancellationToken on two overloads because MediatR's ISender does; migrated code calls it that way. -->
-    <NoWarn>$(NoWarn);RS0026</NoWarn>
+    <!--
+      The names and shapes below are MediatR's, so that migrated code compiles unchanged:
+      RS0026: Send has the optional CancellationToken on two overloads, as ISender does.
+      CA1711: the delegate is called RequestHandlerDelegate.
+      CA1716: the parameter of IPipelineBehavior.Handle is called next.
+    -->
+    <NoWarn>$(NoWarn);RS0026;CA1711;CA1716</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,9 +27,11 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 
-  <!-- The consumer-side files are never compiled into this assembly. -->
+  <!-- Consumers get the pipeline attribute through buildTransitive; the file is never compiled into this assembly. -->
   <ItemGroup>
     <Compile Remove="buildTransitive\**" />
+    <None Include="buildTransitive\Sinew.Compat.MediatR.props" Pack="true" PackagePath="buildTransitive/Sinew.Compat.MediatR.props" />
+    <None Include="buildTransitive\ApplyMediatRPipeline.cs" Pack="true" PackagePath="buildTransitive/ApplyMediatRPipeline.cs" />
   </ItemGroup>
 
   <ItemGroup>

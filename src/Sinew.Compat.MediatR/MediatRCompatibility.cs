@@ -27,6 +27,7 @@ public static class MediatRCompatibilityExtensions
             services.TryAddScoped<IMediator, Mediator>();
             services.TryAddScoped<ISender>(provider => provider.GetRequiredService<IMediator>());
             services.TryAddScoped<IPublisher>(provider => provider.GetRequiredService<IMediator>());
+            configuration.Register(services);
         });
         return options;
     }
