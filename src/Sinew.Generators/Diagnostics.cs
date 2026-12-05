@@ -31,6 +31,14 @@ internal static class Diagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor HandlerForNonConcreteMessage = new(
+        "SNW0004",
+        "Handler is for a message that is never dispatched",
+        "'{0}' handles '{1}', which is abstract or an interface. A message is routed by its runtime type, so this handler would never be called. Handle each concrete message instead.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor InvalidBehavior = new(
         "SNW0011",
         "Behavior type is not valid",

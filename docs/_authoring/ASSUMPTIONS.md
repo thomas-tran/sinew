@@ -112,4 +112,6 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
 - A third round changed these behaviours:
   - A behavior that implements `IBehavior<,>` explicitly is called through the interface, as handlers and hooks already were.
   - A handler or after hook whose result type differs from its message only in nullable annotations or tuple element names matches the message. The generated route then disables warning CS8619, so the difference never surfaces as a warning in code the user cannot edit.
+  - A handler for an abstract class or interface message reports `SNW0004` and gets no route, because routes are found by the runtime type. `SNW0004` is not in the design's analyzer catalog; the code uses its own numbering for `SNW0001`-`SNW0004`.
+  - The MSBuild property `SinewModuleName` replaces the assembly-derived module name (`Add{Name}Module()`), taken whole instead of the last segment, so assemblies that end alike can coexist. It is passed through `buildTransitive/Sinew.props` in the `Sinew` package.
   - `[Use]` of a behavior with a `new()` constraint reports `SNW0012` for a message (or result) without a public parameterless constructor; an assembly-wide behavior is skipped for it.

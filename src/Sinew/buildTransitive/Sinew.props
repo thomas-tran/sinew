@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Lets the source generator read <SinewModuleName> from the consuming project. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SinewModuleName" />
+  </ItemGroup>
+
+</Project>

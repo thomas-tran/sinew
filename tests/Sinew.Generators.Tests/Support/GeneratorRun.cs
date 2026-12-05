@@ -41,10 +41,14 @@ internal sealed class GeneratorRun
     public static GeneratorRun Execute(string source, string assemblyName = "Shop.Orders") =>
         ExecuteAll(assemblyName, source);
 
-    public static GeneratorRun ExecuteAll(string assemblyName, params string[] sources)
+    public static GeneratorRun ExecuteAll(string assemblyName, params string[] sources) =>
+        ExecuteWith(assemblyName, moduleName: null, sources);
+
+    /// <summary>Runs with the <c>SinewModuleName</c> MSBuild property set, as a project file would set it.</summary>
+    public static GeneratorRun ExecuteWith(string assemblyName, string? moduleName, params string[] sources)
     {
         var compilation = CreateCompilation(assemblyName, sources);
-        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        var driver = CreateDriver(moduleName).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         return new GeneratorRun(driver, compilation, output, diagnostics);
     }
 
@@ -62,11 +66,30 @@ internal sealed class GeneratorRun
     public Compilation WithSource(string source) =>
         Input.AddSyntaxTrees(CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)));
 
-    private static CSharpGeneratorDriver CreateDriver() =>
+    private static CSharpGeneratorDriver CreateDriver(string? moduleName = null) =>
         CSharpGeneratorDriver.Create(
             [new SinewGenerator().AsSourceGenerator()],
+            optionsProvider: new BuildProperties(moduleName),
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true),
             parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview));
+
+    private sealed class BuildProperties(string? moduleName) : Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptionsProvider
+    {
+        public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GlobalOptions { get; } = new Options(moduleName);
+
+        public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
+
+        public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
+
+        private sealed class Options(string? moduleName) : Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions
+        {
+            public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value)
+            {
+                value = key == "build_property.SinewModuleName" ? moduleName : null;
+                return value is not null;
+            }
+        }
+    }
 
     private static CSharpCompilation CreateCompilation(string assemblyName, string[] sources) =>
         CSharpCompilation.Create(

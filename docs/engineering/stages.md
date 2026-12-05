@@ -10,7 +10,7 @@ What is built, what is not, and where the code differs from the design. Updated 
 |---|---|
 | Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
-| Source generator | Handler discovery, one generated route per message, module registration, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001`, `SNW0002`, `SNW0003`, `SNW0011`, `SNW0012` |
+| Source generator | Handler discovery, one generated route per message, module registration, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001`, `SNW0002`, `SNW0003`, `SNW0004`, `SNW0011`, `SNW0012` |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
 | Sample | `samples/GettingStarted`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
@@ -19,7 +19,7 @@ What is built, what is not, and where the code differs from the design. Updated 
 ### Not built in stage 1
 
 - `StreamAsync` and stream behaviors.
-- Analyzers `SNW0101`, `SNW0102`, `SNW0201` and the code fixes. Only the five generator diagnostics above exist.
+- Analyzers `SNW0101`, `SNW0102`, `SNW0201` and the code fixes. Only the six generator diagnostics above exist.
 - MediatR compatibility shims (`IRequest<T>`, `ISender`, `IPipelineBehavior<,>`).
 - The validation adapter over `Microsoft.Extensions.Validation`. Validation uses Sinew's own `IValidator<T>`.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
@@ -42,7 +42,7 @@ Found by independent reviews of this stage and not fixed. Each is a gap a user c
 - **Events and base types from other assemblies.** A handler for a base type or interface that lives in another assembly is not attached to events declared there: the generator only sees events declared in, or named by a handler in, its own compilation. No diagnostic is reported.
 - **Concurrent dispatches in one scope share one nesting counter.** Kept on purpose: tracking depth per async flow needs an `AsyncLocal`, which costs an allocation per dispatch and would give back the gain in [Performance](#performance). Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
 - **Result types after hooks.** Result types are compared by symbol, ignoring nullable annotations and tuple element names, but an after hook (`IAfterHandler<,>`) must still be declared on the same result type as its handler.
-- **Generator edge cases.** A behavior's `unmanaged`, `notnull` and `allows ref struct` constraints are not checked (`new()`, `class` and `struct` are); a derived record of a handled message reports `SNW0001`; handlers for abstract or interface messages produce a route nothing can call; the module name is only the last assembly segment, so `A.Core` and `B.Core` collide.
+- **Generator edge cases.** A behavior's `unmanaged`, `notnull` and `allows ref struct` constraints are not checked (`new()`, `class` and `struct` are); a derived record of a handled message reports `SNW0001`; the module name defaults to the last assembly segment, so `A.Core` and `B.Core` collide unless one sets `<SinewModuleName>` (the property reaches the generator through the package's `buildTransitive` props; checked in a generator test and in the package contents, not yet in a real consuming project).
 - **Incremental cache.** Source locations are part of the extracted facts, so adding a line above a handler in the same file re-runs planning and emission for the assembly. The emitted text does not change, so later compilation steps still use the cache.
 - **Parallel publish and exceptions.** Parallel publish throws an `AggregateException` of every failure where sequential throws the original exception. This is the designed behaviour, so catch both when the strategy can change.
 - **Telemetry.** `docs/reference/metrics.md` lists many instruments and tags that are designed but not emitted; the page says which ones stage 1 emits.
@@ -72,8 +72,8 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 
 | Check | Status |
 |---|---|
-| Tests on `net10.0` | Pass (157 tests across three projects) |
-| Tests on `net11.0` | **Not run.** No .NET 11 SDK was installed; the projects add `net11.0` automatically when it is |
+| Tests on `net10.0` | Pass (162 tests across three projects) |
+| Tests on `net11.0` | Pass (the same 162 tests) on SDK 11.0.100 and runtime 11.0.0, run once after the SDK was installed. Not supported yet: no benchmark, Native AOT or CI run on .NET 11, and the support decision is deferred |
 | Native AOT publish and run | Passes on win-x64 with the sample. The Linux job in CI has not run yet |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
 | Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
