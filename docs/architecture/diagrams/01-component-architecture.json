@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Sinew component architecture",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "feature",
+      "type": "backend",
+      "label": "Feature code",
+      "sublabel": "Messages + handlers",
+      "pos": [
+        40,
+        70
+      ],
+      "size": [
+        190,
+        64
+      ]
+    },
+    {
+      "id": "generator",
+      "type": "backend",
+      "label": "Source generator",
+      "sublabel": "Invokers, DI wiring, analyzers",
+      "pos": [
+        370,
+        70
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "governance",
+      "type": "security",
+      "label": "Manifest + CI gate",
+      "sublabel": "Access diff, startup validation",
+      "pos": [
+        700,
+        70
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "entry",
+      "type": "frontend",
+      "label": "Entry adapters",
+      "sublabel": "ASP.NET Core, consumer host, jobs",
+      "pos": [
+        40,
+        264
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "Dispatcher core",
+      "sublabel": "Admit, guard, validate, handle",
+      "brand": "dotnet",
+      "pos": [
+        370,
+        264
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Message store",
+      "sublabel": "Outbox, inbox, receipts, saga state",
+      "pos": [
+        700,
+        264
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "relay",
+      "type": "backend",
+      "label": "Relay",
+      "sublabel": "Signal + sweeper, or CDC",
+      "pos": [
+        1030,
+        264
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "spi",
+      "type": "messagebus",
+      "label": "Transport SPI",
+      "sublabel": "Capabilities + conformance kit",
+      "pos": [
+        715,
+        428
+      ],
+      "size": [
+        200,
+        64
+      ]
+    },
+    {
+      "id": "asb",
+      "type": "messagebus",
+      "label": "Azure Service Bus",
+      "pos": [
+        410,
+        562
+      ],
+      "size": [
+        180,
+        56
+      ]
+    },
+    {
+      "id": "rabbit",
+      "type": "messagebus",
+      "label": "RabbitMQ",
+      "brand": "rabbitmq",
+      "pos": [
+        620,
+        562
+      ],
+      "size": [
+        180,
+        56
+      ]
+    },
+    {
+      "id": "kafka",
+      "type": "messagebus",
+      "label": "Apache Kafka",
+      "brand": "apache-kafka",
+      "pos": [
+        830,
+        562
+      ],
+      "size": [
+        180,
+        56
+      ]
+    },
+    {
+      "id": "local",
+      "type": "messagebus",
+      "label": "In-memory / durable-local",
+      "sublabel": "Tests, single service",
+      "pos": [
+        1040,
+        562
+      ],
+      "size": [
+        180,
+        64
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Build time",
+      "wraps": [
+        "feature",
+        "generator",
+        "governance"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Application process",
+      "wraps": [
+        "entry",
+        "core",
+        "relay",
+        "store"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Transport adapters",
+      "wraps": [
+        "spi",
+        "asb",
+        "rabbit",
+        "kafka",
+        "local"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "feature-generator",
+      "from": "feature",
+      "to": "generator",
+      "label": "compile",
+      "variant": "emphasis"
+    },
+    {
+      "id": "generator-core",
+      "from": "generator",
+      "to": "core",
+      "label": "closed invokers",
+      "variant": "emphasis",
+      "labelDy": 60
+    },
+    {
+      "id": "generator-governance",
+      "from": "generator",
+      "to": "governance",
+      "label": "contract manifest"
+    },
+    {
+      "id": "governance-core",
+      "from": "governance",
+      "to": "core",
+      "label": "validated at startup",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "entry-core",
+      "from": "entry",
+      "to": "core",
+      "label": "message + CallerContext"
+    },
+    {
+      "id": "core-store",
+      "from": "core",
+      "to": "store",
+      "label": "one transaction",
+      "variant": "emphasis"
+    },
+    {
+      "id": "store-relay",
+      "from": "store",
+      "to": "relay",
+      "label": "committed rows",
+      "variant": "emphasis"
+    },
+    {
+      "id": "relay-spi",
+      "from": "relay",
+      "to": "spi",
+      "label": "batched send",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "right"
+    },
+    {
+      "id": "spi-asb",
+      "from": "spi",
+      "to": "asb",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "spi-rabbit",
+      "from": "spi",
+      "to": "rabbit",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "spi-kafka",
+      "from": "spi",
+      "to": "kafka",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "spi-local",
+      "from": "spi",
+      "to": "local",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "spi-entry",
+      "from": "spi",
+      "to": "entry",
+      "label": "deliver to consumer host",
+      "variant": "dashed"
+    }
+  ]
+}

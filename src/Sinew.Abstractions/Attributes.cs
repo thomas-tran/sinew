@@ -1,0 +1,39 @@
+using System;
+
+namespace Sinew;
+
+/// <summary>
+/// Declares who may call a message's route. A message without this attribute is internal: callable only
+/// in-process, and only with an established caller context.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
+public sealed class AccessAttribute : Attribute
+{
+    /// <summary>The authorization policy to evaluate, or <see langword="null"/> for none.</summary>
+    public string? Policy { get; set; }
+
+    /// <summary>The caller kinds allowed. Defaults to <c>User | Service | Workload</c>.</summary>
+    public CallerKinds Callers { get; set; } = CallerKinds.User | CallerKinds.Service | CallerKinds.Workload;
+}
+
+/// <summary>How handlers of one event run.</summary>
+public enum PublishStrategy
+{
+    /// <summary>One after another in a deterministic order, in the caller's scope. The first failure stops the loop.</summary>
+    Sequential = 0,
+
+    /// <summary>Concurrently, each in a child scope with the caller copied. Every handler runs to completion.</summary>
+    Parallel = 1,
+}
+
+/// <summary>Chooses how handlers of this event run. The default is <see cref="PublishStrategy.Sequential"/>.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
+public sealed class PublishStrategyAttribute : Attribute
+{
+    /// <summary>Creates the attribute.</summary>
+    /// <param name="strategy">The strategy for this event type.</param>
+    public PublishStrategyAttribute(PublishStrategy strategy) => Strategy = strategy;
+
+    /// <summary>The strategy for this event type.</summary>
+    public PublishStrategy Strategy { get; }
+}

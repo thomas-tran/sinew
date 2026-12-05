@@ -1,0 +1,262 @@
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Sinew.Generators;
+
+/// <summary>Emits the pipeline of one command or query route as straight-line C# with no reflection.</summary>
+internal static class RouteEmitter
+{
+    private const string Task = "global::System.Threading.Tasks.ValueTask";
+    private const string Ct = "global::System.Threading.CancellationToken";
+    private const string Scope = "global::Sinew.Infrastructure.DispatchScope";
+    private const string Infra = "global::Sinew.Infrastructure";
+
+    public static string Emit(RoutePlan plan)
+    {
+        var m = plan.Message;
+        var w = new SourceWriter();
+        Naming.WriteHeader(w);
+        w.Line("namespace Sinew.Generated;");
+        w.Line();
+        w.Line(Naming.GeneratedCodeAttribute);
+
+        using (w.Block($"internal sealed class {Naming.RouteClass(m.Fqn)} : {Infra}.Route<{m.Fqn}, {m.ResultFqn}>"))
+        {
+            w.Line($"public static readonly {Naming.RouteClass(m.Fqn)} Instance = new();");
+            w.Line();
+            EmitConstructor(w, plan);
+
+            if (plan.Validators.Length > 0)
+            {
+                w.Line();
+                EmitValidation(w, plan);
+            }
+
+            if (plan.Authorizers.Length > 0)
+            {
+                w.Line();
+                EmitAuthorization(w, plan);
+            }
+
+            w.Line();
+            EmitInvokeStage(w, plan);
+            w.Line();
+            EmitHandlerCall(w, plan);
+        }
+
+        return w.ToString();
+    }
+
+    private static void EmitConstructor(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        var kind = m.Kind == MessageKind.Query ? "Query" : "Command";
+        var access = m.Access is null
+            ? $"{Infra}.AccessLevel.Internal, null, global::Sinew.CallerKinds.None"
+            : $"{Infra}.AccessLevel.Protected, {Naming.Literal(m.Access.Policy)}, (global::Sinew.CallerKinds){m.Access.Callers}";
+
+        w.Line($"private {Naming.RouteClass(m.Fqn)}()");
+        w.Line($"    : base(new {Infra}.RouteDescriptor(");
+        w.Line($"        {Naming.Literal(Naming.RouteId(m.Fqn))}, {Infra}.RouteKind.{kind}, {access},");
+        w.Line($"        hasValidation: {Naming.Bool(plan.Validators.Length > 0)}, hasResourceAuthorizer: {Naming.Bool(plan.Authorizers.Length > 0)}))");
+        w.Line("{");
+        w.Line("}");
+    }
+
+    private static void EmitValidation(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        using (w.Block($"protected override async {Task}<global::Sinew.ValidationResult> ValidateAsync({m.Fqn} message, {Scope} scope, {Ct} ct)"))
+        {
+            for (var i = 0; i < plan.Validators.Length; i++)
+            {
+                if (i > 0)
+                {
+                    w.Line("if (!result.IsValid)");
+                    w.Line("{");
+                    w.Line("    return result;");
+                    w.Line("}");
+                    w.Line();
+                }
+
+                var declare = i == 0 ? "var " : string.Empty;
+                w.Line($"{declare}result = await scope.GetRequiredService<{plan.Validators[i]}>().ValidateAsync(message, ct).ConfigureAwait(false);");
+            }
+
+            w.Line("return result;");
+        }
+    }
+
+    private static void EmitAuthorization(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        using (w.Block($"protected override async {Task}<global::Sinew.AuthorizationOutcome> AuthorizeResourceAsync({m.Fqn} message, global::Sinew.ICallerContext caller, {Scope} scope, {Ct} ct)"))
+        {
+            for (var i = 0; i < plan.Authorizers.Length; i++)
+            {
+                w.Line($"var outcome{i} = await scope.GetRequiredService<{plan.Authorizers[i]}>().AuthorizeAsync(message, caller, ct).ConfigureAwait(false);");
+                w.Line($"if (outcome{i} != global::Sinew.AuthorizationOutcome.Allow)");
+                w.Line("{");
+                w.Line($"    return outcome{i};");
+                w.Line("}");
+                w.Line();
+            }
+
+            w.Line("return global::Sinew.AuthorizationOutcome.Allow;");
+        }
+    }
+
+    private static void EmitInvokeStage(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        var signature = $"public override {Task}<{m.ResultFqn}> InvokeStage(int stage, {m.Fqn} message, {Scope} scope, {Ct} ct)";
+
+        if (plan.Behaviors.Length == 0)
+        {
+            w.Line($"{signature} =>");
+            w.Line("    InvokeHandlerAsync(message, scope, ct);");
+            return;
+        }
+
+        w.Line($"{signature} => stage switch");
+        w.Line("{");
+        for (var i = 0; i < plan.Behaviors.Length; i++)
+        {
+            w.Line($"    {i} => scope.GetRequiredService<{plan.Behaviors[i]}>().HandleAsync(message, new global::Sinew.Next<{m.Fqn}, {m.ResultFqn}>(this, scope, {i + 1}), ct),");
+        }
+
+        w.Line("    _ => InvokeHandlerAsync(message, scope, ct),");
+        w.Line("};");
+    }
+
+    private static void EmitHandlerCall(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        var hasHooks = plan.BeforeHooks.Length + plan.AfterHooks.Length + plan.FinallyHooks.Length > 0;
+        var signature = $"{Task}<{m.ResultFqn}> InvokeHandlerAsync({m.Fqn} message, {Scope} scope, {Ct} ct)";
+        var call = $"scope.GetRequiredService<{plan.Handler}>().HandleAsync(message, ct)";
+        var isVoid = m.Kind == MessageKind.CommandWithoutResult;
+
+        if (!hasHooks)
+        {
+            w.Line($"private static {signature} =>");
+            w.Line(isVoid ? $"    {Infra}.RouteSupport.ToUnit({call});" : $"    {call};");
+            return;
+        }
+
+        using (w.Block($"private static async {signature}"))
+        {
+            if (plan.FinallyHooks.Length > 0)
+            {
+                w.Line("global::System.Exception? failure = null;");
+                using (w.Block("try"))
+                {
+                    EmitHookedBody(w, plan, call, isVoid);
+                }
+
+                w.Line("catch (global::System.Exception ex)");
+                w.Line("{");
+                w.Line("    failure = ex;");
+                w.Line("    throw;");
+                w.Line("}");
+                using (w.Block("finally"))
+                {
+                    EmitFinallyHooks(w, plan);
+                }
+            }
+            else
+            {
+                EmitHookedBody(w, plan, call, isVoid);
+            }
+        }
+    }
+
+    private static void EmitHookedBody(SourceWriter w, RoutePlan plan, string call, bool isVoid)
+    {
+        var m = plan.Message;
+        for (var i = 0; i < plan.BeforeHooks.Length; i++)
+        {
+            w.Line($"if ({Infra}.RouteSupport.ShouldStop<{m.ResultFqn}>(await scope.GetRequiredService<{plan.BeforeHooks[i]}>().BeforeAsync(message, ct).ConfigureAwait(false), out var stopped{i}))");
+            w.Line("{");
+            w.Line($"    return stopped{i}!;");
+            w.Line("}");
+            w.Line();
+        }
+
+        if (isVoid)
+        {
+            w.Line($"await {call}.ConfigureAwait(false);");
+            w.Line("var result = default(global::Sinew.Unit);");
+        }
+        else
+        {
+            w.Line($"var result = await {call}.ConfigureAwait(false);");
+        }
+
+        foreach (var hook in plan.AfterHooks)
+        {
+            w.Line($"await scope.GetRequiredService<{hook}>().AfterAsync(message, result, ct).ConfigureAwait(false);");
+        }
+
+        w.Line("return result;");
+    }
+
+    private static void EmitFinallyHooks(SourceWriter w, RoutePlan plan)
+    {
+        var routeId = Naming.Literal(Naming.RouteId(plan.Message.Fqn));
+        foreach (var hook in plan.FinallyHooks)
+        {
+            using (w.Block("try"))
+            {
+                w.Line($"await scope.GetRequiredService<{hook}>().FinallyAsync(message, failure, ct).ConfigureAwait(false);");
+            }
+
+            w.Line("catch (global::System.Exception hookFailure)");
+            w.Line("{");
+            w.Line($"    scope.ReportFinallyHookFailure({routeId}, {Naming.Literal(Naming.RouteId(hook))}, hookFailure);");
+            w.Line("}");
+        }
+    }
+}
+
+internal static class Naming
+{
+    public const string GeneratedCodeAttribute = "[global::System.CodeDom.Compiler.GeneratedCode(\"Sinew.Generators\", \"1.0\")]";
+
+    public static void WriteHeader(SourceWriter w)
+    {
+        w.Line("// <auto-generated>Generated by Sinew.Generators. Changes are lost on rebuild.</auto-generated>");
+        w.Line("#nullable enable");
+        w.Line();
+    }
+
+    public static string RouteId(string fqn) => fqn.Replace("global::", string.Empty);
+
+    public static string RouteClass(string fqn) => Identifier(fqn) + "_Route";
+
+    public static string EventRouteClass(string fqn) => Identifier(fqn) + "_EventRoute";
+
+    public static string Literal(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, quote: true);
+
+    public static string Bool(bool value) => value ? "true" : "false";
+
+    // Injective on valid type names: "." becomes "_" and a literal "_" becomes "__", so N.A_B and N_A.B stay distinct.
+    // Colliding hint names would make AddSource throw and drop every route.
+    private static string Identifier(string fqn)
+    {
+        var builder = new StringBuilder();
+        foreach (var c in RouteId(fqn))
+        {
+            builder.Append(c switch
+            {
+                '.' => "_",
+                '_' => "__",
+                _ when char.IsLetterOrDigit(c) => c.ToString(),
+                _ => $"_{(int)c:x}_",
+            });
+        }
+
+        return builder.ToString();
+    }
+}

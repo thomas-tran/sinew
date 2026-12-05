@@ -1,0 +1,185 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Delivery pipeline",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "frontend": {
+          "label": "People"
+        },
+        "backend": {
+          "label": "Automated job"
+        },
+        "security": {
+          "label": "Gate"
+        },
+        "external": {
+          "label": "Published output"
+        },
+        "database": {
+          "visible": false
+        },
+        "cloud": {
+          "visible": false
+        },
+        "messagebus": {
+          "visible": false
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "pr",
+      "label": "Every pull request"
+    },
+    {
+      "id": "release",
+      "label": "Release (tag on main)"
+    },
+    {
+      "id": "nightly",
+      "label": "Nightly on main"
+    }
+  ],
+  "mainPath": [
+    "build",
+    "gates",
+    "merge",
+    "pack",
+    "approve",
+    "publish"
+  ],
+  "nodes": [
+    {
+      "id": "build",
+      "lane": "pr",
+      "col": 0,
+      "type": "backend",
+      "label": "Build and test",
+      "sublabel": "net10 + net11",
+      "width": 140
+    },
+    {
+      "id": "gates",
+      "lane": "pr",
+      "col": 1,
+      "type": "backend",
+      "label": "Quality gates",
+      "sublabel": "AOT, API, CodeQL",
+      "width": 140
+    },
+    {
+      "id": "merge",
+      "lane": "pr",
+      "col": 2,
+      "type": "security",
+      "label": "Merge queue",
+      "sublabel": "Required checks",
+      "width": 132
+    },
+    {
+      "id": "pack",
+      "lane": "release",
+      "col": 3,
+      "type": "backend",
+      "label": "Tag and pack",
+      "sublabel": "SBOM, provenance",
+      "width": 136
+    },
+    {
+      "id": "approve",
+      "lane": "release",
+      "col": 4,
+      "type": "security",
+      "label": "Approve?",
+      "tag": "decision",
+      "width": 120
+    },
+    {
+      "id": "publish",
+      "lane": "release",
+      "col": 5,
+      "type": "external",
+      "label": "Publish",
+      "sublabel": "NuGet via OIDC",
+      "width": 132
+    },
+    {
+      "id": "nightly",
+      "lane": "nightly",
+      "col": 3,
+      "type": "backend",
+      "label": "Full conformance",
+      "sublabel": "Real clouds",
+      "width": 140
+    },
+    {
+      "id": "deep",
+      "lane": "nightly",
+      "col": 4,
+      "type": "backend",
+      "label": "Deep suites",
+      "sublabel": "Sim, E2E, bench",
+      "width": 136
+    },
+    {
+      "id": "preview",
+      "lane": "nightly",
+      "col": 5,
+      "type": "external",
+      "label": "Nightly feed",
+      "sublabel": "GitHub Packages",
+      "width": 132
+    }
+  ],
+  "edges": [
+    {
+      "from": "build",
+      "to": "gates",
+      "variant": "emphasis"
+    },
+    {
+      "from": "gates",
+      "to": "merge",
+      "variant": "emphasis"
+    },
+    {
+      "from": "merge",
+      "to": "pack",
+      "label": "Release tag",
+      "variant": "emphasis"
+    },
+    {
+      "from": "pack",
+      "to": "approve",
+      "variant": "emphasis"
+    },
+    {
+      "from": "approve",
+      "to": "publish",
+      "label": "Yes",
+      "variant": "emphasis"
+    },
+    {
+      "from": "merge",
+      "to": "nightly",
+      "label": "Each night",
+      "role": "branch"
+    },
+    {
+      "from": "nightly",
+      "to": "deep",
+      "role": "branch"
+    },
+    {
+      "from": "deep",
+      "to": "preview",
+      "role": "branch"
+    }
+  ]
+}

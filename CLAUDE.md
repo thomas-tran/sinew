@@ -1,0 +1,118 @@
+# Sinew: instructions for Claude Code
+
+Sinew is a .NET 10 and .NET 11 library for dispatch and durable, governed messaging. It replaces MediatR-style in-process dispatch, adds a transactional outbox, sagas and pluggable transports, and is built for Native AOT. The design is complete; code is delivered in stages (see `docs/engineering/stages.md`). Read the design before changing behaviour.
+
+## Where things are
+
+| Need | Location |
+|---|---|
+| Design decisions, NFRs, ADRs | `docs/architecture/Sinew-Architecture.md` (source of truth) |
+| Canonical public API names | `docs/_authoring/API.md` |
+| Per-component design (algorithms, invariants, failure analysis) | `docs/design/*.md` |
+| Roadmap, repo layout, pipeline, NuGet plan | `docs/architecture/Sinew-Implementation-Plan.md` |
+| What is built vs deferred | `docs/engineering/stages.md` |
+| Test strategy and plan | `docs/design/testing-strategy.md`, `docs/engineering/test-plan-stage-1.md` |
+| Writer decisions awaiting review | `docs/_authoring/ASSUMPTIONS.md` (proposals, not decisions) |
+
+If code and design disagree, stop and say so. Fix the design document or the code deliberately; never let them drift silently.
+
+## Commands
+
+```powershell
+dotnet restore
+dotnet build -c Release
+dotnet test -c Release                       # all tests; allocation gates only run in Release
+dotnet test -c Release --filter-trait "Category=Property"
+dotnet pack -c Release -o artifacts          # runs package validation and public API checks
+dotnet run -c Release --project benchmarks/Sinew.Benchmarks -- --filter "*Dispatch*"
+npm --prefix docs ci; npm --prefix docs run build    # documentation site
+```
+
+- The SDK is pinned by `global.json` (`rollForward: latestMajor`). With only the .NET 10 SDK installed, projects build for `net10.0` only. With the .NET 11 SDK installed they build `net10.0` and `net11.0`. CI has both. Never claim `net11.0` was tested unless the .NET 11 SDK was present.
+- `dotnet test` uses the Microsoft.Testing.Platform runner (xUnit v3).
+
+## Engineering standards (principal engineer)
+
+Work like the owner of a library thousands of services will depend on.
+
+1. **Design first, then code.** For any non-trivial change, state the invariant it protects and the failure it prevents. Check the relevant `docs/design` page. Record a new decision as an ADR in the architecture document, not in a code comment.
+2. **Public API is a contract.** Every public type is tracked by `PublicAPI.*.txt`. Adding a member is a deliberate act. Prefer `internal`; use `[EditorBrowsable(Never)]` only for generator-facing types, and say why. Do not ship stubs: a feature that is not implemented has no public member.
+3. **No reflection in the dispatch path.** Handler discovery, registration and routes come from the source generator. Anything else must be trim- and AOT-safe (`IsAotCompatible`). A new `IL2xxx` or `IL3xxx` warning is a bug, never a suppression, unless justified in a comment that names the guarantee.
+4. **Hot paths allocate nothing.** The local dispatch path with no behaviors completes synchronously with 0 B allocated. Use `ValueTask`, structs for continuations, `TagList` for metrics. A regression fails the allocation gate.
+5. **Fail closed.** Missing policy evaluator, unknown caller kind or unresolved route denies or fails; it never allows. Expected failures are values (`TrySendAsync`); unexpected ones are exceptions and are never swallowed.
+6. **Cancellation and time.** Every async API takes `CancellationToken ct` last. Never block on async code. Use `TimeProvider`, never `DateTime.UtcNow`, so tests control time.
+7. **Concurrency is designed, not hoped for.** Shared mutable state is rare and documented. State what each lock, `Interlocked` or concurrent collection protects.
+8. **Errors are actionable.** Exception messages say what happened, why, and what to do. Diagnostics use stable IDs (`SNW####`).
+9. **Observability is part of the feature.** New behaviour adds a metric or activity tag. Names are lowercase dotted (`sinew.*`), documented in `docs/reference/metrics.md`, and low cardinality (never message IDs).
+10. **Security.** No secrets or personal data in logs, exceptions or metrics. Validate at boundaries. No new dependency without checking its licence, maintenance and AOT story.
+11. **Small, reviewable changes.** One concern per pull request. Do not refactor unrelated code. Update the docs page that describes the behaviour in the same change.
+
+## Clean code
+
+- **SOLID, DRY, KISS.** One reason to change per class (access guard, telemetry, route table and dispatcher are separate types). Depend on interfaces at boundaries (`IDispatcher`, `IAccessPolicyEvaluator`), not on concrete types. Extract a helper the second time code repeats, not the first. Choose the simplest design that meets the invariants; no speculative extension points.
+- **Small methods with intention-revealing names.** A pipeline stage is one method; if a method needs a comment to explain what it does, rename or split it.
+- **Comments say why, never what.** Keep XML docs on public API (they are the reference). Inside code, comment only a non-obvious constraint, invariant, or trade-off (for example why a struct, why no `async`). Delete comments that restate code or describe history; fix or remove a comment in the same change that makes it stale. No commented-out code and no TODO without an issue link.
+
+## QA standards (principal QA lead)
+
+A feature is not done until its failure modes are tested, not only its happy path.
+
+1. **Pyramid.** Many fast unit tests, fewer integration tests (real DI, real generator output), few end-to-end and AOT tests. Every layer runs in CI; the strategy is in `docs/design/testing-strategy.md`.
+2. **Test the contract, not the implementation.** Assert observable behaviour: results, failures, ordering, emitted telemetry, allocation counts. Do not assert private structure.
+3. **Every bug gets a regression test first.** Write the failing test, then the fix.
+4. **Deterministic always.** No `Thread.Sleep`, no real clocks, no network in unit tests. Use `FakeTimeProvider`, explicit synchronization (`TaskCompletionSource`, `SemaphoreSlim`) and fixed seeds. A flaky test is a defect: quarantine it with an issue link within a day, never retry it into green.
+5. **Cover failure and boundary cases:** cancellation (before, during, after), timeouts, nested depth limit, exceptions at each stage, multiple handlers failing, empty and null inputs, reentrancy, disposal.
+6. **Property tests** (CsCheck, fixed seeds in CI) for invariants: stage order, hook ordering, "failure never reaches the handler", behavior order is a total order.
+7. **Generator tests** have three parts: a snapshot of emitted code for representative inputs, an incremental caching test (second run with an unrelated edit reports `Cached` or `Unchanged` for every step), and a compile-and-run test of the output. Every diagnostic has a positive and a negative test.
+8. **Allocation gates** run in `Release` only and fail on any allocation on the documented zero-allocation paths.
+9. **Both target frameworks.** Tests run on `net10.0` and `net11.0` in CI. Do not write tests that depend on one runtime's behaviour without a trait and a reason.
+10. **Coverage is a floor, not a goal.** Line coverage 90% and branch coverage 85% on `src/Sinew*`, excluding generated code. Mutation testing (Stryker.NET) on the core is planned, not set up yet; until then coverage alone does not prove the assertions are strong.
+11. **Test names say the behaviour:** `Send_when_caller_kind_not_allowed_returns_Denied`. One logical assertion per test. Arrange with helpers, not shared mutable fixtures.
+12. **Trust but verify the environment:** report what was run and what was not (for example "`net11.0` not run: SDK not installed").
+
+## .NET 10/11 conventions
+
+- Target `net10.0` (LTS) and `net11.0` (STS). `Sinew.Abstractions` also targets `netstandard2.0` for message interfaces and attributes only. One public API on every target; package validation enforces it.
+- C# 14 on the .NET 10 SDK. Generated code uses only C# 14 features. `Nullable` enabled everywhere; no `!` without a comment. `ImplicitUsings` is off in `src/`.
+- Central package management (`Directory.Packages.props`). `Microsoft.Extensions.*` use 10.x on `net10.0` and 11.x on `net11.0`. Reference `*.Abstractions` packages only from library code.
+- The source generator targets `netstandard2.0`, references `Microsoft.CodeAnalysis.CSharp` 5.0.x (the Roslyn in the .NET 10 SDK, so it loads in both SDKs), is incremental, and carries only value-equatable models (never `ISymbol`, `Compilation` or syntax nodes) through the pipeline.
+- Use `Guid.CreateVersion7()`, `TimeProvider`, `FrozenDictionary`, `SearchValues`, `LoggerMessage` source generation, `IMeterFactory` (not static meters), a single static `ActivitySource` named `Sinew`.
+- Library code uses `ConfigureAwait(false)`; analyzer CA2007 is an error under `src/`.
+- DI: `Add*` extension methods return `IServiceCollection`, never call `BuildServiceProvider`, never register transient `IDisposable`, avoid captive dependencies. Scope validation is on in tests.
+- Prefer `IsAotCompatible` + a published AOT sample over reasoning about trimming. Check `IL2026`, `IL3050` first when something breaks in AOT.
+
+## Naming
+
+- The library is **Sinew**. Namespaces `Sinew.*`, packages `Sinew.*`, CLI `dotnet sinew`, config section `Sinew`, metrics `sinew.*`, database schema `sinew`, analyzer IDs `SNW####`. The old name "IntentDispatch" must not appear in new code or docs.
+- Scenario for examples and tests: the e-commerce platform (`PlaceOrder`, `OrderPlaced`, `GetProduct`, ...). No marketing language in docs; state limits honestly.
+
+## Definition of done
+
+1. Behaviour matches `docs/design`, or the design is updated in the same change.
+2. Tests: unit, failure cases, and (where relevant) generator, allocation, AOT. All green on every target that was available.
+3. `dotnet build -c Release` has zero warnings. Public API files updated and reviewed.
+4. Docs page updated; sample compiles; `docs/_authoring/ASSUMPTIONS.md` updated if a decision was assumed.
+5. The change description says what was verified and what was not.
+
+## Git
+
+- Branch from `main`; one concern per branch (`feat/...`, `fix/...`, `docs/...`). Never commit directly to `main`.
+- Conventional commit subjects (`feat:`, `fix:`, `docs:`, `test:`, `build:`, `ci:`, `refactor:`). The body explains why.
+- Do not push, tag or publish packages unless asked. Releases are tags created by a maintainer; publishing runs only in `.github/workflows/release.yml`, in the `nuget` environment that requires a reviewer; the API key is an environment secret. Never add API keys or secrets to the repository.
+- Pin GitHub Actions to full commit SHAs with the version in a comment.
+
+## Do not
+
+- Do not scan assemblies, call `MakeGenericType`, or use `Activator`/`Expression` compilation on the dispatch path.
+- Do not add `Thread.Sleep`, `Task.Delay` in tests for synchronization, or `GC.Collect` to make a test pass.
+- Do not use FluentAssertions 8 or later (commercial licence) or MediatR 13 or later (RPL/commercial; benchmarks baseline MediatR 12.5.0, Apache-2.0).
+- Do not suppress warnings to get a green build. Fix the cause or document the exception next to the suppression.
+- Do not implement deferred features (messaging, outbox, transports, stores) in stage 1 code paths, and do not leave public stubs for them.
+
+## Acknowledgements and further guidance
+
+The engineering and QA standards above were shaped with guidance from the Anthropic engineering plugins (architecture, system design, testing strategy, code review) and the Microsoft Learn documentation for .NET. Public references worth reading when working here, none of which are vendored into this repository:
+
+- [dotnet/skills](https://github.com/dotnet/skills): .NET team skills for coding agents.
+- [Principal engineer architect skill](https://mcpmarket.com/tools/skills/principal-engineer-architect): a published skill for architecture-level review.
+- [.NET library guidance](https://learn.microsoft.com/dotnet/standard/library-guidance/): API design, versioning, nullable and AOT guidance.

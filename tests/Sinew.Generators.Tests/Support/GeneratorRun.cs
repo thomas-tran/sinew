@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Sinew.Generators.Tests.Support;
+
+/// <summary>Runs the real generator over a source snippet and exposes what it produced.</summary>
+internal sealed class GeneratorRun
+{
+    private static readonly ImmutableArray<MetadataReference> References = LoadReferences();
+
+    private GeneratorRun(GeneratorDriver driver, Compilation input, Compilation output, ImmutableArray<Diagnostic> diagnostics)
+    {
+        Driver = driver;
+        Input = input;
+        Output = output;
+        Diagnostics = diagnostics;
+    }
+
+    public GeneratorDriver Driver { get; }
+
+    public Compilation Input { get; }
+
+    public Compilation Output { get; }
+
+    public ImmutableArray<Diagnostic> Diagnostics { get; }
+
+    public GeneratorDriverRunResult Result => Driver.GetRunResult();
+
+    /// <summary>Errors of the compilation with the generated code added. Empty means the emitted code compiles.</summary>
+    public ImmutableArray<Diagnostic> CompilationErrors =>
+        [.. Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+    public static GeneratorRun Execute(string source, string assemblyName = "Shop.Orders") =>
+        ExecuteAll(assemblyName, source);
+
+    public static GeneratorRun ExecuteAll(string assemblyName, params string[] sources)
+    {
+        var compilation = CreateCompilation(assemblyName, sources);
+        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        return new GeneratorRun(driver, compilation, output, diagnostics);
+    }
+
+    /// <summary>Applies an edit and runs the same driver again, which is what the IDE does on every keystroke.</summary>
+    public GeneratorRun Edit(Func<Compilation, Compilation> change)
+    {
+        var edited = change(Input);
+        var driver = Driver.RunGeneratorsAndUpdateCompilation(edited, out var output, out var diagnostics);
+        return new GeneratorRun(driver, edited, output, diagnostics);
+    }
+
+    public string GeneratedSource(string hintNameEnd) =>
+        Result.Results[0].GeneratedSources.Single(s => s.HintName.EndsWith(hintNameEnd, StringComparison.Ordinal)).SourceText.ToString();
+
+    public Compilation WithSource(string source) =>
+        Input.AddSyntaxTrees(CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)));
+
+    private static CSharpGeneratorDriver CreateDriver() =>
+        CSharpGeneratorDriver.Create(
+            [new SinewGenerator().AsSourceGenerator()],
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true),
+            parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview));
+
+    private static CSharpCompilation CreateCompilation(string assemblyName, string[] sources) =>
+        CSharpCompilation.Create(
+            assemblyName,
+            sources.Select(source => CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview))),
+            References,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    private static ImmutableArray<MetadataReference> LoadReferences()
+    {
+        var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(System.IO.Path.PathSeparator);
+        var own = new[]
+        {
+            typeof(IMessage).Assembly.Location,
+            typeof(ServiceCollectionExtensions).Assembly.Location,
+            typeof(IServiceCollection).Assembly.Location,
+            typeof(Microsoft.Extensions.Logging.ILogger).Assembly.Location,
+        };
+
+        return [.. platform.Concat(own).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => MetadataReference.CreateFromFile(path))];
+    }
+}

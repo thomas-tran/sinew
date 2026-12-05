@@ -1,0 +1,16 @@
+name: Feature request
+description: Propose a change. Check docs/engineering/stages.md first, because many features are designed but not built yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and why the current API does not allow it.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The API or behaviour you have in mind, and the alternatives you considered.
