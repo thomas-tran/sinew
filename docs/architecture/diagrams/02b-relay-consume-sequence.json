@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Place order: relay and inventory consume",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1080, 600]
+  },
+  "participants": [
+    { "id": "relay", "type": "backend", "label": "Relay" },
+    { "id": "ordersdb", "type": "database", "label": "Orders DB", "sublabel": "outbox" },
+    { "id": "kafka", "type": "messagebus", "label": "Kafka", "sublabel": "orders topic", "brand": "apache-kafka" },
+    { "id": "inventory", "type": "backend", "label": "Inventory service", "sublabel": "consumer host" },
+    { "id": "inventorydb", "type": "database", "label": "Inventory DB", "sublabel": "stock + checkpoint" }
+  ],
+  "segments": [
+    { "from": 150, "to": 386, "label": "Relay" },
+    { "from": 398, "to": 508, "label": "Consume" }
+  ],
+  "messages": [
+    { "from": "relay", "to": "ordersdb", "y": 180, "label": "claim batch (lease + fence token)", "variant": "default" },
+    { "from": "relay", "to": "kafka", "y": 224, "label": "produce batch, key = OrderId", "variant": "dashed" },
+    { "from": "kafka", "to": "relay", "y": 268, "label": "broker ack", "variant": "return" },
+    { "from": "relay", "to": "ordersdb", "y": 312, "label": "mark sent (fenced)", "variant": "emphasis" },
+    { "from": "kafka", "to": "inventory", "y": 420, "label": "deliver OrderPlaced batch", "variant": "dashed" },
+    { "from": "inventory", "to": "inventorydb", "y": 462, "label": "reserve stock + offset checkpoint, one commit", "variant": "emphasis" },
+    { "from": "inventory", "to": "kafka", "y": 504, "label": "commit offset", "variant": "return" }
+  ]
+}

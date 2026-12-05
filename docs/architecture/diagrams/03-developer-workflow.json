@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Developer path: add a feature",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "all",
+      "entries": {
+        "frontend": { "label": "You write" },
+        "backend": { "label": "Framework does" },
+        "security": { "label": "Decision" },
+        "database": { "visible": false },
+        "cloud": { "visible": false },
+        "messagebus": { "visible": false },
+        "external": { "visible": false }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "Main path" },
+    { "id": "side", "label": "Only when exposed" }
+  ],
+  "mainPath": ["define", "handler", "build", "exposed", "send", "ship"],
+  "nodes": [
+    { "id": "define", "lane": "main", "col": 0, "type": "frontend", "label": "Define message", "sublabel": "record : ICommand<T>", "width": 132 },
+    { "id": "handler", "lane": "main", "col": 1, "type": "frontend", "label": "Write handler", "sublabel": "ICommandHandler<,>", "width": 132 },
+    { "id": "build", "lane": "main", "col": 2, "type": "backend", "label": "Build", "sublabel": "Generator + analyzers", "width": 132 },
+    { "id": "exposed", "lane": "main", "col": 3, "type": "security", "label": "Exposed outside process?", "tag": "decision", "width": 220 },
+    { "id": "send", "lane": "main", "col": 4, "type": "frontend", "label": "Call SendAsync", "sublabel": "Internal by default", "width": 132 },
+    { "id": "ship", "lane": "main", "col": 5, "type": "backend", "label": "Test and ship", "sublabel": "Harness + CI manifest diff", "width": 160 },
+    { "id": "expose", "lane": "side", "col": 4, "type": "frontend", "label": "Declare access", "sublabel": "[Access] + MapCommand", "width": 148 }
+  ],
+  "edges": [
+    { "from": "define", "to": "handler", "variant": "emphasis" },
+    { "from": "handler", "to": "build", "variant": "emphasis" },
+    { "from": "build", "to": "exposed", "variant": "emphasis" },
+    { "from": "exposed", "to": "send", "label": "No", "variant": "emphasis" },
+    { "from": "send", "to": "ship", "variant": "emphasis" },
+    { "from": "exposed", "to": "expose", "label": "Yes", "role": "branch" },
+    { "from": "expose", "to": "ship", "role": "branch" }
+  ]
+}

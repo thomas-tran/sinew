@@ -1,0 +1,117 @@
+# API and behaviour additions made while writing the docs
+
+Writers added these beyond the architecture document. Review before treating them as decided.
+
+## Writer B (configuration, messages, handlers)
+- Config sections `Serialization`, `Consumers`, `Startup`; `SinewConfigurationException`; route `.Codec()`, `o.Codecs.Add*()`; MSBuild `<SinewManifestBaseline>`.
+- `IUpcaster<TFrom,TTo>`; fault messages named `<name>.fault` for `Fault<T>`.
+- `[assembly: SinewModule]`; `IPureCommandHandler<,>`, `Handled.Empty`; `DispatchException`; `HandlerTimeoutException`.
+- `[Order(n)]` for hooks and sequential event handlers; `o.Events.DefaultPublishStrategy`, `UsePublisher<T>()`, `[PublishStrategy(Publisher = ...)]`; `EventHandlerExecutor.InvokeInNewScopeAsync`.
+- `ValidationResult.Valid` / `Invalid(...)`.
+- `o.Errors.ForAll()`, `.On<T>(predicate)`, `Backoff.Fixed/Linear/WithMaxDelay`, `IErrorAction`, `ErrorDecision`.
+- Test host: `host.PublishAsync`, `StreamAsync`, `TrySendAsync`, `Services`.
+- Behaviours: default durable error policy `ThenSchedule(5, exponential 1 s, jitter)` then `Quarantine`; parallel publish uses a child scope per handler outside the unit of work; failed batches are bisected to isolate the poison message; `MapStream` takes a POST body and writes an `event: error` frame on failure after the first item; `[Retry(n)]` = scheduled retry on message routes, inline retry on local routes.
+
+Conflicts fixed in the architecture doc: `order:` named argument; `Requeue()` added to error actions; provider names case-insensitive (`RabbitMq`); `TransportCapabilities` and `ITransport` aligned with API.md; `CircuitBreaker` clarified as a listener setting.
+
+## Writer A (introduction, migration)
+- `o.UseMediatRCompatibility(cfg => ...)` (keeps MediatR behavior registration order); `o.Events.DefaultPublishStrategy` (writer B used `o.Events.DefaultPublishStrategy`: unify in review).
+- Parallel publish throws `AggregateException` only when more than one handler fails.
+- A failing local `IEvent` handler rolls back the unit of work; isolation applies only to outbox-fed handlers.
+- `IDispatcher` scoped; handlers transient from the caller's scope; lower `order:` runs outermost.
+- `modelBuilder.AddSinewTables()`, `TestHost.Services`, Aspire `.WithSinew()`.
+- `MapQuery` maps a `null` result to 404.
+- Interop: `t.Envelope(EnvelopeFormat.MassTransit|NServiceBus, map => map.Map<T>(...))`; `Sinew.Interop.Wolverine` with `t.UseWolverineBridge()`.
+
+Conflicts fixed: pure handlers use `IPureCommandHandler<,>`; MapCommand returns 200 with the result (204 no result, 202 remote command); compat behavior ordering clarified; closed message hierarchies defined for .NET 10.
+
+## Writer C (messaging, sagas, workflows)
+- `DispatchException` (`Failure`, `Problem`); route `.Destination(name)`; route patterns (`*` one segment, `#` many, most specific wins).
+- `o.Ordering.MaxActiveKeys`, `MaxWaitingMessages`, `Overflow` (`OrderingOverflow.Pause|Park`), `DrainTimeout`.
+- `o.Scheduling.NativeHandoffWindow`; recurring `Overlap.Allow`, `Missed.Skip`; six-field UTC cron; CLI `schedule pause|resume|trigger`.
+- `[LocalQueue(Capacity)]`, durable by default; `[Saga(Retention)]` default 7 days.
+- `o.Workflows.UseTemporal|UseDurableTask|UseDaprWorkflow`, `Start<,>`, `Signal<,>`; test host `host.Workflows`.
+- SNS/Pub/Sub attributes `topic`, `topic_<placeholder>`.
+- Behaviours: best-effort messages held until commit; broadcasts staged through the outbox; an integration event never reaches its own service's handlers inline; `Complete` on a tombstone is a no-op; expired `RequestAsync` requests are dropped, not quarantined.
+
+Conflicts fixed: checkout saga guards (timeout after Confirmed, late StockReserved, release overtaking reservation) moved into the architecture doc; cart reminder cancel is atomic only with a shared store; `[Access]` default now includes `Workload`; saga concurrency claim limited to one listener; `NotFound(TMessage, SagaNotFoundContext)` can emit compensations; broadcast analyzer is SNW0003.
+
+## Writer E (transports, cloud)
+- Config: `Sinew:ServiceName`; transport keys `AutoProvision`, `MaxMessageBytes`, `ScheduleHandOffWindow` (5 min), `MaxLeaseRenewal` (30 min); provider keys (Kafka `ConsumerMode`, `Sasl.TokenProvider`; SQS `Region`, `ServiceUrl`, `QueueType`; Pub/Sub `ProjectId`, `EmulatorHost`, `Scheduling: CloudTasks`; Service Bus `Tier`, `Sessions`); sections `ClaimCheck`, `Encryption`.
+- `UseAmazonSqs(Action)`, `UseGooglePubSub(Action)`, `UseDapr(component)`, `UseDurableLocal()`, Aspire `WithSinewTopology()`, `TransportConformanceTests<TFixture>`; ActivitySource/Meter name `Sinew`.
+- Default physical names: events `<family>`, commands `<family>-commands`, one subscription per service, shards `-NN`.
+- Behaviours: broker DLQ messages are read back into quarantine; Event Hubs checkpoints in the service database; database queues order per key.
+
+Conflicts fixed: adapter lists in sections 4, 7.5 and 15.6 include SQS/SNS, Pub/Sub and database queues, MQTT marked deferred, native count corrected to 10; SNS and Pub/Sub rows added to the 7.9 topic table; MSK has no share-group DLQ; `payments` queue uses `.Destination`; `bicep`, `hcl`, `text` fences allowed. (TransportCapabilities, `RabbitMq` and `Requeue` were already fixed.)
+
+## Writer F (HTTP, security, AI, hyperscale, testing, operations, reference)
+- HTTP: `.Created(location)`, `.Accepted()` (writer used `.Ok()`; changed), optional `method:`, `Idempotent-Replayed` response header.
+- Security and AI: `AuthorizationOutcome.Allow|Deny|NotFound`, `ICallerContextAccessor`, `IAuditSink`, `[Audited]`, `o.Encryption`, `IKeyProvider`, `o.AI`, `[TokenBudget]`, `UseModelRateLimit()`, `UseTokenBudget()`, `AddTokenExchange()`.
+- Scale: `o.Admission`, `Burst`, `o.Cells` with `ICellRouter`, `.Shared()`.
+- Hosting and tooling: `IServerlessConsumer`, `IOutboxSweeper`, `o.Module`, `MapSinewAdmin`; CLI `--fail-on`, `--format`, `--current`.
+- Testing: `host.Saga<T>`, `host.Logs`, `host.Keys`, `host.Admission`, `TestHost.StartAsync(services, configure)`.
+- Packages: `Sinew.Azure|Aws|GoogleCloud` (unified to `Sinew.Cloud.*`), `Sinew.Testing.Conformance`; analyzer SNW0203.
+- Metrics naming scheme in reference/metrics.md is canonical (`sinew.admission.rejected`, `sinew.cdc.lag`, `sinew.ordering.parked_keys`).
+- `[PersonalData]` shares its simple name with ASP.NET Core Identity's attribute; the encryption page documents the alias workaround. Consider renaming before 1.0.
+
+Conflicts fixed: commands default to 200 with the result (204 no result, 202 remote; `.Accepted()` opt-in), overriding the writer's 202 default; SNW0101 scoped to HTTP, gRPC and MCP with implicit Workload access for transport routes; section 14 lists Pub/Sub, durable-local, the conformance kit and all CLI commands. SNW0204 is in 6.8 and TransportCapabilities was already aligned. Pending: align design-page metric names with reference/metrics.md.
+
+## Writer D (durability, stores, multi-tenancy)
+- Config: `o.Relay(...)` (`LeaseDuration`, `SweepInterval`, `Shards`, `MaxBackoff`, `Cdc:PollDelay|SlotName|PublicationName|CaptureInstance`); store `Schema`, `Migrations`; `UnitOfWork:TransactionalCommandsByDefault`; `Idempotency:ConcurrentWait|RequireKey`; `Dedupe:RetentionCheck`; `Quarantine:*`; `o.ClaimCheck(...)`; `Tenancy:*`, `t.Fairness(...)`.
+- Store units of work: `IPostgreSqlUnitOfWork`, `ISqlServerUnitOfWork`, `ICosmosUnitOfWork.BatchFor(PartitionKey)`, `IDynamoDbUnitOfWork.Add(TransactWriteItem)`; EF `Enlist<T>()`, `PerTenant(...)`, `modelBuilder.AddSinewTables()` (unified); `StoreTransactionLimitException`, `MessageTooLargeException`.
+- Operations: `IQuarantineOperations`, `MapQuarantineEndpoints`, `QuarantineReason`, four `Sinew.Quarantine.*` policies; `IConsumerOperations.ReplayAsync(ReplayOptions)`.
+- Tenancy: `TenantDescriptor`, `TenantStatus`, `TenantSource.Custom<T>`; CLI `--tenant`, `--all-tenants`, `--endpoint`, `--rate`, `--dry-run`; `TenantIsolationTests<T>`.
+- Design decisions: a `scheduled` table; SQL Server outbox clustered on a `bigint` sequence (SQL Server does not sort UUIDv7 by time); Cosmos DB and DynamoDB stores are CDC-only; database-per-tenant routes use the inbox, not offset checkpoints.
+
+Conflicts fixed: MongoDB and SQLite marked deferred in 7.6, section 14 and Appendix A. TransportCapabilities, CLI list and `Requeue` were already fixed. Pending: align store table names with design/message-store-schema.
+
+## Writer H (design runtime)
+- SPI: `SendBatchException`, `SettlementDecision.Deferred`, `IPartitionAwareSink`, descriptor and enum types.
+- `ISagaStore`/`SagaRecord`, `[Saga(Supersedes)]`, `ITenantCatalog` shape, `IAuditSink`, `ScheduledMessageId` carries a store ID, `Missed.RunAll`, package `Sinew.Conformance` (unified to `Sinew.Testing.Conformance`).
+- Relay: a new owner takes over rows claimed under an older fencing token; senders keep per-key order within a batch; unkeyed rows are sent right after commit by the writing instance; resharding pauses briefly so keys never reorder.
+- Consumer host: striped offset checkpoints with merge-only updates; failed batches split in half to isolate the poison message.
+- Retry rows are polled by the partition owner, not sent through the broker; tenants spread across databases use inbox dedupe; tenant moves wait out the catalog cache lifetime before copying.
+- 429 for rate limits; specific admission thresholds; config defaults and `sinew.*` metric names (reconcile with reference/metrics).
+- Numbers added: Pub/Sub 10 MB, Event Hubs 1 MB, PostgreSQL slot defaults of 10, DynamoDB Streams 24 h, KMS 7 to 30 day deletion window.
+
+Conflicts fixed: CheckoutSaga declares `StartedBy`; saga NotFound retries for `Sagas:NotFoundRetryWindow` (2 min) before quarantine, now in the architecture doc and saga guide. TransportCapabilities was already aligned. Pending: store column names against design/message-store-schema.
+
+## Writer G (design core)
+- `Next<TMessage, TResult>` is a struct; behaviors call `next.InvokeAsync(message, ct)` (guide samples updated). Stream behaviors keep a `Func` delegate.
+- `SendAsync<TResult>` routes through a slot keyed by result type; the generator emits its own System.Text.Json metadata and request delegates (generators cannot see each other's output); a user-written context is the escape hatch.
+- Analyzer IDs SNW0010 to SNW0015, SNW9000, SNW91xx for deprecations.
+- Idempotency receipts partitioned by expiry day, so a per-key database lock (not a unique index) enforces one execution; inbox as a fixed ring of daily slots keyed from the UUIDv7 timestamp; PostgreSQL sequence `CACHE 1`; SQL Server IDs as `binary(16)`.
+- Envelope: 10-attribute budget for SQS, compact binary layout, XxHash128 payload hash; `originsub` extension; `DispatchFailedException`, `IAuditSink`.
+- Parallel publish runs as Sequential inside a unit of work.
+- Limits added: Cosmos DB 2 MB items, DynamoDB 400 KB items and 24 h stream retention, RabbitMQ 16 MiB default message size, Pub/Sub attribute limits.
+
+Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `netstandard2.0` target holds message interfaces and attributes only; removing an optional property is Review (manifest) and not a new version (messages guide); trace context removed from encryption associated data. SNS 256 KiB default, configurable to 1 MiB, was checked in the earlier fact-check pass.
+
+## Implementation, stage 1 (decisions taken while building; review against the design)
+- Routes are found by the runtime type of the message in a `FrozenDictionary<Type, Route>`, not by a slot keyed by result type. Events are routed the same way; a handler for an interface or base type is attached to every concrete event that implements it.
+- Added public contracts not in the API sheet: `IAccessPolicyEvaluator`, `AccessDecision`, `IResourceAuthorizer<T>`, `AuthorizationOutcome`, `IValidator<T>`, `ValidationResult`, `ICallerContextAccessor`, `SinewOptions` (`MaxNestingDepth` 16, `DefaultPublishStrategy`), and `TrySendAsync` overloads for commands without a result and for queries.
+- Module registration is explicit: each project gets a generated `Add{Assembly last segment}Module()`. The generated `AddSinew()` that calls the modules of every referenced project is not built; the getting-started page describes it as if it were.
+- Only `CallerContext.System(reason)` is public. Non-system callers are created by entry adapters through `InternalsVisibleTo`; stage 1 has no adapter, so applications cannot yet create a user caller outside tests (`Sinew.Testing.TestCaller`).
+- Sequential event strategy runs handlers in fully-qualified-name order and stops at the first failure. Parallel runs each handler in a child scope with the caller copied and throws an `AggregateException` of all failures.
+- A failing finally hook is logged and does not change the result. Finally hooks receive the exception of the handler or of a failing before hook.
+- A handler exception becomes the `unhandled-exception` error only in `TrySendAsync`. `SendAsync` lets it propagate, and cancellation is never mapped.
+- Metric `sinew.dispatch.duration` and the dispatch activity carry the tags `sinew.route` and `sinew.outcome`; the activity source is `Sinew`. The meter comes from `IMeterFactory` when registered. A caller that cancels is tagged `cancelled`, and a dispatch with no route is recorded under the message type with outcome `not_found`.
+- Source link is switched off because the repository uses the SHA-256 object format, which the SourceLink GitHub task does not accept.
+- An independent review changed these behaviours: an evaluator's `Reason` is never returned to callers (the code is always `policy-denied`); `AuthorizationOutcome.Deny` is the zero value so an uninitialised outcome denies; an undefined `CallerKind` is denied; `ICallerContextAccessor.Set` treats claims and deadline as part of the identity; a token that is already cancelled stops a dispatch before any work.
+- Validators, resource authorizers and hooks written for a base type or interface (including a plain `IMessage` interface) apply to every message that has it, the same rule events use. A type that implements a Sinew contract but is private, protected or generic is reported as `SNW0003` instead of being skipped.
+- Each module generates its own route for an event, so one event may have several routes. The dispatcher runs them one after another in registration order and stops at the first failure.
+- Generated type and file names escape `_` as `__` and `.` as `_`, so names that differ only in separators stay distinct.
+- The Native AOT sample overrides the SDK-bundled ILCompiler version (10.0.9, which carries CVE-2026-111497) with 10.0.15. Remove the override when the installed SDK bundles a patched version.
+- A second review round changed these behaviours:
+  - Publishing an event requires a caller even when no handler exists, so a missing caller shows up in development rather than only once a handler is added.
+  - `[Access]` on an event type applies to its route; before, it was ignored and any caller kind could publish.
+  - Finally hooks receive `CancellationToken.None`, because cleanup that runs with an already-cancelled token cannot do its work.
+  - `HookResult.Stop(null)` is accepted on a command that returns nothing.
+  - A handler, validator, authorizer or hook that implements its contract only explicitly is called through the interface instead of producing code that does not compile.
+  - An invalid assembly-wide `[ApplyBehavior]` reports `SNW0011` once, at the attribute.
+- A third round changed these behaviours:
+  - A behavior that implements `IBehavior<,>` explicitly is called through the interface, as handlers and hooks already were.
+  - A handler or after hook whose result type differs from its message only in nullable annotations or tuple element names matches the message. The generated route then disables warning CS8619, so the difference never surfaces as a warning in code the user cannot edit.
+  - A handler for an abstract class or interface message reports `SNW0004` and gets no route, because routes are found by the runtime type. `SNW0004` is not in the design's analyzer catalog; the code uses its own numbering for `SNW0001`-`SNW0004`.
+  - The MSBuild property `SinewModuleName` replaces the assembly-derived module name (`Add{Name}Module()`), taken whole instead of the last segment, so assemblies that end alike can coexist. It is passed through `buildTransitive/Sinew.props` in the `Sinew` package.
+  - `[Use]` of a behavior with a `new()` constraint reports `SNW0012` for a message (or result) without a public parameterless constructor; an assembly-wide behavior is skipped for it.

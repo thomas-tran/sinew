@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Flash-sale order path",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      540
+    ],
+    "legend": {
+      "entries": {
+        "security": {
+          "label": "exception path"
+        },
+        "dashed": {
+          "label": "telemetry"
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "label": "Write"
+    },
+    {
+      "label": "Relay"
+    },
+    {
+      "label": "Transport"
+    },
+    {
+      "label": "Consume"
+    },
+    {
+      "label": "Commit"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "producers",
+      "type": "frontend",
+      "label": "Checkout/order APIs",
+      "sublabel": "Autoscaled instances",
+      "stage": 0,
+      "row": 0,
+      "width": 152
+    },
+    {
+      "id": "outbox",
+      "type": "database",
+      "label": "Partitioned outbox",
+      "sublabel": "Shard = hash(ordering key)",
+      "stage": 0,
+      "row": 1,
+      "tag": "SQL Server / PostgreSQL",
+      "width": 152
+    },
+    {
+      "id": "relay",
+      "type": "backend",
+      "label": "Relay workers",
+      "sublabel": "Lease per shard, or CDC",
+      "stage": 1,
+      "row": 1,
+      "width": 152
+    },
+    {
+      "id": "transport",
+      "type": "messagebus",
+      "label": "Transport partitions",
+      "sublabel": "Kafka, ASB sessions, RabbitMQ SAC",
+      "stage": 2,
+      "row": 1,
+      "width": 172
+    },
+    {
+      "id": "consumers",
+      "type": "backend",
+      "label": "Inventory + fulfilment",
+      "sublabel": "Key-parallel, batched",
+      "stage": 3,
+      "row": 1,
+      "width": 176
+    },
+    {
+      "id": "inbox",
+      "type": "database",
+      "label": "Stock + checkpoint",
+      "sublabel": "One tx per batch",
+      "stage": 4,
+      "row": 1,
+      "width": 152
+    },
+    {
+      "id": "downstream",
+      "type": "external",
+      "label": "Search, recs, analytics",
+      "stage": 4,
+      "row": 2,
+      "width": 192,
+      "sublabel": "Read models"
+    },
+    {
+      "id": "quarantine",
+      "type": "security",
+      "label": "Quarantine",
+      "sublabel": "Poison messages, operator redrive",
+      "stage": 3,
+      "row": 0,
+      "width": 152
+    },
+    {
+      "id": "telemetry",
+      "type": "cloud",
+      "label": "Telemetry",
+      "sublabel": "Backlog age, lag, retries",
+      "stage": 3,
+      "row": 2,
+      "width": 152
+    }
+  ],
+  "flows": [
+    {
+      "from": "producers",
+      "to": "outbox",
+      "label": "append in business tx",
+      "variant": "emphasis",
+      "labelDy": 24
+    },
+    {
+      "from": "outbox",
+      "to": "relay",
+      "label": "SKIP LOCKED / READPAST",
+      "variant": "emphasis",
+      "labelDy": -33,
+      "route": "straight"
+    },
+    {
+      "from": "relay",
+      "to": "transport",
+      "label": "batch produce, same IDs",
+      "variant": "emphasis",
+      "labelDy": -33,
+      "route": "straight"
+    },
+    {
+      "from": "transport",
+      "to": "consumers",
+      "label": "per-key ordered",
+      "variant": "emphasis",
+      "labelDy": -33,
+      "route": "straight"
+    },
+    {
+      "from": "consumers",
+      "to": "inbox",
+      "label": "conditional stock writes",
+      "variant": "emphasis",
+      "labelDy": -33,
+      "route": "straight"
+    },
+    {
+      "from": "inbox",
+      "to": "downstream",
+      "label": "committed state",
+      "variant": "emphasis",
+      "labelDy": 24
+    },
+    {
+      "from": "consumers",
+      "to": "quarantine",
+      "label": "poison",
+      "variant": "security"
+    },
+    {
+      "from": "consumers",
+      "to": "telemetry",
+      "label": "metrics",
+      "variant": "dashed",
+      "labelDy": 24
+    }
+  ]
+}

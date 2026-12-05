@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Place order: request transaction",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [1080, 610]
+  },
+  "participants": [
+    { "id": "shopper", "type": "external", "label": "Shopper app" },
+    { "id": "endpoint", "type": "frontend", "label": "Endpoint", "sublabel": "ASP.NET Core binding" },
+    { "id": "dispatcher", "type": "backend", "label": "Dispatcher" },
+    { "id": "handler", "type": "backend", "label": "PlaceOrder", "sublabel": "handler" },
+    { "id": "ordersdb", "type": "database", "label": "Orders DB", "sublabel": "PostgreSQL", "brand": "postgresql" },
+    { "id": "relay", "type": "backend", "label": "Relay" }
+  ],
+  "messages": [
+    { "from": "shopper", "to": "endpoint", "y": 180, "label": "POST /orders + Idempotency-Key", "variant": "emphasis" },
+    { "from": "endpoint", "to": "dispatcher", "y": 218, "label": "SendAsync(PlaceOrder, CallerContext)", "variant": "emphasis", "note": "admit, guard, validate, behaviors" },
+    { "from": "dispatcher", "to": "ordersdb", "y": 256, "label": "begin tx, reserve idempotency key", "variant": "default" },
+    { "from": "dispatcher", "to": "handler", "y": 294, "label": "HandleAsync(command)", "variant": "default" },
+    { "from": "handler", "to": "ordersdb", "y": 332, "label": "insert order (Pending)", "variant": "default" },
+    { "from": "handler", "to": "dispatcher", "y": 370, "label": "PublishAsync(OrderPlaced) staged", "variant": "default" },
+    { "from": "dispatcher", "to": "ordersdb", "y": 408, "label": "commit order + receipt + outbox", "variant": "emphasis" },
+    { "from": "dispatcher", "to": "endpoint", "y": 446, "label": "DispatchResult<OrderReceipt>", "variant": "return" },
+    { "from": "endpoint", "to": "shopper", "y": 484, "label": "202 Accepted + orderId", "variant": "return" },
+    { "from": "dispatcher", "to": "relay", "y": 522, "label": "post-commit signal", "variant": "dashed" }
+  ],
+  "activations": [
+    { "participant": "dispatcher", "from": 212, "to": 528, "type": "backend" },
+    { "participant": "handler", "from": 288, "to": 376, "type": "backend" }
+  ]
+}

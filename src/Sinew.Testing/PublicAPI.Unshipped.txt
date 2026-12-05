@@ -1,0 +1,40 @@
+#nullable enable
+Sinew.Testing.FakeDispatcher
+Sinew.Testing.FakeDispatcher.FakeDispatcher() -> void
+Sinew.Testing.FakeDispatcher.PublishAsync<TEvent>(TEvent evt, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.FakeDispatcher.Published.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Sinew.Testing.FakeDispatcher.Returns<TMessage, TResult>(System.Func<TMessage, TResult>! result) -> Sinew.Testing.FakeDispatcher!
+Sinew.Testing.FakeDispatcher.SendAsync(Sinew.ICommand! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.FakeDispatcher.SendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.Testing.FakeDispatcher.SendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.Testing.FakeDispatcher.Sent.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Sinew.Testing.FakeDispatcher.TrySendAsync(Sinew.ICommand! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<Sinew.Unit>>
+Sinew.Testing.FakeDispatcher.TrySendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+Sinew.Testing.FakeDispatcher.TrySendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+Sinew.Testing.MessageLog
+Sinew.Testing.MessageLog.MessageLog() -> void
+Sinew.Testing.MessageLog.Published.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Sinew.Testing.MessageLog.PublishedOf<T>() -> System.Collections.Generic.IReadOnlyList<T>!
+Sinew.Testing.MessageLog.Sent.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Sinew.Testing.MessageLog.SentOf<T>() -> System.Collections.Generic.IReadOnlyList<T>!
+Sinew.Testing.TestCaller
+Sinew.Testing.TestHost
+Sinew.Testing.TestHost.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.TestHost.Messages.get -> Sinew.Testing.MessageLog!
+Sinew.Testing.TestHost.PublishAsync<TEvent>(TEvent evt, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.TestHost.SendAsync(Sinew.ICommand! command, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.TestHost.SendAsync<TResult>(Sinew.ICommand<TResult>! command, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.Testing.TestHost.SendAsync<TResult>(Sinew.IQuery<TResult>! query, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.Testing.TestHost.Services.get -> System.IServiceProvider!
+Sinew.Testing.TestHost.TrySendAsync(Sinew.ICommand! command, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<Sinew.Unit>>
+Sinew.Testing.TestHost.TrySendAsync<TResult>(Sinew.ICommand<TResult>! command, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+Sinew.Testing.TestHost.TrySendAsync<TResult>(Sinew.IQuery<TResult>! query, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+static Sinew.Testing.TestCaller.Agent(string! agentId, string! actingFor) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.Device(string! deviceId) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.Service(string! serviceId) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.System(string! reason) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.Tenant(string! tenant, string! userId = "tenant-user") -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.User(string! userId, string? tenant = null) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.WithDeadline(Sinew.ICallerContext! caller, System.DateTimeOffset deadline) -> Sinew.ICallerContext!
+static Sinew.Testing.TestCaller.Workload(string! workloadId) -> Sinew.ICallerContext!
+static Sinew.Testing.TestHost.StartAsync(System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>! modules, System.Action<Sinew.SinewOptions!>? configure = null, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? services = null) -> System.Threading.Tasks.ValueTask<Sinew.Testing.TestHost!>
