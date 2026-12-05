@@ -1,0 +1,266 @@
+namespace Sinew.Generators.Tests.Support;
+
+/// <summary>Source snippets in the e-commerce domain used across the generator tests.</summary>
+internal static class Scenarios
+{
+    private const string Usings = """
+        using System;
+        using System.Threading;
+        using System.Threading.Tasks;
+        using Sinew;
+
+        """;
+
+    public const string PlaceOrder = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record OrderReceipt(Guid OrderId);
+
+        [Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.Service)]
+        public sealed record PlaceOrder(Guid CartId, string City) : ICommand<OrderReceipt>;
+
+        public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder, OrderReceipt>
+        {
+            public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) => new(new OrderReceipt(command.CartId));
+        }
+
+        public sealed class PlaceOrderValidator : IValidator<PlaceOrder>
+        {
+            public ValueTask<ValidationResult> ValidateAsync(PlaceOrder message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+        """;
+
+    public const string PrivateValidator = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetSecret(string Id) : IQuery<string>;
+
+        public sealed class GetSecretHandler : IQueryHandler<GetSecret, string>
+        {
+            public ValueTask<string> HandleAsync(GetSecret query, CancellationToken ct) => new("secret");
+        }
+
+        public static class Guards
+        {
+            private sealed class DenyAll : IResourceAuthorizer<GetSecret>
+            {
+                public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetSecret message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Deny);
+            }
+        }
+        """;
+
+    public const string GenericValidator = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetSecret(string Id) : IQuery<string>;
+
+        public sealed class GetSecretHandler : IQueryHandler<GetSecret, string>
+        {
+            public ValueTask<string> HandleAsync(GetSecret query, CancellationToken ct) => new("secret");
+        }
+
+        public sealed class Check<T> : IValidator<GetSecret>
+        {
+            public ValueTask<ValidationResult> ValidateAsync(GetSecret message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+        """;
+
+    // N.A_B and N_A.B would both become N_A_B if the generator replaced every non-letter with an underscore.
+    public const string NamesThatLookAlike = Usings + """
+        namespace N.A_B
+        {
+            public sealed record Ping : IQuery<string>;
+
+            public sealed class PingHandler : IQueryHandler<Ping, string>
+            {
+                public ValueTask<string> HandleAsync(Ping query, CancellationToken ct) => new("a");
+            }
+        }
+
+        namespace N_A.B
+        {
+            public sealed record Ping : IQuery<string>;
+
+            public sealed class PingHandler : IQueryHandler<Ping, string>
+            {
+                public ValueTask<string> HandleAsync(Ping query, CancellationToken ct) => new("b");
+            }
+        }
+        """;
+
+    public const string SharedInterfaceValidator = Usings + """
+        namespace Shop.Orders;
+
+        public interface ICustomerOwned : IMessage
+        {
+            string CustomerId { get; }
+        }
+
+        public sealed record GetNote(string CustomerId) : IQuery<string>, ICustomerOwned;
+
+        public sealed class GetNoteHandler : IQueryHandler<GetNote, string>
+        {
+            public ValueTask<string> HandleAsync(GetNote query, CancellationToken ct) => new("note");
+        }
+
+        public sealed class RejectBlankCustomer : IValidator<ICustomerOwned>
+        {
+            public ValueTask<ValidationResult> ValidateAsync(ICustomerOwned message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+        """;
+
+    public const string OrderPlacedEvent = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record OrderPlaced(Guid OrderId) : IEvent;
+
+        public sealed class ReserveStock : IEventHandler<OrderPlaced>
+        {
+            public ValueTask HandleAsync(OrderPlaced evt, CancellationToken ct) => default;
+        }
+
+        public sealed class SendConfirmation : IEventHandler<OrderPlaced>
+        {
+            public ValueTask HandleAsync(OrderPlaced evt, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string PolymorphicEventHandler = Usings + """
+        namespace Shop.Orders;
+
+        public interface IOrderEvent : IEvent { Guid OrderId { get; } }
+
+        public sealed record OrderCancelled(Guid OrderId) : IOrderEvent;
+
+        public sealed record OrderShipped(Guid OrderId) : IOrderEvent;
+
+        public sealed class AuditOrderEvents : IEventHandler<IOrderEvent>
+        {
+            public ValueTask HandleAsync(IOrderEvent evt, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string BehaviorsAndHooks = Usings + """
+        [assembly: ApplyBehavior(typeof(Shop.Orders.Audit<,>), Order = 10, Namespace = "Shop.Orders")]
+
+        namespace Shop.Orders;
+
+        [Use(typeof(Timing<,>), Order = 1)]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed record ShipOrder(string OrderId) : ICommand<string>;
+
+        public sealed class ShipOrderHandler : ICommandHandler<ShipOrder, string>
+        {
+            public ValueTask<string> HandleAsync(ShipOrder command, CancellationToken ct) => new(command.OrderId);
+        }
+
+        public sealed class ShipOrderGuard : IBeforeHandler<ShipOrder>
+        {
+            public ValueTask<HookResult> BeforeAsync(ShipOrder message, CancellationToken ct) => new(HookResult.Continue);
+        }
+
+        public sealed class Timing<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+
+        public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : ICommand<TResult>
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string FullRoute = Usings + """
+        namespace Shop.Orders;
+
+        [Access(Callers = CallerKinds.All)]
+        public sealed record GetOrderStatus(Guid OrderId) : IQuery<string>;
+
+        public sealed class GetOrderStatusHandler : IQueryHandler<GetOrderStatus, string>
+        {
+            public ValueTask<string> HandleAsync(GetOrderStatus query, CancellationToken ct) => new("packed");
+        }
+
+        public sealed class OwnOrdersOnly : IResourceAuthorizer<GetOrderStatus>
+        {
+            public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetOrderStatus message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Allow);
+        }
+
+        public sealed class RecordView : IAfterHandler<GetOrderStatus, string>
+        {
+            public ValueTask AfterAsync(GetOrderStatus message, string result, CancellationToken ct) => default;
+        }
+
+        public sealed class ReleaseLock : IFinallyHandler<GetOrderStatus>
+        {
+            public ValueTask FinallyAsync(GetOrderStatus message, Exception? exception, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string CommandWithoutHandler = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record OrderReceipt(Guid OrderId);
+
+        public sealed record PlaceOrder(Guid CartId) : ICommand<OrderReceipt>;
+        """;
+
+    public const string CommandWithTwoHandlers = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record CancelOrder(Guid OrderId) : ICommand;
+
+        public sealed class CancelOrderHandler : ICommandHandler<CancelOrder>
+        {
+            public ValueTask HandleAsync(CancelOrder command, CancellationToken ct) => default;
+        }
+
+        public sealed class CancelOrderLegacyHandler : ICommandHandler<CancelOrder>
+        {
+            public ValueTask HandleAsync(CancelOrder command, CancellationToken ct) => default;
+        }
+        """;
+
+    public const string UseWithClosedType = Usings + """
+        namespace Shop.Orders;
+
+        [Use(typeof(string))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+        """;
+
+    public const string UseWithUnsatisfiedConstraint = Usings + """
+        namespace Shop.Orders;
+
+        public interface IAuditable : IMessage { }
+
+        [Use(typeof(Audit<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IAuditable
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string EventWithoutHandlers = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record ProductViewed(string Sku) : IEvent;
+        """;
+}

@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Checkout saga: order states",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [
+      980,
+      566
+    ]
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "Saga steps"
+    },
+    {
+      "id": "recovery",
+      "label": "Compensation and exits"
+    }
+  ],
+  "states": [
+    {
+      "id": "placed",
+      "type": "start",
+      "label": "Placed",
+      "sublabel": "Order + OrderPlaced committed",
+      "lane": "main",
+      "col": 0,
+      "width": 124
+    },
+    {
+      "id": "reserved",
+      "type": "active",
+      "label": "Stock reserved",
+      "sublabel": "Per-SKU conditional update",
+      "lane": "main",
+      "col": 1
+    },
+    {
+      "id": "authorized",
+      "type": "active",
+      "label": "Payment authorized",
+      "sublabel": "Idempotency key = orderId",
+      "lane": "main",
+      "col": 2
+    },
+    {
+      "id": "confirmed",
+      "type": "active",
+      "label": "Confirmed",
+      "sublabel": "OrderConfirmed published",
+      "lane": "main",
+      "col": 3
+    },
+    {
+      "id": "shipped",
+      "type": "success",
+      "label": "Shipped",
+      "sublabel": "Saga complete",
+      "lane": "main",
+      "col": 4
+    },
+    {
+      "id": "payment_retry",
+      "type": "failure",
+      "label": "Payment retry",
+      "sublabel": "Gateway timeout, backoff",
+      "lane": "recovery",
+      "col": 0,
+      "width": 118
+    },
+    {
+      "id": "compensating",
+      "type": "waiting",
+      "label": "Compensating",
+      "sublabel": "ReleaseStock sent",
+      "lane": "recovery",
+      "col": 1,
+      "width": 118
+    },
+    {
+      "id": "cancelled",
+      "type": "failure",
+      "label": "Cancelled",
+      "sublabel": "OrderCancelled published",
+      "lane": "recovery",
+      "col": 2,
+      "width": 118
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-reserve",
+      "from": "placed",
+      "to": "reserved",
+      "label": "StockReserved",
+      "route": "straight",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -30
+    },
+    {
+      "id": "t-authorize",
+      "from": "reserved",
+      "to": "authorized",
+      "label": "PaymentAuthorized",
+      "route": "straight",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -30
+    },
+    {
+      "id": "t-confirm",
+      "from": "authorized",
+      "to": "confirmed",
+      "label": "confirm",
+      "route": "straight",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -30
+    },
+    {
+      "id": "t-ship",
+      "from": "confirmed",
+      "to": "shipped",
+      "label": "OrderShipped",
+      "route": "straight",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -30
+    },
+    {
+      "id": "t-declined",
+      "from": "reserved",
+      "to": "compensating",
+      "label": "declined or 15 min timeout",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "t-gateway",
+      "from": "reserved",
+      "to": "payment_retry",
+      "label": "gateway error",
+      "fromSide": "bottom",
+      "toSide": "left",
+      "labelSegment": 1,
+      "labelDx": 10
+    },
+    {
+      "id": "t-retry",
+      "from": "payment_retry",
+      "to": "reserved",
+      "label": "retry",
+      "fromSide": "left",
+      "toSide": "bottom",
+      "labelSegment": 0,
+      "labelDy": 18
+    },
+    {
+      "id": "t-released",
+      "from": "compensating",
+      "to": "cancelled",
+      "label": "StockReleased",
+      "route": "straight",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -23
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+using System;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Text;
+
+namespace Sinew.Generators;
+
+// Facts are plain values extracted from symbols. They never hold ISymbol, Compilation or syntax nodes, so
+// Roslyn can compare them and skip downstream work when nothing relevant changed.
+
+internal enum MessageKind
+{
+    Command,
+    CommandWithoutResult,
+    Query,
+    Event,
+}
+
+internal enum ImplKind
+{
+    CommandHandler,
+    QueryHandler,
+    EventHandler,
+    Validator,
+    ResourceAuthorizer,
+    BeforeHook,
+    AfterHook,
+    FinallyHook,
+}
+
+/// <summary>A source location that is safe to keep in the pipeline.</summary>
+internal sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
+{
+    public Location ToLocation() => Location.Create(FilePath, Span, LineSpan);
+
+    public static LocationInfo? From(Location? location) =>
+        location is { IsInSource: true } ? new LocationInfo(location.SourceTree!.FilePath, location.SourceSpan, location.GetLineSpan().Span) : null;
+}
+
+internal sealed record AccessFact(string? Policy, int Callers);
+
+internal sealed record ConstraintFact(bool RequiresClass, bool RequiresStruct, EquatableArray<string> TypeTemplates);
+
+/// <summary>An open generic behavior with the constraints needed to decide which messages it can close over.</summary>
+internal sealed record BehaviorFact(string OpenTypeFormat, string Name, EquatableArray<ConstraintFact> Constraints, bool IsValid);
+
+internal sealed record UseFact(BehaviorFact Behavior, int Order, LocationInfo? Location);
+
+internal sealed record ApplyBehaviorFact(BehaviorFact Behavior, int Order, string Namespace);
+
+internal sealed record MessageFact(
+    string Fqn,
+    string Namespace,
+    MessageKind Kind,
+    string ResultFqn,
+    bool IsValueType,
+    bool ResultIsValueType,
+    AccessFact? Access,
+    int? PublishStrategy,
+    EquatableArray<string> Ancestors,
+    EquatableArray<UseFact> Uses,
+    bool IsConcrete);
+
+/// <summary>One handler interface (or hook, validator, authorizer) that a type implements.</summary>
+internal sealed record ImplFact(
+    ImplKind Kind,
+    string ImplFqn,
+    MessageFact Message,
+    string ResultFqn,
+    LocationInfo? Location);
+
+/// <summary>Everything the generator needs to know about one declared type.</summary>
+/// <param name="DeclaredMessage">The message the type declares, if it is one.</param>
+/// <param name="Location">Where the type is declared.</param>
+/// <param name="Impls">The Sinew contracts the type implements.</param>
+/// <param name="Name">Display name, used in diagnostics.</param>
+/// <param name="IsNameable">False when generated code cannot refer to the type (private, protected or generic), so its impls are ignored and reported.</param>
+internal sealed record TypeFacts(MessageFact? DeclaredMessage, LocationInfo? Location, EquatableArray<ImplFact> Impls, string Name, bool IsNameable);
+
+internal sealed record AssemblyFacts(string AssemblyName, EquatableArray<ApplyBehaviorFact> Behaviors);

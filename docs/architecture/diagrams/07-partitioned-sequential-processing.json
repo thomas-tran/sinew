@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Partitioned sequential processing",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 640],
+    "legend": {
+      "entries": {
+        "emphasis": { "label": "message flow" },
+        "dashed": { "label": "lease / control" },
+        "security": { "label": "failure path" }
+      }
+    }
+  },
+  "stages": [
+    { "label": "Produce + relay" },
+    { "label": "Shards" },
+    { "label": "Consume" },
+    { "label": "Inside consumer A" },
+    { "label": "Handle" }
+  ],
+  "nodes": [
+    { "id": "orders", "type": "frontend", "label": "Orders service", "sublabel": "Placed, Confirmed, Cancelled", "stage": 0, "row": 0, "width": 152 },
+    { "id": "outbox", "type": "database", "label": "Orders outbox", "sublabel": "Ordering key = OrderId", "stage": 0, "row": 1, "width": 152 },
+    { "id": "relay", "type": "backend", "label": "Outbox relay", "sublabel": "hash(OrderId) mod 16", "stage": 0, "row": 2, "width": 152 },
+    { "id": "shard0", "type": "messagebus", "label": "Shard 0", "sublabel": "Queue / session / partition", "stage": 1, "row": 1, "width": 160 },
+    { "id": "shard1", "type": "messagebus", "label": "Shard 1", "sublabel": "FIFO within shard", "stage": 1, "row": 2, "width": 160 },
+    { "id": "shard15", "type": "messagebus", "label": "Shard 15", "sublabel": "… shards 2–14 alike", "stage": 1, "row": 3, "width": 160 },
+    { "id": "consumerA", "type": "backend", "label": "Inventory consumer A", "sublabel": "Leases shards 0–7", "stage": 2, "row": 1, "width": 168 },
+    { "id": "lease", "type": "database", "label": "Lease service", "sublabel": "Assigns + rebalances", "stage": 2, "row": 2, "width": 168 },
+    { "id": "consumerB", "type": "backend", "label": "Inventory consumer B", "sublabel": "Leases shards 8–15", "stage": 2, "row": 3, "width": 168 },
+    { "id": "scheduler", "type": "backend", "label": "Keyed scheduler", "sublabel": "Lane per key, orders in parallel", "stage": 3, "row": 1, "width": 168 },
+    { "id": "parked", "type": "security", "label": "Parked / quarantine", "sublabel": "Order waits; others continue", "stage": 3, "row": 2, "width": 168 },
+    { "id": "handler", "type": "backend", "label": "Handler + unit of work", "sublabel": "Effects + checkpoint", "stage": 4, "row": 1, "width": 184 }
+  ],
+  "flows": [
+    { "from": "orders", "to": "outbox", "label": "commit in business tx", "variant": "emphasis", "labelDy": 24 },
+    { "from": "outbox", "to": "relay", "label": "read in commit order", "variant": "emphasis", "labelDy": 24 },
+    { "from": "relay", "to": "shard0", "label": "h = 0", "variant": "emphasis", "route": "vertical-channel", "channelX": 224 },
+    { "from": "relay", "to": "shard1", "label": "h = 1", "variant": "emphasis", "labelDx": -5 },
+    { "from": "relay", "to": "shard15", "label": "h = 15", "variant": "emphasis", "route": "vertical-channel", "channelX": 224 },
+    { "from": "shard0", "to": "consumerA", "label": "in order", "variant": "emphasis", "route": "straight" },
+    { "from": "shard1", "to": "consumerA", "label": "in order", "variant": "emphasis" },
+    { "from": "shard15", "to": "consumerB", "label": "in order", "variant": "emphasis" },
+    { "from": "lease", "to": "consumerA", "label": "lease + fencing token", "variant": "dashed" },
+    { "from": "lease", "to": "consumerB", "label": "lease + fencing token", "variant": "dashed", "labelDy": 24 },
+    { "from": "consumerA", "to": "scheduler", "label": "shard stream", "variant": "emphasis", "route": "straight", "labelDy": -33 },
+    { "from": "scheduler", "to": "handler", "label": "1 in flight per OrderId", "variant": "emphasis", "route": "straight", "labelDy": -33 },
+    { "from": "handler", "to": "parked", "label": "fail: park key", "variant": "security", "fromSide": "bottom", "toSide": "right", "via": [[960, 385]] },
+    { "from": "parked", "to": "scheduler", "label": "retry with backoff", "variant": "security" }
+  ]
+}

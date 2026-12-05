@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sinew.Abstractions/Sinew.Abstractions.csproj" />
+    <Project Path="src/Sinew.Generators/Sinew.Generators.csproj" />
+    <Project Path="src/Sinew.Testing/Sinew.Testing.csproj" />
+    <Project Path="src/Sinew/Sinew.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
+    <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
+    <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/GettingStarted/GettingStarted.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Sinew.Benchmarks/Sinew.Benchmarks.csproj" />
+  </Folder>
+</Solution>
