@@ -109,3 +109,7 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
   - `HookResult.Stop(null)` is accepted on a command that returns nothing.
   - A handler, validator, authorizer or hook that implements its contract only explicitly is called through the interface instead of producing code that does not compile.
   - An invalid assembly-wide `[ApplyBehavior]` reports `SNW0011` once, at the attribute.
+- A third round changed these behaviours:
+  - A behavior that implements `IBehavior<,>` explicitly is called through the interface, as handlers and hooks already were.
+  - A handler or after hook whose result type differs from its message only in nullable annotations or tuple element names matches the message. The generated route then disables warning CS8619, so the difference never surfaces as a warning in code the user cannot edit.
+  - `[Use]` of a behavior with a `new()` constraint reports `SNW0012` for a message (or result) without a public parameterless constructor; an assembly-wide behavior is skipped for it.

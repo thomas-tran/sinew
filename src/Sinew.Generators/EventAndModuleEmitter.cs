@@ -93,8 +93,8 @@ internal static class EventAndModuleEmitter
                 .Concat(r.BeforeHooks)
                 .Concat(r.AfterHooks)
                 .Concat(r.FinallyHooks)
-                .Select(i => i.Type)
-                .Concat(r.Behaviors))
+                .Concat(r.Behaviors)
+                .Select(i => i.Type))
             .Concat(plan.Events.SelectMany(e => e.Handlers).Select(i => i.Type))
             .Distinct()
             .OrderBy(t => t, StringComparer.Ordinal);

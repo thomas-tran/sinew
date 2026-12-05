@@ -9,9 +9,9 @@ namespace Sinew.Generators;
 /// <summary>Decides which behaviors wrap a message's route and in what order.</summary>
 internal static class BehaviorMatcher
 {
-    public static ImmutableArray<string> Resolve(MessageFact message, AssemblyFacts assembly, List<Diagnostic> diagnostics)
+    public static ImmutableArray<ImplRef> Resolve(MessageFact message, AssemblyFacts assembly, List<Diagnostic> diagnostics)
     {
-        var chosen = new List<(int Order, string Closed)>();
+        var chosen = new List<(int Order, ImplRef Closed)>();
 
         foreach (var use in message.Uses)
         {
@@ -39,12 +39,15 @@ internal static class BehaviorMatcher
         return [.. chosen
             .Distinct()
             .OrderBy(c => c.Order)
-            .ThenBy(c => c.Closed, StringComparer.Ordinal)
+            .ThenBy(c => c.Closed.Type, StringComparer.Ordinal)
             .Select(c => c.Closed)];
     }
 
-    private static string Close(BehaviorFact behavior, MessageFact message) =>
-        behavior.OpenTypeFormat.Replace("{0}", message.Fqn).Replace("{1}", message.ResultFqn);
+    private static ImplRef Close(BehaviorFact behavior, MessageFact message) =>
+        new(Fill(behavior.OpenTypeFormat, message), behavior.ExplicitContractFormat is { } contract ? Fill(contract, message) : null);
+
+    private static string Fill(string format, MessageFact message) =>
+        format.Replace("{0}", message.Fqn).Replace("{1}", message.ResultFqn);
 
     private static bool InNamespace(MessageFact message, string pattern)
     {
@@ -59,13 +62,15 @@ internal static class BehaviorMatcher
         var message0 = behavior.Constraints[0];
         var result1 = behavior.Constraints[1];
 
-        return SatisfiesKind(message0, message.IsValueType)
-            && SatisfiesKind(result1, message.ResultIsValueType)
+        return SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
+            && SatisfiesKind(result1, message.ResultIsValueType, message.ResultHasDefaultConstructor)
             && message0.TypeTemplates
                 .Select(template => template.Replace("{0}", message.Fqn).Replace("{1}", message.ResultFqn))
                 .All(required => required == message.Fqn || message.Ancestors.Contains(required));
     }
 
-    private static bool SatisfiesKind(ConstraintFact constraint, bool isValueType) =>
-        !(constraint.RequiresClass && isValueType) && !(constraint.RequiresStruct && !isValueType);
+    private static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>
+        !(constraint.RequiresClass && isValueType)
+        && !(constraint.RequiresStruct && !isValueType)
+        && !(constraint.RequiresNew && !hasDefaultConstructor);
 }
