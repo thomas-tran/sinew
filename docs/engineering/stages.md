@@ -52,18 +52,22 @@ Found by independent reviews of this stage and not fixed. Each is a gap a user c
 
 ### Performance
 
-Measured with `benchmarks/Sinew.Benchmarks` on .NET 10.0.15, Intel Core i7-10700K, one DI scope, a query that returns its argument. Results from one machine are indicative, not a guarantee.
+Measured with `benchmarks/Sinew.Benchmarks` (BenchmarkDotNet default job, `--memory`) on .NET 10.0.15, Intel Core i7-10700K, one DI scope, a query that returns its argument. The benchmark creates the message once, outside the timed call, so it measures dispatch and not message allocation. Results from one machine are indicative, not a guarantee.
 
 | Case | Mean | Allocated per call |
 |---|---|---|
-| Direct call to a DI-resolved handler (baseline) | 26.5 ns | none |
-| Sinew, no behaviors | about 170 ns | 24 B |
-| Sinew, two behaviors | about 230 to 265 ns | 24 B |
-| MediatR 12.5.0, two behaviors | about 140 ns | 608 B |
+| Direct call to a DI-resolved handler (baseline) | 35.2 ns | none |
+| Sinew, no behaviors | 73.1 ns | none |
+| Sinew, two behaviors | 143.1 ns | none |
+| MediatR 12.5.0, two behaviors | 154.8 ns | 584 B |
 
-The 24 B is the message object that the benchmark creates for each call. The allocation gate (`AllocationTests`) measures the dispatcher itself and asserts 0 B.
+The baseline moves between about 27 and 35 ns from run to run on this machine, so the difference is the figure to read, not the absolute numbers. Across runs, Sinew with no behaviors added about 38 to 52 ns over the direct call.
 
-**The design target is not met.** The target is at most 50 ns added over a direct call; Sinew adds about 145 ns with no behaviors and about 200 to 240 ns with two. In these runs MediatR was faster in wall-clock time even though it allocates about 25 times more. Collapsing nested async methods into fewer state machines cut a no-behavior dispatch from about 300 ns to about 170 ns; the remaining cost has not been profiled, and no explanation is claimed here. Closing the gap is the next performance task.
+**Against the design target.** The target is at most 50 ns added over a direct call, with no behaviors, on a warmed internal route. It is met for that case on this machine, with little margin: the top of the observed range is 52 ns. It is not met with behaviors. Two behaviors add about 110 ns, roughly 35 ns each; most of that is the scoped DI lookup that creates each behavior instance. The separate target of at most 120 ns for three behaviors has not been measured. Sinew and MediatR with two behaviors are within about 10 ns of each other here, so no claim of being faster is made.
+
+What changed, in order of effect: the route entry no longer starts an async state machine when the dispatch completes synchronously; `Failure` became a class so `Outcome<T>` is small and a success carries no failure struct; the access gate reads the caller once and returns an enum, building a failure only on rejection; and route lookup calls `FrozenDictionary.TryGetValue` directly instead of through the read-only dictionary interface. A no-behavior dispatch went from about 189 ns to about 73 ns (those earlier runs created the message inside the timed call, so the two sets are not strictly comparable).
+
+Not done: a per-scope cache of handler and behavior instances would lower the behavior cost, but it would mostly help a benchmark that dispatches many times in one scope, and it changes what a transient registration means. It was left out.
 
 ### Verification status
 

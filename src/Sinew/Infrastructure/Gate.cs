@@ -4,72 +4,117 @@ using System.Threading.Tasks;
 
 namespace Sinew.Infrastructure;
 
+/// <summary>What the gate decided. A value, so the common outcome (<see cref="Allowed"/>) builds no failure.</summary>
+internal enum Verdict
+{
+    Allowed = 0,
+
+    // Admission: rejected before the dispatch counts as in flight.
+    TooDeep,
+    DeadlineExpired,
+
+    // Access.
+    NoCaller,
+    CallerKindNotAllowed,
+    NoPolicyEvaluator,
+
+    /// <summary>Allowed so far; the policy evaluator still has to be awaited.</summary>
+    PolicyRequired,
+}
+
 /// <summary>The checks every dispatch passes before any user code runs: admission, then access.</summary>
 internal static class Gate
 {
-    /// <summary>Rejects dispatches that recurse too deep or whose caller no longer wants the answer.</summary>
+    /// <summary>Fails closed: too deep, an expired deadline, no caller, a wrong caller kind or a missing evaluator all reject.</summary>
+    /// <remarks>Synchronous and allocation-free. Reads the caller once because every check needs it.</remarks>
     /// <exception cref="OperationCanceledException">The token is already cancelled; no work is started for a caller that has left.</exception>
-    public static Failure? Admit(DispatchScope scope, CancellationToken ct)
+    public static Verdict Evaluate(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
         if (scope.Depth >= scope.Options.MaxNestingDepth)
         {
-            return new Failure(
-                FailureKind.Error,
-                "max-nesting-depth",
-                $"Handlers dispatched {scope.Options.MaxNestingDepth} levels deep. Look for a handler that dispatches itself, or raise SinewOptions.MaxNestingDepth.");
+            return Verdict.TooDeep;
         }
 
-        if (scope.Accessor.HasCaller
-            && scope.Accessor.Current.Deadline is { } deadline
-            && deadline <= scope.Time.GetUtcNow())
+        var accessor = scope.Accessor;
+        var caller = accessor.HasCaller ? accessor.Current : null;
+        if (caller?.Deadline is { } deadline && deadline <= scope.Time.GetUtcNow())
         {
-            return new Failure(FailureKind.Shed, "deadline-expired", "The caller deadline has passed.");
+            return Verdict.DeadlineExpired;
         }
 
-        return null;
-    }
-
-    /// <summary>Fails closed: no caller, wrong caller kind, a missing evaluator or a refused policy all deny.</summary>
-    /// <remarks>Completes synchronously unless a policy evaluator has to be awaited.</remarks>
-    public static ValueTask<Failure?> AuthorizeAsync(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
-    {
-        if (RequireCaller(scope) is { } noCaller)
+        if (caller is null)
         {
-            return new(noCaller);
+            return Verdict.NoCaller;
         }
 
         if (route.Access == AccessLevel.Internal)
         {
-            return default;
+            return Verdict.Allowed;
         }
 
-        var caller = scope.Accessor.Current;
         if (!route.Callers.Includes(caller.Kind))
         {
-            return new(Denied("caller-kind-not-allowed", $"{caller.Kind} callers may not call {route.Id}."));
+            return Verdict.CallerKindNotAllowed;
         }
 
         if (route.Policy is null)
         {
-            return default;
+            return Verdict.Allowed;
         }
 
-        return scope.PolicyEvaluator is { } evaluator
-            ? EvaluatePolicyAsync(route, caller, evaluator, ct)
-            : new(Denied("no-policy-evaluator", $"{route.Id} requires policy '{route.Policy}' but no IAccessPolicyEvaluator is registered."));
+        return scope.PolicyEvaluator is null ? Verdict.NoPolicyEvaluator : Verdict.PolicyRequired;
+    }
+
+    /// <summary>True for rejections that happen before the dispatch is counted as in flight.</summary>
+    public static bool IsAdmissionRejection(this Verdict verdict) => verdict is Verdict.TooDeep or Verdict.DeadlineExpired;
+
+    /// <summary>True when the verdict does not reject: the dispatch may go on, after the policy if one is required.</summary>
+    public static bool Permits(this Verdict verdict) => verdict is Verdict.Allowed or Verdict.PolicyRequired;
+
+    /// <summary>The failure for a rejecting verdict.</summary>
+    public static Failure FailureFor(Verdict verdict, RouteDescriptor route, DispatchScope scope) => verdict switch
+    {
+        Verdict.TooDeep => new Failure(
+            FailureKind.Error,
+            "max-nesting-depth",
+            $"Handlers dispatched {scope.Options.MaxNestingDepth} levels deep. Look for a handler that dispatches itself, or raise SinewOptions.MaxNestingDepth."),
+        Verdict.DeadlineExpired => new Failure(FailureKind.Shed, "deadline-expired", "The caller deadline has passed."),
+        Verdict.NoCaller => NoCaller(),
+        Verdict.CallerKindNotAllowed => Denied("caller-kind-not-allowed", $"{scope.Accessor.Current.Kind} callers may not call {route.Id}."),
+        Verdict.NoPolicyEvaluator => Denied("no-policy-evaluator", $"{route.Id} requires policy '{route.Policy}' but no IAccessPolicyEvaluator is registered."),
+        _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "Only a rejecting verdict has a failure."),
+    };
+
+    /// <summary>Runs the policy that <see cref="Verdict.PolicyRequired"/> asked for. Null means the policy allowed the caller.</summary>
+    public static async ValueTask<Failure?> EvaluatePolicyAsync(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
+    {
+        var decision = await scope.PolicyEvaluator!.EvaluateAsync(route.Policy!, scope.Accessor.Current, ct).ConfigureAwait(false);
+        return decision.Allowed ? null : Denied("policy-denied", $"Policy '{route.Policy}' denied the caller.");
+    }
+
+    /// <summary>The whole gate as a failure, for routes that do not need the verdict itself (events).</summary>
+    /// <remarks>Completes synchronously unless a policy evaluator has to be awaited.</remarks>
+    public static ValueTask<Failure?> CheckAsync(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
+    {
+        var verdict = Evaluate(route, scope, ct);
+        return verdict switch
+        {
+            Verdict.Allowed => default,
+            Verdict.PolicyRequired => EvaluatePolicyAsync(route, scope, ct),
+            _ => new(FailureFor(verdict, route, scope)),
+        };
     }
 
     /// <summary>The check that holds even when no route exists, so a missing caller surfaces whether or not anything listens.</summary>
     public static Failure? RequireCaller(DispatchScope scope) =>
-        scope.Accessor.HasCaller ? null : Denied("no-caller-context", "No caller is set for this scope.");
+        scope.Accessor.HasCaller ? null : NoCaller();
 
-    private static async ValueTask<Failure?> EvaluatePolicyAsync(RouteDescriptor route, ICallerContext caller, IAccessPolicyEvaluator evaluator, CancellationToken ct)
-    {
-        var decision = await evaluator.EvaluateAsync(route.Policy!, caller, ct).ConfigureAwait(false);
-        return decision.Allowed ? null : Denied("policy-denied", $"Policy '{route.Policy}' denied the caller.");
-    }
+    // Built once: the same denial every time, so a call without a caller allocates nothing.
+    private static readonly Failure NoCallerFailure = Denied("no-caller-context", "No caller is set for this scope.");
+
+    private static Failure NoCaller() => NoCallerFailure;
 
     private static Failure Denied(string code, string detail) => new(FailureKind.Denied, code, detail);
 

@@ -21,6 +21,12 @@ public class DispatchBenchmarks
     private Sinew.IDispatcher _sinew = null!;
     private IMediator _mediatr = null!;
 
+    // Messages are created once, outside the measured calls: building one is the caller's cost, not dispatch overhead,
+    // and the JIT can skip the allocation in the direct call but not in the dispatchers.
+    private readonly GetProduct _query = new("SKU-1");
+    private readonly GetProductWithBehaviors _queryWithBehaviors = new("SKU-1");
+    private readonly MediatrGetProduct _request = new("SKU-1");
+
     [GlobalSetup]
     public void Setup()
     {
@@ -49,14 +55,14 @@ public class DispatchBenchmarks
 
     [Benchmark(Baseline = true, Description = "Direct: DI-resolved handler call")]
     public ValueTask<string> DirectCall() =>
-        _scope.ServiceProvider.GetRequiredService<GetProductHandler>().HandleAsync(new GetProduct("SKU-1"), CancellationToken.None);
+        _scope.ServiceProvider.GetRequiredService<GetProductHandler>().HandleAsync(_query, CancellationToken.None);
 
     [Benchmark(Description = "Sinew: query, no behaviors")]
-    public ValueTask<string> SinewSend() => _sinew.SendAsync(new GetProduct("SKU-1"), CancellationToken.None);
+    public ValueTask<string> SinewSend() => _sinew.SendAsync(_query, CancellationToken.None);
 
     [Benchmark(Description = "Sinew: query, two behaviors")]
-    public ValueTask<string> SinewSendWithBehaviors() => _sinew.SendAsync(new GetProductWithBehaviors("SKU-1"), CancellationToken.None);
+    public ValueTask<string> SinewSendWithBehaviors() => _sinew.SendAsync(_queryWithBehaviors, CancellationToken.None);
 
     [Benchmark(Description = "MediatR 12.5.0: request, two behaviors")]
-    public Task<string> MediatrSendWithBehaviors() => _mediatr.Send(new MediatrGetProduct("SKU-1"), CancellationToken.None);
+    public Task<string> MediatrSendWithBehaviors() => _mediatr.Send(_request, CancellationToken.None);
 }

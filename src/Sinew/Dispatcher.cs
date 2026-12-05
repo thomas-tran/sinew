@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -128,8 +129,15 @@ internal sealed class Dispatcher : IDispatcher
             return route.RunAsync(message, _scope, ct);
         }
 
-        _scope.Telemetry.RecordNotFound(type.FullName ?? type.Name);
-        return new(Outcome<TResult>.Fail(NoRoute(type)));
+        return Unrouted<TResult>(type);
+    }
+
+    // Kept out of the hot method so its frame holds only what a routed dispatch needs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ValueTask<Outcome<TResult>> Unrouted<TResult>(Type messageType)
+    {
+        _scope.Telemetry.RecordNotFound(messageType.FullName ?? messageType.Name);
+        return new(Outcome<TResult>.Fail(NoRoute(messageType)));
     }
 
     private static Failure NoRoute(Type messageType) => new(

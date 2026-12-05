@@ -2,8 +2,11 @@ using System.Collections.Generic;
 
 namespace Sinew.Infrastructure;
 
-/// <summary>An expected failure, carried as a value through the pipeline stages.</summary>
-internal readonly record struct Failure(
+/// <summary>
+/// An expected failure, carried through the pipeline stages. A class so that <see cref="Outcome{T}"/> holds one reference
+/// instead of copying four fields at every stage; success, the common case, carries null.
+/// </summary>
+internal sealed record Failure(
     FailureKind Kind,
     string Code,
     string? Detail = null,
@@ -16,7 +19,7 @@ internal readonly record struct Failure(
     public DispatchFailedException ToException() => new(ToProblem());
 }
 
-/// <summary>The result of running a route: a value or a <see cref="Failure"/>. A struct, so success allocates nothing.</summary>
+/// <summary>The result of running a route: a value or a <see cref="Failure"/>. A small struct, so success allocates nothing and copies little.</summary>
 internal readonly struct Outcome<T>
 {
     private Outcome(T? value, Failure? failure)

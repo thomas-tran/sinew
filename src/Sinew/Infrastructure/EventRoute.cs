@@ -84,7 +84,7 @@ public abstract class EventRoute<TEvent> : EventRoute
 
     private async ValueTask RunGuardedAsync(TEvent evt, DispatchScope scope, CancellationToken ct)
     {
-        var rejected = Gate.Admit(scope, ct) ?? await Gate.AuthorizeAsync(Descriptor, scope, ct).ConfigureAwait(false);
+        var rejected = await Gate.CheckAsync(Descriptor, scope, ct).ConfigureAwait(false);
         if (rejected is { } failure)
         {
             throw failure.ToException();

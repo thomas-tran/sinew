@@ -17,10 +17,11 @@ internal sealed class RouteTable
         _events = IndexEvents(events);
     }
 
-    public Route? FindRoute(Type messageType) => _routes.GetValueOrDefault(messageType);
+    // TryGetValue on the concrete type: the GetValueOrDefault extension goes through IReadOnlyDictionary, an interface call per dispatch.
+    public Route? FindRoute(Type messageType) => _routes.TryGetValue(messageType, out var route) ? route : null;
 
     /// <summary>One route per module that has handlers for the event, in registration order.</summary>
-    public EventRoute[] FindEventRoutes(Type eventType) => _events.GetValueOrDefault(eventType, []);
+    public EventRoute[] FindEventRoutes(Type eventType) => _events.TryGetValue(eventType, out var routes) ? routes : [];
 
     private static FrozenDictionary<Type, Route> IndexRoutes(IEnumerable<Route> routes)
     {
