@@ -37,7 +37,39 @@ internal static class Extraction
                 LocationInfo.From(a.ApplicationSyntaxReference?.GetSyntax().GetLocation())))
             .ToEquatableArray();
 
-        return new AssemblyFacts(compilation.AssemblyName ?? "Module", behaviors);
+        return new AssemblyFacts(compilation.AssemblyName ?? "Module", behaviors, ReferencedEvents: ReadReferencedEvents(compilation));
+    }
+
+    // Only assemblies that themselves reference Sinew.Abstractions can declare events, so the framework and unrelated
+    // libraries are never walked. Walking the rest costs time on every compilation, which is why the result is facts
+    // that compare equal: later steps stay cached when nothing in the references changed.
+    private static EquatableArray<MessageFact> ReadReferencedEvents(Compilation compilation) =>
+        compilation.SourceModule.ReferencedAssemblySymbols
+            .Where(a => a.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "Sinew.Abstractions")))
+            .SelectMany(a => TypesIn(a.GlobalNamespace))
+            .Where(t => t is { DeclaredAccessibility: Accessibility.Public, IsAbstract: false, IsGenericType: false } && t.TypeKind is TypeKind.Class or TypeKind.Struct)
+            .Select(MessageFactory.TryCreate)
+            .OfType<MessageFact>()
+            .Where(m => m.Kind == MessageKind.Event)
+            .OrderBy(m => m.Fqn, System.StringComparer.Ordinal)
+            .ToEquatableArray();
+
+    private static IEnumerable<INamedTypeSymbol> TypesIn(INamespaceSymbol ns)
+    {
+        foreach (var member in ns.GetMembers())
+        {
+            if (member is INamespaceSymbol child)
+            {
+                foreach (var type in TypesIn(child))
+                {
+                    yield return type;
+                }
+            }
+            else if (member is INamedTypeSymbol named && SymbolMatching.IsNameable(named))
+            {
+                yield return named;
+            }
+        }
     }
 
     private static ImplFact? ReadImpl(INamedTypeSymbol type, INamedTypeSymbol contract)

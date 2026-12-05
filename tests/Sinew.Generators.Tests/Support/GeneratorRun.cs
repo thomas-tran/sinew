@@ -45,6 +45,22 @@ internal sealed class GeneratorRun
         ExecuteWith(assemblyName, moduleName: null, sources);
 
     /// <summary>Runs with the <c>SinewModuleName</c> MSBuild property set, as a project file would set it.</summary>
+    /// <summary>Runs over <paramref name="sources"/> in an assembly that references a second assembly built from <paramref name="referencedSource"/>.</summary>
+    public static GeneratorRun ExecuteWithReference(string assemblyName, string referencedAssemblyName, string referencedSource, params string[] sources)
+    {
+        using var image = new System.IO.MemoryStream();
+        var emitted = CreateCompilation(referencedAssemblyName, [referencedSource]).Emit(image);
+        if (!emitted.Success)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+        }
+
+        var reference = MetadataReference.CreateFromImage(image.ToArray());
+        var compilation = CreateCompilation(assemblyName, sources).AddReferences(reference);
+        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        return new GeneratorRun(driver, compilation, output, diagnostics);
+    }
+
     public static GeneratorRun ExecuteWith(string assemblyName, string? moduleName, params string[] sources)
     {
         var compilation = CreateCompilation(assemblyName, sources);

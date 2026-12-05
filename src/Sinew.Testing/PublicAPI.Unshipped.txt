@@ -8,6 +8,7 @@ Sinew.Testing.FakeDispatcher.SendAsync(Sinew.ICommand! command, System.Threading
 Sinew.Testing.FakeDispatcher.SendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
 Sinew.Testing.FakeDispatcher.SendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
 Sinew.Testing.FakeDispatcher.Sent.get -> System.Collections.Generic.IReadOnlyList<object!>!
+Sinew.Testing.FakeDispatcher.Strict() -> Sinew.Testing.FakeDispatcher!
 Sinew.Testing.FakeDispatcher.TrySendAsync(Sinew.ICommand! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<Sinew.Unit>>
 Sinew.Testing.FakeDispatcher.TrySendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
 Sinew.Testing.FakeDispatcher.TrySendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>

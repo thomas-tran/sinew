@@ -148,6 +148,19 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void A_handler_for_a_foreign_interface_gets_a_route_for_each_public_event_that_implements_it()
+    {
+        var run = GeneratorRun.ExecuteWithReference("Shop.Handlers", "Shop.Contracts", Scenarios.ContractsAssembly, Scenarios.HandlerForForeignInterface);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        var routes = run.Result.Results[0].GeneratedSources.Where(s => s.HintName.EndsWith("_EventRoute.g.cs", System.StringComparison.Ordinal)).ToList();
+        var route = Assert.Single(routes); // OrderPlaced only: StockLow does not implement the interface and InternalOnly is not visible
+        Assert.Contains("OrderPlaced", route.HintName, System.StringComparison.Ordinal);
+        Assert.Contains("AuditTrail", route.SourceText.ToString(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Assembly_without_messages_emits_nothing()
     {
         var run = GeneratorRun.Execute("namespace Shop.Orders; public sealed class Unrelated { }");

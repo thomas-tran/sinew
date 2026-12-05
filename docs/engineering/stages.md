@@ -39,7 +39,7 @@ The decisions taken while building are listed in [ASSUMPTIONS](../_authoring/ASS
 
 Found by independent reviews of this stage and not fixed. Each is a gap a user can hit; none is hidden by a test. The items that were fixed after the second review are listed in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
 
-- **Events and base types from other assemblies.** A handler for a base type or interface that lives in another assembly is not attached to events declared there: the generator only sees events declared in, or named by a handler in, its own compilation. No diagnostic is reported.
+- **Events from other assemblies.** A handler for a base type or interface declared in another assembly is attached to the public, non-generic, concrete events declared in assemblies that reference `Sinew.Abstractions`. Events in assemblies that do not reference it cannot be events, so none are missed. The generator walks those assemblies on every compilation, which costs time in a solution with very large contract assemblies; this has not been measured. Internal events of another assembly are not reachable, by design.
 - **Concurrent dispatches in one scope share one nesting counter.** Kept on purpose: tracking depth per async flow needs an `AsyncLocal`, which costs an allocation per dispatch and would give back the gain in [Performance](#performance). Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
 - **Result types after hooks.** Result types are compared by symbol, ignoring nullable annotations and tuple element names, but an after hook (`IAfterHandler<,>`) must still be declared on the same result type as its handler.
 - **Generator edge cases.** A behavior's `unmanaged`, `notnull` and `allows ref struct` constraints are not checked (`new()`, `class` and `struct` are); a derived record of a handled message reports `SNW0001`; the module name defaults to the last assembly segment, so `A.Core` and `B.Core` collide unless one sets `<SinewModuleName>` (the property reaches the generator through the package's `buildTransitive` props; checked in a generator test, in the package contents, and in a throwaway project that referenced the packed package).
@@ -47,7 +47,7 @@ Found by independent reviews of this stage and not fixed. Each is a gap a user c
 - **Parallel publish and exceptions.** Parallel publish throws an `AggregateException` of every failure where sequential throws the original exception. This is the designed behaviour, so catch both when the strategy can change.
 - **Telemetry.** `docs/reference/metrics.md` lists many instruments and tags that are designed but not emitted; the page says which ones stage 1 emits.
 - **Stored but unused.** `CallerContext.Entry` and `CallerContext.Reason` are kept for the audit records of a later stage. Nothing reads them yet.
-- **Test host.** `FakeDispatcher` returns `default` for messages nobody configured, which hides missing set-up. Making it throw would break tests that only inspect `Sent` for a command whose result they ignore, so it is left lenient until there is a decision on an opt-in strict mode.
+- **Test host.** `FakeDispatcher` returns `default` for a message nobody configured, unless the test calls `Strict()`, which throws for a command or query that returns a result and has none set up. Strict is opt-in because making it the default would break tests that only inspect `Sent`.
 
 ### Performance
 
@@ -72,8 +72,8 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 
 | Check | Status |
 |---|---|
-| Tests on `net10.0` | Pass (162 tests across three projects) |
-| Tests on `net11.0` | Pass (the same 162 tests) on SDK 11.0.100 and runtime 11.0.0, run once after the SDK was installed. Not supported yet: no benchmark, Native AOT or CI run on .NET 11, and the support decision is deferred |
+| Tests on `net10.0` | Pass (165 tests across three projects) |
+| Tests on `net11.0` | Pass (the same 165 tests) on SDK 11.0.100 and runtime 11.0.0, run once after the SDK was installed. Not supported yet: no benchmark, Native AOT or CI run on .NET 11, and the support decision is deferred |
 | Native AOT publish and run | Passes on win-x64 with the sample. The Linux job in CI has not run yet |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
 | Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |

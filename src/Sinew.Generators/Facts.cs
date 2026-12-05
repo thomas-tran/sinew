@@ -91,4 +91,9 @@ internal sealed record ImplRef(string Type, string? ExplicitContract)
 internal sealed record TypeFacts(MessageFact? DeclaredMessage, LocationInfo? Location, EquatableArray<ImplFact> Impls, string Name, bool IsNameable);
 
 /// <param name="ModuleNameOverride">The <c>SinewModuleName</c> MSBuild property, when set; it replaces the name taken from the assembly.</param>
-internal sealed record AssemblyFacts(string AssemblyName, EquatableArray<ApplyBehaviorFact> Behaviors, string? ModuleNameOverride = null);
+/// <param name="ReferencedEvents">Public concrete events declared in referenced assemblies that use Sinew, so a handler here for their base type or interface can be attached to them.</param>
+internal sealed record AssemblyFacts(
+    string AssemblyName,
+    EquatableArray<ApplyBehaviorFact> Behaviors,
+    string? ModuleNameOverride = null,
+    EquatableArray<MessageFact> ReferencedEvents = default);
