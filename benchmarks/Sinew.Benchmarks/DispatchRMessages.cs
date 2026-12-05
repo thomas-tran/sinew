@@ -18,7 +18,7 @@ public sealed class DispatchRGetProductHandler : IRequestHandler<DispatchRGetPro
     public ValueTask<string> Handle(DispatchRGetProduct request, CancellationToken cancellationToken) => new(request.Sku);
 }
 
-public sealed class DispatchRGetProductWithBehaviors(string sku) : IRequest<DispatchRGetProductWithBehaviors, ValueTask<string>>, ITwoBehaviors
+public sealed class DispatchRGetProductWithBehaviors(string sku) : IRequest<DispatchRGetProductWithBehaviors, ValueTask<string>>
 {
     public string Sku { get; } = sku;
 }
@@ -28,20 +28,20 @@ public sealed class DispatchRGetProductWithBehaviorsHandler : IRequestHandler<Di
     public ValueTask<string> Handle(DispatchRGetProductWithBehaviors request, CancellationToken cancellationToken) => new(request.Sku);
 }
 
-public sealed class DispatchRPassThrough<TRequest, TResponse> : IPipelineBehavior<TRequest, ValueTask<TResponse>>
-    where TRequest : class, IRequest<TRequest, ValueTask<TResponse>>, ITwoBehaviors
+// DispatchR constructs open generic behaviors with MakeGenericType and does not check constraints, so a behavior that
+// applies to one message only has to be closed over it.
+public sealed class DispatchRPassThrough : IPipelineBehavior<DispatchRGetProductWithBehaviors, ValueTask<string>>
 {
-    public required IRequestHandler<TRequest, ValueTask<TResponse>> NextPipeline { get; set; }
+    public required IRequestHandler<DispatchRGetProductWithBehaviors, ValueTask<string>> NextPipeline { get; set; }
 
-    public ValueTask<TResponse> Handle(TRequest request, CancellationToken cancellationToken) =>
+    public ValueTask<string> Handle(DispatchRGetProductWithBehaviors request, CancellationToken cancellationToken) =>
         NextPipeline.Handle(request, cancellationToken);
 }
 
-public sealed class DispatchRPassThroughToo<TRequest, TResponse> : IPipelineBehavior<TRequest, ValueTask<TResponse>>
-    where TRequest : class, IRequest<TRequest, ValueTask<TResponse>>, ITwoBehaviors
+public sealed class DispatchRPassThroughToo : IPipelineBehavior<DispatchRGetProductWithBehaviors, ValueTask<string>>
 {
-    public required IRequestHandler<TRequest, ValueTask<TResponse>> NextPipeline { get; set; }
+    public required IRequestHandler<DispatchRGetProductWithBehaviors, ValueTask<string>> NextPipeline { get; set; }
 
-    public ValueTask<TResponse> Handle(TRequest request, CancellationToken cancellationToken) =>
+    public ValueTask<string> Handle(DispatchRGetProductWithBehaviors request, CancellationToken cancellationToken) =>
         NextPipeline.Handle(request, cancellationToken);
 }

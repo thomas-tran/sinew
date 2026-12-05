@@ -53,13 +53,15 @@ public class DispatchBenchmarks
             })
             .AddMediator(o =>
             {
+                // Scoped, like the other libraries here, so one scope resolves handlers and behaviors the way a request
+                // does. Mediator's default is Singleton and its documentation recommends it; that would be faster.
                 o.ServiceLifetime = ServiceLifetime.Scoped;
                 o.PipelineBehaviors = [typeof(MediatorPassThrough<,>), typeof(MediatorPassThroughToo<,>)];
             })
             .AddDispatchR(o =>
             {
                 o.Assemblies.Add(typeof(DispatchBenchmarks).Assembly);
-                o.PipelineOrder = [typeof(DispatchRPassThrough<,>), typeof(DispatchRPassThroughToo<,>)];
+                o.PipelineOrder = [typeof(DispatchRPassThrough), typeof(DispatchRPassThroughToo)];
             })
             .BuildServiceProvider(validateScopes: true);
         _scope = _provider.CreateAsyncScope();
