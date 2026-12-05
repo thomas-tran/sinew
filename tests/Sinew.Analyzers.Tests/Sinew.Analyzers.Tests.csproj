@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sinew.Analyzers\Sinew.Analyzers.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Analyzers.CodeFixes\Sinew.Analyzers.CodeFixes.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" />
     <ProjectReference Include="..\..\src\Sinew\Sinew.csproj" />
   </ItemGroup>
