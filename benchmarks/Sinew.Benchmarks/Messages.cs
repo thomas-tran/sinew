@@ -5,7 +5,11 @@ using Sinew;
 
 namespace Sinew.Benchmarks;
 
-// The same query twice, once per library, so both run the same handler body and the same pipeline shape.
+// The same query once per library (see also MediatorMessages.cs and DispatchRMessages.cs), so every library runs the
+// same handler body and the same pipeline shape. A library registers its behaviors for every message in the assembly,
+// so the two-behavior messages carry this marker and the behaviors are constrained to it: the plain message then
+// dispatches with no behaviors in the same container.
+public interface ITwoBehaviors;
 
 public sealed record GetProduct(string Sku) : Sinew.IQuery<string>;
 
@@ -44,14 +48,21 @@ public sealed class MediatrGetProductHandler : IRequestHandler<MediatrGetProduct
     public Task<string> Handle(MediatrGetProduct request, CancellationToken cancellationToken) => Task.FromResult(request.Sku);
 }
 
+public sealed record MediatrGetProductWithBehaviors(string Sku) : IRequest<string>, ITwoBehaviors;
+
+public sealed class MediatrGetProductWithBehaviorsHandler : IRequestHandler<MediatrGetProductWithBehaviors, string>
+{
+    public Task<string> Handle(MediatrGetProductWithBehaviors request, CancellationToken cancellationToken) => Task.FromResult(request.Sku);
+}
+
 public sealed class MediatrPassThrough<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : notnull
+    where TRequest : notnull, ITwoBehaviors
 {
     public Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken) => next(cancellationToken);
 }
 
 public sealed class MediatrPassThroughToo<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
-    where TRequest : notnull
+    where TRequest : notnull, ITwoBehaviors
 {
     public Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken) => next(cancellationToken);
 }
