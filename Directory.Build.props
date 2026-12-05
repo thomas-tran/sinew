@@ -1,0 +1,35 @@
+<Project>
+
+  <!--
+    Target frameworks. net10.0 (LTS) is always built. net11.0 (STS) is added only when the .NET 11 SDK
+    is installed, so a machine with only the .NET 10 SDK still builds. CI installs both SDKs.
+    NETCoreSdkVersion is not defined when this file is evaluated, so the SDK version is read from
+    the SDK folder name (for example .../sdk/10.0.301/).
+  -->
+  <PropertyGroup>
+    <SinewSdkVersion>$([System.IO.Path]::GetFileName($(MSBuildExtensionsPath.TrimEnd('\').TrimEnd('/'))))</SinewSdkVersion>
+    <SinewHasNet11Sdk>$([MSBuild]::VersionGreaterThanOrEquals($(SinewSdkVersion), '11.0.100'))</SinewHasNet11Sdk>
+    <SinewTargetFrameworks>net10.0</SinewTargetFrameworks>
+    <SinewTargetFrameworks Condition="'$(SinewHasNet11Sdk)' == 'true'">net10.0;net11.0</SinewTargetFrameworks>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!--
+      This repository uses the SHA-256 git object format (64-character commit IDs). The SourceLink GitHub
+      task only accepts 40-character IDs and fails the build. Re-enable when the repository is SHA-1 or
+      SourceLink supports SHA-256. Symbols are still embedded; only the source URL mapping is missing.
+    -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+</Project>

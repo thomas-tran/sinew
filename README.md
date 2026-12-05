@@ -1,1 +1,63 @@
-# sinew
+# Sinew
+
+Sinew is a .NET library for dispatching commands, queries and events through a typed pipeline that a Roslyn source generator writes at build time. It is a drop-in style replacement for MediatR-like in-process dispatch, and the foundation for durable messaging (outbox, sagas, transports) described in the design.
+
+> **Status: stage 1 of the design is implemented.** The local core works and is tested. Durable messaging, sagas, transports, stores, ASP.NET Core and multi-tenancy are designed but **not built yet**. See [what is built and what is not](docs/engineering/stages.md).
+
+## What stage 1 gives you
+
+- `IDispatcher` with `SendAsync` (throws on expected failure), `TrySendAsync` (returns a `DispatchResult<T>`) and `PublishAsync`.
+- A fixed pipeline: admission (nesting depth, caller deadline), access guard (fails closed), validation, resource authorization, behaviors, before/after/finally hooks, handler.
+- Handlers, validators, hooks and behaviors are found and registered by a source generator: no assembly scanning, no reflection on the dispatch path, Native AOT compatible.
+- Build-time diagnostics (`SNW0001` no handler, `SNW0002` two handlers, `SNW0003` type the generated code cannot reach, `SNW0011` and `SNW0012` invalid `[Use]` behavior).
+- Telemetry: an `ActivitySource` and a duration histogram, both free when nothing listens.
+- `Sinew.Testing`: `TestHost`, `FakeDispatcher` and `TestCaller`.
+
+## Example
+
+```csharp
+public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
+
+public sealed class PlaceOrderHandler(Catalogue catalogue) : ICommandHandler<PlaceOrder, OrderReceipt>
+{
+    public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) => /* ... */;
+}
+
+services.AddSinew().AddShopModule();      // AddShopModule() is generated from the handlers in the Shop project
+
+var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
+```
+
+A complete program is in [samples/GettingStarted](samples/GettingStarted), and it publishes with Native AOT.
+
+## Packages
+
+| Package | Purpose |
+|---|---|
+| `Sinew.Abstractions` | Message, handler, dispatcher and caller contracts for libraries |
+| `Sinew` | Dispatcher, pipeline and the source generator (shipped as an analyzer) |
+| `Sinew.Testing` | Test host, fake dispatcher and test callers |
+
+Targets: `net10.0` (LTS) and `net11.0` when the .NET 11 SDK is installed. `Sinew.Abstractions` also targets `netstandard2.0`. Nothing is published to NuGet yet.
+
+## Measured so far
+
+These come from this repository's tests and a local benchmark on one machine (Intel Core i7-10700K, .NET 10.0.15). They are results, not guarantees.
+
+- A warmed local dispatch allocates **0 bytes** on `net10.0` (allocation gate, Release builds).
+- The design target of at most 50 ns added over a direct call is met for a dispatch with no behaviors (about 38 to 52 ns across runs, so with little margin) and **not met** with behaviors: two behaviors add about 110 ns. The benchmark and its numbers are in [stage status](docs/engineering/stages.md).
+- Coverage of the four source assemblies is at least 90% of lines and 85% of branches.
+- The tests also pass on `net11.0` (SDK 11.0.100), but .NET 11 is not supported yet: benchmarks, Native AOT and CI have only been run on .NET 10.
+
+## Build and test
+
+```powershell
+dotnet build -c Release
+dotnet test --solution Sinew.slnx -c Release
+```
+
+Documentation: `npm --prefix docs ci; npm --prefix docs run dev`. The architecture and per-component designs are under [docs](docs/README.md).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed under [Apache-2.0](LICENSE).

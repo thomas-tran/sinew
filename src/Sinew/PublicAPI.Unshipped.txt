@@ -1,0 +1,121 @@
+#nullable enable
+Sinew.AccessDecision
+Sinew.AccessDecision.AccessDecision() -> void
+Sinew.AccessDecision.Allowed.get -> bool
+Sinew.AccessDecision.Reason.get -> string?
+Sinew.ApplyBehaviorAttribute
+Sinew.ApplyBehaviorAttribute.ApplyBehaviorAttribute(System.Type! behaviorType) -> void
+Sinew.ApplyBehaviorAttribute.BehaviorType.get -> System.Type!
+Sinew.ApplyBehaviorAttribute.Namespace.get -> string!
+Sinew.ApplyBehaviorAttribute.Namespace.set -> void
+Sinew.ApplyBehaviorAttribute.Order.get -> int
+Sinew.ApplyBehaviorAttribute.Order.set -> void
+Sinew.AuthorizationOutcome
+Sinew.AuthorizationOutcome.Allow = 1 -> Sinew.AuthorizationOutcome
+Sinew.AuthorizationOutcome.Deny = 0 -> Sinew.AuthorizationOutcome
+Sinew.AuthorizationOutcome.NotFound = 2 -> Sinew.AuthorizationOutcome
+Sinew.CallerContext
+Sinew.CallerContext.ActingFor.get -> string?
+Sinew.CallerContext.Claims.get -> System.Collections.Generic.IReadOnlyList<System.Security.Claims.Claim!>!
+Sinew.CallerContext.Deadline.get -> System.DateTimeOffset?
+Sinew.CallerContext.Kind.get -> Sinew.CallerKind
+Sinew.CallerContext.ServiceId.get -> string?
+Sinew.CallerContext.Tenant.get -> string?
+Sinew.CallerContext.UserId.get -> string?
+Sinew.HookResult
+Sinew.HookResult.HookResult() -> void
+Sinew.IAccessPolicyEvaluator
+Sinew.IAccessPolicyEvaluator.EvaluateAsync(string! policy, Sinew.ICallerContext! caller, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.AccessDecision>
+Sinew.IAfterHandler<TMessage, TResult>
+Sinew.IAfterHandler<TMessage, TResult>.AfterAsync(TMessage message, TResult result, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.IBeforeHandler<TMessage>
+Sinew.IBeforeHandler<TMessage>.BeforeAsync(TMessage message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.HookResult>
+Sinew.IBehavior<TMessage, TResult>
+Sinew.IBehavior<TMessage, TResult>.HandleAsync(TMessage message, Sinew.Next<TMessage, TResult> next, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.ICallerContextAccessor
+Sinew.ICallerContextAccessor.Current.get -> Sinew.ICallerContext!
+Sinew.ICallerContextAccessor.HasCaller.get -> bool
+Sinew.ICallerContextAccessor.Set(Sinew.ICallerContext! caller) -> void
+Sinew.IFinallyHandler<TMessage>
+Sinew.IFinallyHandler<TMessage>.FinallyAsync(TMessage message, System.Exception? exception, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.IPipeline<TMessage, TResult>
+Sinew.IPipeline<TMessage, TResult>.InvokeStage(int stage, TMessage message, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.IResourceAuthorizer<TMessage>
+Sinew.IResourceAuthorizer<TMessage>.AuthorizeAsync(TMessage message, Sinew.ICallerContext! caller, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.AuthorizationOutcome>
+Sinew.IValidator<TMessage>
+Sinew.IValidator<TMessage>.ValidateAsync(TMessage message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.ValidationResult>
+Sinew.Infrastructure.AccessLevel
+Sinew.Infrastructure.AccessLevel.Internal = 0 -> Sinew.Infrastructure.AccessLevel
+Sinew.Infrastructure.AccessLevel.Protected = 1 -> Sinew.Infrastructure.AccessLevel
+Sinew.Infrastructure.DispatchScope
+Sinew.Infrastructure.DispatchScope.GetRequiredService<T>() -> T
+Sinew.Infrastructure.DispatchScope.ReportFinallyHookFailure(string! route, string! hook, System.Exception! exception) -> void
+Sinew.Infrastructure.DispatchScope.Services.get -> System.IServiceProvider!
+Sinew.Infrastructure.EventRoute
+Sinew.Infrastructure.EventRoute.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
+Sinew.Infrastructure.EventRoute<TEvent>
+Sinew.Infrastructure.EventRoute<TEvent>.EventRoute(string! id, Sinew.PublishStrategy? strategy, Sinew.Infrastructure.AccessLevel access, string? policy, Sinew.CallerKinds callers) -> void
+Sinew.Infrastructure.Route
+Sinew.Infrastructure.Route.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
+Sinew.Infrastructure.Route<TMessage, TResult>
+Sinew.Infrastructure.Route<TMessage, TResult>.Route(Sinew.Infrastructure.RouteDescriptor! descriptor) -> void
+Sinew.Infrastructure.RouteDescriptor
+Sinew.Infrastructure.RouteDescriptor.Access.get -> Sinew.Infrastructure.AccessLevel
+Sinew.Infrastructure.RouteDescriptor.Callers.get -> Sinew.CallerKinds
+Sinew.Infrastructure.RouteDescriptor.HasResourceAuthorizer.get -> bool
+Sinew.Infrastructure.RouteDescriptor.HasValidation.get -> bool
+Sinew.Infrastructure.RouteDescriptor.Id.get -> string!
+Sinew.Infrastructure.RouteDescriptor.Kind.get -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteDescriptor.Policy.get -> string?
+Sinew.Infrastructure.RouteDescriptor.RouteDescriptor(string! id, Sinew.Infrastructure.RouteKind kind, Sinew.Infrastructure.AccessLevel access = Sinew.Infrastructure.AccessLevel.Internal, string? policy = null, Sinew.CallerKinds callers = Sinew.CallerKinds.None, bool hasValidation = false, bool hasResourceAuthorizer = false) -> void
+Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteKind.Command = 0 -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteKind.Event = 2 -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteKind.Query = 1 -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteSupport
+Sinew.Next<TMessage, TResult>
+Sinew.Next<TMessage, TResult>.InvokeAsync(TMessage message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.Next<TMessage, TResult>.Next() -> void
+Sinew.Next<TMessage, TResult>.Next(Sinew.IPipeline<TMessage, TResult>! pipeline, Sinew.Infrastructure.DispatchScope! scope, int stage) -> void
+Sinew.ServiceCollectionExtensions
+Sinew.SinewModuleAttribute
+Sinew.SinewModuleAttribute.Name.get -> string!
+Sinew.SinewModuleAttribute.SinewModuleAttribute(string! name) -> void
+Sinew.SinewOptions
+Sinew.SinewOptions.DefaultPublishStrategy.get -> Sinew.PublishStrategy
+Sinew.SinewOptions.DefaultPublishStrategy.set -> void
+Sinew.SinewOptions.MaxNestingDepth.get -> int
+Sinew.SinewOptions.MaxNestingDepth.set -> void
+Sinew.SinewOptions.SinewOptions() -> void
+Sinew.UseAttribute
+Sinew.UseAttribute.BehaviorType.get -> System.Type!
+Sinew.UseAttribute.Order.get -> int
+Sinew.UseAttribute.Order.set -> void
+Sinew.UseAttribute.UseAttribute(System.Type! behaviorType) -> void
+Sinew.ValidationResult
+Sinew.ValidationResult.Errors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>?
+Sinew.ValidationResult.IsValid.get -> bool
+Sinew.ValidationResult.ValidationResult() -> void
+abstract Sinew.Infrastructure.EventRoute<TEvent>.HandlerCount.get -> int
+abstract Sinew.Infrastructure.EventRoute<TEvent>.InvokeHandlerAsync(int index, TEvent evt, System.IServiceProvider! services, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+abstract Sinew.Infrastructure.Route<TMessage, TResult>.InvokeStage(int stage, TMessage message, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+override Sinew.CallerContext.ToString() -> string!
+static Sinew.AccessDecision.Allow.get -> Sinew.AccessDecision
+static Sinew.AccessDecision.Deny(string! reason) -> Sinew.AccessDecision
+static Sinew.CallerContext.System(string! reason) -> Sinew.CallerContext!
+static Sinew.HookResult.Continue.get -> Sinew.HookResult
+static Sinew.HookResult.Forbidden(string! detail) -> Sinew.HookResult
+static Sinew.HookResult.Invalid(System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>! errors) -> Sinew.HookResult
+static Sinew.HookResult.Invalid(string! detail) -> Sinew.HookResult
+static Sinew.HookResult.NotFound(string! detail) -> Sinew.HookResult
+static Sinew.HookResult.Stop(object? result) -> Sinew.HookResult
+static Sinew.Infrastructure.RouteSupport.ShouldStop<TResult>(Sinew.HookResult hook, out TResult? result) -> bool
+static Sinew.Infrastructure.RouteSupport.ToUnit(System.Threading.Tasks.ValueTask task) -> System.Threading.Tasks.ValueTask<Sinew.Unit>
+static Sinew.ServiceCollectionExtensions.AddSinew(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Sinew.SinewOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Sinew.ServiceCollectionExtensions.AddSinewEventRoute(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Sinew.Infrastructure.EventRoute! route) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Sinew.ServiceCollectionExtensions.AddSinewRoute(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Sinew.Infrastructure.Route! route) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Sinew.ValidationResult.Invalid(System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>! errors) -> Sinew.ValidationResult
+static Sinew.ValidationResult.Invalid(string! field, string! error) -> Sinew.ValidationResult
+static Sinew.ValidationResult.Valid.get -> Sinew.ValidationResult
+virtual Sinew.Infrastructure.Route<TMessage, TResult>.AuthorizeResourceAsync(TMessage message, Sinew.ICallerContext! caller, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.AuthorizationOutcome>
+virtual Sinew.Infrastructure.Route<TMessage, TResult>.ValidateAsync(TMessage message, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.ValidationResult>

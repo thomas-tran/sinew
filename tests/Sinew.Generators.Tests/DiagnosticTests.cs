@@ -1,0 +1,158 @@
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Sinew.Generators.Tests.Support;
+
+namespace Sinew.Generators.Tests;
+
+public class DiagnosticTests
+{
+    [Theory]
+    [InlineData(Scenarios.PlaceOrder)]
+    [InlineData(Scenarios.OrderPlacedEvent)]
+    [InlineData(Scenarios.PolymorphicEventHandler)]
+    [InlineData(Scenarios.BehaviorsAndHooks)]
+    [InlineData(Scenarios.FullRoute)]
+    [InlineData(Scenarios.EventWithoutHandlers)]
+    [InlineData(Scenarios.ExplicitImplementations)]
+    [InlineData(Scenarios.ResultTypesThatDifferOnlyInAnnotations)]
+    [InlineData(Scenarios.NewConstraintSatisfied)]
+    public void Valid_sources_report_nothing_and_the_emitted_code_compiles(string source)
+    {
+        var run = GeneratorRun.Execute(source);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Empty(run.GeneratedCodeWarnings);
+    }
+
+    [Theory]
+    [InlineData(Scenarios.PrivateValidator, "DenyAll")]
+    [InlineData(Scenarios.GenericValidator, "Check")]
+    public void A_contract_implemented_by_a_type_generated_code_cannot_create_reports_SNW0003(string source, string typeName)
+    {
+        var run = GeneratorRun.Execute(source);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0003", diagnostic.Id);
+        Assert.Contains($"'{typeName}'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void Types_whose_names_differ_only_in_where_the_separators_are_get_distinct_routes()
+    {
+        var run = GeneratorRun.Execute(Scenarios.NamesThatLookAlike);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Equal(2, run.Result.Results[0].GeneratedSources.Count(s => s.HintName.EndsWith("_Route.g.cs", System.StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_validator_for_a_shared_interface_is_part_of_the_route_of_every_message_that_has_it()
+    {
+        var run = GeneratorRun.Execute(Scenarios.SharedInterfaceValidator);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        var route = Assert.Single(run.Result.Results[0].GeneratedSources, s => s.HintName.EndsWith("GetNote_Route.g.cs", System.StringComparison.Ordinal));
+        Assert.Contains("RejectBlankCustomer", route.SourceText.ToString(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Command_without_a_handler_reports_SNW0001_at_the_message()
+    {
+        var run = GeneratorRun.Execute(Scenarios.CommandWithoutHandler);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0001", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("'PlaceOrder'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Command_with_two_handlers_reports_SNW0002_once_at_the_extra_handler_and_emits_no_route()
+    {
+        var run = GeneratorRun.Execute(Scenarios.CommandWithTwoHandlers);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0002", diagnostic.Id);
+        Assert.Contains("2 handlers", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Result.Results[0].GeneratedSources, s => s.HintName.Contains("Route", System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Use_with_a_type_that_is_not_an_open_behavior_reports_SNW0011()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithClosedType);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0011", diagnostic.Id);
+    }
+
+    [Fact]
+    public void ApplyBehavior_with_a_type_that_is_not_an_open_behavior_reports_SNW0011_once_at_the_attribute()
+    {
+        var run = GeneratorRun.Execute(Scenarios.InvalidAssemblyBehavior);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0011", diagnostic.Id);
+        Assert.Equal(4, diagnostic.Location.GetLineSpan().StartLinePosition.Line); // the [assembly: ...] line, after the four usings
+    }
+
+    [Fact]
+    public void Use_with_a_behavior_whose_constraints_the_message_does_not_satisfy_reports_SNW0012()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithUnsatisfiedConstraint);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0012", diagnostic.Id);
+    }
+
+    [Fact]
+    public void Use_with_a_new_constraint_the_message_cannot_meet_reports_SNW0012_instead_of_emitting_code_that_does_not_compile()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithNewConstraint);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0012", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Theory]
+    [InlineData(Scenarios.HandlerForAbstractMessage, "OrderCommandHandler")]
+    [InlineData(Scenarios.HandlerForInterfaceMessage, "PricedHandler")]
+    public void A_handler_for_an_abstract_or_interface_message_reports_SNW0004_and_gets_no_route(string source, string handler)
+    {
+        var run = GeneratorRun.Execute(source);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0004", diagnostic.Id);
+        Assert.Contains($"'{handler}'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Result.Results[0].GeneratedSources, s => s.HintName.EndsWith("_Route.g.cs", System.StringComparison.Ordinal));
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Theory]
+    [InlineData("A.Core", null, "CoreModule")]
+    [InlineData("A.Core", "AlphaCore", "AlphaCoreModule")]
+    [InlineData("A.Core", "", "CoreModule")]
+    public void The_module_name_comes_from_SinewModuleName_when_set_so_assemblies_that_end_alike_can_coexist(string assembly, string? configured, string expectedClass)
+    {
+        var run = GeneratorRun.ExecuteWith(assembly, configured, Scenarios.PlaceOrder);
+
+        Assert.Empty(run.Diagnostics);
+        var module = run.GeneratedSource("Sinew.Module.g.cs");
+        Assert.Contains($"public static class {expectedClass}ServiceCollectionExtensions", module, System.StringComparison.Ordinal);
+        Assert.Contains($"Add{expectedClass}(this", module, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Assembly_without_messages_emits_nothing()
+    {
+        var run = GeneratorRun.Execute("namespace Shop.Orders; public sealed class Unrelated { }");
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.Result.Results[0].GeneratedSources);
+    }
+}

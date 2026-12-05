@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks);netstandard2.0</TargetFrameworks>
+    <RootNamespace>Sinew</RootNamespace>
+    <Description>Message, handler, dispatcher and caller contracts for Sinew. Reference this package from libraries that define messages and handlers; applications reference the Sinew package.</Description>
+    <!--
+      CA1510: ArgumentNullException.ThrowIfNull does not exist on netstandard2.0.
+      CA1711: IEventHandler is the documented API name.
+      RS0026: the IDispatcher overloads differ by message interface (ICommand, ICommand<T>, IQuery<T>), which are
+      disjoint, so an optional CancellationToken cannot make a call ambiguous.
+    -->
+    <NoWarn>$(NoWarn);CA1510;CA1711;RS0026</NoWarn>
+    <IsAotCompatible Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="System.Threading.Tasks.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew" />
+    <InternalsVisibleTo Include="Sinew.Testing" />
+    <InternalsVisibleTo Include="Sinew.Tests" />
+  </ItemGroup>
+
+</Project>

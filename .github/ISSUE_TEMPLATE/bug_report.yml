@@ -1,0 +1,24 @@
+name: Bug report
+description: Something behaves differently from the documentation or the design.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A small message, handler and call that shows the problem.
+      render: csharp
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Sinew version or commit, target framework and SDK (output of `dotnet --info`).
+    validations:
+      required: true
