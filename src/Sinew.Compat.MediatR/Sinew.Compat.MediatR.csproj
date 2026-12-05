@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <!-- The types live in the MediatR namespace so that migrated code compiles unchanged; the folder and package name stay Sinew.Compat.MediatR. -->
+    <RootNamespace>MediatR</RootNamespace>
+    <Description>MediatR-shaped interfaces (IRequest, IRequestHandler, INotification, ISender, IPipelineBehavior, ...) in the MediatR namespace, mapped onto Sinew. A migration aid: swap the package, keep the code, then move routes to native Sinew interfaces. Does not reference MediatR.</Description>
+    <!--
+      Behaviors are registered as open generics and closed by the DI container at run time, which is not trim- or AOT-safe.
+      The native Sinew types stay AOT-compatible; only this migration layer is not.
+    -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- RS0026: Send has the optional CancellationToken on two overloads because MediatR's ISender does; migrated code calls it that way. -->
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew\Sinew.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <!-- The consumer-side files are never compiled into this assembly. -->
+  <ItemGroup>
+    <Compile Remove="buildTransitive\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Compat.MediatR.Tests" />
+  </ItemGroup>
+
+</Project>
