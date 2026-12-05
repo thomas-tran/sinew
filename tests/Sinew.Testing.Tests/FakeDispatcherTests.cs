@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Sinew.Testing.Tests;
@@ -77,4 +78,38 @@ public class FakeDispatcherTests
     [Fact]
     public void Returns_with_null_throws() =>
         Assert.Throws<ArgumentNullException>(() => new FakeDispatcher().Returns<GetProduct, string>(null!));
+
+    [Fact]
+    public async Task Stream_returns_the_set_up_items_and_is_recorded_when_called_not_when_enumerated()
+    {
+        var dispatcher = new FakeDispatcher().ReturnsStream<ListSkus, string>(q => [q.Category + "-A", q.Category + "-B"]);
+
+        var stream = dispatcher.StreamAsync(new ListSkus("kettle"), TestContext.Current.CancellationToken);
+
+        Assert.IsType<ListSkus>(Assert.Single(dispatcher.Sent));
+        var items = new List<string>();
+        await foreach (var item in stream.WithCancellation(TestContext.Current.CancellationToken))
+        {
+            items.Add(item);
+        }
+
+        Assert.Equal(["kettle-A", "kettle-B"], items);
+    }
+
+    [Fact]
+    public async Task Stream_without_set_up_items_is_empty_and_a_strict_dispatcher_throws_instead()
+    {
+        var lenient = new FakeDispatcher();
+        var strict = new FakeDispatcher().Strict();
+
+        var count = 0;
+        await foreach (var _ in lenient.StreamAsync(new ListSkus("kettle"), TestContext.Current.CancellationToken).WithCancellation(TestContext.Current.CancellationToken))
+        {
+            count++;
+        }
+
+        var error = Assert.Throws<InvalidOperationException>(() => strict.StreamAsync(new ListSkus("kettle"), TestContext.Current.CancellationToken));
+        Assert.Equal(0, count);
+        Assert.Contains("ReturnsStream<", error.Message, StringComparison.Ordinal);
+    }
 }

@@ -93,6 +93,10 @@ internal static class Outcomes
     public static string ForException(Exception exception, CancellationToken ct) =>
         exception is OperationCanceledException && ct.IsCancellationRequested ? Cancelled : Error;
 
+    /// <summary>The tag for an exception that ended a dispatch: an expected failure keeps its kind, a cancellation by the caller is not an error.</summary>
+    public static string ForThrown(Exception exception, CancellationToken ct) =>
+        exception is DispatchFailedException failed ? For(failed.Kind) : ForException(exception, ct);
+
     public static string For(FailureKind? failure) => failure switch
     {
         null => Success,

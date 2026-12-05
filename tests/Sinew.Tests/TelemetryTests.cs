@@ -29,6 +29,23 @@ public class TelemetryTests
     }
 
     [Fact]
+    public async Task StreamAsync_records_its_activity_when_the_stream_ends_not_when_it_starts()
+    {
+        await using var harness = Harness.Create();
+        using var listener = new Capture();
+        const string route = "Sinew.Tests.Shop.MeasureStockFeed";
+
+        var stream = harness.Dispatcher.StreamAsync(new MeasureStockFeed("SKU-1"), TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(listener.Activities, a => IsRoute(a, route, "success"));
+
+        await foreach (var _ in stream.WithCancellation(TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.Single(listener.Activities, a => IsRoute(a, route, "success"));
+    }
+
+    [Fact]
     public async Task TrySend_when_the_handler_throws_marks_the_activity_as_an_error()
     {
         await using var harness = Harness.Create();

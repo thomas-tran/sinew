@@ -181,6 +181,16 @@ public interface IDispatcher
     /// <param name="ct">Cancellation. Cancellation is never mapped to a failure.</param>
     ValueTask<DispatchResult<TResult>> TrySendAsync<TResult>(IQuery<TResult> query, CancellationToken ct = default);
 
+    /// <summary>
+    /// Sends a stream query and returns its items. Returns at once; nothing runs until the caller enumerates. Admission, access,
+    /// validation, resource authorization and before hooks run once before the first item and throw <see cref="DispatchFailedException"/>
+    /// from the first <c>MoveNextAsync</c> when they refuse.
+    /// </summary>
+    /// <typeparam name="TItem">The item type.</typeparam>
+    /// <param name="query">The stream query.</param>
+    /// <param name="ct">Cancellation. Combine with <c>WithCancellation</c> on the enumerator.</param>
+    IAsyncEnumerable<TItem> StreamAsync<TItem>(IStreamQuery<TItem> query, CancellationToken ct = default);
+
     /// <summary>Publishes an event to its in-process handlers. An event with no handlers is a no-op.</summary>
     /// <typeparam name="TEvent">The event type.</typeparam>
     /// <param name="evt">The event.</param>

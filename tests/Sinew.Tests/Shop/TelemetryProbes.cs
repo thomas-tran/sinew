@@ -21,3 +21,18 @@ public sealed class ExplodeOnPurposeHandler : ICommandHandler<ExplodeOnPurpose>
     public ValueTask HandleAsync(ExplodeOnPurpose command, CancellationToken ct) =>
         throw new InvalidOperationException("boom");
 }
+
+/// <summary>A stream used only by the telemetry tests, so parallel tests never add measurements to its route.</summary>
+public sealed record MeasureStockFeed(string Sku) : IStreamQuery<int>;
+
+public sealed class MeasureStockFeedHandler : IStreamQueryHandler<MeasureStockFeed, int>
+{
+    public async System.Collections.Generic.IAsyncEnumerable<int> HandleAsync(
+        MeasureStockFeed query,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        await Task.Yield();
+        yield return 1;
+        yield return 2;
+    }
+}

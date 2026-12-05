@@ -117,5 +117,15 @@ static Sinew.ServiceCollectionExtensions.AddSinewRoute(this Microsoft.Extensions
 static Sinew.ValidationResult.Invalid(System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>! errors) -> Sinew.ValidationResult
 static Sinew.ValidationResult.Invalid(string! field, string! error) -> Sinew.ValidationResult
 static Sinew.ValidationResult.Valid.get -> Sinew.ValidationResult
-virtual Sinew.Infrastructure.Route<TMessage, TResult>.AuthorizeResourceAsync(TMessage message, Sinew.ICallerContext! caller, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.AuthorizationOutcome>
-virtual Sinew.Infrastructure.Route<TMessage, TResult>.ValidateAsync(TMessage message, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.ValidationResult>
+Sinew.IStreamBehavior<TQuery, TItem>
+Sinew.IStreamBehavior<TQuery, TItem>.HandleAsync(TQuery query, System.Func<TQuery, System.Threading.CancellationToken, System.Collections.Generic.IAsyncEnumerable<TItem>!>! next, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.Infrastructure.Route<TMessage>
+Sinew.Infrastructure.Route<TMessage>.Route(Sinew.Infrastructure.RouteDescriptor! descriptor) -> void
+virtual Sinew.Infrastructure.Route<TMessage>.ValidateAsync(TMessage message, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.ValidationResult>
+virtual Sinew.Infrastructure.Route<TMessage>.AuthorizeResourceAsync(TMessage message, Sinew.ICallerContext! caller, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.AuthorizationOutcome>
+Sinew.Infrastructure.RouteKind.Stream = 3 -> Sinew.Infrastructure.RouteKind
+static Sinew.Infrastructure.RouteSupport.ShouldEndStream(Sinew.HookResult hook) -> bool
+Sinew.Infrastructure.StreamRoute<TQuery, TItem>
+Sinew.Infrastructure.StreamRoute<TQuery, TItem>.StreamRoute(Sinew.Infrastructure.RouteDescriptor! descriptor) -> void
+abstract Sinew.Infrastructure.StreamRoute<TQuery, TItem>.InvokeStage(int stage, TQuery query, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+static Sinew.Infrastructure.RouteSupport.WithFinally<TItem>(System.Collections.Generic.IAsyncEnumerable<TItem>! source, System.Func<System.Exception?, System.Threading.Tasks.ValueTask>! cleanup, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!

@@ -71,6 +71,28 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void Stream_query_without_a_handler_reports_SNW0001_naming_the_stream_handler_contract()
+    {
+        var run = GeneratorRun.Execute(Scenarios.StreamWithoutHandler);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0001", diagnostic.Id);
+        Assert.Contains("IStreamQueryHandler<ListProducts, string>", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Scenarios.UseStreamBehaviorOnQuery)]
+    [InlineData(Scenarios.UseRegularBehaviorOnStream)]
+    public void Use_with_a_behavior_written_for_the_other_kind_of_message_reports_SNW0012(string source)
+    {
+        var run = GeneratorRun.Execute(source);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0012", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void Command_with_two_handlers_reports_SNW0002_once_at_the_extra_handler_and_emits_no_route()
     {
         var run = GeneratorRun.Execute(Scenarios.CommandWithTwoHandlers);

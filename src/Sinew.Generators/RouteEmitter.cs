@@ -29,7 +29,9 @@ internal static class RouteEmitter
         w.Line();
         w.Line(Naming.GeneratedCodeAttribute);
 
-        using (w.Block($"internal sealed class {Naming.RouteClass(m.Fqn)} : {Infra}.Route<{m.Fqn}, {m.ResultFqn}>"))
+        var isStream = m.Kind == MessageKind.StreamQuery;
+        var baseClass = isStream ? $"{Infra}.StreamRoute<{m.Fqn}, {m.ResultFqn}>" : $"{Infra}.Route<{m.Fqn}, {m.ResultFqn}>";
+        using (w.Block($"internal sealed class {Naming.RouteClass(m.Fqn)} : {baseClass}"))
         {
             w.Line($"public static readonly {Naming.RouteClass(m.Fqn)} Instance = new();");
             w.Line();
@@ -48,9 +50,18 @@ internal static class RouteEmitter
             }
 
             w.Line();
-            EmitInvokeStage(w, plan);
-            w.Line();
-            EmitHandlerCall(w, plan);
+            if (isStream)
+            {
+                EmitStreamInvokeStage(w, plan);
+                w.Line();
+                EmitStreamHandlerCall(w, plan);
+            }
+            else
+            {
+                EmitInvokeStage(w, plan);
+                w.Line();
+                EmitHandlerCall(w, plan);
+            }
         }
 
         return w.ToString();
@@ -59,7 +70,12 @@ internal static class RouteEmitter
     private static void EmitConstructor(SourceWriter w, RoutePlan plan)
     {
         var m = plan.Message;
-        var kind = m.Kind == MessageKind.Query ? "Query" : "Command";
+        var kind = m.Kind switch
+        {
+            MessageKind.Query => "Query",
+            MessageKind.StreamQuery => "Stream",
+            _ => "Command",
+        };
 
         w.Line($"private {Naming.RouteClass(m.Fqn)}()");
         w.Line($"    : base(new {Infra}.RouteDescriptor(");
@@ -135,6 +151,87 @@ internal static class RouteEmitter
 
         w.Line("    _ => InvokeHandlerAsync(message, scope, ct),");
         w.Line("};");
+    }
+
+    private static void EmitStreamInvokeStage(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        var signature = $"public override global::System.Collections.Generic.IAsyncEnumerable<{m.ResultFqn}> InvokeStage(int stage, {m.Fqn} message, {Scope} scope, {Ct} ct)";
+
+        if (plan.Behaviors.Length == 0)
+        {
+            w.Line($"{signature} =>");
+            w.Line("    InvokeHandlerAsync(message, scope, ct);");
+            return;
+        }
+
+        // Each behavior gets a delegate for the rest of the pipeline. One allocation per stage per stream, not per item.
+        w.Line($"{signature} => stage switch");
+        w.Line("{");
+        for (var i = 0; i < plan.Behaviors.Length; i++)
+        {
+            w.Line($"    {i} => {Resolve(plan.Behaviors[i])}.HandleAsync(message, (next, nextCt) => InvokeStage({i + 1}, next, scope, nextCt), ct),");
+        }
+
+        w.Line("    _ => InvokeHandlerAsync(message, scope, ct),");
+        w.Line("};");
+    }
+
+    private static void EmitStreamHandlerCall(SourceWriter w, RoutePlan plan)
+    {
+        var m = plan.Message;
+        var hasBefore = plan.BeforeHooks.Length > 0;
+        var hasFinally = plan.FinallyHooks.Length > 0;
+        var sequence = $"global::System.Collections.Generic.IAsyncEnumerable<{m.ResultFqn}>";
+        var call = $"{Resolve(plan.Handler)}.HandleAsync(message, ct)";
+
+        // The innermost method is the handler, with the before hooks in front of it when there are any.
+        var core = hasFinally ? "HookedAsync" : "InvokeHandlerAsync";
+        if (hasBefore)
+        {
+            using (w.Block($"private static async {sequence} {core}({m.Fqn} message, {Scope} scope, [global::System.Runtime.CompilerServices.EnumeratorCancellation] {Ct} ct)"))
+            {
+                EmitStreamBody(w, plan, call);
+            }
+        }
+        else
+        {
+            w.Line($"private static {sequence} {core}({m.Fqn} message, {Scope} scope, {Ct} ct) =>");
+            w.Line($"    {call};");
+        }
+
+        if (!hasFinally)
+        {
+            return;
+        }
+
+        // Finally hooks run when the stream ends however it ends. The helper sees the failure; the iterator above cannot catch it.
+        w.Line();
+        w.Line($"private static {sequence} InvokeHandlerAsync({m.Fqn} message, {Scope} scope, {Ct} ct) =>");
+        w.Line($"    {Infra}.RouteSupport.WithFinally(HookedAsync(message, scope, ct), failure => FinallyAsync(message, scope, failure), ct);");
+        w.Line();
+        using (w.Block($"private static async {Task} FinallyAsync({m.Fqn} message, {Scope} scope, global::System.Exception? failure)"))
+        {
+            EmitFinallyHooks(w, plan);
+        }
+    }
+
+    private static void EmitStreamBody(SourceWriter w, RoutePlan plan, string call)
+    {
+        // Before hooks run once, when the stream starts; the items then pass through untouched.
+        for (var i = 0; i < plan.BeforeHooks.Length; i++)
+        {
+            w.Line($"if ({Infra}.RouteSupport.ShouldEndStream(await {Resolve(plan.BeforeHooks[i])}.BeforeAsync(message, ct).ConfigureAwait(false)))");
+            w.Line("{");
+            w.Line("    yield break;");
+            w.Line("}");
+            w.Line();
+        }
+
+        w.Line($"await foreach (var item in {call})");
+        w.Line("{");
+        w.Line("    yield return item;");
+        w.Line("}");
     }
 
     private static void EmitHandlerCall(SourceWriter w, RoutePlan plan)

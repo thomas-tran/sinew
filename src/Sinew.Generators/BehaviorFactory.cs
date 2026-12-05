@@ -15,7 +15,7 @@ internal static class BehaviorFactory
         }
 
         var definition = type.OriginalDefinition;
-        if (definition.TypeParameters.Length != 2 || !ImplementsBehaviorInterface(definition))
+        if (definition.TypeParameters.Length != 2 || ContractOf(definition) is not { } contract)
         {
             return Invalid(definition.Name);
         }
@@ -23,13 +23,12 @@ internal static class BehaviorFactory
         var open = type.ToDisplayString(SymbolMatching.Fqn);
         var format = open.Substring(0, open.LastIndexOf('<')) + "<{0}, {1}>";
         var constraints = definition.TypeParameters.Select(p => Constraint(p, definition.TypeParameters)).ToEquatableArray();
-        return new BehaviorFact(format, definition.Name, constraints, IsValid: true, ExplicitContractFormat(definition));
+        return new BehaviorFact(format, definition.Name, constraints, IsValid: true, ExplicitContractFormat(definition, contract), IsStream: contract.Name == "IStreamBehavior");
     }
 
     // Same rule as for handlers: a method that is not public on the type is only reachable through the interface.
-    private static string? ExplicitContractFormat(INamedTypeSymbol definition)
+    private static string? ExplicitContractFormat(INamedTypeSymbol definition, INamedTypeSymbol contract)
     {
-        var contract = definition.AllInterfaces.First(i => SymbolMatching.IsSinew(i, "IBehavior", 2));
         var member = contract.GetMembers().OfType<IMethodSymbol>().FirstOrDefault();
         var implementation = member is null ? null : definition.FindImplementationForInterfaceMember(member) as IMethodSymbol;
         return implementation is { ExplicitInterfaceImplementations.Length: > 0 } ? Template(contract, definition.TypeParameters) : null;
@@ -38,8 +37,9 @@ internal static class BehaviorFactory
     private static BehaviorFact Invalid(string name) =>
         new(string.Empty, name, EquatableArray<ConstraintFact>.Empty, IsValid: false);
 
-    private static bool ImplementsBehaviorInterface(INamedTypeSymbol definition) =>
-        definition.AllInterfaces.Any(i => SymbolMatching.IsSinew(i, "IBehavior", 2));
+    // A behavior serves commands and queries (IBehavior) or stream queries (IStreamBehavior), never both.
+    private static INamedTypeSymbol? ContractOf(INamedTypeSymbol definition) =>
+        definition.AllInterfaces.FirstOrDefault(i => SymbolMatching.IsSinew(i, "IBehavior", 2) || SymbolMatching.IsSinew(i, "IStreamBehavior", 2));
 
     private static ConstraintFact Constraint(ITypeParameterSymbol parameter, IReadOnlyList<ITypeParameterSymbol> parameters) =>
         new(

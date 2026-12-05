@@ -88,3 +88,7 @@ override Sinew.Unit.GetHashCode() -> int
 override Sinew.Unit.ToString() -> string!
 static Sinew.Unit.operator !=(Sinew.Unit left, Sinew.Unit right) -> bool
 static Sinew.Unit.operator ==(Sinew.Unit left, Sinew.Unit right) -> bool
+Sinew.IStreamQuery<TItem>
+Sinew.IStreamQueryHandler<TQuery, TItem>
+Sinew.IStreamQueryHandler<TQuery, TItem>.HandleAsync(TQuery query, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.IDispatcher.StreamAsync<TItem>(Sinew.IStreamQuery<TItem>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!

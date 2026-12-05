@@ -39,3 +39,6 @@ static Sinew.Testing.TestCaller.User(string! userId, string? tenant = null) -> S
 static Sinew.Testing.TestCaller.WithDeadline(Sinew.ICallerContext! caller, System.DateTimeOffset deadline) -> Sinew.ICallerContext!
 static Sinew.Testing.TestCaller.Workload(string! workloadId) -> Sinew.ICallerContext!
 static Sinew.Testing.TestHost.StartAsync(System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>! modules, System.Action<Sinew.SinewOptions!>? configure = null, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? services = null) -> System.Threading.Tasks.ValueTask<Sinew.Testing.TestHost!>
+Sinew.Testing.FakeDispatcher.ReturnsStream<TQuery, TItem>(System.Func<TQuery, System.Collections.Generic.IEnumerable<TItem>!>! items) -> Sinew.Testing.FakeDispatcher!
+Sinew.Testing.FakeDispatcher.StreamAsync<TItem>(Sinew.IStreamQuery<TItem>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.Testing.TestHost.StreamAsync<TItem>(Sinew.IStreamQuery<TItem>! query, Sinew.ICallerContext? caller = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!

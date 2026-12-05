@@ -24,6 +24,12 @@ public interface IQuery<TResult> : IMessage
 {
 }
 
+/// <summary>A query whose result arrives as a sequence of items over time. It has exactly one <see cref="IStreamQueryHandler{TQuery, TItem}"/>.</summary>
+/// <typeparam name="TItem">The item type.</typeparam>
+public interface IStreamQuery<TItem> : IMessage
+{
+}
+
 /// <summary>An event published to zero or more in-process handlers.</summary>
 public interface IEvent : IMessage
 {

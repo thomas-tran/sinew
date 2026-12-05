@@ -21,20 +21,14 @@ public abstract class Route
     internal Type MessageType { get; }
 }
 
-/// <summary>Lets the dispatcher run a route knowing only its result type.</summary>
-internal interface IRouteInvoker<TResult>
-{
-    ValueTask<Outcome<TResult>> RunAsync(IMessage message, DispatchScope scope, CancellationToken ct);
-}
-
 /// <summary>
-/// The fixed pipeline of a command or query route: admission, access, validation, resource authorization, then the
-/// behaviors and handler that the generator emits. Developers cannot reorder the stages.
+/// What every route that checks preconditions has in common: validation and resource authorization, generated only when
+/// validators or authorizers exist. Shared by <see cref="Route{TMessage, TResult}"/> and <see cref="StreamRoute{TQuery, TItem}"/>
+/// so the order and the failures of those checks are written once.
 /// </summary>
 /// <typeparam name="TMessage">The message type.</typeparam>
-/// <typeparam name="TResult">The result type.</typeparam>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TResult>, IRouteInvoker<TResult>
+public abstract class Route<TMessage> : Route
     where TMessage : IMessage
 {
     /// <summary>Creates the route. Called by generated code.</summary>
@@ -43,9 +37,6 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
         : base(descriptor, typeof(TMessage))
     {
     }
-
-    /// <inheritdoc />
-    public abstract ValueTask<TResult> InvokeStage(int stage, TMessage message, DispatchScope scope, CancellationToken ct);
 
     /// <summary>Validates the message. Generated only when validators exist.</summary>
     /// <param name="message">The message.</param>
@@ -61,6 +52,64 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
     /// <param name="ct">Cancellation.</param>
     protected virtual ValueTask<AuthorizationOutcome> AuthorizeResourceAsync(TMessage message, ICallerContext caller, DispatchScope scope, CancellationToken ct) =>
         new(AuthorizationOutcome.Allow);
+
+    private protected async ValueTask<Failure?> CheckPreconditionsAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct)
+    {
+        if (verdict == Verdict.PolicyRequired
+            && await Gate.EvaluatePolicyAsync(Descriptor, scope, ct).ConfigureAwait(false) is { } denied)
+        {
+            return denied;
+        }
+
+        if (Descriptor.HasValidation)
+        {
+            var validation = await ValidateAsync(message, scope, ct).ConfigureAwait(false);
+            if (!validation.IsValid)
+            {
+                return new Failure(FailureKind.Invalid, "validation-failed", "The message is invalid.", validation.Errors);
+            }
+        }
+
+        if (Descriptor.HasResourceAuthorizer)
+        {
+            var authorization = await AuthorizeResourceAsync(message, scope.Accessor.Current, scope, ct).ConfigureAwait(false);
+            return authorization switch
+            {
+                AuthorizationOutcome.Allow => null,
+                AuthorizationOutcome.NotFound => new Failure(FailureKind.NotFound, "resource-not-found", "The resource does not exist."),
+                _ => new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."),
+            };
+        }
+
+        return null;
+    }
+}
+
+/// <summary>Lets the dispatcher run a route knowing only its result type.</summary>
+internal interface IRouteInvoker<TResult>
+{
+    ValueTask<Outcome<TResult>> RunAsync(IMessage message, DispatchScope scope, CancellationToken ct);
+}
+
+/// <summary>
+/// The fixed pipeline of a command or query route: admission, access, validation, resource authorization, then the
+/// behaviors and handler that the generator emits. Developers cannot reorder the stages.
+/// </summary>
+/// <typeparam name="TMessage">The message type.</typeparam>
+/// <typeparam name="TResult">The result type.</typeparam>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public abstract class Route<TMessage, TResult> : Route<TMessage>, IPipeline<TMessage, TResult>, IRouteInvoker<TResult>
+    where TMessage : IMessage
+{
+    /// <summary>Creates the route. Called by generated code.</summary>
+    /// <param name="descriptor">The static facts about the route.</param>
+    protected Route(RouteDescriptor descriptor)
+        : base(descriptor)
+    {
+    }
+
+    /// <inheritdoc />
+    public abstract ValueTask<TResult> InvokeStage(int stage, TMessage message, DispatchScope scope, CancellationToken ct);
 
     ValueTask<Outcome<TResult>> IRouteInvoker<TResult>.RunAsync(IMessage message, DispatchScope scope, CancellationToken ct) =>
         RunAsync((TMessage)message, scope, ct);
@@ -153,37 +202,6 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
         await CheckPreconditionsAsync(verdict, message, scope, ct).ConfigureAwait(false) is { } failure
             ? Outcome<TResult>.Fail(failure)
             : await ExecuteAsync(message, scope, ct).ConfigureAwait(false);
-
-    private async ValueTask<Failure?> CheckPreconditionsAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct)
-    {
-        if (verdict == Verdict.PolicyRequired
-            && await Gate.EvaluatePolicyAsync(Descriptor, scope, ct).ConfigureAwait(false) is { } denied)
-        {
-            return denied;
-        }
-
-        if (Descriptor.HasValidation)
-        {
-            var validation = await ValidateAsync(message, scope, ct).ConfigureAwait(false);
-            if (!validation.IsValid)
-            {
-                return new Failure(FailureKind.Invalid, "validation-failed", "The message is invalid.", validation.Errors);
-            }
-        }
-
-        if (Descriptor.HasResourceAuthorizer)
-        {
-            var authorization = await AuthorizeResourceAsync(message, scope.Accessor.Current, scope, ct).ConfigureAwait(false);
-            return authorization switch
-            {
-                AuthorizationOutcome.Allow => null,
-                AuthorizationOutcome.NotFound => new Failure(FailureKind.NotFound, "resource-not-found", "The resource does not exist."),
-                _ => new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."),
-            };
-        }
-
-        return null;
-    }
 
     /// <remarks>Completes synchronously when the stages do, so a synchronous handler costs no state machine.</remarks>
     private ValueTask<Outcome<TResult>> ExecuteAsync(TMessage message, DispatchScope scope, CancellationToken ct)
