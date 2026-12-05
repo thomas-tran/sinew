@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Host.Mef;
+using Microsoft.CodeAnalysis.Text;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Sinew.Analyzers.Tests.Support;
@@ -13,6 +14,17 @@ namespace Sinew.Analyzers.Tests.Support;
 internal sealed class SourceProject : IDisposable
 {
     private static readonly ImmutableArray<MetadataReference> References = LoadReferences();
+
+    // Fixes format the code they generate from the document's options; pin them so the expected text does not depend on the OS.
+    private const string EditorConfig = """
+        root = true
+
+        [*.cs]
+        end_of_line = lf
+        indent_style = space
+        indent_size = 4
+
+        """;
 
     private readonly AdhocWorkspace _workspace;
 
@@ -38,7 +50,9 @@ internal sealed class SourceProject : IDisposable
                 compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable),
                 parseOptions: new CSharpParseOptions(LanguageVersion.Preview),
                 metadataReferences: References))
-            .AddDocument("Source.cs", source)
+            .AddAnalyzerConfigDocument(".editorconfig", SourceText.From(EditorConfig), filePath: "/.editorconfig")
+            .Project
+            .AddDocument("Source.cs", source, filePath: "/Source.cs")
             .Project;
         return new SourceProject(workspace, project.Documents.Single());
     }
