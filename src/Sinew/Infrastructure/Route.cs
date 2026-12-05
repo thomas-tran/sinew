@@ -65,27 +65,45 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
     ValueTask<Outcome<TResult>> IRouteInvoker<TResult>.RunAsync(IMessage message, DispatchScope scope, CancellationToken ct) =>
         RunAsync((TMessage)message, scope, ct);
 
-    private async ValueTask<Outcome<TResult>> RunAsync(TMessage message, DispatchScope scope, CancellationToken ct)
+    // Not async: a dispatch that completes synchronously, which is the common case, never enters a state machine.
+    // Every path ends in Finish exactly once (here, in the catch, or in AwaitAsync). A synchronous exception is returned as a
+    // faulted ValueTask, as an async method would, so TrySendAsync can map it instead of throwing from the call.
+    private ValueTask<Outcome<TResult>> RunAsync(TMessage message, DispatchScope scope, CancellationToken ct)
     {
         var observation = scope.Telemetry.Begin(Descriptor);
-        var outcomeTag = Outcomes.Error;
         var entered = false;
+        ValueTask<Outcome<TResult>> pending;
         try
         {
-            Outcome<TResult> outcome;
-            if (Gate.Admit(scope, ct) is { } rejected)
-            {
-                outcome = Outcome<TResult>.Fail(rejected);
-            }
-            else
-            {
-                scope.EnterDispatch();
-                entered = true;
-                outcome = await CheckPreconditionsAsync(message, scope, ct).ConfigureAwait(false) is { } failure
-                    ? Outcome<TResult>.Fail(failure)
-                    : await ExecuteAsync(message, scope, ct).ConfigureAwait(false);
-            }
+            pending = GateAndExecute(message, scope, ct, ref entered);
+        }
+        catch (Exception ex)
+        {
+            Finish(scope, observation, entered, Outcomes.ForException(ex, ct));
+            return ValueTask.FromException<Outcome<TResult>>(ex);
+        }
 
+        if (!pending.IsCompletedSuccessfully)
+        {
+            return AwaitAsync(pending, scope, observation, entered, ct);
+        }
+
+        var outcome = pending.Result;
+        Finish(scope, observation, entered, Outcomes.For(outcome.Failure?.Kind));
+        return new(outcome);
+    }
+
+    private async ValueTask<Outcome<TResult>> AwaitAsync(
+        ValueTask<Outcome<TResult>> pending,
+        DispatchScope scope,
+        SinewTelemetry.Observation observation,
+        bool entered,
+        CancellationToken ct)
+    {
+        var outcomeTag = Outcomes.Error;
+        try
+        {
+            var outcome = await pending.ConfigureAwait(false);
             outcomeTag = Outcomes.For(outcome.Failure?.Kind);
             return outcome;
         }
@@ -96,34 +114,50 @@ public abstract class Route<TMessage, TResult> : Route, IPipeline<TMessage, TRes
         }
         finally
         {
-            if (entered)
-            {
-                scope.ExitDispatch();
-            }
-
-            scope.Telemetry.End(observation, Descriptor, outcomeTag);
+            Finish(scope, observation, entered, outcomeTag);
         }
     }
 
-    /// <remarks>Completes synchronously when there is nothing to await, which is the common case.</remarks>
-    private ValueTask<Failure?> CheckPreconditionsAsync(TMessage message, DispatchScope scope, CancellationToken ct)
+    private void Finish(DispatchScope scope, in SinewTelemetry.Observation observation, bool entered, string outcomeTag)
     {
-        var access = Gate.AuthorizeAsync(Descriptor, scope, ct);
-        if (!access.IsCompletedSuccessfully)
+        if (entered)
         {
-            return CheckAllPreconditionsAsync(access, message, scope, ct);
+            scope.ExitDispatch();
         }
 
-        // A ValueTask may be consumed once: read the result here and hand on a fresh one.
-        var denied = access.Result;
-        return denied is null && !Descriptor.HasValidation && !Descriptor.HasResourceAuthorizer
-            ? default
-            : CheckAllPreconditionsAsync(new ValueTask<Failure?>(denied), message, scope, ct);
+        scope.Telemetry.End(observation, Descriptor, outcomeTag);
     }
 
-    private async ValueTask<Failure?> CheckAllPreconditionsAsync(ValueTask<Failure?> access, TMessage message, DispatchScope scope, CancellationToken ct)
+    private ValueTask<Outcome<TResult>> GateAndExecute(TMessage message, DispatchScope scope, CancellationToken ct, ref bool entered)
     {
-        if (await access.ConfigureAwait(false) is { } denied)
+        var verdict = Gate.Evaluate(Descriptor, scope, ct);
+        if (verdict.IsAdmissionRejection())
+        {
+            return new(Outcome<TResult>.Fail(Gate.FailureFor(verdict, Descriptor, scope)));
+        }
+
+        scope.EnterDispatch();
+        entered = true;
+
+        if (!verdict.Permits())
+        {
+            return new(Outcome<TResult>.Fail(Gate.FailureFor(verdict, Descriptor, scope)));
+        }
+
+        return verdict == Verdict.Allowed && !Descriptor.HasValidation && !Descriptor.HasResourceAuthorizer
+            ? ExecuteAsync(message, scope, ct)
+            : CheckAndExecuteAsync(verdict, message, scope, ct);
+    }
+
+    private async ValueTask<Outcome<TResult>> CheckAndExecuteAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct) =>
+        await CheckPreconditionsAsync(verdict, message, scope, ct).ConfigureAwait(false) is { } failure
+            ? Outcome<TResult>.Fail(failure)
+            : await ExecuteAsync(message, scope, ct).ConfigureAwait(false);
+
+    private async ValueTask<Failure?> CheckPreconditionsAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct)
+    {
+        if (verdict == Verdict.PolicyRequired
+            && await Gate.EvaluatePolicyAsync(Descriptor, scope, ct).ConfigureAwait(false) is { } denied)
         {
             return denied;
         }

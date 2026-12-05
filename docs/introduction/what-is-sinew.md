@@ -3,7 +3,7 @@
 Sinew is a proposed .NET 10 and .NET 11 framework for sending commands, queries and events, inside one process and between services. It keeps the MediatR programming model (`SendAsync`, `PublishAsync`, handlers, behaviors), wires everything at build time with a source generator, and adds the parts that teams usually rebuild for themselves: access control on every route, a transactional outbox, duplicate handling, sagas, scheduling and per-key ordering on any supported broker.
 
 ::: info Status
-Stage 1 (the local core) is implemented; the rest is a design under review. Interfaces, package names and numbers on this site are design targets unless [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md) says they are built and measured. Measured results so far, including a target that is not met, are on that page. Targets are written as targets, for example "design target: ≤ 50 ns added per local dispatch".
+Stage 1 (the local core) is implemented; the rest is a design under review. Interfaces, package names and numbers on this site are design targets unless [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md) says they are built and measured. Measured results so far, including a target that is met only without behaviors, are on that page. Targets are written as targets, for example "design target: ≤ 50 ns added per local dispatch".
 :::
 
 ## The problem it addresses

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Threading;
 
 namespace Sinew.Infrastructure;
 
@@ -88,6 +89,9 @@ internal static class Outcomes
 
     // The caller left; nothing failed, so it is neither an error status nor an expected failure kind.
     public const string Cancelled = "cancelled";
+
+    public static string ForException(Exception exception, CancellationToken ct) =>
+        exception is OperationCanceledException && ct.IsCancellationRequested ? Cancelled : Error;
 
     public static string For(FailureKind? failure) => failure switch
     {

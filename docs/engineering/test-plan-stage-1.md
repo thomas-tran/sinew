@@ -38,7 +38,7 @@ This plan covers what is built in stage 1: the dispatcher and pipeline, the sour
 | Line coverage, per source assembly | 90% | Sinew 96.0%, Sinew.Abstractions 93.8%, Sinew.Generators 97.3%, Sinew.Testing 98.9% |
 | Branch coverage, per source assembly | 85% | Sinew 89.9%, Sinew.Abstractions 92.9%, Sinew.Generators 86.5%, Sinew.Testing 100% |
 | Allocation on a warmed local dispatch (no behaviors, two behaviors, `TrySend`, denied `TrySend`) | 0 B | 0 B on `net10.0` |
-| Added latency over a direct call | at most 50 ns | Not met; see [stage status](/engineering/stages) |
+| Added latency over a direct call | at most 50 ns | Met for no behaviors (about 38 to 52 ns on one machine); not met with behaviors; see [stage status](/engineering/stages) |
 
 ## Not covered yet
 
