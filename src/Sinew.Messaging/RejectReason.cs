@@ -1,0 +1,32 @@
+namespace Sinew.Messaging;
+
+/// <summary>Reason codes for a message the receiver refuses. Every refusal carries one; nothing is dropped silently.</summary>
+public static class RejectReason
+{
+    /// <summary>A required envelope attribute is missing or malformed, or the envelope version is unsupported.</summary>
+    public const string InvalidEnvelope = "InvalidEnvelope";
+
+    /// <summary>The wire name and version are not in the allowlist. The payload was not parsed.</summary>
+    public const string UnknownContract = "UnknownContract";
+
+    /// <summary>The contract has no codec for the declared content type.</summary>
+    public const string UnsupportedContentType = "UnsupportedContentType";
+
+    /// <summary>The payload is larger than the configured receive limit.</summary>
+    public const string Oversize = "Oversize";
+
+    /// <summary>The message passed its <c>expiresat</c> time.</summary>
+    public const string Expired = "Expired";
+
+    /// <summary>The payload could not be decoded as the contract.</summary>
+    public const string DecodeFailed = "DecodeFailed";
+
+    /// <summary>The message ID was seen before with a different payload.</summary>
+    public const string IdConflict = "IdConflict";
+
+    /// <summary>The handler failed on every allowed delivery attempt.</summary>
+    public const string RetriesExhausted = "RetriesExhausted";
+
+    /// <summary>The consumer has no handler for the decoded message type.</summary>
+    public const string NoHandler = "NoHandler";
+}

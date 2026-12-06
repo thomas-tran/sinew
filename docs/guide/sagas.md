@@ -1,5 +1,10 @@
 # Sagas
 
+::: info Status
+Built today: lightweight sagas with explicit registration, optimistic concurrency, timeouts, tombstones and a not-found handler, described on [lightweight sagas](/guide/messaging/lightweight-sagas). The attribute-and-generator model on this page (`[Saga]`, `Handle(...)` methods found by the generator, analyzers SNW0401 and SNW0402) is the planned design and is not available yet.
+:::
+
+
 A saga coordinates a short business process across several services: it reacts to events, sends commands, waits with a timeout and compensates when something fails. Checkout is the canonical example: reserve stock, authorize payment, confirm the order, and undo the reservation if payment fails or takes too long.
 
 Sinew sagas are deliberately lightweight. Saga handlers are synchronous and do no I/O; they read the incoming message and the saga's state, update the state and emit messages. The framework loads the state, runs the handler, then saves the state and stages the messages in one transaction. For processes that run for days, wait for people or branch widely, use a [workflow engine](/guide/workflows) instead.

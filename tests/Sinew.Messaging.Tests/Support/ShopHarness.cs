@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics.Metrics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Time.Testing;
+using Sinew.Transport.InMemory;
+
+namespace Sinew.Messaging.Tests;
+
+/// <summary>An <see cref="IMeterFactory"/> whose meters are scoped to this instance, so parallel tests do not see each other's measurements.</summary>
+internal sealed class TestMeterFactory : IMeterFactory
+{
+    private readonly ConcurrentBag<Meter> _meters = [];
+
+    public Meter Create(MeterOptions options)
+    {
+        var meter = new Meter(options.Name, options.Version, options.Tags, this);
+        _meters.Add(meter);
+        return meter;
+    }
+
+    public void Dispose()
+    {
+        foreach (var meter in _meters)
+        {
+            meter.Dispose();
+        }
+    }
+}
+
+/// <summary>Collects counter measurements of one <see cref="TestMeterFactory"/>.</summary>
+internal sealed class Measurements : IDisposable
+{
+    private readonly MeterListener _listener = new();
+    private readonly ConcurrentBag<(string Name, long Value, KeyValuePair<string, object?>[] Tags)> _all = [];
+
+    public Measurements(TestMeterFactory factory)
+    {
+        _listener.InstrumentPublished = (instrument, listener) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, factory))
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => _all.Add((instrument.Name, value, tags.ToArray())));
+        _listener.Start();
+    }
+
+    public long Sum(string name) => _all.Where(m => m.Name == name).Sum(m => m.Value);
+
+    public long Sum(string name, string tag, object value) =>
+        _all.Where(m => m.Name == name && m.Tags.Any(t => t.Key == tag && Equals(t.Value, value))).Sum(m => m.Value);
+
+    public void Dispose() => _listener.Dispose();
+}
+
+/// <summary>A receiver on one destination that records deliveries and settles with a scripted decision.</summary>
+internal sealed class CollectingSink(Func<IncomingEnvelope, SettlementDecision>? decide = null) : IMessageSink
+{
+    private readonly Channel<IncomingEnvelope> _channel = Channel.CreateUnbounded<IncomingEnvelope>();
+    private readonly ConcurrentQueue<IncomingEnvelope> _all = new();
+
+    public IReadOnlyList<IncomingEnvelope> Deliveries => _all.ToArray();
+
+    public IReadOnlyList<Guid> Ids => _all.Select(IdOf).ToArray();
+
+    public static Guid IdOf(IncomingEnvelope envelope) =>
+        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : Guid.Empty;
+
+    public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
+    {
+        _all.Enqueue(envelope);
+        _channel.Writer.TryWrite(envelope);
+        return new ValueTask<SettlementDecision>(decide?.Invoke(envelope) ?? SettlementDecision.Complete);
+    }
+
+    public async Task<IncomingEnvelope> NextAsync()
+    {
+        using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        return await _channel.Reader.ReadAsync(guard.Token);
+    }
+
+    public async Task<IReadOnlyList<IncomingEnvelope>> NextAsync(int count)
+    {
+        var list = new List<IncomingEnvelope>();
+        for (var i = 0; i < count; i++)
+        {
+            list.Add(await NextAsync());
+        }
+
+        return list;
+    }
+}
+
+/// <summary>A transport that wraps another and lets a test inject failures or run code between send and settle.</summary>
+internal sealed class FaultyTransport(ITransport inner) : ITransport
+{
+    public Func<ReadOnlyMemory<OutgoingEnvelope>, Exception?>? BeforeSend { get; set; }
+
+    public Func<ReadOnlyMemory<OutgoingEnvelope>, ValueTask>? AfterSend { get; set; }
+
+    public string Name => inner.Name;
+
+    public TransportCapabilities Capabilities => inner.Capabilities;
+
+    public async ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) =>
+        new FaultySender(await inner.CreateSenderAsync(route, ct), this);
+
+    public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
+        inner.CreateReceiverAsync(subscription, sink, ct);
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+    private sealed class FaultySender(ISender inner, FaultyTransport owner) : ISender
+    {
+        public async ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
+        {
+            if (owner.BeforeSend?.Invoke(batch) is { } failure)
+            {
+                throw failure;
+            }
+
+            await inner.SendBatchAsync(batch, ct);
+            if (owner.AfterSend is { } after)
+            {
+                await after(batch);
+            }
+        }
+    }
+}
+
+/// <summary>A store whose mark-sent call can be made to fail once, modelling a relay that crashes after sending and before marking.</summary>
+internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
+{
+    public bool CrashOnNextMark { get; set; }
+
+    public ILeaseStore Leases => inner.Leases;
+
+    public ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => inner.BeginTransactionAsync(ct);
+
+    public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
+
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    {
+        if (CrashOnNextMark)
+        {
+            CrashOnNextMark = false;
+            throw new InvalidOperationException("simulated crash after send, before mark");
+        }
+
+        return inner.MarkSentAsync(messageIds, fence, ct);
+    }
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct) =>
+        inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+
+    public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);
+}
+
+/// <summary>One in-process shop: store, transport, serializer, stager and a controllable clock.</summary>
+internal sealed class ShopHarness : IAsyncDisposable
+{
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero));
+
+    public InMemoryMessageStore InnerStore { get; }
+
+    public CrashingStore Store { get; }
+
+    public InMemoryTransport Broker { get; }
+
+    public FaultyTransport Transport { get; }
+
+    public MessageSerializer Serializer { get; }
+
+    public MessageStager Stager { get; }
+
+    public TestMeterFactory Meters { get; } = new();
+
+    public Measurements Measure { get; }
+
+    private readonly List<IAsyncDisposable> _receivers = [];
+
+    public ShopHarness(int shards = 1, ContractRegistry? contracts = null)
+    {
+        InnerStore = new InMemoryMessageStore(Time);
+        Store = new CrashingStore(InnerStore);
+        Broker = new InMemoryTransport("memory", Time);
+        Transport = new FaultyTransport(Broker);
+        Serializer = new MessageSerializer(contracts ?? Contracts.Shop(), Time, new MessageSerializerOptions { ServiceName = "orders" });
+        Stager = new MessageStager(Serializer, new MessageStagerOptions { Shards = shards });
+        Measure = new Measurements(Meters);
+    }
+
+    public async Task<Guid> StageAsync<T>(T message, StageOptions? options = null)
+        where T : notnull
+    {
+        await using var tx = await Store.BeginTransactionAsync(CancellationToken.None);
+        var id = await Stager.StageAsync(tx, message, options, CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
+        return id;
+    }
+
+    public OutboxRelay CreateRelay(string instance = "relay-a", Action<RelayOptions>? configure = null, ITransport? transport = null, IMessageStore? store = null)
+    {
+        var options = new RelayOptions { Instance = instance, Shards = Stager.Shards };
+        configure?.Invoke(options);
+        return new OutboxRelay(store ?? Store, transport ?? Transport, Time, options, Meters);
+    }
+
+    public async Task<CollectingSink> ListenAsync(string destination, Func<IncomingEnvelope, SettlementDecision>? decide = null, int maxInFlight = 1)
+    {
+        var sink = new CollectingSink(decide);
+        var receiver = await Broker.CreateReceiverAsync(
+            new SubscriptionDescriptor { Subscription = "test", Source = destination, MaxInFlight = maxInFlight }, sink, CancellationToken.None);
+        _receivers.Add(receiver);
+        await receiver.StartAsync(CancellationToken.None);
+        return sink;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var receiver in _receivers)
+        {
+            await receiver.DisposeAsync();
+        }
+
+        Measure.Dispose();
+        Meters.Dispose();
+        await Broker.DisposeAsync();
+    }
+}

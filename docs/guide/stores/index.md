@@ -1,5 +1,10 @@
 # Message stores
 
+::: info Status
+Built today: the store contract with an in-memory store ([message store contract](/guide/stores/message-store)) and PostgreSQL ([PostgreSQL message store](/guide/stores/postgresql-message-store)). Registration through `AddSinew(o => o.UsePostgreSql(...))`, migrations through the CLI and every other store on this page are planned and not available yet.
+:::
+
+
 The message store is the part of your service's own database that holds the outbox, the inbox or offset checkpoints, idempotency receipts, saga state, parked messages and quarantine. Keeping these next to your business data is what lets a message commit atomically with the order that caused it. You choose a store once per service, in configuration, and it should be the database the service already uses.
 
 ## Quick start
