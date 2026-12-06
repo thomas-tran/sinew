@@ -68,6 +68,7 @@ internal sealed class ReceiverHostedService(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        await SubscriptionConsumers.RequireQuarantineSupportAsync(services, subscriptions, cancellationToken).ConfigureAwait(false);
         try
         {
             foreach (var subscription in subscriptions)
@@ -202,6 +203,36 @@ internal static partial class HostLog
 /// <summary>Builds the consumer of a subscription: one handler per contract of its destination that has local event handlers.</summary>
 internal static class SubscriptionConsumers
 {
+    // Found at startup, not at the first rejected message: by then the broker may already have deleted what the consumer meant to keep.
+    public static async ValueTask RequireQuarantineSupportAsync(IServiceProvider services, IReadOnlyList<SubscriptionRegistration> subscriptions, CancellationToken ct)
+    {
+        var parking = subscriptions.FirstOrDefault(s => s.Options.QuarantineRejected);
+        if (parking is null)
+        {
+            return;
+        }
+
+        var transaction = await services.GetRequiredService<IMessageStore>().BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (transaction is not IQuarantineTransaction)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{parking.Consumer}' sets QuarantineRejected, but the message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does, or turn QuarantineRejected off.");
+        }
+    }
+
+    public static QuarantineService CreateQuarantineService(IServiceProvider services, IReadOnlyList<SubscriptionRegistration> subscriptions)
+    {
+        var consumers = new System.Collections.Concurrent.ConcurrentDictionary<string, MessageConsumer>(StringComparer.Ordinal);
+        return new QuarantineService(
+            services.GetRequiredService<IMessageStore>(),
+            name => subscriptions.FirstOrDefault(s => string.Equals(s.Consumer, name, StringComparison.Ordinal)) is { } subscription
+                ? consumers.GetOrAdd(name, _ => Create(services, subscription))
+                : null,
+            services.GetRequiredService<MessagingTelemetry>(),
+            services.GetService<ILogger<QuarantineService>>());
+    }
+
     public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription)
     {
         var options = subscription.Options;
@@ -222,6 +253,7 @@ internal static class SubscriptionConsumers
                 RetryMaxDelay = options.RetryMaxDelay,
                 OnSucceeded = options.OnSucceeded,
                 OnFailed = options.OnFailed,
+                QuarantineRejected = options.QuarantineRejected,
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),

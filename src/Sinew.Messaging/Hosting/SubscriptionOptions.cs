@@ -42,6 +42,9 @@ public sealed class SubscriptionOptions
     /// <summary>Runs before a failed message is abandoned or rejected. See <see cref="MessageConsumerOptions.OnFailed"/>.</summary>
     public Func<ConsumerFailedContext, CancellationToken, ValueTask>? OnFailed { get; set; }
 
+    /// <summary>Parks every rejected message in the store's quarantine before it is settled. See <see cref="MessageConsumerOptions.QuarantineRejected"/> and <see cref="QuarantineService"/>. Default <see langword="false"/>.</summary>
+    public bool QuarantineRejected { get; set; }
+
     /// <summary>How often the message lease is extended while a hook runs. Default 10 seconds. See <see cref="MessageConsumerOptions.HookLeaseRenewInterval"/>.</summary>
     public TimeSpan HookLeaseRenewInterval { get; set; } = TimeSpan.FromSeconds(10);
 }

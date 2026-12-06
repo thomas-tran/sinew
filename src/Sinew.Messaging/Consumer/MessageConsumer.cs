@@ -149,6 +149,16 @@ public sealed class MessageConsumerOptions
     public Func<ConsumerFailedContext, CancellationToken, ValueTask>? OnFailed { get; set; }
 
     /// <summary>
+    /// Writes every message the consumer rejects to the store's quarantine before the transport settles it, so a poison message is kept
+    /// for an operator to replay (<see cref="QuarantineService"/>) instead of being lost when the broker deletes or dead-letters it.
+    /// The record is written in its own transaction after <see cref="OnFailed"/> and after the handler's work rolled back. If the write
+    /// fails the exception goes to the receiver and the message is not rejected, so it is redelivered rather than lost. Default
+    /// <see langword="false"/>. Needs a store whose transactions implement <see cref="IQuarantineTransaction"/> and
+    /// <see cref="UseMessageStore"/> <see langword="true"/>. Messages that are retried are not quarantined.
+    /// </summary>
+    public bool QuarantineRejected { get; set; }
+
+    /// <summary>
     /// How often the consumer asks the transport to extend the message lease while a hook runs, starting with one request when the hook
     /// starts. Set it well below the broker's lock duration. A transport that cannot renew ignores the request, and one that has a
     /// ceiling (Azure Storage Queues: <c>MaxLeaseRenewal</c>) stops extending at it: a hook that outlives the ceiling loses the message to
@@ -270,6 +280,13 @@ public sealed class MessageConsumer : IMessageSink
             // keeps "no store" from quietly turning into "no duplicate protection" for a strategy that promised some.
             throw new ArgumentException(
                 $"Consumer '{options.Name}' has no message store (UseMessageStore is false), so its Dedupe strategy cannot write a record. Leave Dedupe at its default or use DedupeStrategies.HandlerIsIdempotent, and make the handler idempotent.",
+                nameof(options));
+        }
+
+        if (options.QuarantineRejected && !options.UseMessageStore)
+        {
+            throw new ArgumentException(
+                $"Consumer '{options.Name}' has no message store (UseMessageStore is false), so it cannot write quarantine records. Turn QuarantineRejected off or use a message store.",
                 nameof(options));
         }
 
@@ -500,6 +517,11 @@ public sealed class MessageConsumer : IMessageSink
         }
 
         await RunFailedHookAsync(envelope, header, stage, ex, decision, ct).ConfigureAwait(false);
+        if (decision.Kind == SettlementKind.Reject)
+        {
+            await QuarantineAsync(envelope, header, decision, ct).ConfigureAwait(false);
+        }
+
         return decision;
     }
 
@@ -514,7 +536,45 @@ public sealed class MessageConsumer : IMessageSink
 
         var decision = SettlementDecision.Reject(reason, detail, exception is null ? null : ExceptionProperties(exception));
         await RunFailedHookAsync(envelope, header, stage, exception, decision, ct).ConfigureAwait(false);
+        await QuarantineAsync(envelope, header, decision, ct).ConfigureAwait(false);
         return decision;
+    }
+
+    // Last step before the transport settles. A failure here is not caught: a reject can delete the message, so with no record
+    // written the only safe outcome is that the receiver sees an error and the broker redelivers it.
+    private async ValueTask QuarantineAsync(IncomingEnvelope envelope, EnvelopeHeader? header, SettlementDecision decision, CancellationToken ct)
+    {
+        if (!_options.QuarantineRejected)
+        {
+            return;
+        }
+
+        var transaction = await _store!.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (transaction is not IQuarantineTransaction quarantine)
+        {
+            throw new InvalidOperationException(
+                $"The message store of consumer '{_options.Name}' does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does, or set QuarantineRejected to false.");
+        }
+
+        var entry = new QuarantineEntry
+        {
+            QuarantineId = "q-" + Guid.NewGuid().ToString("N"),
+            Tenant = header?.Tenant,
+            Consumer = _options.Name,
+            MessageId = header?.Id,
+            Reason = decision.Reason ?? "Rejected",
+            Description = decision.Description,
+            DeliveryCount = envelope.DeliveryCount,
+            Envelope = QuarantineEnvelope.Write(envelope),
+            Payload = envelope.Payload.ToArray(),
+        };
+        var added = await quarantine.AddQuarantineAsync(entry, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        if (added)
+        {
+            _telemetry.QuarantineAdded(entry.Reason);
+        }
     }
 
     private static Dictionary<string, string> ExceptionProperties(Exception exception) =>
