@@ -1,0 +1,50 @@
+#nullable enable
+MediatR.ForeachAwaitPublisher
+MediatR.ForeachAwaitPublisher.ForeachAwaitPublisher() -> void
+MediatR.IBaseRequest
+MediatR.IMediator
+MediatR.INotification
+MediatR.INotificationHandler<TNotification>
+MediatR.INotificationHandler<TNotification>.Handle(TNotification notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+MediatR.IPipelineBehavior<TRequest, TResponse>
+MediatR.IPipelineBehavior<TRequest, TResponse>.Handle(TRequest request, MediatR.RequestHandlerDelegate<TResponse>! next, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResponse>!
+MediatR.IPublisher
+MediatR.IPublisher.Publish<TNotification>(TNotification notification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+MediatR.IRequest
+MediatR.IRequest<TResponse>
+MediatR.IRequestHandler<TRequest, TResponse>
+MediatR.IRequestHandler<TRequest, TResponse>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResponse>!
+MediatR.IRequestHandler<TRequest>
+MediatR.IRequestHandler<TRequest>.Handle(TRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+MediatR.ISender
+MediatR.ISender.Send<TRequest>(TRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+MediatR.ISender.Send<TResponse>(MediatR.IRequest<TResponse>! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResponse>!
+MediatR.MediatRServiceConfiguration
+MediatR.MediatRServiceConfiguration.AddBehavior(System.Type! serviceType, System.Type! implementationType, Microsoft.Extensions.DependencyInjection.ServiceLifetime serviceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Transient) -> MediatR.MediatRServiceConfiguration!
+MediatR.MediatRServiceConfiguration.AddBehavior<TImplementationType>(Microsoft.Extensions.DependencyInjection.ServiceLifetime serviceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Transient) -> MediatR.MediatRServiceConfiguration!
+MediatR.MediatRServiceConfiguration.AddBehavior<TServiceType, TImplementationType>(Microsoft.Extensions.DependencyInjection.ServiceLifetime serviceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Transient) -> MediatR.MediatRServiceConfiguration!
+MediatR.MediatRServiceConfiguration.AddOpenBehavior(System.Type! openBehaviorType, Microsoft.Extensions.DependencyInjection.ServiceLifetime serviceLifetime = Microsoft.Extensions.DependencyInjection.ServiceLifetime.Transient) -> MediatR.MediatRServiceConfiguration!
+MediatR.MediatRServiceConfiguration.Lifetime.get -> Microsoft.Extensions.DependencyInjection.ServiceLifetime
+MediatR.MediatRServiceConfiguration.Lifetime.set -> void
+MediatR.MediatRServiceConfiguration.MediatRServiceConfiguration() -> void
+MediatR.MediatRServiceConfiguration.NotificationPublisherType.get -> System.Type!
+MediatR.MediatRServiceConfiguration.NotificationPublisherType.set -> void
+MediatR.RequestHandlerDelegate<TResponse>
+MediatR.TaskWhenAllPublisher
+MediatR.TaskWhenAllPublisher.TaskWhenAllPublisher() -> void
+MediatR.Unit
+MediatR.Unit.Equals(MediatR.Unit other) -> bool
+MediatR.Unit.Unit() -> void
+Sinew.Infrastructure.MediatRPipeline<TRequest, TResponse>
+Sinew.Infrastructure.MediatRPipeline<TRequest, TResponse>.HandleAsync(TRequest message, Sinew.Next<TRequest, TResponse> next, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResponse>
+Sinew.Infrastructure.MediatRPipeline<TRequest, TResponse>.MediatRPipeline(System.Collections.Generic.IEnumerable<MediatR.IPipelineBehavior<TRequest, TResponse>!>! behaviors) -> void
+Sinew.MediatRCompatibilityExtensions
+override MediatR.Unit.Equals(object? obj) -> bool
+override MediatR.Unit.GetHashCode() -> int
+override MediatR.Unit.ToString() -> string!
+static MediatR.Unit.Task.get -> System.Threading.Tasks.Task<MediatR.Unit>!
+static MediatR.Unit.Value.get -> MediatR.Unit
+static MediatR.Unit.operator !=(MediatR.Unit left, MediatR.Unit right) -> bool
+static MediatR.Unit.operator ==(MediatR.Unit left, MediatR.Unit right) -> bool
+static Sinew.MediatRCompatibilityExtensions.UseMediatRCompatibility(this Sinew.SinewOptions! options, System.Action<MediatR.MediatRServiceConfiguration!>? configure = null) -> Sinew.SinewOptions!
+virtual MediatR.RequestHandlerDelegate<TResponse>.Invoke(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResponse>!
