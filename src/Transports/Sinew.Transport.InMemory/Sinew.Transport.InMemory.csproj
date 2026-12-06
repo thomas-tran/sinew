@@ -4,7 +4,7 @@
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew.Transport.InMemory</RootNamespace>
     <Description>In-process transport for Sinew tests and development. Messages live in memory and are lost when the process ends.</Description>
-    <IsAotCompatible>true</IsAotCompatible>
+    <IsAotCompatible>true</IsAotCompatible>    <IsTrimmable>true</IsTrimmable>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 

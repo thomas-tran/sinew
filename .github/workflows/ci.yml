@@ -63,6 +63,8 @@ jobs:
       - name: Nothing was built for net11.0
         run: "! find . -type d -path '*/bin/Release/net11.0' | grep -q ."
 
+  # The samples list RuntimeIdentifiers in their project files, so these publishes pass no -r: a runtime identifier on the
+  # command line reaches every referenced project and fails the locked restore (CONTRIBUTING.md, package lock files).
   native-aot:
     name: Native AOT publish
     runs-on: ubuntu-latest
@@ -71,16 +73,40 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Publish and run the sample
         run: |
-          dotnet publish samples/GettingStarted -c Release -r linux-x64 -o artifacts/aot
+          dotnet publish samples/GettingStarted -c Release -o artifacts/aot
           ./artifacts/aot/GettingStarted
       - name: Publish and run the ASP.NET Core sample
         run: |
-          dotnet publish samples/ShopApi -c Release -r linux-x64 -o artifacts/aot-web
+          dotnet publish samples/ShopApi -c Release -o artifacts/aot-web
           ./artifacts/aot-web/ShopApi
       - name: Publish and run the generic handlers sample
         run: |
-          dotnet publish samples/GenericHandlers -c Release -r linux-x64 -o artifacts/aot-generic
+          dotnet publish samples/GenericHandlers -c Release -o artifacts/aot-generic
           ./artifacts/aot-generic/GenericHandlers
+      - name: Publish the messaging sample with Native AOT
+        run: dotnet publish samples/MessagingAot -c Release -o artifacts/aot-messaging
+      - name: Run the messaging sample without services
+        run: ./artifacts/aot-messaging/MessagingAot
+      # Throwaway containers, pinned by digest, on the runner only. Azurite needs --skipApiVersionCheck because the Azure SDK
+      # sends a newer API version than the emulator lists. The password is for a database that lives for this job.
+      - name: Start PostgreSQL and Azurite
+        run: |
+          docker run -d --name smoke-postgres -p 5432:5432 -e POSTGRES_PASSWORD=smoke postgres@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94 # 17.6-alpine
+          docker run -d --name smoke-azurite -p 10001:10001 mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec azurite-queue --queueHost 0.0.0.0 --skipApiVersionCheck # 3.38.0
+          for i in $(seq 1 30); do docker exec smoke-postgres pg_isready -U postgres && break; sleep 1; done
+          for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/10001) 2>/dev/null && break; sleep 1; done
+      - name: Run the messaging sample against PostgreSQL and Azurite
+        run: ./artifacts/aot-messaging/MessagingAot
+        env:
+          MESSAGINGAOT_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=smoke;Database=postgres
+          MESSAGINGAOT_STORAGE: UseDevelopmentStorage=true
+      - name: Publish the messaging sample trimmed, without Native AOT, and run it
+        run: |
+          dotnet publish samples/MessagingAot -c Release -o artifacts/trim-messaging -p:SinewTrimmedPublish=true
+          ./artifacts/trim-messaging/MessagingAot
+        env:
+          MESSAGINGAOT_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=smoke;Database=postgres
+          MESSAGINGAOT_STORAGE: UseDevelopmentStorage=true
 
   pack:
     name: Pack

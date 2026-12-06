@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Native AOT smoke test for the messaging packages: Sinew.Messaging, Sinew.Transport.InMemory, Sinew.Store.PostgreSql and
+    Sinew.Transport.AzureStorageQueues. It publishes with Native AOT and runs without any external service. CI publishes and runs it.
+    The exit code is the test result. Sinew.AspNetCore is covered by samples/ShopApi.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MessagingAot</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <!-- The lock file records these runtime graphs. Publish without -r (see CONTRIBUTING.md, package lock files). -->
+    <RuntimeIdentifiers>linux-x64;win-x64</RuntimeIdentifiers>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Trimmed, JIT-compiled publish of the same program (dotnet publish -p:SinewTrimmedPublish=true): checks the IsTrimmable claim without the Native AOT compiler. -->
+  <PropertyGroup Condition="'$(SinewTrimmedPublish)' == 'true'">
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>true</PublishTrimmed>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureStorageQueues\Sinew.Transport.AzureStorageQueues.csproj" />
+    <ProjectReference Include="..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <!--
+    The SDK bundles ILCompiler 10.0.9, which has CVE-2026-111497 (fixed in 10.0.14) and fails the build through NU1903.
+    Remove this target once the installed SDK bundles a patched version.
+  -->
+  <Target Name="UsePatchedNativeAotToolchain" BeforeTargets="ProcessFrameworkReferences">
+    <ItemGroup>
+      <KnownILCompilerPack Update="@(KnownILCompilerPack)" ILCompilerPackVersion="10.0.15" Condition="'%(TargetFramework)' == 'net10.0'" />
+    </ItemGroup>
+  </Target>
+
+</Project>
