@@ -1,0 +1,7 @@
+#nullable enable
+Sinew.Transport.AzureFunctions.AzureFunctionsRegistration
+Sinew.Transport.AzureFunctions.ServiceBusTriggerAdapter
+Sinew.Transport.AzureFunctions.ServiceBusTriggerAdapter.HandleAsync(Sinew.Messaging.IMessageSink! sink, Azure.Messaging.ServiceBus.ServiceBusReceivedMessage! message, Microsoft.Azure.Functions.Worker.ServiceBusMessageActions! actions, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Transport.AzureFunctions.ServiceBusTriggerAdapter.HandleAsync(string! consumer, Azure.Messaging.ServiceBus.ServiceBusReceivedMessage! message, Microsoft.Azure.Functions.Worker.ServiceBusMessageActions! actions, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.Transport.AzureFunctions.ServiceBusTriggerAdapter.ServiceBusTriggerAdapter(Sinew.Messaging.SubscriptionSinks? sinks, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Transport.AzureFunctions.ServiceBusTriggerAdapter!>? logger = null) -> void
+static Sinew.Transport.AzureFunctions.AzureFunctionsRegistration.AddSinewServiceBusTrigger(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

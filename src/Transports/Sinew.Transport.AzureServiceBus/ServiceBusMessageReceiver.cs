@@ -432,18 +432,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
             _started = owner._time.GetUtcNow();
             _lockedUntil = scope.LockedUntil(message);
             _handlerCts = CancellationTokenSource.CreateLinkedTokenSource(owner._handlers.Token, _lostCts.Token);
-            _envelope = new IncomingEnvelope
-            {
-                Headers = ReadHeaders(message),
-                Payload = message.Body.ToMemory(),
-                DeliveryCount = TotalDeliveries(message),
-                EnqueuedAt = message.EnqueuedTime == default ? null : message.EnqueuedTime,
-                NativeMessageId = NativeId(message),
-                NativeCorrelationId = message.CorrelationId,
-                NativeSubject = message.Subject,
-                NativeContentType = message.ContentType,
-                Received = this,
-            };
+            _envelope = ServiceBusMessageMapping.ToEnvelope(message, this);
         }
 
         /// <summary>Completes when the delivery is settled and its slot released. A session waits on it before the next message.</summary>
@@ -652,14 +641,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         private async Task DeadLetterAsync(SettlementDecision decision)
         {
             var reason = decision.Reason ?? "Rejected";
-            var properties = new Dictionary<string, object>(StringComparer.Ordinal);
-            if (decision.Properties is { } extra)
-            {
-                foreach (var (name, value) in extra)
-                {
-                    properties[name] = value;
-                }
-            }
+            var properties = ServiceBusMessageMapping.DeadLetterProperties(decision);
 
             ServiceBusLog.DeadLettered(_owner._logger, Entity, MessageId, reason);
             await _scope.Receiver.DeadLetterMessageAsync(_message, properties, reason, decision.Description).ConfigureAwait(false);
@@ -772,30 +754,10 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
             await _renewal.ConfigureAwait(false);
         }
 
-        private static bool IsLockLost(ServiceBusException ex) =>
-            ex.Reason is ServiceBusFailureReason.MessageLockLost or ServiceBusFailureReason.SessionLockLost;
+        private static bool IsLockLost(ServiceBusException ex) => ServiceBusMessageMapping.IsLockLost(ex);
 
-        private static string NativeId(ServiceBusReceivedMessage message) =>
-            message.ApplicationProperties.TryGetValue(MessageProperties.OriginMessageId, out var origin) && origin is string id ? id : message.MessageId;
+        private static string NativeId(ServiceBusReceivedMessage message) => ServiceBusMessageMapping.NativeId(message);
 
-        private static int TotalDeliveries(ServiceBusReceivedMessage message)
-        {
-            var before = message.ApplicationProperties.TryGetValue(MessageProperties.Redeliveries, out var value) && value is int count ? count : 0;
-            return before + message.DeliveryCount;
-        }
-
-        private static Dictionary<string, string> ReadHeaders(ServiceBusReceivedMessage message)
-        {
-            var headers = new Dictionary<string, string>(message.ApplicationProperties.Count, StringComparer.Ordinal);
-            foreach (var (name, value) in message.ApplicationProperties)
-            {
-                if (value is not null && !name.StartsWith(MessageProperties.ReservedPrefix, StringComparison.Ordinal))
-                {
-                    headers[name] = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-                }
-            }
-
-            return headers;
-        }
+        private static int TotalDeliveries(ServiceBusReceivedMessage message) => ServiceBusMessageMapping.TotalDeliveries(message);
     }
 }
