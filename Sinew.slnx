@@ -4,6 +4,7 @@
     <Project Path="src/Sinew.Analyzers.CodeFixes/Sinew.Analyzers.CodeFixes.csproj" />
     <Project Path="src/Sinew.Analyzers/Sinew.Analyzers.csproj" />
     <Project Path="src/Sinew.Compat.MediatR/Sinew.Compat.MediatR.csproj" />
+    <Project Path="src/Sinew.AspNetCore/Sinew.AspNetCore.csproj" />
     <Project Path="src/Sinew.Generators/Sinew.Generators.csproj" />
     <Project Path="src/Sinew.Testing/Sinew.Testing.csproj" />
     <Project Path="src/Sinew/Sinew.csproj" />
@@ -11,6 +12,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Sinew.Analyzers.Tests/Sinew.Analyzers.Tests.csproj" />
     <Project Path="tests/Sinew.Compat.MediatR.Tests/Sinew.Compat.MediatR.Tests.csproj" />
+    <Project Path="tests/Sinew.AspNetCore.Tests/Sinew.AspNetCore.Tests.csproj" />
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
@@ -18,6 +20,7 @@
   <Folder Name="/samples/">
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
+    <Project Path="samples/ShopApi/ShopApi.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Sinew.Benchmarks/Sinew.Benchmarks.csproj" />
