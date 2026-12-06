@@ -43,6 +43,9 @@ Sinew.Messaging.ContractKey.ContractKey(string! Name, int Version) -> void
 Sinew.Messaging.ContractKey.DataSchema.get -> string!
 Sinew.Messaging.ContractKey.Deconstruct(out string! Name, out int Version) -> void
 Sinew.Messaging.ContractKey.Equals(Sinew.Messaging.ContractKey other) -> bool
+const Sinew.Messaging.EnvelopeFormat.EncryptedVersion = 2 -> int
+Sinew.Messaging.EnvelopeHeader.Encryption.get -> Sinew.Messaging.PayloadEncryption?
+Sinew.Messaging.EnvelopeHeader.Encryption.init -> void
 Sinew.Messaging.IMessageKeyProvider
 Sinew.Messaging.IMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
 Sinew.Messaging.IMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
