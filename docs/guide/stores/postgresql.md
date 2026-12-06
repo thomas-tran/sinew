@@ -1,7 +1,7 @@
 # PostgreSQL store
 
 ::: info Status
-Built today: the PostgreSQL message store with outbox, inbox, saga state and relay leases, polling relay only. Read [PostgreSQL message store](/guide/stores/postgresql-message-store) for what exists. The rest of this page, including `UsePostgreSql`, `IPostgreSqlUnitOfWork`, the CDC relay and row-level security, is the planned design and is not available yet.
+Built today: the PostgreSQL message store with outbox, inbox, saga state and relay leases, polling relay only. Read [PostgreSQL message store](/guide/stores/postgresql-message-store) for what exists. The rest of this page, including the `UsePostgreSql(connectionStringName: ...)` form shown here (the built form takes an `NpgsqlDataSource` on `AddSinewMessaging`), `IPostgreSqlUnitOfWork`, the CDC relay and row-level security, is the planned design and is not available yet.
 :::
 
 

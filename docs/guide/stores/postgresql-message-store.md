@@ -16,7 +16,11 @@ The package takes an `NpgsqlDataSource`, so connection string, pooling, TLS and 
 
 <<< @/../tests/Sinew.Store.PostgreSql.Tests/PostgreSqlSamples.cs#join-transaction{csharp}
 
-A joined transaction never commits or rolls back on its own. A handler of a `MessageConsumer` gets a `PostgreSqlStoreTransaction` as `context.Transaction`, which exposes `Connection` and `Transaction` for the same purpose.
+A joined transaction never commits or rolls back on its own. To make `PublishAsync` stage events in it, pass it to `StoreTransactionAccessor.Use` ([publishing integration events](/guide/messaging/publishing-integration-events)).
+
+## Register with the messaging builder
+
+`services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` registers the store as `IMessageStore` and as `PostgreSqlMessageStore` (which `Join` needs). Pass `store => store.Schema = "..."` to change the schema. The container does not dispose a data source you pass in. Run `PostgreSqlSchema.EnsureAsync` at start yourself; registration does not create tables. A handler of a `MessageConsumer` gets a `PostgreSqlStoreTransaction` as `context.Transaction`, which exposes `Connection` and `Transaction` for the same purpose.
 
 ## Tables
 

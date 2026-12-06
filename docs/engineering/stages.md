@@ -97,6 +97,46 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
 | Release workflow | Written, never run. It needs a `nuget` environment with a required reviewer and a `NUGET_API_KEY` secret |
 
+## Dispatcher to outbox (roadmap 0.1)
+
+`PublishAsync` of an integration event stages it in the outbox. Decisions and options: [ADR M1](../adr/M1-dispatcher-to-outbox.md). Guide: [publishing integration events](../guide/messaging/publishing-integration-events.md).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Contracts (`Sinew.Abstractions`) | `IIntegrationEvent`, `[Message(name, Version = n)]` |
+| Dispatcher (`Sinew`) | `PublishAsync` of an `IIntegrationEvent` never runs local handlers; it hands the event to an internal publisher seam, denies a scope with no caller, honours a cancelled token, and throws `InvalidOperationException` when messaging is not configured |
+| Registration (`Sinew.Messaging`) | `AddSinewMessaging(m => ...)`, `SinewMessagingBuilder` (`UseInMemoryStore`, `AddContract<T>`, `Shards`, `ServiceName`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use`) |
+| Store and transport registration | `UsePostgreSql(NpgsqlDataSource)` and `UsePostgreSql(Func<IServiceProvider, NpgsqlDataSource>)`; `UseInMemoryTransport()` |
+| Sample | `samples/OutboxShop`: PlaceOrder writes the order and publishes OrderPlaced in one PostgreSQL transaction; the relay sends; an inventory consumer reserves stock once. Run by `OutboxShopSampleTests` |
+| Metric | `sinew.outbox.publish`, tag `sinew.staging` (`transaction`, `own-transaction`) |
+
+### Not built (rest of 0.1 and neighbours)
+
+- Contract registration emitted by the source generator, and `[OrderingKey]` on a property. Contracts are registered with `AddContract<T>`, one call each.
+- Handlers declared with `IEventHandler<T>` for an integration event are not called by `PublishAsync`, and nothing delivers to them yet. The consumer host (0.2) will; until then use `MessageConsumer.Handle<T>`.
+- A hosted service that runs the relay and consumers (0.2). Nothing starts `OutboxRelay.RunAsync`.
+- `[Transactional]` unit of work: the application calls `StoreTransactionAccessor.Use` itself. The EF Core store (3.3) is not started; ADR M1 records how it will join.
+- Analyzer SNW0202 (publish outside a transaction). The `own-transaction` counter is the only signal.
+- Inheriting the transaction in child scopes (parallel event handlers), correlation and causation on `PublishAsync`, `PublishToTopicAsync`, `PublishOptions`, best-effort delivery, remote commands through `SendAsync`, routing by pattern.
+- Any transport other than in-process. No real broker was exercised.
+- The ordering defect (0.6) is unchanged: two transactions that stage one key at once can commit out of sequence order.
+- `samples/OutboxShop` is not published with Native AOT and no AOT run was made of the messaging packages.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings, 0 errors |
+| New tests, per target framework | 38: 6 dispatcher, 24 messaging (11 publish, 8 registration, 5 crash), 8 PostgreSQL (5 outbox, 3 sample) |
+| Tests on `net10.0` and `net11.0` | Pass, whole solution, including the allocation gates in `tests/Sinew.Tests` and the PostgreSQL integration tests |
+| Crash between commit and send | Tested on the in-memory store and PostgreSQL: nothing is lost |
+| Crash after send, before mark | Tested on both: the resend carries the same message ID and the inbox runs the handler once |
+| Rollback of the business transaction | Tested on both: nothing is staged. Checked by breaking the publisher: the rollback tests fail |
+| Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
+| Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6); EF Core |
+
 ### Repository caveat
 
 The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.

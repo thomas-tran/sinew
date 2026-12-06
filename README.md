@@ -4,7 +4,7 @@
 
 Sinew is a .NET library for dispatching commands, queries and events through a typed pipeline that a Roslyn source generator writes at build time. It is a drop-in style replacement for MediatR-like in-process dispatch, and the foundation for durable messaging (outbox, sagas, transports) described in the design.
 
-> **Status: stage 1 of the design is implemented.** The local core works and is tested. Durable messaging, sagas, transports, stores, ASP.NET Core and multi-tenancy are designed but **not built yet**. See [what is built and what is not](docs/engineering/stages.md).
+> **Status: the local core is implemented, and a first slice of durable messaging works end to end.** `PublishAsync` of an integration event stages it in the outbox in your PostgreSQL transaction, a relay sends it and a consumer handles it once. The only transport is in-process, there is no consumer host yet, and most of the messaging design (error policies, scheduling API, batching, partitioning, encryption, brokers) is **not built**. See [what is built and what is not](docs/engineering/stages.md).
 
 ## What stage 1 gives you
 
@@ -32,6 +32,10 @@ var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
 
 A complete program is in [samples/GettingStarted](samples/GettingStarted), and it publishes with Native AOT.
 
+## Durable messaging (preview)
+
+Mark an event with `IIntegrationEvent` and `[Message("orders.order-placed", Version = 1)]`, register a store, a transport and its contract with `services.AddSinewMessaging(...)`, and call `PublishAsync` inside the transaction that holds your business writes. [samples/OutboxShop](samples/OutboxShop) places an order and publishes `OrderPlaced` in one PostgreSQL transaction; a test runs it. The page [publishing integration events](docs/guide/messaging/publishing-integration-events.md) lists what fails how and the limits, and [ADR M1](docs/adr/M1-dispatcher-to-outbox.md) records the API decisions. The sample is not published with Native AOT; that has not been checked.
+
 ## Packages
 
 | Package | Purpose |
@@ -39,6 +43,9 @@ A complete program is in [samples/GettingStarted](samples/GettingStarted), and i
 | `Sinew.Abstractions` | Message, handler, dispatcher and caller contracts for libraries |
 | `Sinew` | Dispatcher, pipeline and the source generator (shipped as an analyzer) |
 | `Sinew.Testing` | Test host, fake dispatcher and test callers |
+| `Sinew.Messaging` | Envelope, contract allowlist, outbox stager and relay, consumer with inbox, lightweight sagas, in-memory store, `AddSinewMessaging` |
+| `Sinew.Store.PostgreSql` | PostgreSQL message store (Npgsql) and `UsePostgreSql` |
+| `Sinew.Transport.InMemory` | In-process transport for tests and development |
 
 Targets: `net10.0` (LTS) and `net11.0` when the .NET 11 SDK is installed. `Sinew.Abstractions` also targets `netstandard2.0`. Nothing is published to NuGet yet.
 
