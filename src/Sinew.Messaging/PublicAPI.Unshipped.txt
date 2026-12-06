@@ -1215,3 +1215,19 @@ Sinew.Messaging.QuarantineEntry.Envelope.init -> void
 Sinew.Messaging.QuarantineEntry.Payload.get -> byte[]!
 Sinew.Messaging.QuarantineEntry.Payload.init -> void
 Sinew.Messaging.QuarantineEntry.Description.get -> string?
+Sinew.Messaging.ReplayOutcome.UnknownConsumer = 4 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.StillFailing = 1 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.Unreadable = 5 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.Handled = 0 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.NotActive = 3 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.NotFound = 2 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.QuarantineService
+Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.MessageConsumerOptions.QuarantineRejected.get -> bool
+Sinew.Messaging.MessageConsumerOptions.QuarantineRejected.set -> void
+Sinew.Messaging.QuarantineService.ListAsync(Sinew.Messaging.QuarantineQuery? query = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
+Sinew.Messaging.QuarantineService.GetAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
+Sinew.Messaging.QuarantineService.ReplayAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReplayOutcome>
+Sinew.Messaging.QuarantineService.DiscardAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.SubscriptionOptions.QuarantineRejected.get -> bool
+Sinew.Messaging.SubscriptionOptions.QuarantineRejected.set -> void

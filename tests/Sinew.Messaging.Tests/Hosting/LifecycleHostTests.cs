@@ -168,4 +168,76 @@ public class LifecycleHostTests
         Assert.Equal("The handler failed on 1 deliveries.", rejected.Description);
         Assert.Equal(typeof(InvalidOperationException).FullName, rejected.Properties?["exception.type"]);
     }
+
+    [Fact]
+    public async Task A_quarantining_subscription_parks_the_poison_message_and_an_operator_replays_it_after_the_fix()
+    {
+        await using var shared = new SharedInfrastructure();
+        var broken = true;
+        var orders = new ConcurrentQueue<Guid>();
+        shared.Probe.Script = (evt, _, _) =>
+        {
+            if (broken && evt.Carrier == "poison")
+            {
+                throw new RejectMessageException("bad-carrier", "The carrier is not supported.");
+            }
+
+            orders.Enqueue(evt.OrderId);
+            return default;
+        };
+        await using var app = HostedApp.Create(shared, m => m.Subscribe("shipping", "shipping-consumer", o => o.QuarantineRejected = true), subscribe: false);
+        await app.StartAsync(Ct);
+        var serializer = app.Services.GetRequiredService<MessageSerializer>();
+        var poisonOrder = Guid.NewGuid();
+        var goodOrder = Guid.NewGuid();
+
+        await SendAsync(app, shared, Incoming(serializer, new ShipmentBooked(poisonOrder, "poison")), Incoming(serializer, new ShipmentBooked(goodOrder, "post")));
+        await shared.WithClockAsync(() => shared.Broker.Rejected.Count == 1 && orders.Count == 1);
+
+        var service = app.Services.GetRequiredService<QuarantineService>();
+        var parked = Assert.Single(await service.ListAsync(ct: Ct));
+        Assert.Equal("shipping-consumer", parked.Entry.Consumer);
+        Assert.Equal("bad-carrier", parked.Entry.Reason);
+        Assert.Equal([goodOrder], orders);
+
+        broken = false;
+        Assert.Equal(ReplayOutcome.Handled, await service.ReplayAsync(parked.Entry.QuarantineId, Ct));
+        await app.StopAsync(Ct);
+
+        Assert.Equal([goodOrder, poisonOrder], orders);
+        Assert.Empty(await service.ListAsync(ct: Ct));
+    }
+
+    [Fact]
+    public async Task A_quarantining_subscription_without_a_message_store_fails_at_startup()
+    {
+        await using var shared = new SharedInfrastructure();
+
+        var error = Assert.Throws<InvalidOperationException>(() => HostedApp.Create(
+            shared,
+            m => m.Subscribe("shipping", "shipping-consumer", o =>
+            {
+                o.UseMessageStore = false;
+                o.QuarantineRejected = true;
+            }),
+            subscribe: false));
+
+        Assert.Contains("cannot write quarantine records", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_quarantining_subscription_on_a_store_without_quarantine_fails_when_the_host_starts_not_at_the_first_rejection()
+    {
+        await using var shop = new ShopHarness();
+        var services = new ServiceCollection()
+            .AddSingleton<IMessageStore>(new Lifecycle.QuarantineConsumerTests.QuarantineWrapperStore(shop.InnerStore) { Support = false })
+            .BuildServiceProvider();
+        var subscriptions = new[] { new SubscriptionRegistration("shipping", "shipping-consumer", new SubscriptionOptions { QuarantineRejected = true }) };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await SubscriptionConsumers.RequireQuarantineSupportAsync(services, subscriptions, Ct));
+
+        Assert.Contains("shipping-consumer", error.Message, StringComparison.Ordinal);
+        Assert.Contains("does not support quarantine", error.Message, StringComparison.Ordinal);
+    }
 }

@@ -219,6 +219,12 @@ public sealed class SinewMessagingBuilder
             throw new InvalidOperationException(
                 $"Subscription '{consumer}' has no message store (UseMessageStore is false), so its Dedupe strategy cannot write a record. Leave Dedupe at its default or use DedupeStrategies.HandlerIsIdempotent, and make the handler idempotent.");
         }
+        if (options.QuarantineRejected && !options.UseMessageStore)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' has no message store (UseMessageStore is false), so it cannot write quarantine records. Turn QuarantineRejected off or use a message store.");
+        }
+
         _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options));
         return this;
     }

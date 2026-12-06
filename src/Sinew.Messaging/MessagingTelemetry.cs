@@ -19,6 +19,8 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
     private readonly Counter<long> _hookFailures;
+    private readonly Counter<long> _quarantineAdded;
+    private readonly Counter<long> _quarantineResolved;
     private readonly Counter<long> _sagaStarted;
     private readonly Counter<long> _sagaCompleted;
     private readonly Counter<long> _sagaTimeouts;
@@ -46,6 +48,8 @@ internal sealed class MessagingTelemetry
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
         _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
+        _quarantineAdded = meter.CreateCounter<long>("sinew.quarantine.added", "{message}", "Rejected messages written to the quarantine, per reason code. A redelivery of a message already quarantined is not counted.");
+        _quarantineResolved = meter.CreateCounter<long>("sinew.quarantine.resolved", "{message}", "Quarantined messages an operator resolved, per resolution: replayed (handled) or discarded.");
         _sagaStarted = meter.CreateCounter<long>("sinew.saga.started", "{saga}", "Saga instances started.");
         _sagaCompleted = meter.CreateCounter<long>("sinew.saga.completed", "{saga}", "Saga instances completed.");
         _sagaTimeouts = meter.CreateCounter<long>("sinew.saga.timeouts", "{saga}", "Valid saga timeouts fired.");
@@ -89,6 +93,12 @@ internal sealed class MessagingTelemetry
 
     public void HookFailed(string hook) =>
         _hookFailures.Add(1, new KeyValuePair<string, object?>("sinew.hook", hook));
+
+    public void QuarantineAdded(string reason) =>
+        _quarantineAdded.Add(1, new KeyValuePair<string, object?>("sinew.reason", reason));
+
+    public void QuarantineResolved(string resolution) =>
+        _quarantineResolved.Add(1, new KeyValuePair<string, object?>("sinew.resolution", resolution));
 
     public void RelayResent(long count, int shard) =>
         _relayResent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
