@@ -34,6 +34,18 @@ Commit the changed lock files in the same commit as the change that needs them.
 - To take a security update, raise the version in `Directory.Packages.props` (or add a pin for a transitive package), run the restore above and commit both.
 - A lock file pins versions and content hashes. It does not replace `dependency-review.yml`, which checks licences and advisories on the pull request.
 
+## Checking the packages
+
+CI packs every package, packs again from a clean tree and checks the result without publishing anything. To run the same checks locally:
+
+```powershell
+dotnet pack Sinew.slnx -c Release -o artifacts/packages
+$env:SINEW_PACKAGES_DIR = "artifacts/packages"
+dotnet test --project tests/Sinew.Repository.Tests -c Release
+```
+
+Set `SINEW_PACKAGES_DIR_REPEAT` to a second pack of the same commit (after deleting every `bin` and `obj` folder, with `GITHUB_ACTIONS=true` in both packs) to compare the assemblies. Without the variable the package tests skip and only the project-file checks run.
+
 ## Pull requests
 
 - One concern per pull request, with tests that fail without the change.

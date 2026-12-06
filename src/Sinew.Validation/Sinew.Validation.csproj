@@ -5,6 +5,7 @@
     <RootNamespace>Sinew.Validation</RootNamespace>
     <Description>Validates Sinew messages with DataAnnotations through Microsoft.Extensions.Validation, before any behavior or handler runs.</Description>
     <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 
