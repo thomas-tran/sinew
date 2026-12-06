@@ -31,6 +31,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/DocSamples/DocSamples.csproj" />
+    <Project Path="samples/GenericHandlers/GenericHandlers.csproj" />
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
     <Project Path="samples/ShopApi/ShopApi.csproj" />
