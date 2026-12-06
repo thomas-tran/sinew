@@ -1,51 +1,22 @@
 # Middleware
 
-Middleware is code that runs around or beside handlers: timing, caching, auditing, loading and checking data before a handler runs, pushing notifications after a commit, or turning an exception into a fallback result. Sinew has one middleware model for every route, local or messaging, with a small set of interfaces for each job. The source generator weaves middleware into each route at build time, so a route pays only for the middleware that applies to it, and the manifest records exactly what that is.
+Middleware is code that runs around or beside a handler: timing, caching, auditing, loading and checking data before a handler runs, and recording the outcome afterwards. Sinew has behaviors (around the whole route), before hooks, after hooks and finally hooks. The source generator weaves them into each route at build time, so a route pays only for the middleware that applies to it.
+
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Exception handlers, exception actions, after-commit hooks, transactions, the `[Order]` attribute, a global behavior list and `dotnet sinew explain` are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
 
 ## Quick start
 
-A behavior that times every command and query:
+A behavior that times every route in a namespace, and the one line that applies it:
 
-```csharp
-public sealed class Timing<TMessage, TResult>(ILogger<Timing<TMessage, TResult>> log)
-    : IBehavior<TMessage, TResult>
-{
-    public async ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct)
-    {
-        var started = Stopwatch.GetTimestamp();
-        try
-        {
-            return await next.InvokeAsync(message, ct);
-        }
-        finally
-        {
-            log.LogDebug("{Message} took {Ms} ms", typeof(TMessage).Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        }
-    }
-}
+<<< @/../samples/DocSamples/Middleware.cs#timing{csharp}
 
-builder.Services.AddSinew(o => o.Behaviors.Add(typeof(Timing<,>), order: 100));
-```
+<<< @/../samples/DocSamples/Middleware.cs#apply-behavior{csharp}
 
-`next` is a small struct rather than a delegate, so calling the rest of the pipeline allocates nothing. Call `next.InvokeAsync(message, ct)` at most once; not calling it short-circuits the route.
+`next` is a small struct rather than a delegate. Call `next.InvokeAsync(message, ct)` at most once; not calling it short-circuits the route.
 
-A before hook that rejects cancelling a shipped order:
+A before hook that refuses to cancel a shipped order:
 
-```csharp
-public sealed class OnlyCancelUnshippedOrders(OrdersDb db) : IBeforeHandler<CancelOrder>
-{
-    public async ValueTask<HookResult> BeforeAsync(CancelOrder cmd, CancellationToken ct)
-    {
-        var status = await db.Orders.Where(o => o.Id == cmd.OrderId).Select(o => (OrderStatus?)o.Status).SingleOrDefaultAsync(ct);
-        return status switch
-        {
-            null                => HookResult.NotFound($"Order {cmd.OrderId}"),
-            OrderStatus.Shipped => HookResult.Invalid("Shipped orders are returned, not cancelled"),
-            _                   => HookResult.Continue,
-        };
-    }
-}
-```
+<<< @/../samples/DocSamples/Middleware.cs#cancel-hooks{csharp}
 
 The hook needs no registration. The generator finds it and adds it to the `CancelOrder` route.
 
@@ -53,103 +24,51 @@ The hook needs no registration. The generator finds it and adds it to the `Cance
 
 | Kind | Interface | When it runs | E-commerce use |
 |---|---|---|---|
-| Behavior | `IBehavior<TMessage, TResult>` | Around everything after it; can short-circuit | Response caching for `GetProduct`, timing, feature flags |
-| Before hook | `IBeforeHandler<TMessage>` | Before the handler, inside the transaction | Reject `CancelOrder` once shipped; check the cart is still open |
-| After hook | `IAfterHandler<TMessage, TResult>` | After the handler, before commit | Write an audit row in the same transaction |
-| After-commit hook | `IAfterCommit<TMessage, TResult>` | After commit and outbox hand-off | Push order status over SignalR; evict caches |
-| Finally hook | `IFinallyHandler<TMessage>` | Always, success or failure | Release a distributed lock |
-| Exception handler | `IExceptionHandler<TMessage, TResult, TException>` | On a matching exception; may return a fallback result | Carrier timeout returns a flat-rate shipping quote |
-| Exception action | `IExceptionAction<TMessage, TException>` | On a matching exception; side effect only, then rethrows | Page the payments on-call |
+| Behavior | `IBehavior<TMessage, TResult>` | Around everything after it; can short-circuit | Response caching for `GetProduct`, timing, a fraud check |
+| Before hook | `IBeforeHandler<TMessage>` | Immediately before the handler | Reject `CancelOrder` once shipped |
+| After hook | `IAfterHandler<TMessage, TResult>` | After the handler returns | Write an audit entry |
+| Finally hook | `IFinallyHandler<TMessage>` | After everything else, on success or failure | Record the outcome of a courier booking |
 | Stream behavior | `IStreamBehavior<TQuery, TItem>` | Around a streamed query | Token budget on the shopping assistant |
-| Publish strategy | `[PublishStrategy]`, `IEventPublisher` | How local event handlers run | Run cache-warming handlers in parallel |
 
-Stream behaviors are covered in [streaming](/guide/handlers/streaming) and publish strategies in [events](/guide/handlers/events). Validation and access checks are fixed pipeline stages, not middleware you write; see [validation](/guide/handlers/validation) and [access](/guide/security/access).
+Stream behaviors are covered in [streaming](/guide/handlers/streaming) and publish strategies in [events](/guide/handlers/events). Validation, access checks and resource authorization are fixed pipeline stages, not middleware you write; see [validation](/guide/handlers/validation).
 
 ## The pipeline
 
-Every route runs the same fixed stages. Behaviors go in stage 7; hooks and exception handling live inside the unit of work in stage 8.
+Every route runs the same fixed stages:
 
 ```text
- 1  Telemetry               skipped when no listener is attached
- 2  Admission               deadlines, concurrency limit, priority shedding
- 3  Access guard            policy, caller kinds
- 4  Rate limit
- 5  Validation              IValidator<T>, DataAnnotations
- 6  Resource authorization  IResourceAuthorizer<T>
- 7  Behaviors               ascending Order; lower runs outside higher
- 8  Unit of work
-      begin transaction (if [Transactional])
-      idempotency reservation (if [Idempotent])
-      before hooks          ascending [Order]; first non-Continue result stops
-      handler
-      after hooks           ascending [Order]
-      save and commit       business rows + receipt + outbox + dedupe record
-    on exception:
-      roll back
-      exception actions     every matching action runs
-      exception handlers    most specific exception type wins; may return a fallback
-    after-commit hooks      only when the commit succeeded
-    finally hooks           always; receive the exception that escaped, or null
+Telemetry → Admission → Access → Validation → Resource authorization → Behaviors → Before hooks → Handler → After hooks → Finally hooks
 ```
 
-Two consequences to remember:
-
-- **Behaviors see the final outcome.** If an exception handler returns a fallback, behaviors receive it as a normal result. If the unit of work threw, behaviors see the exception.
-- **Before hooks run inside the transaction.** A check like "is the order still unshipped" reads the same snapshot that the handler writes to.
+Behaviors wrap the before hooks, the handler and the after hooks. A behavior that does not call `next` stops everything inside it. Today there is no transaction, so there is nothing to roll back when a stage throws.
 
 ## Behaviors
 
-A behavior receives the message and a `Next<TMessage, TResult>` continuation. Call `next` to continue, or return without calling it to short-circuit.
+A behavior receives the message and a `Next<TMessage, TResult>` continuation. Call `next` to continue, or return without calling it to short-circuit. A behavior must be an open generic class with exactly two type parameters (message and result). A constraint on `TMessage` limits the routes it can be applied to.
 
 ### Short-circuit: response caching
 
-```csharp
-public interface ICacheableQuery { string CacheKey { get; } TimeSpan CacheFor { get; } }
+`ResponseCache` is constrained to `ICacheableQuery`, so it can only be applied to messages that implement it. `[Use]` on the message selects it for that route:
 
-public sealed record GetProduct(string Sku) : IQuery<ProductDto>, ICacheableQuery
-{
-    public string CacheKey => $"product:{Sku}";
-    public TimeSpan CacheFor => TimeSpan.FromMinutes(5);
-}
+<<< @/../samples/DocSamples/Middleware.cs#response-cache{csharp}
 
-// Woven only into routes whose message implements ICacheableQuery
-public sealed class ResponseCache<TMessage, TResult>(HybridCache cache) : IBehavior<TMessage, TResult>
-    where TMessage : ICacheableQuery
-{
-    public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) =>
-        cache.GetOrCreateAsync(
-            message.CacheKey,
-            (message, next),
-            static (state, token) => state.next.InvokeAsync(state.message, token),
-            new HybridCacheEntryOptions { Expiration = message.CacheFor },
-            cancellationToken: ct);
-}
-```
+<<< @/../tests/DocSamples.Tests/MiddlewareTests.cs#test-cache{csharp}
 
-### Feature flags
+The sample cache is a dictionary with no size limit. A real service would use a bounded cache.
 
-Which behaviors a route has is fixed at build time. What a behavior does can depend on runtime state:
+### Depending on runtime state
 
-```csharp
-public sealed class FraudCheck<TMessage, TResult>(IFeatureManager features, IFraudService fraud, ICallerContext caller)
-    : IBehavior<TMessage, TResult> where TMessage : IHasOrderTotal
-{
-    public async ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct)
-    {
-        if (await features.IsEnabledAsync("fraud-check") &&
-            await fraud.IsSuspiciousAsync(caller.UserId, message.Total, ct))
-            throw new FraudSuspectedException(caller.UserId);
+Which behaviors a route has is fixed at build time. What a behavior does can depend on runtime state, here a rules object that can switch the check off:
 
-        return await next.InvokeAsync(message, ct);
-    }
-}
-```
+<<< @/../samples/DocSamples/Middleware.cs#fraud-check{csharp}
+
+Throwing `DispatchFailedException` from a behavior produces the same expected failure as a handler would: `TrySendAsync` returns it as a value of kind `Denied`.
 
 ### Behavior rules
 
-- **Call `next` at most once.** For retries use [error handling](/guide/handlers/error-handling), which starts a fresh unit of work for each attempt.
-- **Do not catch and swallow exceptions** from `next` to hide failures. Use an exception handler, which is visible in the manifest.
-- **Pass `ct` through.** The continuation is a struct; a behavior that completes synchronously allocates nothing (design target: ≤ 120 ns added for three behaviors).
+- **Call `next` at most once.**
+- **Do not catch and swallow exceptions** from `next` to hide failures.
+- **Pass `ct` through.**
 
 ## Hooks
 
@@ -162,261 +81,119 @@ A before hook returns a `HookResult`:
 | `HookResult.Continue` | Run the next before hook, then the handler |
 | `HookResult.Stop(result)` | Skip the handler and return `result` (use `null` for commands without a result) |
 | `HookResult.NotFound(detail)` | Skip the handler; the target does not exist |
-| `HookResult.Invalid(detail)` or `Invalid(errors)` | Skip the handler; the request is invalid in the current state |
+| `HookResult.Invalid(detail)` | Skip the handler; the request is invalid in the current state |
 | `HookResult.Forbidden(detail)` | Skip the handler; the caller may not act on this resource |
 
-`Stop` is useful for idempotent shortcuts:
+`Stop` is useful for idempotent shortcuts. `SkipAlreadyCancelled` in the sample above returns `Stop(null)` for an order that is already cancelled:
 
-```csharp
-public sealed class SkipAlreadyCancelled(OrdersDb db) : IBeforeHandler<CancelOrder>
-{
-    public async ValueTask<HookResult> BeforeAsync(CancelOrder cmd, CancellationToken ct) =>
-        await db.Orders.AnyAsync(o => o.Id == cmd.OrderId && o.Status == OrderStatus.Cancelled, ct)
-            ? HookResult.Stop(null)        // already done: succeed without running the handler
-            : HookResult.Continue;
-}
-```
+<<< @/../tests/DocSamples.Tests/MiddlewareTests.cs#test-stop{csharp}
 
-### How hook results map to callers
+How a hook result reaches the caller:
 
-| Result | HTTP binding | `TrySendAsync` | `SendAsync` | Message route | Transaction |
-|---|---|---|---|---|---|
-| `Stop(result)` | 200, or 202 for `MapCommand`, with `result` | `IsSuccess`, `Value = result` | Returns `result` | Processed and settled | Commits |
-| `NotFound` | 404 ProblemDetails | `FailureKind.NotFound` | Throws `DispatchException` | Quarantined, reason `NotFound` | Rolls back |
-| `Invalid` | 400 validation ProblemDetails | `FailureKind.Invalid` | Throws `DispatchException` | Quarantined, reason `Invalid` | Rolls back |
-| `Forbidden` | 403 ProblemDetails | `FailureKind.Denied` | Throws `DispatchException` | Quarantined, reason `Forbidden` | Rolls back |
-
-On message routes these results are permanent failures, so they are quarantined without retries. On an ordered route the route's poison policy then decides whether the key stays parked. `DispatchException` carries `Failure` (the `FailureKind`) and `Problem` (ProblemDetails-compatible).
+| Result | `TrySendAsync` | `SendAsync` |
+|---|---|---|
+| `Stop(result)` | `IsSuccess`, `Value = result` | Returns `result` |
+| `NotFound` | `FailureKind.NotFound` | Throws `DispatchFailedException` |
+| `Invalid` | `FailureKind.Invalid` | Throws `DispatchFailedException` |
+| `Forbidden` | `FailureKind.Denied` | Throws `DispatchFailedException` |
 
 ### After hooks
 
-After hooks run after the handler and before commit, inside the transaction. Writes they make commit with the handler's writes.
+After hooks run after the handler returns and receive its result. There is no transaction yet, so a write an after hook makes is not atomic with the handler's writes.
 
-```csharp
-public interface IAuditable { Guid AuditSubjectId { get; } }
-
-public sealed class WriteAuditRecord<TMessage, TResult>(OrdersDb db, ICallerContext caller)
-    : IAfterHandler<TMessage, TResult> where TMessage : IAuditable
-{
-    public ValueTask AfterAsync(TMessage message, TResult result, CancellationToken ct)
-    {
-        db.AuditLog.Add(new AuditEntry(typeof(TMessage).Name, message.AuditSubjectId, caller.UserId, DateTimeOffset.UtcNow));
-        return ValueTask.CompletedTask;
-    }
-}
-```
-
-### After-commit hooks
-
-After-commit hooks run once the transaction has committed and outgoing messages are handed to the outbox relay. A failure is logged and never rolls anything back, because nothing can be rolled back.
-
-```csharp
-public sealed class PushOrderStatus(IHubContext<OrderStatusHub> hub, ICallerContext caller)
-    : IAfterCommit<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask AfterCommitAsync(PlaceOrder cmd, OrderReceipt receipt, CancellationToken ct) =>
-        await hub.Clients.User(caller.UserId!).SendAsync("orderPlaced", receipt.OrderId, ct);
-}
-```
-
-Analyzer SNW0403 fails the build if an after-commit hook writes through `IUnitOfWork` or the transactional `DbContext`, because that transaction is already closed. Move the write to an after hook, or publish an event.
-
-Use after-commit hooks for best-effort side effects only: UI pushes, cache eviction. Anything that must happen belongs in an integration event, which is durable.
+<<< @/../samples/DocSamples/Middleware.cs#after-hook{csharp}
 
 ### Finally hooks
 
-Finally hooks always run, after after-commit hooks on success, or after exception handling on failure. They receive the exception that escaped the unit of work, or `null` if it succeeded or an exception handler returned a fallback.
+Finally hooks always run, after the after hooks on success or after a failure. They receive the exception that ended the dispatch, or `null`. A finally hook does not replace the original outcome.
 
-```csharp
-public sealed class ReleaseSkuLock(IDistributedLockProvider locks, IMessageContext context)
-    : IFinallyHandler<RebalanceStockBuckets>
-{
-    public async ValueTask FinallyAsync(RebalanceStockBuckets cmd, Exception? exception, CancellationToken ct) =>
-        await locks.ReleaseAsync($"sku:{cmd.Sku}", owner: context.MessageId.ToString(), ct);
-}
-```
-
-### Ordering hooks
-
-Hooks of the same kind run in ascending `[Order(n)]` (default 0), then by full type name. `explain` prints the order.
-
-```csharp
-[Order(-100)]   // check existence before any other before hook loads data
-public sealed class OrderMustExist(OrdersDb db) : IBeforeHandler<CancelOrder> { /* ... */ }
-```
-
-## Exception handlers and actions
-
-### Exception handlers: fallback results
-
-An exception handler runs when the unit of work throws a matching exception, after rollback. It returns either `ExceptionHandling<TResult>.Handled(result)`, which becomes the route's result, or `ExceptionHandling<TResult>.Rethrow`.
-
-```csharp
-public sealed record QuoteShipping(Guid CartId, Address ShipTo) : IQuery<ShippingQuote>;
-
-public sealed class FlatRateWhenCarrierTimesOut(IShippingRates rates)
-    : IExceptionHandler<QuoteShipping, ShippingQuote, TimeoutRejectedException>
-{
-    public ValueTask<ExceptionHandling<ShippingQuote>> HandleAsync(
-        QuoteShipping query, TimeoutRejectedException exception, CancellationToken ct) =>
-        ValueTask.FromResult(ExceptionHandling<ShippingQuote>.Handled(
-            new ShippingQuote(rates.FlatRate(query.ShipTo.Country), IsEstimate: true)));
-}
-```
-
-When several handlers match, the one for the most specific exception type runs. A handler for `Exception` is a catch-all; use it sparingly.
-
-On a message route, an exception handler that returns `Handled` makes the attempt a success: the message is settled and the error policy does not run. That is rarely what you want for messages. Prefer error policies there.
-
-### Exception actions: side effects
-
-An exception action runs for every matching exception, then the exception continues. Use it for alerts and metrics.
-
-```csharp
-public sealed class PagePaymentsOnCall(IPager pager, IMessageContext context)
-    : IExceptionAction<AuthorizePayment, GatewayUnavailableException>
-{
-    public async ValueTask ExecuteAsync(AuthorizePayment cmd, GatewayUnavailableException ex, CancellationToken ct)
-    {
-        if (context.Attempt >= 3)    // page only after the retries have failed a few times
-            await pager.TriggerAsync("payments-gateway", $"Gateway down for order {cmd.OrderId}", ct);
-    }
-}
-```
-
-Exception actions run on every failed attempt. Use `IMessageContext.Attempt` to avoid paging on the first blip.
-
-## Applying middleware
-
-Hooks, exception handlers and exception actions apply to the message in their type arguments: a closed hook (`IBeforeHandler<CancelOrder>`) applies to that message, and a generic hook applies to every message that satisfies its constraints. They are discovered by the generator and need no registration.
-
-Behaviors are applied in four ways. All four are resolved at build time.
-
-| How | Syntax | Applies to |
-|---|---|---|
-| Generic constraint | `class Audit<TMessage, TResult> : IBehavior<...> where TMessage : IAuditable` | Every route whose message satisfies the constraint, combined with one of the ways below |
-| Attribute | `[Use(typeof(FraudCheck<,>))]` on a message or handler | That route |
-| Namespace or assembly | `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "Shop.Orders.*", Order = 200)]` | Every route whose message is in a matching namespace |
-| Global | `o.Behaviors.Add(typeof(Timing<,>), order: 100)` | Every route |
-
-A behavior applied globally but constrained to `ICacheableQuery` is woven only into cacheable queries. Constraints filter; the four ways select. A route where the constraints do not match simply does not get the behavior, with no runtime check.
-
-```csharp
-// Message-level opt-in
-[Use(typeof(FraudCheck<,>), Order = 300)]
-[Access(Policy = "Orders.Place")]
-[Transactional, Idempotent]
-public sealed record PlaceOrder(Guid CartId, Address ShipTo) : ICommand<OrderReceipt>, IHasOrderTotal;
-
-// Every route in the Orders namespace gets tenant auditing
-[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "Shop.Orders.*", Order = 200)]
-```
+<<< @/../samples/DocSamples/Middleware.cs#finally-hook{csharp}
 
 ### Ordering
 
-1. Fixed stages 1 to 6 always run first, in the order shown in [the pipeline](#the-pipeline).
-2. Behaviors run in ascending `Order`. Lower runs further out: `Timing` at 100 wraps `TenantAudit` at 200, which wraps `FraudCheck` at 300.
-3. Ties are broken by source: global, then assembly, then attribute; then by full type name.
-4. The unit of work, hooks and the handler run inside the innermost behavior.
+Hooks of the same kind run in the order of their full type name. There is no `[Order]` attribute for hooks. Name the types accordingly, or better, do not depend on the order. The first before hook that returns anything but `Continue` stops the rest.
 
-The default `Order` is 0. Leave gaps (100, 200, 300) so later behaviors can slot in.
+## Applying middleware
 
-::: info Migrating from MediatR
-With `Sinew.Compat.MediatR`, behaviors registered through the compatibility layer keep MediatR's registration order. Native behaviors use `Order`. See [migrating from MediatR](/introduction/from-mediatr).
-:::
+Hooks apply to the message in their type arguments: a closed hook (`IBeforeHandler<CancelOrder>`) applies to that message, and a hook written for an interface applies to every message that implements it. They are discovered by the generator and need no registration.
 
-## Seeing the pipeline: manifest and `explain`
+Behaviors are applied in two ways, both resolved at build time:
 
-Each route's pipeline is recorded in the manifest, so a pull request that removes auditing from a route shows up in the manifest diff. To see a route's pipeline locally:
-
-```bash
-dotnet sinew explain PlaceOrder
-```
-
-```text
-Route       PlaceOrder -> OrderReceipt  (Shop.Orders)
-Handler     Shop.Orders.PlaceOrderHandler (scoped)
-Access      policy Orders.Place; callers User, Service
-Binding     HTTP POST /orders
-Delivery    local, transactional, idempotent (window 24:00:00)
-
-Pipeline
-  1  Telemetry               sample 1.0
-  2  Admission               priority Critical
-  3  Access guard            Orders.Place
-  4  Rate limit              per-user 5/s
-  5  Validation              DataAnnotations (3 rules), PlaceOrderValidator
-  6  Resource authorization  none
-  7  Behaviors
-       100  Timing<,>        global
-       200  TenantAudit<,>   assembly, Namespace "Shop.Orders.*"
-       300  FraudCheck<,>    [Use] on PlaceOrder
-  8  Unit of work            PostgreSql
-       before      CartMustBeOpen
-       handler     PlaceOrderHandler
-       after       WriteAuditRecord<,>
-       commit      business, receipt, outbox
-       on error    actions: none; handlers: none
-       after commit PushOrderStatus
-       finally     none
-
-Outgoing    OrderPlaced -> orders.order-placed -> events (Kafka), key OrderId
-```
-
-## Equivalents in MediatR and Wolverine
-
-| Sinew | MediatR | Wolverine |
+| How | Syntax | Applies to |
 |---|---|---|
-| `IBehavior<TMessage, TResult>` | `IPipelineBehavior<TRequest, TResponse>` | Middleware (`Before`/`After` methods, or `IMiddleware` frames) |
-| `IBeforeHandler<TMessage>` | `IRequestPreProcessor<TRequest>` | `Before`, `Load`, `Validate` methods |
-| `IAfterHandler<TMessage, TResult>` | `IRequestPostProcessor<TRequest, TResponse>` | `After` method |
-| `IAfterCommit<TMessage, TResult>` | None | `AfterCommit` |
-| `IFinallyHandler<TMessage>` | None | `Finally` method |
-| `IExceptionHandler<TMessage, TResult, TException>` | `IRequestExceptionHandler<TRequest, TResponse, TException>` | Error policies; HTTP `OnException` |
-| `IExceptionAction<TMessage, TException>` | `IRequestExceptionAction<TRequest, TException>` | None |
-| `IStreamBehavior<TQuery, TItem>` | `IStreamPipelineBehavior<TRequest, TResponse>` | None |
-| `[PublishStrategy]`, `IEventPublisher` | `INotificationPublisher` | None (no strategy choice) |
-| `HookResult.NotFound` from a before hook | None | `[Entity]` loading with 404 |
-| Generic constraint filtering | Open generics, filtered at runtime | Not filtered by message type |
+| Attribute | `[Use(typeof(FraudCheck<,>), Order = 300)]` on a message | That route |
+| Assembly | `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "...", Order = 200)]` | Every route whose message is in the namespace |
 
-Differences that matter in practice: MediatR resolves behaviors at runtime from DI, so a missing registration silently removes a behavior. Wolverine weaves middleware into generated code, at runtime or ahead of time, and applies `Before` methods regardless of message type. Sinew weaves at build time, filters by constraint, and records the result in the manifest. There is no `[Entity]` attribute loader; a before hook returning `NotFound` covers the same need.
+A constraint on the behavior filters the routes it can apply to. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
+
+### Ordering
+
+1. The fixed stages before behaviors run first.
+2. Behaviors run in ascending `Order`. Lower runs further out: `Timing` at 100 wraps `TenantAudit` at 200, which wraps `FraudCheck` at 300.
+3. The before hooks, the handler and the after hooks run inside the innermost behavior.
+
+Leave gaps (100, 200, 300) so later behaviors can slot in.
+
+<<< @/../tests/DocSamples.Tests/MiddlewareTests.cs#test-behavior-order{csharp}
+
+## Equivalents in MediatR
+
+| Sinew | MediatR |
+|---|---|
+| `IBehavior<TMessage, TResult>` | `IPipelineBehavior<TRequest, TResponse>` |
+| `IBeforeHandler<TMessage>` | `IRequestPreProcessor<TRequest>` |
+| `IAfterHandler<TMessage, TResult>` | `IRequestPostProcessor<TRequest, TResponse>` |
+| `IStreamBehavior<TQuery, TItem>` | `IStreamPipelineBehavior<TRequest, TResponse>` |
+
+MediatR resolves behaviors at runtime from DI, so a missing registration silently removes a behavior. Sinew weaves them at build time.
 
 ## Failure behaviour
 
 | Where the exception is thrown | Effect |
 |---|---|
-| Behavior, before `next` | Unit of work never starts; exception reaches the caller or error policy |
-| Before hook, handler, after hook, commit | Rollback, then exception actions, then exception handlers |
-| After-commit hook | Logged; result still returned; nothing rolled back |
-| Finally hook | Logged; does not replace the original outcome |
-| Exception action | Logged; the original exception continues |
+| Behavior, before `next` | The rest of the pipeline never runs; the exception reaches the caller |
+| Before hook or handler | After hooks do not run; finally hooks run; the exception reaches the caller |
+| After hook | Finally hooks run; the exception reaches the caller |
+| Finally hook | The failure is logged and does not replace the original outcome |
+
+`DispatchFailedException` is an expected failure and `TrySendAsync` returns it as a value. Any other exception reaches `SendAsync` unchanged and `TrySendAsync` maps it to `FailureKind.Error`.
 
 ## Testing
 
-```csharp
-[Fact]
-public async Task Cancelling_a_shipped_order_returns_400()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-    var orderId = await SeedShippedOrderAsync(host);
+The test host runs the generated pipeline, so a test proves that the middleware is woven into the route. The tests above use `TestHost.SendAsync` and `TrySendAsync`. Middleware classes are plain classes, so you can also unit-test them with a hand-written `next`.
 
-    var result = await host.TrySendAsync(new CancelOrder(orderId), caller: TestCaller.User(customerId));
+## Planned, not yet available
 
-    result.Failure.Should().Be(FailureKind.Invalid);
-}
+::: warning Planned, not yet available
+Nothing in this section exists in the code. It is the intended design, fenced as `text`.
+:::
 
-[Fact]
-public async Task Hook_unit_test()
-{
-    var hook = new OnlyCancelUnshippedOrders(OrdersDbWith(OrderStatus.Shipped, orderId));
+**Global behaviors and `[Order]` on hooks.** `o.Behaviors.Add(typeof(Timing<,>), order: 100)` and `[Order(-100)]` on hook classes:
 
-    var outcome = await hook.BeforeAsync(new CancelOrder(orderId), CancellationToken.None);
+```text
+builder.Services.AddSinew(o => o.Behaviors.Add(typeof(Timing<,>), order: 100));
 
-    outcome.Should().BeEquivalentTo(HookResult.Invalid("Shipped orders are returned, not cancelled"));
-}
+[Order(-100)]
+public sealed class OrderMustExist(OrdersDb db) : IBeforeHandler<CancelOrder> { }
 ```
 
-Middleware classes are plain classes, so you can unit-test them with a hand-written `next`. The test host runs the generated pipeline, so it also proves the middleware is woven into the route.
+**Transactions and after-commit hooks.** With a unit of work, before hooks, the handler and after hooks would run in one transaction, and `IAfterCommit<TMessage, TResult>` hooks would run once it committed:
+
+```text
+public sealed class PushOrderStatus(IHubContext<OrderStatusHub> hub)
+    : IAfterCommit<PlaceOrder, OrderReceipt> { }
+```
+
+**Exception handlers and actions.** `IExceptionHandler<TMessage, TResult, TException>` would return a fallback result; `IExceptionAction<TMessage, TException>` would run a side effect and rethrow:
+
+```text
+public sealed class FlatRateWhenCarrierTimesOut(IShippingRates rates)
+    : IExceptionHandler<QuoteShipping, ShippingQuote, TimeoutRejectedException> { }
+```
+
+**Manifest and `explain`.** The per-route pipeline would be recorded in the manifest and printed with `dotnet sinew explain PlaceOrder`.
+
+**Compatibility.** `Sinew.Compat.MediatR` is not built.
 
 ## Related
 
@@ -424,5 +201,3 @@ Middleware classes are plain classes, so you can unit-test them with a hand-writ
 - [Validation](/guide/handlers/validation)
 - [Error handling](/guide/handlers/error-handling)
 - [Streaming](/guide/handlers/streaming)
-- [Manifest and CI gate](/guide/security/manifest)
-- [Dispatcher and pipeline design](/design/dispatcher-and-pipeline)
