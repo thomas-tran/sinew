@@ -34,6 +34,12 @@
     <None Include="buildTransitive\ApplyMediatRPipeline.cs" Pack="true" PackagePath="buildTransitive/ApplyMediatRPipeline.cs" />
   </ItemGroup>
 
+  <!-- This package has its own readme: it lists what is not provided. The repository readme that Packaging.props adds is replaced. -->
+  <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Sinew.Compat.MediatR.Tests" />
   </ItemGroup>
