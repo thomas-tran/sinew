@@ -158,3 +158,39 @@ public sealed class SyncInventoryHandler : ICommandHandler<SyncInventory>
 {
     public ValueTask HandleAsync(SyncInventory command, CancellationToken ct) => default;
 }
+
+public sealed record Reservation(int Number, string Sku);
+
+/// <summary>Counts handler runs, so a test can tell a replay from a second execution.</summary>
+public sealed class RunCounter
+{
+    private int _runs;
+
+    public int Runs => Volatile.Read(ref _runs);
+
+    /// <summary>When set, <see cref="ReserveStockHandler"/> waits for it, to hold a request in flight.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int Next() => Interlocked.Increment(ref _runs);
+}
+
+[Access(Callers = CallerKinds.User)]
+public sealed record ReserveStock(string Sku, int Quantity) : ICommand<Reservation>;
+
+public sealed class ReserveStockHandler(RunCounter counter) : ICommandHandler<ReserveStock, Reservation>
+{
+    public async ValueTask<Reservation> HandleAsync(ReserveStock command, CancellationToken ct)
+    {
+        var number = counter.Next();
+        counter.Entered.TrySetResult();
+        if (counter.Gate is { } gate)
+        {
+            await gate.Task.WaitAsync(ct);
+        }
+
+        // A failure the client may retry: the handler's work is not kept.
+        return command.Sku == "boom" ? throw new InvalidOperationException("storage is down") : new Reservation(number, command.Sku);
+    }
+}

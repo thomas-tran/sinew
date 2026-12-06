@@ -102,6 +102,7 @@ function guideSidebar() {
       items: [
         { text: 'Outbox, inbox and relay', link: '/guide/durability/' },
         { text: 'Idempotent delivery', link: '/guide/durability/idempotency' },
+        { text: 'Idempotency receipts', link: '/guide/durability/idempotency-receipts' },
         { text: 'Quarantine (dead letters)', link: '/guide/durability/quarantine' },
         { text: 'Claim check', link: '/guide/durability/claim-check' }
       ]

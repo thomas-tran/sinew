@@ -48,6 +48,11 @@ public static class ShopServices
             messaging.UsePostgreSql(database, store => store.Schema = ShopDatabase.Schema);
             messaging.UseInMemoryTransport();
             messaging.AddContract(ShopJson.Default.OrderPlaced, destination: "orders", orderingKey: order => order.OrderId.ToString());
+            messaging.AddContract(ShopJson.Default.PaymentReminder, destination: "reminders", orderingKey: reminder => reminder.OrderId.ToString());
+            messaging.AddContract(ShopJson.Default.DailyStockReport, destination: "reports");
+
+            // Stored in the database and fired once per due time, however many instances run a RecurringScheduler.
+            messaging.Recurring("daily-stock-report", RecurringSchedule.Cron("0 0 6 * * *"), new DailyStockReport());
 
             // The inventory subscription delivers OrderPlaced to ReserveStockHandler, and UseHost() runs the relay, the receiver
             // and maintenance as hosted services. The consumer name keys the inbox, so keep it stable.

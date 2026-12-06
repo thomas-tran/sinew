@@ -150,9 +150,22 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 {
     public bool CrashOnNextMark { get; set; }
 
+    /// <summary>Makes the next transaction fail at commit, after its work, as a database that drops the connection would.</summary>
+    public bool FailNextCommit { get; set; }
+
     public ILeaseStore Leases => inner.Leases;
 
-    public ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => inner.BeginTransactionAsync(ct);
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    {
+        var transaction = await inner.BeginTransactionAsync(ct);
+        if (!FailNextCommit)
+        {
+            return transaction;
+        }
+
+        // The flag stays set until a transaction actually tries to commit, so a read-only transaction before it is not the victim.
+        return new FailingCommitTransaction(transaction, () => FailNextCommit = false);
+    }
 
     public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
 
@@ -244,4 +257,46 @@ internal sealed class ShopHarness : IAsyncDisposable
         Meters.Dispose();
         await Broker.DisposeAsync();
     }
+}
+
+/// <summary>Forwards everything to a real transaction and fails the commit, which then never reaches the store.</summary>
+internal sealed class FailingCommitTransaction(IStoreTransaction inner, Action onCommitFailed) : IStoreTransaction, IRecurringTransaction, IReceiptTransaction
+{
+    public ValueTask StageAsync(OutboxMessage message, CancellationToken ct) => inner.StageAsync(message, ct);
+
+    public ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct) => inner.CancelStagedAsync(messageId, tenant, ct);
+
+    public ValueTask<InboxOutcome> RecordInboxAsync(InboxEntry entry, CancellationToken ct) => inner.RecordInboxAsync(entry, ct);
+
+    public ValueTask<SagaRecord?> LoadSagaAsync(SagaKey key, CancellationToken ct) => inner.LoadSagaAsync(key, ct);
+
+    public ValueTask InsertSagaAsync(SagaRecord record, CancellationToken ct) => inner.InsertSagaAsync(record, ct);
+
+    public ValueTask UpdateSagaAsync(SagaRecord record, int expectedVersion, CancellationToken ct) => inner.UpdateSagaAsync(record, expectedVersion, ct);
+
+    public ValueTask CommitAsync(CancellationToken ct)
+    {
+        onCommitFailed();
+        throw new InvalidOperationException("simulated commit failure");
+    }
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+    public ValueTask<RecurringRecord> SyncRecurringAsync(string name, string schedule, DateTimeOffset firstDue, CancellationToken ct) =>
+        ((IRecurringTransaction)inner).SyncRecurringAsync(name, schedule, firstDue, ct);
+
+    public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct) =>
+        ((IRecurringTransaction)inner).ListDueRecurringAsync(maxRecords, ct);
+
+    public ValueTask<bool> AdvanceRecurringAsync(string name, int expectedVersion, DateTimeOffset nextDue, DateTimeOffset firedDue, CancellationToken ct) =>
+        ((IRecurringTransaction)inner).AdvanceRecurringAsync(name, expectedVersion, nextDue, firedDue, ct);
+
+    public ValueTask<ReceiptClaim> ClaimReceiptAsync(ReceiptKey key, byte[] requestHash, TimeSpan retention, CancellationToken ct) =>
+        ((IReceiptTransaction)inner).ClaimReceiptAsync(key, requestHash, retention, ct);
+
+    public ValueTask CompleteReceiptAsync(ReceiptKey key, byte[] result, CancellationToken ct) =>
+        ((IReceiptTransaction)inner).CompleteReceiptAsync(key, result, ct);
+
+    public ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct) =>
+        ((IReceiptTransaction)inner).PurgeReceiptsAsync(maxRecords, ct);
 }

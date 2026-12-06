@@ -1,5 +1,9 @@
 # Scheduling design
 
+::: warning Built so far (roadmap 0.4)
+`ScheduleAsync`, cancel before the claim, and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`) are built, with differences from this design: the entry point is `IMessageScheduler`, not `IDispatcher`; recurring rows are advanced by a version compare-and-set in the staging transaction, not a lease; the cron dialect is the one on the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation marker, expiry, `Overlap`, pause, resume, trigger, time zones. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+:::
+
 Scheduled messages are outbox rows with a due time, so scheduling and cancelling commit atomically with business data. Recurring messages fire once per due time across the cluster. Native broker scheduling is used for the final hop when the transport supports it. This page covers storage, promotion, cancellation, native hand-off, recurring schedules, clocks and testing.
 
 ## Responsibilities

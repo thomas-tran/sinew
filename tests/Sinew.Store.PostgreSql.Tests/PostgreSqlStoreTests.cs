@@ -154,7 +154,8 @@ public sealed class PostgreSqlStoreTests(PostgresFixture postgres) : IAsyncLifet
         Assert.Equal(PostgreSqlSchema.CurrentVersion, await command.ExecuteScalarAsync(ct));
         await using var count = _dataSource.CreateCommand("SELECT count(*) FROM information_schema.tables WHERE table_schema = @s");
         count.Parameters.AddWithValue("s", schema);
-        Assert.Equal(5L, await count.ExecuteScalarAsync(ct));
+        // Seven tables: the five of the outbox, inbox, sagas and leases, plus receipt and recurring.
+        Assert.Equal(7L, await count.ExecuteScalarAsync(ct));
     }
 
     [Theory]

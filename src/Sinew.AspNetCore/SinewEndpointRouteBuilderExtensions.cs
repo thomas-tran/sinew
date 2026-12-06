@@ -57,6 +57,27 @@ public static class SinewEndpointRouteBuilderExtensions
             "GET",
             static (dispatcher, query, ct) => dispatcher.TrySendAsync<TResult>(query, ct));
 
+    /// <summary>
+    /// Makes the route idempotent on the <c>Idempotency-Key</c> request header. A repeat with the same key and the same request returns
+    /// the stored response with <c>Idempotent-Replayed: true</c> and does not run the handler; the same key with a different request is
+    /// 409. Needs <c>AddSinewMessaging()</c>, whose store keeps the receipts. Only a success is stored: a failed request leaves the key
+    /// free, so the client retries with the same key.
+    /// </summary>
+    /// <param name="builder">The builder returned by <c>MapCommand</c>.</param>
+    /// <param name="requireKey"><see langword="true"/> to answer 400 when the header is missing. Default <see langword="false"/>: a request without a key runs normally.</param>
+    /// <param name="window">How long a receipt is kept, or <see langword="null"/> for <c>IdempotencyOptions.DefaultWindow</c> (24 hours).</param>
+    /// <returns>The same builder.</returns>
+    public static RouteHandlerBuilder WithIdempotency(this RouteHandlerBuilder builder, bool requireKey = false, TimeSpan? window = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (window is { } w && w <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(window), window, "The idempotency window must be positive.");
+        }
+
+        return builder.WithMetadata(new IdempotencyMetadata(requireKey, window));
+    }
+
     private static RouteHandlerBuilder Map<TMessage, TResult>(
         IEndpointRouteBuilder endpoints,
         string pattern,

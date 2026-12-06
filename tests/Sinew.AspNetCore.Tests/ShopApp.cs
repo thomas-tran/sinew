@@ -60,6 +60,7 @@ internal sealed class ShopApp : IAsyncDisposable
             builder.Services.AddProblemDetails();
         }
 
+        builder.Services.AddSingleton<RunCounter>();
         builder.Services.AddSinew().AddTestsModule();
         if (addSinewAspNetCore)
         {

@@ -271,6 +271,25 @@ internal sealed class Sql
             DELETE FROM {schema}.saga WHERE (tenant, saga_type, correlation_id) IN (
                 SELECT tenant, saga_type, correlation_id FROM {schema}.saga WHERE status = 1 AND purge_after <= @now LIMIT @max)
             """;
+        ClaimReceipt = $"""
+            INSERT INTO {schema}.receipt AS r (tenant, scope, key, request_hash, expires_at) VALUES (@tenant, @scope, @key, @hash, @expires)
+            ON CONFLICT (tenant, scope, key) DO UPDATE SET request_hash = EXCLUDED.request_hash, result = NULL, expires_at = EXCLUDED.expires_at
+            WHERE r.expires_at <= @now
+            """;
+        ReadReceipt = $"SELECT request_hash, result FROM {schema}.receipt WHERE tenant = @tenant AND scope = @scope AND key = @key";
+        CompleteReceipt = $"UPDATE {schema}.receipt SET result = @result WHERE tenant = @tenant AND scope = @scope AND key = @key";
+        PurgeReceipts = $"""
+            DELETE FROM {schema}.receipt WHERE (tenant, scope, key) IN (
+                SELECT tenant, scope, key FROM {schema}.receipt WHERE expires_at <= @now LIMIT @max)
+            """;
+        SyncRecurring = $"""
+            INSERT INTO {schema}.recurring AS r (name, schedule, next_due, version) VALUES (@name, @schedule, @due, 0)
+            ON CONFLICT (name) DO UPDATE SET schedule = EXCLUDED.schedule, next_due = EXCLUDED.next_due, version = r.version + 1
+            WHERE r.schedule <> EXCLUDED.schedule
+            """;
+        ReadRecurring = $"SELECT name, schedule, next_due, last_fired_due, version FROM {schema}.recurring WHERE name = @name";
+        ListDueRecurring = $"SELECT name, schedule, next_due, last_fired_due, version FROM {schema}.recurring WHERE next_due <= @now ORDER BY next_due, name LIMIT @max";
+        AdvanceRecurring = $"UPDATE {schema}.recurring SET next_due = @next, last_fired_due = @fired, version = version + 1 WHERE name = @name AND version = @expected";
         AcquireLease = $"""
             INSERT INTO {schema}.lease AS l (resource, owner, fence, expires_at) VALUES (@resource, @owner, 1, @expires)
             ON CONFLICT (resource) DO UPDATE SET owner = EXCLUDED.owner, fence = l.fence + 1, expires_at = EXCLUDED.expires_at
@@ -305,6 +324,22 @@ internal sealed class Sql
 
     public string PurgeSagas { get; }
 
+    public string ClaimReceipt { get; }
+
+    public string ReadReceipt { get; }
+
+    public string CompleteReceipt { get; }
+
+    public string PurgeReceipts { get; }
+
+    public string SyncRecurring { get; }
+
+    public string ReadRecurring { get; }
+
+    public string ListDueRecurring { get; }
+
+    public string AdvanceRecurring { get; }
+
     public string AcquireLease { get; }
 
     public string RenewLease { get; }
@@ -313,8 +348,11 @@ internal sealed class Sql
 }
 
 /// <summary>A store transaction on one PostgreSQL connection. Exposes the connection and transaction so business writes join it.</summary>
-public sealed class PostgreSqlStoreTransaction : IStoreTransaction
+public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTransaction, IRecurringTransaction
 {
+    // Receipts this transaction claimed; completing any other key is a programming error.
+    private readonly HashSet<ReceiptKey> _claimedReceipts = [];
+
     private readonly Sql _sql;
     private readonly TimeProvider _time;
     private readonly bool _owns;
@@ -454,6 +492,145 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction
                 $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
         }
     }
+
+    /// <inheritdoc />
+    public async ValueTask<ReceiptClaim> ClaimReceiptAsync(ReceiptKey key, byte[] requestHash, TimeSpan retention, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(requestHash);
+        var now = _time.GetUtcNow();
+        var tenant = key.Tenant ?? string.Empty;
+
+        // ON CONFLICT DO UPDATE waits for an in-progress transaction holding the key, then either replaces an expired receipt
+        // (one row: this transaction owns the key) or leaves a live one (no row: read it).
+        using (var claim = Command(_sql.ClaimReceipt))
+        {
+            claim.Parameters.AddWithValue("tenant", tenant);
+            claim.Parameters.AddWithValue("scope", key.Scope);
+            claim.Parameters.AddWithValue("key", key.Key);
+            claim.Parameters.AddWithValue("hash", requestHash);
+            claim.Parameters.AddWithValue("expires", now + retention);
+            claim.Parameters.AddWithValue("now", now);
+            if (await claim.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1)
+            {
+                _claimedReceipts.Add(key with { Tenant = tenant });
+                return new ReceiptClaim(ReceiptOutcome.Claimed, null);
+            }
+        }
+
+        using var read = Command(_sql.ReadReceipt);
+        read.Parameters.AddWithValue("tenant", tenant);
+        read.Parameters.AddWithValue("scope", key.Scope);
+        read.Parameters.AddWithValue("key", key.Key);
+        var reader = await read.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' disappeared between the claim and the read. Retry the request.");
+            }
+
+            var storedHash = reader.GetFieldValue<byte[]>(0);
+            if (storedHash.AsSpan().SequenceEqual(requestHash))
+            {
+                return reader.IsDBNull(1)
+                    ? throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.")
+                    : new ReceiptClaim(ReceiptOutcome.Replay, reader.GetFieldValue<byte[]>(1));
+            }
+
+            return new ReceiptClaim(ReceiptOutcome.RequestMismatch, null);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask CompleteReceiptAsync(ReceiptKey key, byte[] result, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var normalized = key with { Tenant = key.Tenant ?? string.Empty };
+        if (!_claimedReceipts.Contains(normalized))
+        {
+            throw new InvalidOperationException($"This transaction did not claim receipt '{key.Key}' in scope '{key.Scope}'. Call ClaimReceiptAsync first.");
+        }
+
+        // The row is this transaction's own claim, and nobody else can change it before the transaction ends, so a key match is exact.
+        using var complete = Command(_sql.CompleteReceipt);
+        complete.Parameters.AddWithValue("tenant", normalized.Tenant!);
+        complete.Parameters.AddWithValue("scope", key.Scope);
+        complete.Parameters.AddWithValue("key", key.Key);
+        complete.Parameters.AddWithValue("result", result);
+        await complete.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct)
+    {
+        using var command = Command(_sql.PurgeReceipts);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("max", maxRecords);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<RecurringRecord> SyncRecurringAsync(string name, string schedule, DateTimeOffset firstDue, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(schedule);
+        using (var upsert = Command(_sql.SyncRecurring))
+        {
+            upsert.Parameters.AddWithValue("name", name);
+            upsert.Parameters.AddWithValue("schedule", schedule);
+            upsert.Parameters.AddWithValue("due", firstDue);
+            await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        using var read = Command(_sql.ReadRecurring);
+        read.Parameters.AddWithValue("name", name);
+        var reader = await read.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            await reader.ReadAsync(ct).ConfigureAwait(false);
+            return ReadRecurring(reader);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct)
+    {
+        using var command = Command(_sql.ListDueRecurring);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("max", maxRecords);
+        var rows = new List<RecurringRecord>();
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                rows.Add(ReadRecurring(reader));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AdvanceRecurringAsync(string name, int expectedVersion, DateTimeOffset nextDue, DateTimeOffset firedDue, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        // A concurrent advance holds the row lock; this statement waits, then finds the version changed and updates nothing.
+        using var command = Command(_sql.AdvanceRecurring);
+        command.Parameters.AddWithValue("name", name);
+        command.Parameters.AddWithValue("expected", expectedVersion);
+        command.Parameters.AddWithValue("next", nextDue);
+        command.Parameters.AddWithValue("fired", firedDue);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    private static RecurringRecord ReadRecurring(NpgsqlDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetString(1),
+        reader.GetFieldValue<DateTimeOffset>(2),
+        reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+        reader.GetInt32(4));
 
     /// <inheritdoc />
     public async ValueTask CommitAsync(CancellationToken ct)

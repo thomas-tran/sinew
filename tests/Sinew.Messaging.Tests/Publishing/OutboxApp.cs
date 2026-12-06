@@ -19,10 +19,11 @@ internal sealed class OutboxApp : IAsyncDisposable
     private readonly AsyncServiceScope _scope;
     private readonly List<IAsyncDisposable> _receivers = [];
 
-    private OutboxApp(ServiceProvider provider, FakeTimeProvider time, CrashingStore store, FaultyTransport transport, InMemoryTransport broker, TestMeterFactory meters)
+    private OutboxApp(ServiceProvider provider, FakeTimeProvider time, InMemoryMessageStore inner, CrashingStore store, FaultyTransport transport, InMemoryTransport broker, TestMeterFactory meters)
     {
         _provider = provider;
         Time = time;
+        InnerStore = inner;
         Store = store;
         Transport = transport;
         Broker = broker;
@@ -34,7 +35,11 @@ internal sealed class OutboxApp : IAsyncDisposable
 
     public FakeTimeProvider Time { get; }
 
+    public InMemoryMessageStore InnerStore { get; }
+
     public CrashingStore Store { get; }
+
+    public IServiceProvider Provider => _provider;
 
     public FaultyTransport Transport { get; }
 
@@ -48,6 +53,16 @@ internal sealed class OutboxApp : IAsyncDisposable
 
     public IDispatcher Dispatcher => Services.GetRequiredService<IDispatcher>();
 
+    /// <summary>A second scope with its own caller, over the same store: another request, possibly of another tenant.</summary>
+    public AsyncServiceScope NewScope(ICallerContext caller)
+    {
+        var scope = _provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(caller);
+        return scope;
+    }
+
+    public IMessageScheduler Scheduler => Services.GetRequiredService<IMessageScheduler>();
+
     public StoreTransactionAccessor Transactions => Services.GetRequiredService<StoreTransactionAccessor>();
 
     public OutboxRelay Relay => _provider.GetRequiredService<OutboxRelay>();
@@ -56,13 +71,14 @@ internal sealed class OutboxApp : IAsyncDisposable
 
     public MessageStager Stager => _provider.GetRequiredService<MessageStager>();
 
-    public static OutboxApp Create(Action<SinewMessagingBuilder>? configure = null, Action<IServiceCollection>? services = null)
+    /// <param name="store">An existing store to run over, as a restarted process does. Pass its clock as <paramref name="time"/> too.</param>
+    public static OutboxApp Create(Action<SinewMessagingBuilder>? configure = null, Action<IServiceCollection>? services = null, InMemoryMessageStore? store = null, FakeTimeProvider? time = null)
     {
-        var time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero));
+        time ??= new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero));
         var meters = new TestMeterFactory();
-        var inner = new InMemoryMessageStore(time);
+        var inner = store ?? new InMemoryMessageStore(time);
         var broker = new InMemoryTransport("memory", time);
-        var store = new CrashingStore(inner);
+        var crashing = new CrashingStore(inner);
         var transport = new FaultyTransport(broker);
 
         var collection = new ServiceCollection();
@@ -79,11 +95,11 @@ internal sealed class OutboxApp : IAsyncDisposable
         });
 
         // The last registration wins: the wrappers replace the plain store and transport the builder registered.
-        collection.AddSingleton<IMessageStore>(store);
+        collection.AddSingleton<IMessageStore>(crashing);
         collection.AddSingleton<ITransport>(transport);
         services?.Invoke(collection);
 
-        return new OutboxApp(collection.BuildServiceProvider(validateScopes: true), time, store, transport, broker, meters);
+        return new OutboxApp(collection.BuildServiceProvider(validateScopes: true), time, inner, crashing, transport, broker, meters);
     }
 
     /// <summary>Disposes the receiver when the app is disposed, so it keeps delivering for the whole test.</summary>
