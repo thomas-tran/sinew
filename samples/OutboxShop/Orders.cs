@@ -56,6 +56,10 @@ public sealed class PlaceOrderHandler(
 // #endregion place-order-handler
 
 [JsonSerializable(typeof(OrderPlaced))]
+[JsonSerializable(typeof(OrderReceipt))]
+[JsonSerializable(typeof(PlaceOrderOnce))]
+[JsonSerializable(typeof(PaymentReminder))]
+[JsonSerializable(typeof(DailyStockReport))]
 internal sealed partial class ShopJson : JsonSerializerContext
 {
 }
