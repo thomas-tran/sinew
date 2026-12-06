@@ -40,8 +40,8 @@ Nothing in rows 2 and 3 is built. Transports and stores are separate packages, s
 - An entry adapter that creates user callers (`Sinew.AspNetCore`). Outside tests, applications can only use `CallerContext.System(reason)`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1).
 - Compile-checking every code sample on the getting-started and handler pages in CI.
-- Three features that are designed, documented as planned, and not built. Each is a named work item, not part of an unnamed later stage:
-  - **Message-body encryption** for compliance regimes (PCI-DSS, HIPAA, GDPR) that require encryption at rest above what the broker provides: envelope-level encryption with a key-provider abstraction (guide: `guide/security/encryption.md`). Depends on the envelope and codecs from stage 3.
+- Features that were designed and documented as planned. Two are still not built: Each is a named work item, not part of an unnamed later stage:
+  - **Message-body encryption**: built since this list was written; see "Message-body encryption (roadmap 2.3)" below.
   - **Partitioned sequential messaging**: per-key ordering with parallelism across partitions (guide: `guide/messaging/partitioning.md`). Depends on the consumer host from stage 3.
   - **Batch message processing**: `IBatchHandler<T>`, `[Batch]`, `[Dedupe]` (guide: `guide/handlers/batching.md`). Depends on the consumer host from stage 3.
 - Everything else in stages 2 to 5: outbox, inbox, idempotency, sagas, transports, stores, scheduling, multi-tenancy, HTTP.
@@ -141,3 +141,31 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 ### Repository caveat
 
 The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.
+
+## Message-body encryption (roadmap 2.3)
+
+Contracts registered with `encrypt: true` have their payload encrypted with AES-256-GCM. Decisions, threat model and options: [ADR M6](../adr/M6-message-encryption.md). Guide: [message-body encryption](../guide/security/encryption.md). Sinew supplies the control; it does not certify compliance and it does not hold keys.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Key abstraction (`Sinew.Messaging`) | `IMessageKeyProvider` (async: current key ID for a contract and tenant; key by ID), `MessageKey` (256-bit key and ID, never printed), `StaticMessageKeyProvider`, `ConfigurationMessageKeyProvider` (`CurrentKeyId`, `Keys:{id}`, re-read on every call) |
+| Envelope | `EnvelopeHeader.Encryption` (`PayloadEncryption`: key ID, algorithm `A256GCM`, scheme version 1) as extension attributes `sinewencalg`, `sinewenckeyid`, `sinewencver`. Encrypted envelopes use format version 2 (`EnvelopeFormat.EncryptedVersion`); plaintext envelopes are unchanged at version 1. Golden files for both |
+| Serializer | `SerializeAsync` and `DeserializeAsync`; `MessageSerializerOptions.KeyProvider`; the synchronous `Serialize` throws for an encrypted contract and `Deserialize` refuses an encrypted message. Associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, and tenant. Payload hash is over the ciphertext |
+| Registration | `AddContract<T>(..., encrypt: true)`, `ContractRegistryBuilder.Add(..., encrypt: true)`, `SinewMessagingBuilder.UseKeyProvider`. A service with an encrypted contract and no provider fails at registration |
+| Reject reasons | `EncryptionRequired`, `UnknownKey`, `DecryptFailed`; a provider exception propagates so the transport redelivers |
+| Stager and consumer | One-line change each: the stager calls `SerializeAsync`, the consumer calls `DeserializeAsync` |
+| Tests | 192 in `Sinew.Messaging.Tests` (unit, CsCheck properties with a fixed seed, in-memory end to end, golden files, a capturing logger for log content, compiled doc samples) and 5 on PostgreSQL that search the stored row, the relay's bytes and the inbox record as raw bytes |
+
+### Not built
+
+- Azure Key Vault, AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow.
+- `[Encrypted]` attribute, `[PersonalData]` classification and redaction, analyzer SNW0601.
+- Encryption of claim-check blobs (claim check is not built).
+- A per-key message counter metric. The rotation rule (2^30 messages per key) is the operator's to enforce until it exists.
+- Field-level encryption.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
+
+`dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0`. The docs build and the sample check pass. **Not verified:** an independent cryptography review of the design and code; FIPS-mode platform crypto; any remote key service; throughput and latency (no benchmark was run); Native AOT publish of the messaging package with the new code.

@@ -98,6 +98,8 @@ When `Security:Signing:Enabled` is set for a route:
 
 ### Payload encryption
 
+Built (ADR [M6](/adr/M6-message-encryption)): contracts registered with `encrypt: true` use AES-256-GCM with a 96-bit random nonce per message, a key ID in the envelope, and associated data that binds message ID, contract name and version, tenant, key ID, algorithm and scheme version. Key providers: in memory, and configuration; the interface supports a vault or KMS. The bullets below that describe wrapped data keys, per-tenant key catalogs, the cache settings, claim-check encryption and `[Encrypted]` are the planned design and are not built. See the [encryption guide](/guide/security/encryption) for what exists.
+
 - `[Encrypted]` contracts use AES-256-GCM with a 96-bit random nonce per message.
 - Data keys are generated locally, wrapped by the key-encryption key (Key Vault, AWS KMS or Cloud KMS; per tenant when `key_ref` is set) and cached for `Tenancy:DataKeyCacheTtl`.
 - The envelope carries the key reference, key version and wrapped data key; headers needed for routing stay readable.

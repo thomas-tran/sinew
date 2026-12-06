@@ -102,7 +102,7 @@ public sealed record OrderPlaced(
     [property: Audited] decimal Total) : IIntegrationEvent;
 ```
 
-`[Audited]` properties appear as `sinew.message.<name>` span attributes and in log and audit scopes. If a property is also `[PersonalData]`, its value passes through the redactor registered for that classification first (erasing by default). See [encryption and classification](/guide/security/encryption#classification-and-redaction).
+`[Audited]` properties appear as `sinew.message.<name>` span attributes and in log and audit scopes. If a property is also `[PersonalData]`, its value passes through the redactor registered for that classification first (erasing by default). Redaction by classification is planned, not built; see [encryption](/guide/security/encryption).
 
 Audit records are separate from diagnostic logs. They are written for `AsSystem` and `ForTenant` elevation, `Discard` error actions, quarantine replay and discard, recurring-message operator actions, access denials and every AI tool call. They go to `IAuditSink`, which by default logs to `Sinew.Audit`; implement it to send them to your SIEM.
 
