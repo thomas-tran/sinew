@@ -1,277 +1,128 @@
 # Validation
 
-Validation checks that a message is well-formed before any handler, behavior or transaction runs. Sinew runs it as a fixed pipeline stage on every route, local or messaging. You declare rules with DataAnnotations attributes on the message, write an `IValidator<TMessage>` for rules that need code, or both. Failures become a 400 ProblemDetails on HTTP, a `FailureKind.Invalid` result from `TrySendAsync`, and quarantine on message routes.
+Validation checks that a message is well-formed before any behavior or handler runs. Sinew runs it as a fixed pipeline stage on every command, query and stream query. Today you write rules in code with `IValidator<TMessage>`. Failures become a `FailureKind.Invalid` result from `TrySendAsync` and a `DispatchFailedException` from `SendAsync`.
+
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). DataAnnotations attributes, the `Microsoft.Extensions.Validation` adapter and the HTTP and messaging mappings are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
 
 ## Quick start
 
-```csharp
-[Access(Policy = "Orders.Place")]
-[Transactional, Idempotent]
-public sealed record PlaceOrder(
-    Guid CartId,
-    [Required] Address ShipTo) : ICommand<OrderReceipt>;
+<<< @/../samples/DocSamples/Validation.cs#quick-start{csharp}
 
-public sealed record Address(
-    [Required, StringLength(100)] string Line1,
-    string? Line2,
-    [Required, StringLength(50)] string City,
-    [Required, RegularExpression("^[0-9]{4}$")] string PostalCode,
-    [Required, StringLength(2, MinimumLength = 2)] string Country);
-```
+A request with a bad postal code never reaches `PlaceOrderHandler`, and the caller gets the failure with the field errors:
 
-```csharp
-app.MapCommand<PlaceOrder>("/orders");
-```
+<<< @/../tests/DocSamples.Tests/ValidationTests.cs#test-invalid{csharp}
 
-A request with a missing postal code never reaches `PlaceOrderHandler`:
-
-```json
-HTTP/1.1 400 Bad Request
-Content-Type: application/problem+json
-
-{
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-  "title": "One or more validation errors occurred.",
-  "status": 400,
-  "errors": {
-    "shipTo.postalCode": [ "The PostalCode field is required." ]
-  },
-  "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-}
-```
-
-No registration and no `AddValidation()` call: the generator finds the attributes and the validators.
+The generator finds the validator; there is nothing to register apart from the module (`AddDocSamplesModule()`) and whatever services your validators take.
 
 ## How it works
 
-Validation is stage 5 of the pipeline, after admission, access and rate limiting, and before resource authorization, behaviors and the unit of work:
+Validation runs after admission and access, and before resource authorization, behaviors, hooks and the handler:
 
 ```text
-Telemetry → Admission → Access → Rate limit → Validation → Resource authorization → Behaviors → Unit of work → Handler
+Telemetry → Admission → Access → Validation → Resource authorization → Behaviors → Before hooks → Handler → After hooks → Finally hooks
 ```
 
-Placing it after access means an anonymous caller cannot probe your validation rules. Placing it before the unit of work means an invalid request never opens a transaction or reserves an idempotency key.
+Placing it after access means a caller that may not use the route cannot probe your validation rules. The stage runs every `IValidator<TMessage>` that applies to the message type: validators written for the type itself and validators written for an interface or base type it implements. They run in the order of their full type name and **stop at the first validator that returns errors**. One validator reports all the errors it finds; validators after a failing one do not run.
 
-The stage runs, in order:
+<<< @/../samples/DocSamples/Validation.cs#shipping-countries{csharp}
 
-1. **Attribute rules**, through the `Microsoft.Extensions.Validation` adapter. This includes nested records and collection items (`lines[2].quantity`) and `IValidatableObject`.
-2. **Every `IValidator<TMessage>`** for the message type, including generic validators whose constraints match.
+<<< @/../tests/DocSamples.Tests/ValidationTests.cs#test-first-failing-validator{csharp}
 
-All errors from both steps are merged into one result. If there are any, the pipeline stops.
-
-## Attribute rules
-
-Any `System.ComponentModel.DataAnnotations` attribute works on record parameters, properties and nested types:
-
-```csharp
-public sealed record AddToCart(
-    Guid CartId,
-    [Required, StringLength(32)] string Sku,
-    [Range(1, 20)] int Quantity) : ICommand;
-```
-
-Rules that span several properties of one message can implement `IValidatableObject`:
-
-```csharp
-public sealed record ApplyDiscount(Guid CartId, decimal? Percent, decimal? Amount) : ICommand, IValidatableObject
-{
-    public IEnumerable<ValidationResult> Validate(ValidationContext context)
-    {
-        if (Percent is null == Amount is null)
-            yield return new ValidationResult("Set either Percent or Amount, not both.", [nameof(Percent), nameof(Amount)]);
-    }
-}
-```
-
-Note that `ValidationResult` here is the DataAnnotations type. Sinew's own result type has the same name in the `Sinew` namespace; alias one of them if a file uses both.
-
-Order of attribute validation follows `Microsoft.Extensions.Validation`: property attributes first, then type-level attributes, then `IValidatableObject`. A property error skips the later steps for that object. Use `[SkipValidation]` on a property or type to exclude it.
+Order cheap checks first by naming: the address validator runs before the shipping validator, which could consult a service.
 
 ## IValidator&lt;TMessage&gt;
 
-Write a validator when a rule needs code, configuration or a service:
-
-```csharp
-public sealed class PlaceOrderValidator(IShippingCountries countries) : IValidator<PlaceOrder>
-{
-    public ValueTask<ValidationResult> ValidateAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        if (!countries.Ships(cmd.ShipTo.Country))
-            return ValueTask.FromResult(ValidationResult.Invalid("ShipTo.Country", $"We do not ship to {cmd.ShipTo.Country}."));
-
-        return ValueTask.FromResult(ValidationResult.Valid);
-    }
-}
-```
+Write a validator when a rule needs code, configuration or a service. Validators are discovered by the generator and registered as scoped, so they can take scoped services.
 
 | Member | Meaning |
 |---|---|
 | `ValidationResult.Valid` | No errors |
-| `ValidationResult.Invalid(string member, string message)` | One error |
-| `ValidationResult.Invalid(IDictionary<string, string[]> errors)` | Several errors, keyed by member path |
+| `ValidationResult.Invalid(string field, string error)` | One error. An empty field name means the message as a whole |
+| `ValidationResult.Invalid(IReadOnlyDictionary<string, string[]> errors)` | Several errors by field. An empty dictionary throws `ArgumentException` |
 
-Validators are discovered by the generator and registered as scoped (singleton when they have no constructor parameters). A message can have several validators; all run, and errors are merged.
+<<< @/../samples/DocSamples/Validation.cs#result-members{csharp}
 
-### Generic validators
+Field names are whatever the validator wrote. Use one convention (the C# member path such as `ShipTo.PostalCode` is a good one) so callers can match errors to fields.
 
-A generic validator applies to every message that satisfies its constraints, like a generic behavior:
+### Validators for several messages
 
-```csharp
-public interface IHasQuantity { int Quantity { get; } }
+A validator for an interface applies to every message that implements it. The interface must derive from `IMessage`. This replaces the "generic validator with constraints" of earlier designs: a generic validator class (`Validator<TMessage>`) is not supported and is reported as SNW0003.
 
-public sealed class QuantityWithinFlashSaleLimit<TMessage>(IFlashSaleRules rules) : IValidator<TMessage>
-    where TMessage : IHasQuantity, IHasSku
-{
-    public ValueTask<ValidationResult> ValidateAsync(TMessage message, CancellationToken ct) =>
-        ValueTask.FromResult(message.Quantity <= rules.MaxPerOrder(message.Sku)
-            ? ValidationResult.Valid
-            : ValidationResult.Invalid(nameof(IHasQuantity.Quantity), $"At most {rules.MaxPerOrder(message.Sku)} per order during the sale."));
-}
-```
+<<< @/../samples/DocSamples/Validation.cs#shared-validator{csharp}
 
-### Validators versus before hooks
+### Validators versus before hooks and resource authorizers
 
-Validation runs outside the transaction. Use it for rules about the message itself: shape, ranges, formats, allowed values. Rules about the current state of data belong in a before hook, which runs inside the transaction and reads the same snapshot the handler writes to:
+Validation checks the message itself: shape, ranges, formats, allowed values. Rules about the current state of data belong in a before hook, which runs after the behaviors, immediately before the handler. Rules about who owns a resource belong in an `IResourceAuthorizer<TMessage>`.
 
 | Rule | Where |
 |---|---|
-| Quantity between 1 and 20 | Attribute |
+| Quantity between 1 and 20 | `IValidator<T>` |
 | Country is one we ship to (from configuration) | `IValidator<T>` |
 | SKU exists in the catalog (read-only reference data) | `IValidator<T>` is acceptable |
 | Cart is still open | Before hook returning `HookResult.Invalid` |
 | Order is not yet shipped | Before hook returning `HookResult.Invalid` |
 | Caller owns the order | `IResourceAuthorizer<T>` |
 
-A validator that calls the database on every request adds latency to the hot path and can still race with concurrent writes. Keep validators fast and side-effect free. See [middleware](/guide/handlers/middleware#before-hooks-and-hookresult).
+A validator that calls a database on every request adds latency to every dispatch and can still race with concurrent writes. Keep validators fast and free of side effects. There is no transaction around validation or the hooks yet; a transaction around the hooks and handler arrives with the unit of work in stage 2.
 
-### Using FluentValidation
+<<< @/../samples/DocSamples/Validation.cs#before-hook{csharp}
 
-Sinew does not depend on FluentValidation, but adapting it takes a few lines:
+<<< @/../tests/DocSamples.Tests/ValidationTests.cs#test-before-hook{csharp}
 
-```csharp
-public sealed class FluentValidationAdapter<TMessage>(IEnumerable<FluentValidation.IValidator<TMessage>> validators)
-    : Sinew.IValidator<TMessage>
-{
-    public async ValueTask<Sinew.ValidationResult> ValidateAsync(TMessage message, CancellationToken ct)
-    {
-        var errors = new Dictionary<string, string[]>();
-        foreach (var v in validators)
-        {
-            var result = await v.ValidateAsync(message, ct);
-            foreach (var group in result.Errors.GroupBy(e => e.PropertyName))
-                errors[group.Key] = group.Select(e => e.ErrorMessage).ToArray();
-        }
-        return errors.Count == 0 ? Sinew.ValidationResult.Valid : Sinew.ValidationResult.Invalid(errors);
-    }
-}
-```
+A resource authorizer runs after validation, so it only sees a valid message. Return `NotFound` for "own resource" checks so the response does not reveal that the resource exists:
 
-Register FluentValidation's validators in DI as usual. The open-generic adapter is closed over every message at build time, so FluentValidation's reflection-based rule building is the only part that is not AOT-friendly.
+<<< @/../samples/DocSamples/Validation.cs#resource-authorizer{csharp}
 
-## .NET 10 and .NET 11
+<<< @/../tests/DocSamples.Tests/ValidationTests.cs#test-resource-authorizer{csharp}
 
-Attribute validation is backed by `Microsoft.Extensions.Validation`, behind an adapter, so your messages and validators look the same on both targets.
+See [middleware](/guide/handlers/middleware) for hooks.
 
-| | .NET 10 | .NET 11 |
-|---|---|---|
-| `Microsoft.Extensions.Validation` API used | Experimental resolver API (diagnostic ASP0029) | Stable, reshaped API |
-| Warnings in your build | None: generated code suppresses ASP0029 | None |
-| Your code | Same | Same |
-| Nested records and collections | Yes | Yes |
-| AOT | Yes (source-generated metadata) | Yes |
+### Third-party validation libraries
 
-You do not call `AddValidation()` or add `[ValidatableType]`: the Sinew generator emits the equivalent metadata for every message type in each assembly, including messages declared in contracts packages.
+Sinew has no dependency on FluentValidation or similar libraries. To use one, write an ordinary closed validator for each message that calls the library and converts its errors into a `ValidationResult`. An open-generic adapter over every message is not possible, because generic validator classes are not supported.
 
-::: info
-Whether to keep the adapter over the experimental .NET 10 API or generate Sinew's own validators on .NET 10 is an open design decision. The public surface on this page (attributes and `IValidator<TMessage>`) is the same either way. See [target frameworks](/introduction/target-frameworks).
-:::
+## Failure mapping
 
-## ProblemDetails mapping
-
-| Entry | Validation failure becomes |
+| Caller | Validation failure becomes |
 |---|---|
-| `MapCommand`, `MapQuery`, `MapStream` | 400 with `HttpValidationProblemDetails`: `errors` keyed by member path |
-| `dispatcher.TrySendAsync` | `DispatchResult<T>` with `Failure = FailureKind.Invalid` and `Problem` set |
-| `dispatcher.SendAsync` | `DispatchException` with `Failure = FailureKind.Invalid` and `Problem` set |
-| MCP tool | A tool error containing the same ProblemDetails, so the agent can correct its arguments |
-| Consumer host or local queue | Quarantine with reason `Invalid` |
+| `dispatcher.TrySendAsync` | `DispatchResult<T>` with `Failure = FailureKind.Invalid`; `Problem.Code` is `validation-failed` and `Problem.Errors` holds the field errors |
+| `dispatcher.SendAsync` | `DispatchFailedException` with `Kind = FailureKind.Invalid` and the same `Problem` |
+| `dispatcher.StreamAsync` | `DispatchFailedException` from the first `MoveNextAsync`; the handler never starts |
 
-Member paths use the wire names of properties (`shipTo.postalCode` when the JSON codec uses camelCase), so a client can match errors to the fields it sent. Paths returned by validators in C# form (`ShipTo.Country`) are converted the same way. Customize the response body by registering an `IProblemDetailsService`, as for any ASP.NET Core app.
+`DispatchProblem.Status` is 400 for `Invalid`. `TrySendAsync` avoids exceptions on the expected failure path, and should be used when invalid input is common:
 
-`TrySendAsync` avoids exceptions on the expected failure path. Endpoint bindings use it, and so should your own code when invalid input is common:
-
-```csharp
-var result = await dispatcher.TrySendAsync(new PlaceOrder(cartId, shipTo), ct);
-if (result.Failure == FailureKind.Invalid)
-    return TypedResults.ValidationProblem(result.Problem!.Errors);
-```
-
-## Validation on message routes
-
-Validation runs for messages received from a transport too. A message is validated after deserialization and envelope checks, before the handler's transaction begins.
-
-An invalid message is a permanent failure: retrying it cannot fix it. So it is:
-
-1. **Not retried.** The error policy is skipped.
-2. **Quarantined** with reason `Invalid` and the validation errors attached, so an operator can see what was wrong.
-3. **Subject to the poison policy on ordered routes.** With `OnPoison.ParkKey` (the default), the key stays blocked and an alert fires; with `OnPoison.SkipAndContinue`, the key is released. See [error handling](/guide/handlers/error-handling#poison-policy-for-ordered-routes).
-
-```text
-quarantine  orders.order-placed  3f1c...  reason=Invalid
-  lines[0].quantity: The field Quantity must be between 1 and 1000.
-  handler=Shop.Inventory.ReserveStock  tenant=seller-42  attempts=1
-```
-
-Invalid messages usually mean the producer and consumer disagree about the contract. Fix the producer (or relax the rule), deploy, then replay from quarantine. See [quarantine](/guide/durability/quarantine).
-
-::: warning
-Do not add stricter validation to a consumer for messages that are already in flight. Every queued message that breaks the new rule will be quarantined. Tighten rules at the producer first.
-:::
+<<< @/../samples/DocSamples/Validation.cs#try-send{csharp}
 
 ## Failure behaviour
 
 | Situation | Result |
 |---|---|
-| Attribute or validator error | Pipeline stops; no behavior, transaction or handler runs |
-| A validator throws | Treated as a handler exception, not as invalid input: 500 on HTTP, retried on message routes |
-| A validator is cancelled | `OperationCanceledException` propagates; transient on message routes |
+| A validator returns errors | The pipeline stops; no resource authorizer, behavior, hook or handler runs |
+| A before hook returns `HookResult.Invalid` | The handler does not run; the caller sees `Invalid` with the hook's detail |
+| Validation and the before hook both fail | Validation wins, because it runs first |
 
-## Testing
+## Planned, not yet available
 
-```csharp
-[Fact]
-public async Task Missing_postal_code_is_rejected()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
+::: warning Planned, not yet available
+Nothing in this section exists in the code. It is the intended design, fenced as `text`.
+:::
 
-    var result = await host.TrySendAsync(
-        new PlaceOrder(cartId, shipTo with { PostalCode = "" }),
-        caller: TestCaller.User(customerId));
+**DataAnnotations and `Microsoft.Extensions.Validation`.** The design validates attributes on message records and nested types through an adapter, then runs every `IValidator<T>`, and merges the errors. Today attributes on a message are ignored:
 
-    result.Failure.Should().Be(FailureKind.Invalid);
-    result.Problem!.Errors.Should().ContainKey("shipTo.postalCode");
-}
-
-[Fact]
-public async Task Invalid_message_is_quarantined_not_retried()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddInventoryModule());
-
-    await host.DeliverAsync(new OrderPlaced(orderId, customerId, [new OrderLine("SKU-1", Quantity: 0)], 0m));
-
-    host.Quarantined().Should().ContainSingle(q => q.Reason == "Invalid" && q.Attempts == 1);
-}
-
-[Fact]
-public async Task Validator_unit_test()
-{
-    var validator = new PlaceOrderValidator(new FakeShippingCountries("AU", "NZ"));
-
-    var result = await validator.ValidateAsync(new PlaceOrder(cartId, shipTo with { Country = "US" }), CancellationToken.None);
-
-    result.IsValid.Should().BeFalse();
-}
+```text
+public sealed record AddToCart(
+    Guid CartId,
+    [Required, StringLength(32)] string Sku,
+    [Range(1, 20)] int Quantity) : ICommand;
 ```
+
+On .NET 10 the adapter would sit over an experimental resolver API (diagnostic ASP0029) and on .NET 11 over the stable API; whether to use it or to generate Sinew's own validators on .NET 10 is an open decision. See [target frameworks](/introduction/target-frameworks).
+
+**ProblemDetails mapping.** The HTTP binding (`Sinew.AspNetCore`) would return 400 with `HttpValidationProblemDetails`, with errors keyed by wire names of properties (`shipTo.postalCode`). An MCP tool would return the same problem as a tool error.
+
+**Validation on message routes.** A message from a transport would be validated after deserialization and before the handler's transaction. An invalid message is permanent: it would skip the error policy and go to quarantine with reason `Invalid` and the errors attached. Do not tighten consumer rules for messages already in flight; tighten the producer first.
+
+**Test host additions** such as `host.DeliverAsync(...)` and `host.Quarantined()` would arrive with the messaging package.
 
 ## Related
 

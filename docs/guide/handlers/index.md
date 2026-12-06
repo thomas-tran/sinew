@@ -1,35 +1,24 @@
 # Handlers
 
-A handler is the class that does the work for a message. You implement one interface per message, take your dependencies through the constructor, and the source generator does the rest: it finds the handler, registers it in DI and writes the code that calls it. There is no registration and no assembly scanning.
+A handler is the class that does the work for a message. You implement one interface per message, take your dependencies through the constructor, and the source generator does the rest: it finds the handler, registers it in DI and writes the code that calls it. There is no assembly scanning at runtime.
 
-This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, `IMessageContext`, pure handlers, polymorphic and open-generic handlers, what the generated code looks like, and the analyzers that check handlers at build time.
+This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are designed but not built are in [Planned, not yet available](#planned-not-yet-available), fenced as `text`.
+
+::: info Status
+Stage 1 is built: command, query, event and stream handlers, hooks, behaviors and `Sinew.Testing`. `IMessageContext`, pure handlers, batch handlers, open-generic handlers and the analyzer `SNW0201` are not. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+:::
 
 ## Quick start
 
-```csharp
-public sealed record GetProduct(string Sku) : IQuery<ProductDto>;
+<<< @/../samples/DocSamples/Handlers.cs#quick-start{csharp}
 
-public sealed class GetProductHandler(CatalogDb db) : IQueryHandler<GetProduct, ProductDto>
-{
-    public async ValueTask<ProductDto> HandleAsync(GetProduct query, CancellationToken ct) =>
-        await db.Products
-            .Where(p => p.Sku == query.Sku)
-            .Select(p => new ProductDto(p.Sku, p.Name, p.Price))
-            .SingleAsync(ct);
-}
-```
+Register Sinew and the generated module of the project, then dispatch from anywhere that has an `IDispatcher`:
 
-```csharp
-// Program.cs
-builder.Services.AddSinew();
+<<< @/../samples/DocSamples/Handlers.cs#quick-start-registration{csharp}
 
-// Anywhere
-public sealed class ProductPage(IDispatcher dispatcher)
-{
-    public ValueTask<ProductDto> Load(string sku, CancellationToken ct) =>
-        dispatcher.SendAsync(new GetProduct(sku), ct);
-}
-```
+<<< @/../samples/DocSamples/Handlers.cs#quick-start-caller{csharp}
+
+`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The only adapter today is the test host, and a program can set `CallerContext.System(reason)` itself.
 
 ## Handler interfaces
 
@@ -38,88 +27,47 @@ public sealed class ProductPage(IDispatcher dispatcher)
 | `ICommandHandler<TCommand>` | `ICommand` | `ValueTask` | Exactly one |
 | `ICommandHandler<TCommand, TResult>` | `ICommand<TResult>` | `ValueTask<TResult>` | Exactly one |
 | `IQueryHandler<TQuery, TResult>` | `IQuery<TResult>` | `ValueTask<TResult>` | Exactly one |
-| `IEventHandler<TEvent>` | `IEvent`, `IIntegrationEvent` | `ValueTask` | Zero or more |
+| `IEventHandler<TEvent>` | `IEvent` | `ValueTask` | Zero or more |
 | `IStreamQueryHandler<TQuery, TItem>` | `IStreamQuery<TItem>` | `IAsyncEnumerable<TItem>` | Exactly one |
-| `IBatchHandler<TEvent>` | `IEvent`, `IIntegrationEvent` | `ValueTask` (takes `ReadOnlyMemory<TEvent>`) | Zero or more |
 
-Sagas use `Saga<TState>` with synchronous `Handle` methods instead; see [sagas](/guide/sagas).
+`IIntegrationEvent`, `IBatchHandler<TEvent>` and sagas are designed but not built. A handler class's `HandleAsync` takes the message and a `CancellationToken` last.
 
 ### Command handlers
 
-```csharp
-public sealed class AddToCartHandler(CartDb db) : ICommandHandler<AddToCart>
-{
-    public async ValueTask HandleAsync(AddToCart cmd, CancellationToken ct)
-    {
-        var cart = await db.Carts.FindAsync([cmd.CartId], ct) ?? Cart.Create(cmd.CartId);
-        cart.Add(cmd.Sku, cmd.Quantity);
-    }
-}
+<<< @/../samples/DocSamples/Handlers.cs#add-to-cart{csharp}
 
-public sealed class PlaceOrderHandler(OrdersDb db, ICartReader carts, ICallerContext caller, IDispatcher dispatcher)
-    : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask<OrderReceipt> HandleAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        var cart  = await carts.GetAsync(cmd.CartId, ct);
-        var order = Order.Create(caller.UserId, cart.Lines, cmd.ShipTo);
-        db.Orders.Add(order);
+A command that returns a result uses `ICommandHandler<TCommand, TResult>`. `ICallerContext` is injectable, and a handler can dispatch further messages through `IDispatcher`:
 
-        await dispatcher.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, order.Lines, order.Total), ct);
-        return new OrderReceipt(order.Id);
-    }
-}
-```
+<<< @/../samples/DocSamples/Handlers.cs#place-order{csharp}
 
-On a `[Transactional]` route the handler does not call `SaveChangesAsync`. The unit-of-work stage saves and commits after the handler returns, together with the idempotency receipt and the outbox row for `OrderPlaced`. See [durability](/guide/durability/).
+An expected failure (unknown SKU, unknown cart) is reported by throwing `DispatchFailedException` with a `DispatchProblem`. `TrySendAsync` returns it as a value; `SendAsync` lets it propagate. Any other exception is unexpected and is never swallowed. See [error handling](/guide/handlers/error-handling).
+
+There is no unit of work yet: nothing commits or rolls back after the handler returns, so a handler that writes to a database calls its own `SaveChangesAsync`. `[Transactional]`, `[Idempotent]` and the outbox are designed for stage 2.
 
 ### Event handlers
 
-The same interface handles local events and integration events. Inventory's consumer of `OrderPlaced` looks exactly like a local event handler:
+<<< @/../samples/DocSamples/Handlers.cs#reserve-stock{csharp}
 
-```csharp
-public sealed class ReserveStock(InventoryDb db, IDispatcher dispatcher) : IEventHandler<OrderPlaced>
-{
-    public async ValueTask HandleAsync(OrderPlaced evt, CancellationToken ct)
-    {
-        foreach (var line in evt.Lines)
-        {
-            var updated = await db.Stock
-                .Where(s => s.Sku == line.Sku && s.Available >= line.Quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Available, x => x.Available - line.Quantity), ct);
-
-            if (updated == 0)
-            {
-                await dispatcher.PublishAsync(new StockReservationFailed(evt.OrderId, line.Sku), ct);
-                return;
-            }
-        }
-        await dispatcher.PublishAsync(new StockReserved(evt.OrderId), ct);
-    }
-}
-```
-
-How events fan out, and how handlers are isolated from each other, is covered in [events](/guide/handlers/events).
+An event handler is an ordinary handler of a local event: it runs inside `PublishAsync`, in the publisher's scope. How events fan out and what happens when a handler fails is covered in [events](/guide/handlers/events).
 
 ### Handler rules
 
-- **A handler class may implement several handler interfaces**, for example a projection that handles `OrderPlaced`, `OrderConfirmed` and `OrderShipped`. Each interface is a separate route with its own pipeline.
-- **Handlers must be non-abstract, non-generic (unless open-generic, below) and have one public constructor.**
-- **Do not catch and swallow exceptions to avoid retries.** Let them propagate; [error handling](/guide/handlers/error-handling) decides what happens.
+- **A handler class may implement several handler interfaces**, for example a projection that handles `OrderPlaced`, `OrderConfirmed` and `OrderShipped`. Each interface is a separate route.
+- **Handlers must be non-abstract, non-generic and public or internal.** A private, protected or generic handler is ignored and reported as SNW0003.
+- **Do not catch and swallow exceptions to hide failures.** Let them propagate.
 - **Do not call another service's database.** Publish an event or send a command.
 
 ## Discovery
 
 The source generator runs during build. For every project that references `Sinew`, it:
 
-1. Finds every class that implements a handler, hook, behavior, validator or upcaster interface.
-2. Matches each handler to its message and checks the rules (one handler per command, a handler for every query).
-3. Emits a module: a DI registration method plus a closed invoker per route.
-4. Embeds the route list, access levels, schemas and pipelines in the assembly as the manifest.
+1. Finds every class that implements a handler, hook, behavior, validator or resource authorizer interface.
+2. Matches each handler to its message and checks the rules: exactly one handler per command, query or stream query, and its result type matches the message's.
+3. Emits one route per message and one module: a DI registration method named `Add{Name}Module()`.
 
-Each project gets a module named after its assembly, for example `AddOrdersModule()` for `Shop.Orders`. The host's `AddSinew()` call is itself generated and calls the modules of every referenced project, so a host with three feature projects needs one line. Tests can start a single module: `TestHost.StartAsync(s => s.AddOrdersModule())`.
+`{Name}` is the last segment of the assembly name. When the NuGet package is used, `<SinewModuleName>` in the project file overrides it; that property reaches the generator through the package's build props. Two projects named `A.Core` and `B.Core` collide unless one sets it. There is no `[assembly: SinewModule]` to write: the generator emits that attribute itself.
 
-To pick a different module name, add `[assembly: SinewModule("Checkout")]`, which produces `AddCheckoutModule()`.
+Tests start a module directly: `TestHost.StartAsync(s => s.AddDocSamplesModule())`.
 
 There is no runtime discovery. A handler in an assembly that is not referenced at build time does not exist for the dispatcher. That is what makes Native AOT and trimming work, and it means a handler cannot be added by dropping a DLL into a folder.
 
@@ -127,74 +75,116 @@ There is no runtime discovery. A handler in an assembly that is not referenced a
 
 | Item | Registered as |
 |---|---|
-| Handlers with constructor parameters | Scoped |
-| Handlers with no constructor parameters | Singleton |
-| Behaviors, hooks, validators | Scoped (singleton when they have no constructor parameters) |
-| `IDispatcher` | Scoped |
-| `ICallerContext`, `IMessageContext` | Scoped |
+| Handlers, behaviors, validators, hooks, resource authorizers | Scoped, always (even with no constructor parameters) |
+| `IDispatcher`, `ICallerContext`, `ICallerContextAccessor` | Scoped |
+| `TimeProvider` | Singleton, `TimeProvider.System` unless you registered another |
 
-**The handler runs in the caller's DI scope.** Sinew does not create a scope per dispatch. In an ASP.NET Core request, the handler shares the request's scope, so it receives the same `OrdersDb` instance as the endpoint and any other handler dispatched in that request. Nested dispatch (`SendAsync` from inside a handler) shares the scope too.
+The generated module registers each type with `TryAddScoped`, so a registration you made earlier wins.
 
-Where the framework is the caller, it creates the scope:
+<<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-lifetimes{csharp}
 
-| Entry | Scope |
-|---|---|
-| HTTP binding (`MapCommand`, `MapQuery`) | The request scope |
-| Consumer host | One scope per message, or one per batch for batch handlers |
-| Durable or buffered local queue | One scope per message |
-| Recurring and scheduled messages | One scope per execution |
-| Background job you write | Yours: create a scope with `IServiceScopeFactory` and set a system caller |
+**The handler runs in the caller's DI scope.** Sinew does not create a scope per dispatch. In an ASP.NET Core request the handler would share the request's scope, so it receives the same `DbContext` as the endpoint and any other handler dispatched in that request. Nested dispatch (`SendAsync` from inside a handler) shares the scope too. The parallel event strategy is the one exception: each handler gets a child scope with the caller copied. See [events](/guide/handlers/events).
 
-```csharp
-public sealed class NightlyStockAudit(IServiceScopeFactory scopes) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken ct)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>().AsSystem("nightly-stock-audit");
-        await dispatcher.SendAsync(new AuditStockLevels(), ct);
-    }
-}
-```
+Where your code is the entry, you create the scope and set the caller. A background job does it like this:
+
+<<< @/../samples/DocSamples/Handlers.cs#nightly-job{csharp}
 
 ::: warning
-Because handlers share the caller's scope, a scoped `DbContext` is shared too. Do not run two dispatches concurrently in one scope (for example `Task.WhenAll` over several `SendAsync` calls). EF Core contexts are not thread-safe. The parallel event publish strategy avoids this by giving each handler its own scope; see [events](/guide/handlers/events).
+Because handlers share the caller's scope, a scoped `DbContext` is shared too. Do not run two dispatches concurrently in one scope (for example `Task.WhenAll` over several `SendAsync` calls). EF Core contexts are not thread-safe. Concurrent dispatches in one scope also share one nesting counter, so many at once count together towards `MaxNestingDepth` (default 16).
 :::
 
 ## Cancellation
 
-Every handler receives a `CancellationToken`. Pass it to every async call. The token is cancelled when:
+Every handler receives the `CancellationToken` that the caller passed to `SendAsync`, `TrySendAsync` or `PublishAsync`. Pass it to every async call. A token that is already cancelled when the dispatch starts throws `OperationCanceledException` before any handler runs, and `TrySendAsync` never maps cancellation to a failure. A caller whose `ICallerContext.Deadline` has passed is rejected with `FailureKind.Shed`.
 
-| Entry | Token cancels when |
-|---|---|
-| HTTP | The client disconnects, or the caller's deadline passes |
-| Nested dispatch | The parent's token cancels (the remaining deadline is inherited) |
-| Consumer host | The host shuts down, the message's lease is lost, or `[Timeout]` elapses |
-| Local queue | The host shuts down or `[Timeout]` elapses |
+A handler that ignores its token keeps running; the framework cannot abort it.
 
-Durable messages never inherit a request's deadline. A shopper's HTTP request timing out does not cancel the delivery of `OrderPlaced`. Message types that really expire declare `[Expires(Seconds = 300)]`.
+The entries that cancel the token for you (HTTP disconnect, consumer shutdown, `[Timeout]`) belong to packages that are not built yet.
 
-A cancelled handler on a message route counts as a transient failure: the transaction rolls back and the error policy decides whether to retry. A handler that ignores its token keeps running; the framework cannot abort it, and on a consumer the lease may expire and the message be redelivered.
+## Polymorphic handlers
 
-## IMessageContext
+A handler for an interface or base type handles every concrete event that implements it. The generator expands it at build time over the event types it knows about, so there is no runtime type check.
 
-Inject `IMessageContext` to read metadata about the message being handled:
+<<< @/../samples/DocSamples/Handlers.cs#polymorphic{csharp}
 
-| Property | Type | Local dispatch | Message from a transport |
-|---|---|---|---|
-| `MessageId` | `Guid` (UUIDv7) | New per dispatch | Assigned when staged; same on every attempt |
-| `CorrelationId` | `Guid` | Inherited from the caller, or new | From the envelope |
-| `CausationId` | `Guid?` | The parent message's ID | From the envelope |
-| `Tenant` | `string?` | From `ICallerContext` | From the envelope, validated |
-| `Attempt` | `int` | 1 | 1, 2, 3... |
-| `IdempotencyKey` | `string` | Derived from message ID and handler | Same on every attempt |
-| `Headers` | `IReadOnlyDictionary<string, string>` | Empty | Envelope headers (allowlisted) |
-| `ReceivedAt` | `DateTimeOffset` | Dispatch time | Time the consumer received it |
-| `Transport` | `string?` | `null` | Transport name, for example `"commands"` |
+<<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-polymorphic{csharp}
 
-The most important property is `IdempotencyKey`. Pass it to any downstream call that accepts one, so a retried handler does not charge a card twice:
+This applies to events only. A handler for an interface or abstract base of a command, query or stream query would never be called, because a message is routed by its runtime type; the generator reports it as SNW0004. Validators, resource authorizers and hooks, on the other hand, may target an interface; see [validation](/guide/handlers/validation).
 
-```csharp
+## What the generator emits
+
+You never edit generated code, but you can read it. Set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` and look under `obj/`. This is the route for `PlaceOrder` from the [middleware sample](/guide/handlers/middleware), shortened (type names without `global::`, constructor and descriptor elided). The internal names and shapes are not a public API.
+
+```text
+internal sealed class DocSamples_Middleware_PlaceOrder_Route : Route<PlaceOrder, OrderReceipt>
+{
+    public override ValueTask<OrderReceipt> InvokeStage(int stage, PlaceOrder message, DispatchScope scope, CancellationToken ct) => stage switch
+    {
+        0 => scope.GetRequiredService<Timing<PlaceOrder, OrderReceipt>>().HandleAsync(message, new Next<PlaceOrder, OrderReceipt>(this, scope, 1), ct),
+        1 => scope.GetRequiredService<TenantAudit<PlaceOrder, OrderReceipt>>().HandleAsync(message, new Next<...>(this, scope, 2), ct),
+        2 => scope.GetRequiredService<FraudCheck<PlaceOrder, OrderReceipt>>().HandleAsync(message, new Next<...>(this, scope, 3), ct),
+        _ => InvokeHandlerAsync(message, scope, ct),
+    };
+
+    private static async ValueTask<OrderReceipt> InvokeHandlerAsync(PlaceOrder message, DispatchScope scope, CancellationToken ct)
+    {
+        var result = await scope.GetRequiredService<PlaceOrderHandler>().HandleAsync(message, ct);
+        await scope.GetRequiredService<WriteAuditRecord>().AfterAsync(message, result, ct);
+        return result;
+    }
+}
+```
+
+Points to notice:
+
+- Each route is straight-line code. Only behaviors whose constraints match `PlaceOrder` appear, and hooks are called by name, with no lookup.
+- The continuation `Next` is a struct over objects that already exist, so a call that completes synchronously allocates nothing.
+- Admission, access, validation and resource authorization run in the base class before `InvokeStage(0, ...)`.
+
+See [source generator design](/design/source-generator) for details.
+
+## Diagnostics
+
+The generator reports these at build time. Only these exist today.
+
+| ID | Severity | Rule |
+|---|---|---|
+| SNW0001 | Error | A command, query or stream query has no handler, or its handler's result type differs |
+| SNW0002 | Error | A command, query or stream query has more than one handler |
+| SNW0003 | Error | A type that implements a Sinew contract is private, protected or generic, so generated code cannot use it |
+| SNW0004 | Error | A handler is for an abstract or interface message type that is never dispatched |
+| SNW0011 | Error | A type named by `[Use]` or `[assembly: ApplyBehavior]` is not an open generic behavior with two type parameters |
+| SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
+
+SNW0001 does not apply to events: zero handlers is valid. The analyzers (`SNW0101`, `SNW0102`, `SNW0201` and the code fixes) are designed and not built; the [analyzer reference](/reference/analyzers) lists them with their planned behaviour.
+
+## Failure behaviour
+
+- An expected failure (`DispatchFailedException`, from a hook, a validator, access or your handler) propagates from `SendAsync`. `TrySendAsync` returns a `DispatchResult<T>` with the failure kind: `Shed`, `Denied`, `Invalid`, `NotFound`, `Conflict` or `Error`.
+- Any other exception propagates unchanged from `SendAsync`. `TrySendAsync` maps it to `FailureKind.Error` with code `unhandled-exception` and logs it; the exception message is not copied into the problem.
+- A message with no route fails with `route-not-found`.
+
+## Testing
+
+Start the real pipeline with the test host:
+
+<<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-query{csharp}
+
+For a handler with no pipeline involvement, construct it directly and pass a `FakeDispatcher`:
+
+<<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-fake-dispatcher{csharp}
+
+See [testing](/guide/testing).
+
+## Planned, not yet available
+
+::: warning Planned, not yet available
+Nothing in this section exists in the code. It is the intended design, fenced as `text` so it is not mistaken for working code.
+:::
+
+**`IMessageContext`** would expose `MessageId`, `CorrelationId`, `CausationId`, `Tenant`, `Attempt`, `IdempotencyKey`, `Headers`, `ReceivedAt` and `Transport` to a handler. Its main use is passing a stable `IdempotencyKey` to a downstream call so a retried handler does not charge a card twice:
+
+```text
 public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageContext message, IDispatcher dispatcher)
     : ICommandHandler<AuthorizePayment>
 {
@@ -206,168 +196,13 @@ public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageCon
 }
 ```
 
-Analyzer SNW0204 warns when a handler on a durable route calls `HttpClient` without passing the key. Who is calling is a separate concern: inject `ICallerContext` for the user, service, agent or system identity. See [access](/guide/security/access).
+**Pure handlers** would return the messages to send with the result instead of injecting `IDispatcher`, so unit tests need no fakes. A command handler implements `IPureCommandHandler<TCommand, TResult>` and returns `Handled.With(result).Publish(evt).Send(cmd)`; with no result it returns `Handled.Empty.Publish(...)`. The messages would be staged as `PublishAsync` and `SendAsync` stage them.
 
-## Pure handlers
+**Open-generic handlers** (`GetByIdHandler<TEntity>` closed over every `GetById<T>` the compilation uses) are not supported. A generic handler class is ignored and reported as SNW0003. Write one handler per message.
 
-Instead of injecting `IDispatcher`, a command handler can return the messages it wants to send together with its result. This keeps handlers free of side effects, so unit tests need no fakes.
+**Integration events, batch handlers and sagas**: see [events](/guide/handlers/events), [batching](/guide/handlers/batching) and [sagas](/guide/sagas).
 
-```csharp
-public sealed class PlaceOrderHandler(OrdersDb db, ICartReader carts, ICallerContext caller)
-    : IPureCommandHandler<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask<Handled<OrderReceipt>> HandleAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        var cart  = await carts.GetAsync(cmd.CartId, ct);
-        var order = Order.Create(caller.UserId, cart.Lines, cmd.ShipTo);
-        db.Orders.Add(order);
-
-        return Handled.With(new OrderReceipt(order.Id))
-            .Publish(new OrderPlaced(order.Id, order.CustomerId, order.Lines, order.Total));
-    }
-}
-```
-
-For commands with no result, implement `IPureCommandHandler<TCommand>` and return `Handled.Empty.Publish(...)` or `.Send(...)`.
-
-The returned messages are staged exactly as `PublishAsync` and `SendAsync` would stage them: into the outbox on a transactional route, committed with the business data. Callers still receive an `OrderReceipt`; `Handled<T>` never leaks out of the pipeline.
-
-```csharp
-[Fact]
-public async Task Placing_an_order_publishes_OrderPlaced()
-{
-    var handler = new PlaceOrderHandler(db, carts, TestCaller.User(customerId));
-
-    var handled = await handler.HandleAsync(new PlaceOrder(cartId, shipTo), CancellationToken.None);
-
-    handled.Published.OfType<OrderPlaced>().Should().ContainSingle();
-}
-```
-
-Pure handlers are optional. Pick one style per team; mixing them in one service makes code review harder.
-
-## Polymorphic handlers
-
-A handler for an interface or base type handles every concrete message that implements it. The generator expands it at build time over the message types the compilation knows about, so there is no runtime type check.
-
-```csharp
-public interface IOrderEvent : IIntegrationEvent { Guid OrderId { get; } }
-
-// One handler for OrderPlaced, OrderConfirmed, OrderCancelled, OrderShipped
-public sealed class OrderTimelineProjection(OrdersReadDb db) : IEventHandler<IOrderEvent>
-{
-    public async ValueTask HandleAsync(IOrderEvent evt, CancellationToken ct) =>
-        await db.Timeline.AddAsync(new TimelineEntry(evt.OrderId, evt.GetType().Name, DateTimeOffset.UtcNow), ct);
-}
-```
-
-For commands and queries, a polymorphic handler counts as the handler for every matching type. If a concrete handler also exists for one of them, that message has two handlers and fails SNW0002.
-
-## Open-generic handlers
-
-An open-generic handler is closed over every matching message type at build time:
-
-```csharp
-public sealed record GetById<TEntity>(Guid Id) : IQuery<TEntity?> where TEntity : class, IEntity;
-
-public sealed class GetByIdHandler<TEntity>(ShopDb db) : IQueryHandler<GetById<TEntity>, TEntity?>
-    where TEntity : class, IEntity
-{
-    public async ValueTask<TEntity?> HandleAsync(GetById<TEntity> query, CancellationToken ct) =>
-        await db.Set<TEntity>().FindAsync([query.Id], ct);
-}
-
-// Usage: the generator sees GetById<Product> and GetById<Order> and emits a route for each
-var product = await dispatcher.SendAsync(new GetById<Product>(productId), ct);
-```
-
-The generator closes the handler over each constructed message type it finds in the compilation (call sites, other handlers, generic constraints). A closed type it never sees, for example one built with reflection at runtime, has no route: `SendAsync(object)` throws `InvalidOperationException` naming the type.
-
-## What the generator emits
-
-You never edit generated code, but you can read it. Set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` and look under `obj/Generated`. A simplified excerpt for `PlaceOrder`:
-
-```csharp
-// <auto-generated/> Illustrative only: internal names and shapes are not a public API.
-file static class PlaceOrder_Route
-{
-    public static ValueTask<OrderReceipt> InvokeAsync(PlaceOrder message, IServiceProvider services, CancellationToken ct)
-    {
-        // Stages 1-6 (telemetry, admission, access, rate limit, validation, resource authorization) elided
-
-        var timing = services.GetRequiredService<Timing<PlaceOrder, OrderReceipt>>();
-        return timing.HandleAsync(message, new Next1(services).Invoke, ct);
-    }
-
-    private readonly struct Next1(IServiceProvider services)
-    {
-        public ValueTask<OrderReceipt> Invoke(PlaceOrder message, CancellationToken ct) =>
-            UnitOfWorkStage.RunAsync(services, message, static (s, m, c) =>
-                s.GetRequiredService<PlaceOrderHandler>().HandleAsync(m, c), ct);
-    }
-}
-```
-
-Points to notice:
-
-- Each route is straight-line code. Only behaviors whose constraints match `PlaceOrder` appear.
-- The continuation is a struct, so a call that completes synchronously allocates nothing (design target: ≤ 50 ns added with no behaviors).
-- `SendAsync<PlaceOrder, OrderReceipt>` reaches this method through a generic static slot, not a dictionary lookup.
-
-See [source generator design](/design/source-generator) for details.
-
-## Analyzers
-
-| ID | Severity | Rule | Code fix |
-|---|---|---|---|
-| SNW0001 | Error | A command, query or stream query has no handler | Generate a handler stub |
-| SNW0002 | Error | A command or query has more than one handler | None |
-| SNW0201 | Warning | Blocking on async (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`) in a handler | Convert to `await` |
-
-SNW0001 does not fire for remote commands (a `[Message]` name, routed to a transport), events (zero handlers is valid), or upcaster source types.
-
-```csharp
-// SNW0201: blocks a thread-pool thread and can deadlock under load
-var cart = carts.GetAsync(cmd.CartId, ct).Result;
-
-// Fixed
-var cart = await carts.GetAsync(cmd.CartId, ct);
-```
-
-The full list is in the [analyzer reference](/reference/analyzers).
-
-## Failure behaviour
-
-- An exception from a local dispatch propagates to the caller of `SendAsync`. On a transactional route, the transaction rolls back first. `TrySendAsync` returns a `DispatchResult<T>` instead of throwing for expected failures (shed, denied, invalid, not found, conflict).
-- An exception from a handler on a message route rolls back the handler's transaction, including its dedupe record, and the error policy decides: retry, schedule, quarantine. See [error handling](/guide/handlers/error-handling).
-- `SendAsync(object)` with a type that has no route throws `InvalidOperationException`.
-
-## Testing
-
-```csharp
-[Fact]
-public async Task GetProduct_returns_the_product()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddCatalogModule());
-
-    var product = await host.SendAsync(new GetProduct("SKU-123"));
-
-    product.Name.Should().Be("Espresso machine");
-}
-```
-
-The test host runs the real pipeline (access, validation, behaviors, unit of work) with the in-memory store and transport. For a handler with no pipeline involvement, construct it directly and pass a `FakeDispatcher`:
-
-```csharp
-var dispatcher = new FakeDispatcher();
-var handler = new ReserveStock(inventoryDb, dispatcher);
-
-await handler.HandleAsync(orderPlaced, CancellationToken.None);
-
-dispatcher.Published.OfType<StockReserved>().Should().ContainSingle();
-```
-
-See [testing](/guide/testing).
+**Analyzer SNW0201** would warn on blocking calls (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`) inside a handler and offer a code fix to `await`. SNW0204 would warn when a handler on a durable route calls `HttpClient` without the idempotency key.
 
 ## Related
 

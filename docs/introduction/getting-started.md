@@ -1,472 +1,137 @@
 # Getting started
 
-This walk-through builds a small shop service from an empty folder: a product query, an order command exposed over HTTP, an integration event on Kafka, a payment command on Azure Service Bus, local infrastructure through Aspire, and a test. It takes about 30 minutes, and you write no registration code.
+This walk-through builds a small shop service in a console project: a product query, an order command with validation, a local event that reserves stock, and a test. It takes about 15 minutes. Every C# block on this page is included from `samples/DocSamples` or `tests/DocSamples.Tests`, which build in CI and whose tests run the behaviour described here.
 
 ::: info Status
-Stage 1 of the design is implemented: the dispatcher, pipeline, source generator and `Sinew.Testing`. The walk-through below goes further: HTTP, Kafka, Azure Service Bus, the outbox and Aspire are designed but not built, and package names for them are design targets. For what runs today, read [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md) and the sample in `samples/GettingStarted`. In stage 1 you call `AddSinew()` and one generated `Add{Name}Module()` per project; the "no registration code" claim below is the target, not the current state.
+Stage 1 of the design is implemented: the dispatcher, pipeline, source generator and `Sinew.Testing`. HTTP bindings, the outbox, Kafka, Azure Service Bus, EF Core stores and Aspire are designed but not built, so this page does not use them; [what is planned](#what-is-not-available-yet) is at the end. For the full list read [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
 :::
 
 ## What you will build
 
 | Piece | Kind | How it is reached |
 |---|---|---|
-| `GetProduct` | Query | `GET /products/{sku}` |
-| `PlaceOrder` | Transactional, idempotent command | `POST /orders` |
-| `OrderPlaced` | Integration event, keyed by `OrderId` | Kafka, through the outbox |
-| `AuthorizePayment` | Remote command | Azure Service Bus queue `payments`, through the outbox |
-
-The [request transaction diagram](/diagrams/02a-request-transaction-sequence.html) shows what happens inside `POST /orders` once you are done.
+| `GetProduct` | Query | `dispatcher.SendAsync` |
+| `PlaceOrder` | Command with a validator and an access policy | `dispatcher.SendAsync` or `TrySendAsync` |
+| `OrderPlaced` | Local event (`IEvent`) | `dispatcher.PublishAsync`, handled in the same call |
+| `ReserveStockOnOrderPlaced` | Event handler | Generated, nothing to register |
 
 ## Prerequisites
 
-- .NET 10 SDK or later. Everything here also works on .NET 11; see [target frameworks](/introduction/target-frameworks).
-- Docker or Podman, for the containers Aspire starts (PostgreSQL, Kafka, the Service Bus emulator).
-- The Aspire project templates: `dotnet new install Aspire.ProjectTemplates`.
+- .NET 10 SDK or later. Everything here also builds on .NET 11; see [target frameworks](/introduction/target-frameworks).
+- A clone of the repository. The `Sinew` packages have not been published to NuGet yet (the release workflow has never run), so a project references the source projects.
 
-## 1. Create the solution
+## 1. Create the project
 
-```bash
-mkdir Shop && cd Shop
-dotnet new sln -n Shop
-dotnet new web                    -n Shop.Api             -o src/Shop.Api
-dotnet new aspire-apphost         -n Shop.AppHost         -o src/Shop.AppHost
-dotnet new aspire-servicedefaults -n Shop.ServiceDefaults -o src/Shop.ServiceDefaults
-dotnet new xunit                  -n Shop.Tests           -o tests/Shop.Tests
+Reference the `Sinew` project and, as an analyzer, the generator project. This is part of the project file of `samples/DocSamples`:
 
-dotnet sln add src/Shop.Api src/Shop.AppHost src/Shop.ServiceDefaults tests/Shop.Tests
-dotnet add src/Shop.Api      reference src/Shop.ServiceDefaults
-dotnet add src/Shop.AppHost  reference src/Shop.Api
-dotnet add tests/Shop.Tests  reference src/Shop.Api
-```
+<<< @/../samples/DocSamples/DocSamples.csproj#project{xml}
 
-## 2. Add the packages
+`Sinew` contains the dispatcher. The generator runs during build, finds your handlers, writes the code that calls them and writes an `Add{Name}Module()` method that registers them in DI. There is no assembly scanning at runtime, so the service stays Native AOT and trimming compatible. `{Name}` is the assembly name, so this project gets `AddDocSamplesModule()`. With the NuGet package, `<SinewModuleName>` in the project file chooses another name; that property reaches the generator through the package's build props, which a direct project reference like this one does not import.
 
-```bash
-cd src/Shop.Api
-dotnet add package Sinew                            # dispatcher, generator, analyzers
-dotnet add package Sinew.AspNetCore                 # MapQuery, MapCommand, ProblemDetails
-dotnet add package Sinew.Messaging                  # outbox, relay, consumer host
-dotnet add package Sinew.Store.EntityFrameworkCore  # unit of work over your DbContext
-dotnet add package Sinew.Transport.InMemory         # first run, no broker
-dotnet add package Aspire.Npgsql.EntityFrameworkCore.PostgreSQL
-dotnet add package Microsoft.AspNetCore.Authentication.JwtBearer
-cd ../..
-```
+## 2. Add the data
 
-`Sinew` contains the source generator. It runs during build, finds your handlers, writes the code that calls them and registers them in DI. There is no assembly scanning at runtime, so the service stays Native AOT and trimming compatible.
+The sample keeps products and stock in memory so that it needs no database. The handlers below depend on these classes through their constructors, so replacing them with a database-backed version does not change the handlers.
 
-## 3. Add the data model
+<<< @/../samples/DocSamples/GettingStarted.cs#data{csharp}
 
-The shop keeps products, carts and orders in one PostgreSQL database. The framework's own tables (outbox, idempotency receipts, inbox) live in the same database, so an order and its outgoing messages commit in one transaction.
-
-```csharp
-// src/Shop.Api/Data/ShopDb.cs
-public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options)
-{
-    public DbSet<Product> Products => Set<Product>();
-    public DbSet<Cart> Carts => Set<Cart>();
-    public DbSet<Order> Orders => Set<Order>();
-
-    protected override void OnModelCreating(ModelBuilder model)
-    {
-        model.AddSinewTables();     // outbox, receipts, inbox, quarantine
-        model.Entity<Product>().HasKey(p => p.Sku);
-        model.Entity<Order>().OwnsOne(o => o.ShipTo);
-        model.Entity<Order>().OwnsMany(o => o.Lines, l => l.ToJson());
-    }
-}
-
-public sealed class Product
-{
-    public required string Sku { get; set; }
-    public required string Name { get; set; }
-    public decimal Price { get; set; }
-}
-
-public sealed class Cart
-{
-    public Guid Id { get; set; }
-    public Guid CustomerId { get; set; }
-    public List<CartLine> Lines { get; set; } = [];
-}
-
-public sealed class CartLine
-{
-    public int Id { get; set; }
-    public required string Sku { get; set; }
-    public int Quantity { get; set; }
-    public decimal UnitPrice { get; set; }
-}
-
-public sealed class Order
-{
-    public Guid Id { get; set; }
-    public Guid CustomerId { get; set; }
-    public required Address ShipTo { get; set; }
-    public List<OrderLine> Lines { get; set; } = [];
-    public decimal Total { get; set; }
-    public DateTimeOffset PlacedAt { get; set; }
-}
-
-public sealed record Address(string Line1, string City, string PostalCode, string Country);
-public sealed record OrderLine(string Sku, int Quantity, decimal UnitPrice);
-```
-
-## 4. Write the GetProduct query
+## 3. Write the GetProduct query
 
 A use case is two types: the message and its handler.
 
-```csharp
-// src/Shop.Api/Catalog/GetProduct.cs
-[Access(Policy = "Catalog.Browse")]
-public sealed record GetProduct(string Sku) : IQuery<ProductDto?>;
+<<< @/../samples/DocSamples/GettingStarted.cs#query{csharp}
 
-public sealed record ProductDto(string Sku, string Name, decimal Price);
+The result type is nullable because an unknown SKU is a normal outcome. The handler's result type must match the query's exactly (apart from nullable annotations). If it does not, the build fails with SNW0001 (no handler for `GetProduct`) instead of failing at runtime.
 
-public sealed class GetProductHandler(ShopDb db) : IQueryHandler<GetProduct, ProductDto?>
-{
-    public async ValueTask<ProductDto?> HandleAsync(GetProduct query, CancellationToken ct) =>
-        await db.Products
-            .Where(p => p.Sku == query.Sku)
-            .Select(p => new ProductDto(p.Sku, p.Name, p.Price))
-            .SingleOrDefaultAsync(ct);
-}
+`[Access(Callers = CallerKinds.All)]` lets every kind of caller dispatch this query. A message with no `[Access]` is internal: it can be dispatched only in-process and only with a caller set. A message with `[Access]` is checked on every dispatch, and the check fails closed. For example, a policy name with no registered `IAccessPolicyEvaluator` denies the call.
+
+## 4. Write the PlaceOrder command, its event and its validator
+
+<<< @/../samples/DocSamples/GettingStarted.cs#command{csharp}
+
+`PlaceOrder` names the policy `Orders.Place` and allows user and system callers. The handler publishes `OrderPlaced`, and `PublishAsync` returns after every handler of the event has run. A missing product is reported as an expected failure by throwing `DispatchFailedException`; callers see `FailureKind.NotFound` from `TrySendAsync`.
+
+Validation is a pipeline stage that runs before the handler. A validator returns the errors by field name:
+
+<<< @/../samples/DocSamples/GettingStarted.cs#validator{csharp}
+
+An event can have any number of handlers, in any project. Each is found by the generator:
+
+<<< @/../samples/DocSamples/GettingStarted.cs#event-handler{csharp}
+
+The policy evaluator answers the question "may this caller use `Orders.Place`?". A real service would call its authorization system; the sample allows the one policy it knows:
+
+<<< @/../samples/DocSamples/GettingStarted.cs#policy{csharp}
+
+## 5. Wire it up and run it
+
+<<< @/../samples/DocSamples/GettingStarted.cs#wiring{csharp}
+
+You call `AddSinew()` and one `Add{Name}Module()` per project that has handlers. A generated `AddSinew()` that registers the modules of every referenced project is not built yet.
+
+An entry adapter such as an HTTP binding would create a scope per request and set the verified caller once. No such adapter exists yet, so a program sets the caller itself, and the only caller it can create is `CallerContext.System(reason)`, whose reason is required and audited:
+
+<<< @/../samples/DocSamples/GettingStarted.cs#run{csharp}
+
+Running it prints:
+
+```text
+Product: Desk lamp at 29.99
+Order 0199c3a2-5f0e-7d41-9a3b-6c1f2e8d7a10 total 59.98
+Quantity 0: Invalid - Quantity must be at least 1.
 ```
 
-The query's result type is nullable because an unknown SKU is a normal outcome; the HTTP binding turns a `null` result into a 404. The handler's result type must match the query's exactly. If it does not, the build fails with SNW0001 (no handler for `GetProduct`) instead of failing at runtime.
+The order ID differs on every run. `TrySendAsync` returned the validation failure as a value, with the message from the validator under the field name `Quantity`; `SendAsync` would have thrown a `DispatchFailedException` with the same information.
 
-`[Access]` is needed because you will bind this query to HTTP. Routes are internal until bound, and a bound route without `[Access]` fails the build with SNW0101. The `Catalog.Browse` policy is an ordinary ASP.NET Core authorization policy that you define in step 6.
+## 6. Write a test
 
-## 5. Write the PlaceOrder command and OrderPlaced event
+`Sinew.Testing` runs the real pipeline (admission, access, validation, hooks, behaviors) and records every message dispatched through it. It has no store or transport, because Sinew has none yet; your services come from the test's own registrations.
 
-```csharp
-// src/Shop.Api/Orders/PlaceOrder.cs
-[Access(Policy = "Orders.Place")]
-[Transactional, Idempotent]
-public sealed record PlaceOrder(Guid CartId, Address ShipTo) : ICommand<OrderReceipt>;
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-host{csharp}
 
-public sealed record OrderReceipt(Guid OrderId);
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-place-order{csharp}
 
-[Message("orders.order-placed", Version = 1)]
-public sealed record OrderPlaced(
-    [property: OrderingKey] Guid OrderId,
-    Guid CustomerId,
-    IReadOnlyList<OrderLine> Lines,
-    decimal Total) : IIntegrationEvent;
-```
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-invalid{csharp}
 
-What each attribute does:
-
-- `[Transactional]` runs the handler in a unit of work. The framework saves your `DbContext` changes, the idempotency receipt and any outbox rows in one transaction after the handler returns. The handler never calls `SaveChangesAsync`.
-- `[Idempotent]` stores a receipt keyed by the client's `Idempotency-Key` header. A retried `POST /orders` with the same key returns the original receipt instead of creating a second order. The default window is 24 hours.
-- `[Message("orders.order-placed", Version = 1)]` gives the event a stable wire name, which routing and schema checks use. Integration events without it fail the build (SNW0102).
-- `[property: OrderingKey]` makes every message about one order run in sequence in every consumer, while different orders run in parallel.
-
-The handler:
-
-```csharp
-public sealed class PlaceOrderHandler(ShopDb db, IDispatcher dispatcher, TimeProvider clock)
-    : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask<OrderReceipt> HandleAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        var cart = await db.Carts.Include(c => c.Lines).SingleAsync(c => c.Id == cmd.CartId, ct);
-
-        var lines = cart.Lines.Select(l => new OrderLine(l.Sku, l.Quantity, l.UnitPrice)).ToList();
-        var order = new Order
-        {
-            Id = Guid.CreateVersion7(),
-            CustomerId = cart.CustomerId,
-            ShipTo = cmd.ShipTo,
-            Lines = lines,
-            Total = lines.Sum(l => l.Quantity * l.UnitPrice),
-            PlacedAt = clock.GetUtcNow(),
-        };
-
-        db.Orders.Add(order);
-        db.Carts.Remove(cart);
-
-        // Staged in the outbox; commits with the order, sent after commit
-        await dispatcher.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, lines, order.Total), ct);
-
-        return new OrderReceipt(order.Id);
-    }
-}
-```
-
-A missing cart should be a 404, not a 500. A before hook runs inside the transaction before the handler and can stop the dispatch with a result the HTTP binding maps to ProblemDetails. The generator discovers it; there is nothing to register.
-
-```csharp
-public sealed class CartMustExist(ShopDb db) : IBeforeHandler<PlaceOrder>
-{
-    public async ValueTask<HookResult> BeforeAsync(PlaceOrder cmd, CancellationToken ct) =>
-        await db.Carts.AnyAsync(c => c.Id == cmd.CartId, ct)
-            ? HookResult.Continue
-            : HookResult.NotFound($"Cart {cmd.CartId}");
-}
-```
-
-## 6. Wire up Program.cs and map the endpoints
-
-```csharp
-// src/Shop.Api/Program.cs
-var builder = WebApplication.CreateBuilder(args);
-
-builder.AddServiceDefaults();                       // OpenTelemetry, health checks (Aspire)
-builder.AddNpgsqlDbContext<ShopDb>("shopdb");      // connection string from Aspire
-
-builder.Services.AddAuthentication().AddJwtBearer();
-builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("Catalog.Browse", p => p.RequireAssertion(_ => true))   // anyone
-    .AddPolicy("Orders.Place",   p => p.RequireAuthenticatedUser());
-
-builder.Services.AddSinew(o => o.UseEntityFrameworkCore<ShopDb>());
-
-var app = builder.Build();
-
-if (app.Environment.IsDevelopment())
-{
-    await using var scope = app.Services.CreateAsyncScope();
-    var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
-    await db.Database.EnsureCreatedAsync();
-    await ShopSeed.RunAsync(db);   // one product "LAMP-01" and one cart; your own code
-}
-
-app.MapDefaultEndpoints();
-app.MapQuery<GetProduct>("/products/{sku}");   // GET; {sku} binds to GetProduct.Sku
-app.MapCommand<PlaceOrder>("/orders");         // POST; JSON body binds to PlaceOrder
-
-app.Run();
-```
-
-Use EF Core migrations instead of `EnsureCreatedAsync` outside a demo. The framework tables are part of your model through `AddSinewTables()`, so they appear in your migrations.
-
-Now tell the framework where `OrderPlaced` goes. Start with the in-memory transport so you can run without a broker:
-
-```json
-// src/Shop.Api/appsettings.json
-{
-  "Sinew": {
-    "Transports": {
-      "events": { "Provider": "InMemory" }
-    },
-    "Routes": { "orders.*": "events" }
-  }
-}
-```
-
-At startup the host checks that every integration event and remote command has a route, and that each route's transport can do what the route needs (here, ordering by `OrderId`). If not, it refuses to start and names the route and the fix.
-
-## 7. Run it with Aspire
-
-Add the hosting packages to the AppHost:
-
-```bash
-cd src/Shop.AppHost
-dotnet add package Aspire.Hosting.PostgreSQL
-dotnet add package Sinew.Aspire
-cd ../..
-```
-
-```csharp
-// src/Shop.AppHost/AppHost.cs
-var builder = DistributedApplication.CreateBuilder(args);
-
-var shopdb = builder.AddPostgres("postgres").AddDatabase("shopdb");
-
-builder.AddProject<Projects.Shop_Api>("shop-api")
-    .WithReference(shopdb).WaitFor(shopdb)
-    .WithSinew();     // dev topology provisioning, telemetry to the dashboard
-
-builder.Build().Run();
-```
-
-Create a development token and run the AppHost:
-
-```bash
-dotnet user-jwts create --project src/Shop.Api      # prints a bearer token; copy it to TOKEN
-dotnet run --project src/Shop.AppHost
-```
-
-Open the Aspire dashboard link from the console, find the `shop-api` endpoint, then call it:
-
-```bash
-curl https://localhost:7101/products/LAMP-01
-
-curl -X POST https://localhost:7101/orders \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Idempotency-Key: 3f6d2a52-order-1" \
-  -H "Content-Type: application/json" \
-  -d '{"cartId":"0f8fad5b-d9cb-469f-a165-70867728950e","shipTo":{"line1":"1 George St","city":"Sydney","postalCode":"2000","country":"AU"}}'
-```
-
-The order call returns `200 OK` with `{"orderId":"..."}`. Run the same request again: you get the same receipt and no second order. Change the body and keep the key: you get `409 Conflict`. Call it with a cart ID that does not exist: you get a 404 ProblemDetails from the `CartMustExist` hook. In the dashboard's trace view, one trace covers the HTTP request, the dispatch pipeline, the commit and the in-memory delivery of `OrderPlaced`.
-
-## 8. Add Kafka and Azure Service Bus through configuration
-
-Now send `OrderPlaced` to Kafka and add a payment command that goes to a Service Bus queue. Feature code does not change for the first part; only configuration does.
-
-Add the transports to the API project and the containers to the AppHost:
-
-```bash
-dotnet add src/Shop.Api package Sinew.Transport.Kafka
-dotnet add src/Shop.Api package Sinew.Transport.AzureServiceBus
-dotnet add src/Shop.AppHost package Aspire.Hosting.Kafka
-dotnet add src/Shop.AppHost package Aspire.Hosting.Azure.ServiceBus
-```
-
-```csharp
-// src/Shop.AppHost/AppHost.cs
-var shopdb     = builder.AddPostgres("postgres").AddDatabase("shopdb");
-var kafka      = builder.AddKafka("kafka").WithKafkaUI();
-var serviceBus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
-serviceBus.AddServiceBusQueue("payments");     // the emulator reads its entities at startup
-
-builder.AddProject<Projects.Shop_Api>("shop-api")
-    .WithReference(shopdb).WaitFor(shopdb)
-    .WithReference(kafka).WaitFor(kafka)
-    .WithReference(serviceBus).WaitFor(serviceBus)
-    .WithSinew();
-```
-
-Replace the `Sinew` section in `appsettings.json`:
-
-```json
-{
-  "Sinew": {
-    "Transports": {
-      "events":   { "Provider": "Kafka",           "ConnectionStringName": "kafka" },
-      "commands": { "Provider": "AzureServiceBus", "ConnectionStringName": "servicebus" }
-    },
-    "Routes": {
-      "orders.*":   "events",
-      "payments.*": "commands"
-    }
-  }
-}
-```
-
-`OrderPlaced` now goes to the Kafka topic `orders` (one topic per message family), partitioned by `OrderId`. The same handler code runs; changing `"Provider"` was the whole change.
-
-Add the payment command. It has a stable name and no handler in this service, which makes it a **remote command**: `SendAsync` stages it in the outbox for the one service that owns it.
-
-```csharp
-// src/Shop.Api/Orders/AuthorizePayment.cs
-[Message("payments.authorize-payment", Version = 1)]
-public sealed record AuthorizePayment(Guid OrderId, decimal Amount) : ICommand;
-```
-
-In `PlaceOrderHandler`, after publishing `OrderPlaced`:
-
-```csharp
-await dispatcher.SendAsync(new AuthorizePayment(order.Id, order.Total), ct);
-```
-
-::: tip
-In the full e-commerce scenario the [checkout saga](/guide/sagas) sends `AuthorizePayment` after stock is reserved. Sending it from the handler keeps this walk-through short.
-:::
-
-Run the AppHost again and place an order. In Kafka UI you see one record on `orders` with the `OrderId` as key and CloudEvents headers (`ce_id`, `ce_type`, `ce_source`). The `payments` queue in the emulator holds one `AuthorizePayment` message. Both were written to the outbox in the same transaction as the order, and the relay sent them after commit. If Kafka is stopped when you place the order, the order still succeeds; the outbox rows wait and are sent when Kafka is back.
-
-::: warning
-The Service Bus emulator caps messages at 256 KB and has no Microsoft Entra ID support. Test claim-check and managed-identity paths against a real Service Bus namespace.
-:::
-
-## 9. Write a test
-
-`Sinew.Testing` runs the real pipeline (admission, access, validation, hooks, unit of work) with the in-memory transport and store, and records what was published and sent.
-
-```bash
-dotnet add tests/Shop.Tests package Sinew.Testing
-dotnet add tests/Shop.Tests package Microsoft.EntityFrameworkCore.InMemory
-```
-
-```csharp
-// tests/Shop.Tests/PlaceOrderTests.cs
-public sealed class PlaceOrderTests
-{
-    private static readonly Address ShipTo = new("1 George St", "Sydney", "2000", "AU");
-
-    [Fact]
-    public async Task Placing_an_order_publishes_OrderPlaced_and_requests_payment()
-    {
-        await using var host = await TestHost.StartAsync(s =>
-        {
-            s.AddDbContext<ShopDb>(o => o
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
-            s.AddSinew(o => o.UseEntityFrameworkCore<ShopDb>());
-        });
-
-        var customerId = Guid.NewGuid();
-        var cartId = Guid.NewGuid();
-        await using (var scope = host.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ShopDb>();
-            db.Carts.Add(new Cart
-            {
-                Id = cartId,
-                CustomerId = customerId,
-                Lines = [new CartLine { Sku = "LAMP-01", Quantity = 2, UnitPrice = 29.99m }],
-            });
-            await db.SaveChangesAsync();
-        }
-
-        var receipt = await host.SendAsync(new PlaceOrder(cartId, ShipTo), caller: TestCaller.User(customerId));
-
-        var placed = Assert.Single(host.Published<OrderPlaced>());
-        Assert.Equal(receipt.OrderId, placed.OrderId);
-        Assert.Equal(59.98m, placed.Total);
-
-        var payment = Assert.Single(host.Sent<AuthorizePayment>());
-        Assert.Equal(59.98m, payment.Amount);
-    }
-}
-```
-
-```bash
-dotnet test
-```
-
-The test host replaces the framework store and every transport with in-memory versions, so the test needs no Docker. For a handler-only unit test without a host, construct the handler with a `FakeDispatcher` and assert on `fake.Published` and `fake.Sent`. The [testing guide](/guide/testing) covers tracked activity, controlled time and stubbed transports.
-
-## 10. Inspect what you built
-
-Install the CLI as a local tool and ask it to explain a route:
-
-```bash
-dotnet new tool-manifest
-dotnet tool install Sinew.Tool
-dotnet sinew explain PlaceOrder
-# PlaceOrder (command -> OrderReceipt)
-#   Access     Orders.Place; callers User | Service
-#   Bindings   HTTP POST /orders
-#   Pipeline   Telemetry > Admission > Access > Rate limit > Validation >
-#              Resource authorization (none) > Behaviors (none) >
-#              Unit of work (idempotency receipt, outbox) > before: CartMustExist > PlaceOrderHandler
-#   Emits      OrderPlaced -> orders.* -> events (Kafka, topic orders, key OrderId)
-#              AuthorizePayment -> payments.* -> commands (AzureServiceBus, queue payments)
-```
-
-`dotnet sinew manifest` writes the same information as JSON. Commit it, and CI runs `dotnet sinew diff --base manifest.json` on every pull request: if someone widens `Orders.Place` to agents or makes a breaking change to `OrderPlaced`, the build fails until a code owner approves.
+Run them with `dotnet test`. For a handler-only unit test, construct the handler with a `FakeDispatcher` and assert on `Sent` and `Published`. The [testing guide](/guide/testing) covers the rest of `Sinew.Testing`.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Build error SNW0101 on `PlaceOrder` | Bound with `MapCommand` but no `[Access]` | Add `[Access(Policy = "...")]` |
-| Build error SNW0102 on `OrderPlaced` | Integration event without `[Message]` | Add a stable name and version |
-| Host refuses to start: no route for `orders.order-placed` | `Routes` has no matching pattern | Add `"orders.*": "events"` |
-| Host refuses to start: transport cannot order by `OrderId` | Ordered route on a transport or mode with no per-key ordering | Use Kafka consumer groups or Service Bus sessions, or shard the route; see [partitioning](/guide/messaging/partitioning) |
-| `POST /orders` returns 401 | Missing or expired development token | Run `dotnet user-jwts create` again |
-| Outbox rows not sent | Broker container not ready | Check the dashboard; rows wait in the outbox and are sent when the broker is reachable |
+| Build error SNW0001 on `PlaceOrder` | No handler, or the handler's result type differs from the command's | Add `ICommandHandler<PlaceOrder, OrderReceipt>` with the same result type |
+| Build error SNW0002 | Two handlers for one command or query | Remove one |
+| Dispatch fails with `no-caller-context` | The scope has no caller | Set one: `ICallerContextAccessor.Set(...)` |
+| Dispatch fails with `no-policy-evaluator` | `[Access(Policy = ...)]` and no `IAccessPolicyEvaluator` registered | Register one |
+| Dispatch fails with `caller-kind-not-allowed` | The caller's kind is not in `[Access(Callers = ...)]` | Allow the kind, or dispatch as another caller |
+
+## What is not available yet
+
+The first version of this walk-through went further: HTTP endpoints, an outbox, Kafka and Azure Service Bus, EF Core and Aspire. None of that exists in the code, so none of it is on this page's compiled path. The shape the design aims for is below. It is fenced as `text` on purpose: it is not code you can run.
+
+```text
+// Planned, not yet available: Sinew.AspNetCore
+app.MapQuery<GetProduct>("/products/{sku}");   // GET
+app.MapCommand<PlaceOrder>("/orders");         // POST, with ProblemDetails on failure
+
+// Planned, not yet available: Sinew.Messaging, transports, stores
+{ "Sinew": { "Transports": { "events": { "Provider": "Kafka" } }, "Routes": { "orders.*": "events" } } }
+```
+
+| Planned | Needs | Status |
+|---|---|---|
+| HTTP bindings, user callers from tokens | `Sinew.AspNetCore` | Not built |
+| Outbox, integration events, remote commands | `Sinew.Messaging`, a store | Not built |
+| Kafka, Azure Service Bus, in-memory transport | Transport packages | Not built |
+| EF Core unit of work, `[Transactional]`, `[Idempotent]` | `Sinew.Store.EntityFrameworkCore` | Not built |
+| Aspire hosting, `dotnet sinew explain` | `Sinew.Aspire`, `Sinew.Tool` | Not built |
+| Generated `AddSinew()` that needs no per-project call | Generator | Not built |
 
 ## Next steps
 
-- Consume `OrderPlaced` in an Inventory service: [handlers](/guide/handlers/) and [sending and publishing](/guide/messaging/sending-and-publishing).
-- Coordinate stock and payment with the [checkout saga](/guide/sagas).
-- Check that a customer can only order from their own cart with a resource authorizer: [access](/guide/security/access).
-- Add retries for the payment gateway: [error handling](/guide/handlers/error-handling).
+- Learn each handler interface: [handlers](/guide/handlers/).
+- Add timing, caching or checks around handlers: [middleware](/guide/handlers/middleware).
+- Reject bad input: [validation](/guide/handlers/validation).
+- React to things that happened: [events](/guide/handlers/events).
 - Learn the vocabulary: [concepts](/introduction/concepts).
 
 ## Related
