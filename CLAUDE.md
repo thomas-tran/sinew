@@ -47,6 +47,14 @@ Work like the owner of a library thousands of services will depend on.
 10. **Security.** No secrets or personal data in logs, exceptions or metrics. Validate at boundaries. No new dependency without checking its licence, maintenance and AOT story.
 11. **Small, reviewable changes.** One concern per pull request. Do not refactor unrelated code. Update the docs page that describes the behaviour in the same change.
 
+## Dependencies and licences
+
+- **No commercial or source-available licences, in any project (src, tests, benchmarks, samples, docs tooling).** Allowed: MIT, Apache-2.0, BSD, MPL-2.0 and similar OSI-approved licences. Forbidden: anything that needs a paid key or has a revenue threshold (for example MediatR 13 and later, MassTransit 9 and later, FluentAssertions 8 and later, AutoMapper 15 and later, Moq-style telemetry packages, Telerik, Syncfusion).
+- **Prefer Microsoft first-party packages** (`Microsoft.Extensions.*`, `System.*`, `Microsoft.Testing.*`, Azure SDK `Azure.*`, `Microsoft.Data.SqlClient`, `Microsoft.EntityFrameworkCore`, `Microsoft.DurableTask`, `Microsoft.Agents.*`, OpenTelemetry through `System.Diagnostics`). Add a third-party package only when no Microsoft package covers the need, and say why in the commit message.
+- Before adding a package, read its licence on nuget.org (the `license` field and the repository `LICENSE`), record the pinned version in `Directory.Packages.props`, and check it is maintained and AOT-friendly.
+- A comparison baseline must be an open-licensed version too (the benchmarks pin MediatR 12.5.0, the last Apache-2.0 release) and never ships in a package.
+- `dependency-review.yml` fails a pull request on a disallowed licence; do not weaken it.
+
 ## Documentation stays in step with the code
 
 Documentation that disagrees with the code misleads people and AI coding agents alike: an agent trusts a page that names an API, a package or a behavior, and builds on something that is not there. Microsoft describes this failure in [Do inconsistent docs hurt AI coding agents?](https://developer.microsoft.com/blog/do-inconsistent-docs-hurt-ai-coding-agents/). These rules prevent it.
