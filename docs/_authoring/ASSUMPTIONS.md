@@ -186,3 +186,21 @@ The reasoning and the options are in [ADR M1](../adr/M1-dispatcher-to-outbox.md)
 - **Route IDs.** A closed route is identified by the closed name (`Shop.Catalog.Create<Shop.Catalog.Product>`); the pipeline stage lists the open handler name. The `sinew.route` tag stays low cardinality because the set of closed types is fixed at build time.
 - **Cost of discovery.** The generator examines every generic name in the source of the project with a semantic query, skipping method names and unbound names syntactically. No build-time measurement was taken.
 - **Native AOT.** `samples/GenericHandlers` has a generic command family and a singleton generic handler and is published and run by the `native-aot` CI job. It was published and run on Windows (`win-x64`) here; the Linux job was not run.
+
+## Implementation, Azure Storage Queues transport (decisions taken while building; review against the design)
+
+The reasoning and the options are in [ADR M7](../adr/M7-azure-storage-queues.md). The decisions that differ from the design text or that the design left open:
+
+- **One binary frame, Base64 by the client.** The largest message is 49152 bytes of headers and payload, which is what `Capabilities.MaxMessageBytes` declares. The design's size row says 64 KB; that is the Base64 text. The claim-check threshold must leave room for headers.
+- **Reject deletes.** Storage Queues has no dead-letter queue and no poison queue was invented. Until the quarantine store (0.3) exists, a rejected message's content is gone from the broker. The design says the framework records the rejection; today that is a log line and a counter.
+- **Messages never expire in the queue.** The service default of 7 days is switched off. The envelope's own expiry is enforced by the consumer.
+- **A message that is not a Sinew frame is hidden for an hour, not deleted.** A new option, `UndecodableMessageDelay`.
+- **Ordering keys are carried, not enforced.** Only descriptors with `Ordered` set are refused. The relay never sets `Ordered`, and the contract registration sets keys on messages, so a keyed contract is not refused today. The consumer host must mark such routes ordered.
+- **`RouteDescriptor.Shards` above 1 is accepted** because the relay sets it to the outbox shard count on every route.
+- **A too-distant delivery time fails at send, not at startup**, because it is data. The adapter declares `MaxDelay` for the host to check.
+- **Queue names are validated, never rewritten**, with an optional prefix and an explicit map.
+- **The public constructor takes a client factory**, not a `QueueServiceClient`, because the adapter must set Base64 message encoding on the client options and cannot inspect a finished client.
+- **The adapter emits `sinew.consumer.lease.lost` itself**, without the `route` tag, because it is the only place that knows the lease was lost. The consumer host may add the tag later.
+- **A send is one request per message.** Throughput not measured.
+- **Test image flags.** Azurite runs with `--skipApiVersionCheck` because the SDK's service version is newer than the emulator's.
+- **Not verified:** any real storage account (limits, throttling, error codes), Entra ID, throughput, cost, Native AOT and trimming of `Azure.Storage.Queues`.

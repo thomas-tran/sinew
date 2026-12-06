@@ -183,9 +183,11 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await release.Task;
             return SettlementDecision.Complete;
         });
-        var other = await competitor.ListenAsync(queue);
         await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
         await slow.NextAsync();
+
+        // The competitor starts only now: started earlier it could win the first receive and the test would wait for nothing.
+        var other = await competitor.ListenAsync(queue);
 
         // 2.5 visibility timeouts pass while the handler is still running.
         var stolen = await other.ReceivesWithinAsync(TimeSpan.FromSeconds(5));

@@ -17,8 +17,8 @@ export function defaultPages(root = docsRoot) {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => join(root, 'guide', 'handlers', name))
-  // The publishing page is written only from compiled samples; the other messaging pages still carry planned designs.
-  return [join(root, 'introduction', 'getting-started.md'), ...handlers, join(root, 'guide', 'messaging', 'publishing-integration-events.md')]
+  // The publishing and Storage Queues pages are written only from compiled samples; the other messaging and transport pages still carry planned designs.
+  return [join(root, 'introduction', 'getting-started.md'), ...handlers, join(root, 'guide', 'messaging', 'publishing-integration-events.md'), join(root, 'guide', 'transports', 'azure-storage-queues.md')]
 }
 
 // The same marker shapes VitePress accepts for a region name.

@@ -126,6 +126,7 @@ From this repository's tests and a local benchmark on one machine (Intel Core i7
 | `Sinew.Messaging` | Outbox, relay, inbox consumer, sagas, `AddSinewMessaging` |
 | `Sinew.Store.PostgreSql` | PostgreSQL message store |
 | `Sinew.Transport.InMemory` | In-process transport for development and tests |
+| `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI for the route manifest |
 

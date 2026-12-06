@@ -138,6 +138,38 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
 | Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6); EF Core |
 
+## Azure Storage Queues transport (M7)
+
+`Sinew.Transport.AzureStorageQueues` sends and receives through Azure Storage Queues. Decisions, limits and what is not verified: [ADR M7](../adr/M7-azure-storage-queues.md). Guide: [Azure Storage Queues](../guide/transports/azure-storage-queues.md).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Package | `Sinew.Transport.AzureStorageQueues`: `AzureStorageQueuesTransport`, `AzureStorageQueuesOptions`, `UseAzureStorageQueues` (connection string, or a client factory) |
+| Send | One put per message in order; binary frame of at most 49152 bytes (64 KiB after Base64); native delay up to 7 days; no queue expiry; oversize and over-cap delay fail with the prefix rule (`SendBatchException`) |
+| Receive | Polling with backoff, `MaxInFlight` slots, visibility timeout, lease renewal, dequeue count as delivery count, complete = delete, retry = visibility, reject = delete, graceful stop |
+| Capabilities | Declared through the existing `TransportCapabilities`: no ordering, no native deduplication, no dead-letter queue, native delay to 7 days, lease renewal, 48 KiB |
+| Startup refusal | Ordered route or subscription, topics, consumer modes other than competing, invalid queue names, inconsistent options |
+| Sample | `samples/StorageQueuesShop` (in-memory outbox, Azurite or a storage account), run by `OutboxRelayEndToEndTests` |
+| Metric | `sinew.consumer.lease.lost`, tags `messaging.system`, `messaging.destination.name` |
+
+### Not built
+
+- Claim check, so an outbox row whose message exceeds 48 KiB blocks its shard until it exists.
+- A poison queue. A rejected message is deleted; the database quarantine (0.3) is the planned record.
+- Marking routes ordered from contracts that declare an ordering key (consumer host). Until then a keyed contract on this transport has no order and nothing refuses it.
+- Any run against a real storage account, Entra ID authentication, throughput and cost figures, Native AOT publish.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with Azurite 3.38.0)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings, 0 errors |
+| Tests of this package, per target framework | 81 per target framework: 40 unit (no Docker), 8 conformance, 27 specific, 6 end-to-end. Passed twice in a row on `net10.0` and `net11.0`. The whole solution passed except one test of this package that raced its own competing receiver on its first run; fixed by starting the competitor after the first delivery |
+| Conformance kit CK-T01 to CK-T05 | Passes against Azurite (8 cases) |
+| Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT; claim check |
+
 ### Repository caveat
 
 The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.
