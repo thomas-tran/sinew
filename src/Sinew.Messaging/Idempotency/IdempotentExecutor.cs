@@ -103,6 +103,7 @@ public sealed class IdempotentExecutor
         ArgumentNullException.ThrowIfNull(work);
         var retention = window ?? _options.DefaultWindow;
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        _transactions.ThrowIfNoStore();
         var receipt = new ReceiptKey(_caller.Current.Tenant, scope, key);
 
         var result = _transactions.Current is { } joined

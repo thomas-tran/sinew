@@ -24,7 +24,14 @@ internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer
             // The workload identity is the consumer, never the originating user: the envelope user is for audit and not an access input.
             services.GetRequiredService<ICallerContextAccessor>().Set(
                 CallerContext.Create(CallerKind.Workload, "consumer", serviceId: "consumer:" + consumer, tenant: context.Header.Tenant));
-            using var transaction = services.GetRequiredService<StoreTransactionAccessor>().Use(context.Transaction);
+            var accessor = services.GetRequiredService<StoreTransactionAccessor>();
+
+            // A store-less consumer has no transaction to make current. Marking the scope makes a handler that publishes, schedules or
+            // runs idempotent work fail with a clear error, where ScopeTransactions would otherwise open a transaction of its own and
+            // quietly give the consumer the store it was configured not to have.
+            using var binding = context.HasTransaction
+                ? accessor.Use(context.Transaction)
+                : accessor.UseNoStore($"Consumer '{consumer}' is store-less (UseMessageStore is false), so a handler cannot publish, schedule or run idempotent work: each needs a store transaction. Set UseMessageStore to true for this subscription.");
             await services.GetRequiredService<ILocalEventDelivery>().DeliverAsync((IEvent)message, ct).ConfigureAwait(false);
         }
     }
