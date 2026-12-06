@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -68,6 +70,10 @@ internal sealed class ShopApp : IAsyncDisposable
         await app.StartAsync();
         return new ShopApp(app, time, handshake);
     }
+
+    /// <summary>The endpoint that was mapped with this route pattern.</summary>
+    public RouteEndpoint Endpoint(string pattern) =>
+        _app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().Single(e => e.RoutePattern.RawText == pattern);
 
     public Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? claims = null, object? body = null)
     {
