@@ -33,6 +33,7 @@
     <Project Path="samples/DocSamples/DocSamples.csproj" />
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
+    <Project Path="samples/OutboxShop/OutboxShop.csproj" />
     <Project Path="samples/ShopApi/ShopApi.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">

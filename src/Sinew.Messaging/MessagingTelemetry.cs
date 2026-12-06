@@ -9,6 +9,7 @@ internal sealed class MessagingTelemetry
 {
     public const string MeterName = "Sinew";
 
+    private readonly Counter<long> _staged;
     private readonly Counter<long> _relaySent;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _duplicates;
@@ -25,6 +26,7 @@ internal sealed class MessagingTelemetry
     {
         // Without a factory the meter lives as long as the process, like any static meter.
         var meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
+        _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
@@ -37,6 +39,9 @@ internal sealed class MessagingTelemetry
         _sagaLate = meter.CreateCounter<long>("sinew.saga.late_messages", "{message}", "Messages handled on a completed saga's tombstone.");
         _sagaNotFound = meter.CreateCounter<long>("sinew.saga.not_found", "{message}", "Messages that found no saga instance, per result.");
     }
+
+    public void Staged(string staging) =>
+        _staged.Add(1, new KeyValuePair<string, object?>("sinew.staging", staging));
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));

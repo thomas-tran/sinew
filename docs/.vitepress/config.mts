@@ -82,6 +82,7 @@ function guideSidebar() {
         { text: 'Outbox and relay', link: '/guide/messaging/outbox-and-relay' },
         { text: 'Consumer and inbox', link: '/guide/messaging/consumer-and-inbox' },
         { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
+        { text: 'Publishing integration events', link: '/guide/messaging/publishing-integration-events' },
         { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },
         { text: 'Routing', link: '/guide/messaging/routing' },
         { text: 'Topics and broadcast', link: '/guide/messaging/topics-and-broadcast' },

@@ -2,7 +2,7 @@
 
 The outbox makes "save the order and tell other services" atomic. A message is written to a table in the same database transaction as your business data. A relay then sends committed rows to the transport. If the transaction rolls back, nothing is sent; if the relay or the broker fails, the row stays and is sent again.
 
-Design background is in [relay](/design/relay) and [message store schema](/design/message-store-schema).
+To publish from your handlers instead of staging by hand, see [publishing integration events](/guide/messaging/publishing-integration-events): `PublishAsync` stages the event in the transaction you make current for the scope. Design background is in [relay](/design/relay) and [message store schema](/design/message-store-schema).
 
 ## Stage a message
 

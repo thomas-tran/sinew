@@ -37,6 +37,7 @@
     <InternalsVisibleTo Include="Sinew.Tool.Tests" />
     <InternalsVisibleTo Include="Sinew.Tests" />
     <InternalsVisibleTo Include="Sinew.Compat.MediatR" />
+    <InternalsVisibleTo Include="Sinew.Messaging" />
   </ItemGroup>
 
 </Project>

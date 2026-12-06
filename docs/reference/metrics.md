@@ -193,6 +193,7 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 
 | Metric | Type | Unit | Attributes | Emitted by |
 |---|---|---|---|---|
+| `sinew.outbox.publish` | Counter | {message} | `sinew.staging` (`transaction`, `own-transaction`) | [Publishing integration events](/guide/messaging/publishing-integration-events). Counted when `PublishAsync` stages the event, so a transaction that later rolls back still counted its events. The designed `sinew.outbox.staged` (committed rows, tag `route`) is not emitted |
 | `sinew.relay.sent` | Counter | {message} | `sinew.shard` | [Outbox relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | {lease} | `sinew.shard` | Outbox relay |
 | `sinew.duplicates` | Counter | {message} | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | [Consumer](/guide/messaging/consumer-and-inbox), saga runtime |
