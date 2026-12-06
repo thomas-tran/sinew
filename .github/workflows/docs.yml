@@ -3,9 +3,9 @@ name: Docs
 on:
   push:
     branches: [main, develop]
-    paths: [docs/**, .github/workflows/docs.yml]
+    paths: [docs/**, samples/**, tests/DocSamples.Tests/**, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, .github/workflows/docs.yml]
+    paths: [docs/**, samples/**, tests/DocSamples.Tests/**, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,8 @@ jobs:
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - run: npm --prefix docs ci
+      - run: node --test docs/scripts/check-samples.test.mjs
+      - run: node docs/scripts/check-samples.mjs
       - run: npm --prefix docs run build
         env:
           DOCS_BASE: /sinew/
