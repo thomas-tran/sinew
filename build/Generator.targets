@@ -1,0 +1,16 @@
+<Project>
+
+  <!--
+    Packs the source generator into analyzers/dotnet/cs of the importing package, so consumers get it with one package
+    reference and need no analyzer reference of their own. The generator project is built first but not referenced: its
+    assembly runs inside the compiler, never in the application.
+    Import this from the package that carries the generator.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\Sinew.Generators.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\bin\$(Configuration)\netstandard2.0\Sinew.Generators.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+
+</Project>

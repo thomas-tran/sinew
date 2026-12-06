@@ -1,0 +1,44 @@
+name: Build and test
+
+# Reusable: restore, build and test the solution on one runner OS. ci.yml calls it once per OS.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: Runner label, for example ubuntu-latest or windows-latest.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: ${{ inputs.os }}
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # MinVer reads tags
+      - uses: ./.github/actions/setup
+      - run: dotnet restore Sinew.slnx
+      - run: dotnet build Sinew.slnx -c Release --no-restore
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet test --solution Sinew.slnx -c Release --no-build --coverage --coverage-output-format cobertura --results-directory artifacts/test-results 2>&1 | tee test-output.log
+      # Job logs need a sign-in to read; annotations do not, so the first failing lines are repeated as annotations.
+      - name: Report failures
+        if: failure()
+        shell: bash
+        run: |
+          # One annotation with the first lines of each failure. Colour codes are removed and % is escaped; newlines become %0A.
+          msg=$(perl -pe 's/\e\[[0-9;]*m//g; s/%/%25/g' test-output.log \
+            | grep -E '^\s*(failed |.*Assert|.*Exception|.*Expected|.*Actual|.*error)' | head -30 | perl -pe 's/\n/%0A/')
+          echo "::error title=Test failures::$msg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results-${{ inputs.os }}
+          path: artifacts/test-results

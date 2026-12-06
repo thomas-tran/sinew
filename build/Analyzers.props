@@ -1,0 +1,16 @@
+<Project>
+
+  <!--
+    Code analysis strictness for every project in the repository. A warning is a build failure, so a new analyzer
+    finding or a new nullable warning is fixed when it appears, never accumulated. Individual projects may add a
+    <NoWarn> with a comment that says why (for example CA1716 for the documented API names Next and Set).
+  -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+</Project>
