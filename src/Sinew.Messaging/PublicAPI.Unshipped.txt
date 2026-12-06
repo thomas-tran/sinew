@@ -43,6 +43,39 @@ Sinew.Messaging.ContractKey.ContractKey(string! Name, int Version) -> void
 Sinew.Messaging.ContractKey.DataSchema.get -> string!
 Sinew.Messaging.ContractKey.Deconstruct(out string! Name, out int Version) -> void
 Sinew.Messaging.ContractKey.Equals(Sinew.Messaging.ContractKey other) -> bool
+Sinew.Messaging.IMessageKeyProvider
+Sinew.Messaging.IMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.IMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
+Sinew.Messaging.MessageKey
+static Sinew.Messaging.MessageKey.Generate(string! id) -> Sinew.Messaging.MessageKey!
+Sinew.Messaging.MessageKey.Id.get -> string!
+static Sinew.Messaging.MessageKey.IsValidId(string? id) -> bool
+const Sinew.Messaging.MessageKey.MaxIdLength = 64 -> int
+Sinew.Messaging.MessageKey.MessageKey(string! id, System.ReadOnlySpan<byte> material) -> void
+const Sinew.Messaging.MessageKey.SizeInBytes = 32 -> int
+override Sinew.Messaging.MessageKey.ToString() -> string!
+Sinew.Messaging.PayloadEncryption
+Sinew.Messaging.PayloadEncryption.<Clone>$() -> Sinew.Messaging.PayloadEncryption!
+const Sinew.Messaging.PayloadEncryption.AesGcm256 = "A256GCM" -> string!
+Sinew.Messaging.PayloadEncryption.Algorithm.get -> string!
+Sinew.Messaging.PayloadEncryption.Algorithm.init -> void
+const Sinew.Messaging.PayloadEncryption.CurrentVersion = 1 -> int
+Sinew.Messaging.PayloadEncryption.Deconstruct(out string! KeyId, out string! Algorithm, out int Version) -> void
+Sinew.Messaging.PayloadEncryption.Equals(Sinew.Messaging.PayloadEncryption? other) -> bool
+override Sinew.Messaging.PayloadEncryption.Equals(object? obj) -> bool
+override Sinew.Messaging.PayloadEncryption.GetHashCode() -> int
+Sinew.Messaging.PayloadEncryption.KeyId.get -> string!
+Sinew.Messaging.PayloadEncryption.KeyId.init -> void
+Sinew.Messaging.PayloadEncryption.PayloadEncryption(string! KeyId, string! Algorithm, int Version) -> void
+override Sinew.Messaging.PayloadEncryption.ToString() -> string!
+Sinew.Messaging.PayloadEncryption.Version.get -> int
+Sinew.Messaging.PayloadEncryption.Version.init -> void
+static Sinew.Messaging.PayloadEncryption.operator !=(Sinew.Messaging.PayloadEncryption? left, Sinew.Messaging.PayloadEncryption? right) -> bool
+static Sinew.Messaging.PayloadEncryption.operator ==(Sinew.Messaging.PayloadEncryption? left, Sinew.Messaging.PayloadEncryption? right) -> bool
+Sinew.Messaging.StaticMessageKeyProvider
+Sinew.Messaging.StaticMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.StaticMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
+Sinew.Messaging.StaticMessageKeyProvider.StaticMessageKeyProvider(Sinew.Messaging.MessageKey! current, System.Collections.Generic.IEnumerable<Sinew.Messaging.MessageKey!>? retired = null) -> void
 ~override Sinew.Messaging.ContractKey.Equals(object obj) -> bool
 override Sinew.Messaging.ContractKey.GetHashCode() -> int
 Sinew.Messaging.ContractKey.Name.get -> string!
