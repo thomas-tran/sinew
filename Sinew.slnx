@@ -13,6 +13,7 @@
     <Project Path="src/Sinew/Sinew.csproj" />
     <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
     <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureStorageQueues/Sinew.Transport.AzureStorageQueues.csproj" />
     <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -26,6 +27,7 @@
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
     <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
     <Project Path="tests/Sinew.Validation.Tests/Sinew.Validation.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureStorageQueues.Tests/Sinew.Transport.AzureStorageQueues.Tests.csproj" />
     <Project Path="tests/Sinew.Transport.InMemory.Tests/Sinew.Transport.InMemory.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
   </Folder>

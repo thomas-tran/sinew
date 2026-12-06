@@ -26,6 +26,8 @@
     <!-- Npgsql (PostgreSQL licence): no Microsoft PostgreSQL driver exists. 10.0.x for net10.0, 11.x for net11.0, as for Microsoft.Extensions.*. -->
     <PackageVersion Include="Npgsql" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Npgsql" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <!-- Azure.Storage.Queues (Microsoft, MIT): the first-party Storage Queues client. Needed by Sinew.Transport.AzureStorageQueues; no other package covers the service. -->
+    <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
@@ -48,6 +50,8 @@
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <!-- Testcontainers (MIT; transitive Docker.DotNet.Enhanced, SSH.NET, SharpZipLib are MIT) starts the PostgreSQL container for integration tests. Tests only. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- Testcontainers.Azurite (MIT, same release train as Testcontainers.PostgreSql) starts the Azurite storage emulator for the Storage Queues tests. Tests only. -->
+    <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
