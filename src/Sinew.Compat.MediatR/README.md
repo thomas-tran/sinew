@@ -32,6 +32,7 @@ Every project that contains handlers gets the generator through the `Sinew` pack
 | `ISender`, `IPublisher`, `IMediator` | `IDispatcher`. Scoped, and the scope must have a caller (Sinew fails closed) |
 | `IPipelineBehavior<,>`, `RequestHandlerDelegate<T>` | One Sinew behavior, `MediatRPipeline<,>`, runs the registered chain: first registered is outermost |
 | `AddBehavior`, `AddOpenBehavior` | Registered as open generics in the container, in call order |
+| Generic handlers (`IRequestHandler<Create<T>, R>`, `INotificationHandler<T> where T : ...`) | Closed by the generator over the closed request and notification types written in the project; see the limits under "Differences" |
 | `NotificationPublisherType` | `ForeachAwaitPublisher` is Sinew's sequential strategy, `TaskWhenAllPublisher` the parallel one |
 
 ## Not provided in stage 1
@@ -42,7 +43,6 @@ Each item below has no public member in this package, so code that uses it fails
 - **Streaming.** `IStreamRequest<T>`, `IStreamRequestHandler<,>`, `IStreamPipelineBehavior<,>`, `CreateStream`. Sinew stage 1 has no stream queries.
 - **Processors and exception handling.** `IRequestPreProcessor<>`, `IRequestPostProcessor<,>`, `IRequestExceptionHandler<,,>`, `IRequestExceptionAction<,>` and their `Add...` configuration calls. Use a behavior, or the native `IBeforeHandler<>` and `IAfterHandler<,>` hooks.
 - **Custom notification publishers.** `INotificationPublisher`, `NotificationHandlerExecutor` and `NotificationPublisher`. `NotificationPublisherType` accepts only the two built-in publishers and throws for anything else.
-- **Open-generic handlers.** A generic handler class is a build error (SNW0003): the generator names concrete types only.
 - **MediatR registration and licensing members.** `AddMediatR`, `RegisterServicesFromAssembly*`, `LicenseKey`, `AutoRegisterRequestProcessors`, `TypeEvaluator`, `RequestExceptionActionProcessorStrategy`. Remove the calls; the first is replaced by `UseMediatRCompatibility`.
 - **`MediatR.Contracts` as a separate package** for netstandard2.0 contract projects. Use `Sinew.Abstractions` there.
 
@@ -55,7 +55,8 @@ Each item below has no public member in this package, so code that uses it fails
 - **Behavior generic constraints** are honoured by the container: `where TRequest : IRequest<TResponse>`, a marker interface or `notnull` all work, and a request that does not satisfy the constraint skips the behavior.
 - **`RequestHandlerDelegate<T>` takes an optional token** (the MediatR 13 shape), so `next()` and `next(ct)` both compile. Code that builds a delegate by hand with a parameterless lambda (usually a behavior unit test written for 12.5.0) needs `_ =>`. With the recommended analyzers enabled, `next()` in a method that has a token raises CA2016; the call is still correct because the caller token is passed on.
 - **Types.** `IRequest<T>` is invariant (MediatR declares it covariant). `MediatR.Unit` and `Sinew.Unit` are different types: a file that imports both namespaces must alias one.
-- **`MediatRServiceConfiguration.Lifetime`** is accepted and ignored. Handlers are scoped, registered by the generated module.
+- **`MediatRServiceConfiguration.Lifetime`** is accepted and ignored. Handlers are scoped by default; put `[HandlerLifetime(HandlerLifetime.Singleton)]` or `Transient` on a handler class to change one handler. MediatR registers handlers as transient by default, so a handler that kept state in a field now shares it for the life of the scope unless it is marked transient.
+- **Generic handlers are closed at build time, not when a request is sent.** A generic handler gets a route for each closed request type whose name is written in the project, such as a `Create<Product>` return type or `new Create<Product>(...)`. A closed type that is only produced by type inference, or written in another project, has no route and the dispatch fails with `route-not-found`. A generic handler for a bare `TRequest` is a build error (SNW0007); a bare `T` is accepted only for notification handlers, which must be constrained. A generic handler that no closed request uses is reported (SNW0008).
 - **Not AOT-compatible.** Behaviors are open generics closed by the container at run time. The native Sinew packages stay AOT-compatible; this package is the exception, and `IsAotCompatible` is off for it.
 
 ## How it works

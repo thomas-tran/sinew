@@ -36,9 +36,9 @@ Nothing else in messaging can be called finished until these exist.
 | # | Work item | Why here | Depends on |
 |---|---|---|---|
 | 1.1 | **Durable local queues** (in-process, backed by the store) | Wolverine's main in-process selling point; a lightweight-profile feature that needs no broker | 0.2 |
-| 1.2 | **Handler lifetimes** (singleton, scoped, transient) | Low effort, and it affects the performance claim. Scoped-only is a limit Mediator and DispatchR do not share | none; can start now |
+| 1.2 | **Handler lifetimes** (singleton, scoped, transient). Built: `[HandlerLifetime]`, SNW0005, SNW0006, SNW0009 | Low effort, and it affects the performance claim. Scoped-only is a limit Mediator and DispatchR do not share | none; can start now |
 | 1.3 | **Extension points**: custom publish strategy, routing conventions | Without them, teams with unusual rules cannot adopt. If rejected, record as a non-goal in an ADR | 0.1 |
-| 1.4 | **Open-generic handlers** (SNW0003 today) | MediatR migration blocker; the compat page currently over-promises | none; generator work |
+| 1.4 | **Open-generic handlers**. Built for closed message types written in the project; SNW0007, SNW0008 | MediatR migration blocker; the compat page currently over-promises | none; generator work |
 | 1.5 | **MediatR compatibility gaps**: `Send(object)`, stream requests, processors, exception handlers | Migration is the main adoption path for existing teams | 1.4 |
 
 ## Tier 2: the three requested features
