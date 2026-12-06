@@ -105,3 +105,6 @@ Sinew.HandlerLifetime.Transient = 2 -> Sinew.HandlerLifetime
 Sinew.HandlerLifetimeAttribute
 Sinew.HandlerLifetimeAttribute.HandlerLifetimeAttribute(Sinew.HandlerLifetime lifetime) -> void
 Sinew.HandlerLifetimeAttribute.Lifetime.get -> Sinew.HandlerLifetime
+Sinew.BusinessKeyAttribute.Name.get -> string?
+Sinew.BusinessKeyAttribute
+Sinew.BusinessKeyAttribute.BusinessKeyAttribute(string? name = null) -> void

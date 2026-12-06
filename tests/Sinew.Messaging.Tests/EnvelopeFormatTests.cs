@@ -114,15 +114,15 @@ public class EnvelopeFormatTests
     }
 
     [Fact]
-    public void TryRead_when_id_is_not_a_guid_fails()
+    public void TryRead_accepts_an_id_that_is_not_a_guid()
     {
         var json = Encoding.UTF8.GetString(EnvelopeFormat.Write(Samples.MinimalHeader()))
-            .Replace("0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d", "not-a-guid", StringComparison.Ordinal);
+            .Replace("0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d", "ORD-2026/12-1", StringComparison.Ordinal);
 
-        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out _, out var error);
+        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out var parsed, out var error);
 
-        Assert.False(ok);
-        Assert.Contains("id", error, StringComparison.Ordinal);
+        Assert.True(ok, error);
+        Assert.Equal("ORD-2026/12-1", parsed?.Id);
     }
 
     [Fact]

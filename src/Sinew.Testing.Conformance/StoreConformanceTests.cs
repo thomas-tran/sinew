@@ -80,7 +80,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S01_uncommitted_transaction_leaves_nothing_behind()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var inbox = new InboxEntry(null, "inventory", Guid.CreateVersion7(), [1]);
+        var inbox = new InboxEntry(null, "inventory", NewId(), [1]);
         var saga = Saga("order-1");
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
@@ -102,7 +102,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S02_claim_returns_rows_of_one_shard_in_staging_order()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var ids = new List<Guid>();
+        var ids = new List<string>();
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
             for (var i = 0; i < 5; i++)
@@ -213,7 +213,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S02_concurrent_claimers_never_claim_the_same_row()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var expected = new HashSet<Guid>();
+        var expected = new HashSet<string>();
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
             for (var i = 0; i < 120; i++)
@@ -228,7 +228,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
 
         var claimers = Enumerable.Range(0, 8).Select(n => Task.Run(async () =>
         {
-            var mine = new List<Guid>();
+            var mine = new List<string>();
             while (true)
             {
                 var batch = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-" + n, 1, 7, TimeSpan.FromMinutes(5)), guard.Token);
@@ -353,7 +353,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         await Commit(async tx =>
         {
             claimedCancel = await tx.CancelStagedAsync(message.MessageId, null, guard.Token);
-            unknownCancel = await tx.CancelStagedAsync(Guid.NewGuid(), null, guard.Token);
+            unknownCancel = await tx.CancelStagedAsync(NewId(), null, guard.Token);
         }, guard.Token);
 
         Assert.False(claimedCancel);
@@ -429,7 +429,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S05_concurrent_duplicates_record_once()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var entry = new InboxEntry("t1", "inventory", Guid.CreateVersion7(), [1, 2, 3]);
+        var entry = new InboxEntry("t1", "inventory", NewId(), [1, 2, 3]);
 
         var outcomes = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(async () =>
         {
@@ -449,7 +449,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S05_rolled_back_record_does_not_count_as_a_duplicate()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var entry = new InboxEntry(null, "inventory", Guid.CreateVersion7(), [1]);
+        var entry = new InboxEntry(null, "inventory", NewId(), [1]);
         await using (var first = await Store.BeginTransactionAsync(guard.Token))
         {
             await first.RecordInboxAsync(entry, guard.Token);
@@ -466,7 +466,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S06_same_id_with_a_different_payload_is_an_id_conflict()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var id = Guid.CreateVersion7();
+        var id = NewId();
         await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
         InboxOutcome same = default;
         InboxOutcome different = default;
@@ -487,7 +487,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task Inbox_is_scoped_by_consumer_and_tenant()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var id = Guid.CreateVersion7();
+        var id = NewId();
         await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry("t1", "inventory", id, [1]), guard.Token), guard.Token);
         InboxOutcome otherConsumer = default;
         InboxOutcome otherTenant = default;
@@ -559,13 +559,91 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Assert.Equal(1, (await check.LoadSagaAsync(saga.Key, guard.Token))!.Version);
     }
 
+    /// <summary>
+    /// Message IDs are opaque strings of up to 128 characters, compared exactly: a store keeps them unchanged in the outbox, the inbox and
+    /// the saga record, and treats IDs that differ only by case as different IDs.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S20_string_message_ids_round_trip_exactly_and_are_case_sensitive()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var ids = new[] { "ORD-2026/12#05:ä-1", "order-1", "ORDER-1", new string('x', 128), "日本-1", "with space" };
+        var messages = ids.Select((id, i) => Message(shard: 0, id: id)).ToArray();
+        await Commit(async tx =>
+        {
+            foreach (var message in messages)
+            {
+                await tx.StageAsync(message, guard.Token);
+            }
+
+            foreach (var id in ids)
+            {
+                Assert.Equal(InboxOutcome.Recorded, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token));
+            }
+        }, guard.Token);
+        await Commit(tx => tx.InsertSagaAsync(Saga("order-1") with { RecentMessageIds = ids, TimeoutId = ids[0] }, guard.Token), guard.Token);
+
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 100, TimeSpan.FromSeconds(30)), guard.Token);
+        var marked = await Store.MarkSentAsync(ids, 1, guard.Token);
+        await using var check = await Store.BeginTransactionAsync(guard.Token);
+        var duplicate = await check.RecordInboxAsync(new InboxEntry(null, "inventory", "ORDER-1", [1]), guard.Token);
+        var saga = await check.LoadSagaAsync(new SagaKey(null, "checkout", "order-1"), guard.Token);
+
+        Assert.Equal(ids, claimed.Select(c => c.Message.MessageId));
+        Assert.Equal(ids.Length, marked);
+        Assert.Equal(InboxOutcome.Duplicate, duplicate);
+        Assert.Equal(ids, saga!.RecentMessageIds);
+        Assert.Equal(ids[0], saga.TimeoutId);
+    }
+
+    /// <summary>A staged message is cancelled by its exact ID: another ID that differs only by case is not touched.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S20_cancel_uses_the_exact_string_id()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Commit(async tx =>
+        {
+            await tx.StageAsync(Message(shard: 0, id: "Order-1"), guard.Token);
+            await tx.StageAsync(Message(shard: 0, id: "order-1"), guard.Token);
+        }, guard.Token);
+        var cancelled = false;
+
+        await Commit(async tx => cancelled = await tx.CancelStagedAsync("order-1", null, guard.Token), guard.Token);
+
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+        Assert.True(cancelled);
+        Assert.Equal("Order-1", Assert.Single(claimed).Message.MessageId);
+    }
+
+    /// <summary>
+    /// A message ID is unique in its tenant. A second message with the same ID fails at stage or commit and leaves one row; the same ID in
+    /// another tenant is a different message. A caller that derives IDs from the business will meet this on a retry.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S21_a_message_id_is_unique_within_its_tenant()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1"), guard.Token), guard.Token);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1"), guard.Token), guard.Token));
+        await Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1") with { Tenant = "seller-2" }, guard.Token), guard.Token);
+
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+        Assert.Equal(2, claimed.Count);
+        Assert.Equal(["ORD-1", "ORD-1"], claimed.Select(c => c.Message.MessageId));
+        Assert.Equal([null, "seller-2"], claimed.Select(c => c.Message.Tenant).OrderBy(t => t, StringComparer.Ordinal));
+    }
+
     /// <summary>CK-S10: a completed saga stays loadable with its state and recent message IDs intact until it is purged.</summary>
     /// <returns>A task.</returns>
     [Fact]
     public async Task CK_S10_completed_saga_is_a_tombstone_until_purged()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var recent = new[] { Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7() };
+        var recent = new[] { NewId(), NewId(), NewId() };
         var saga = Saga("order-1");
         await Commit(tx => tx.InsertSagaAsync(saga, guard.Token), guard.Token);
         var completed = saga with
@@ -575,7 +653,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
             RecentMessageIds = recent,
             CompletedAt = Time.GetUtcNow(),
             PurgeAfter = Time.GetUtcNow().AddDays(7),
-            TimeoutId = Guid.CreateVersion7(),
+            TimeoutId = NewId(),
             TimeoutGeneration = 3,
         };
         await Commit(tx => tx.UpdateSagaAsync(completed, 0, guard.Token), guard.Token);
@@ -658,6 +736,8 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Assert.Equal(1, otherResource!.FencingToken);
     }
 
+    private string NewId() => Guid.CreateVersion7(Time.GetUtcNow()).ToString("D");
+
     private async Task Commit(Func<IStoreTransaction, ValueTask> work, CancellationToken ct)
     {
         await using var tx = await Store.BeginTransactionAsync(ct);
@@ -665,9 +745,9 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         await tx.CommitAsync(ct);
     }
 
-    private OutboxMessage Message(int shard, byte[]? payload = null) => new()
+    private OutboxMessage Message(int shard, byte[]? payload = null, string? id = null) => new()
     {
-        MessageId = Guid.CreateVersion7(Time.GetUtcNow()),
+        MessageId = id ?? NewId(),
         MessageType = "orders.order-placed",
         ContractVersion = 1,
         Destination = "orders",

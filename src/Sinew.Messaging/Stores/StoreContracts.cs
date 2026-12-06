@@ -9,7 +9,7 @@ namespace Sinew.Messaging;
 public sealed record OutboxMessage
 {
     /// <summary>The message ID, assigned at staging and never regenerated.</summary>
-    public required Guid MessageId { get; init; }
+    public required string MessageId { get; init; }
 
     /// <summary>The tenant, or <see langword="null"/> without tenancy. Stored as the empty string.</summary>
     public string? Tenant { get; init; }
@@ -64,7 +64,7 @@ public sealed record OutboxClaim(int Shard, string Owner, long Fence, int BatchS
 /// <param name="Consumer">The consumer name; one message is handled once per consumer.</param>
 /// <param name="MessageId">The message ID.</param>
 /// <param name="PayloadHash">The hash of the received payload bytes.</param>
-public sealed record InboxEntry(string? Tenant, string Consumer, Guid MessageId, byte[] PayloadHash);
+public sealed record InboxEntry(string? Tenant, string Consumer, string MessageId, byte[] PayloadHash);
 
 /// <summary>The result of recording a message in the inbox.</summary>
 public enum InboxOutcome
@@ -117,10 +117,10 @@ public sealed record SagaRecord
     public required byte[] State { get; init; }
 
     /// <summary>The most recent message IDs handled, oldest first.</summary>
-    public IReadOnlyList<Guid> RecentMessageIds { get; init; } = [];
+    public IReadOnlyList<string> RecentMessageIds { get; init; } = [];
 
-    /// <summary>The scheduled timeout message, when one is pending.</summary>
-    public Guid? TimeoutId { get; init; }
+    /// <summary>The ID of the scheduled timeout message, when one is pending.</summary>
+    public string? TimeoutId { get; init; }
 
     /// <summary>Incremented to invalidate an earlier timeout.</summary>
     public int TimeoutGeneration { get; init; }
@@ -208,7 +208,7 @@ public interface IMessageStore
     /// <param name="fence">The fence the rows were claimed under.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>How many rows were marked. Fewer than requested means the lease was lost.</returns>
-    ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct);
+    ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct);
 
     /// <summary>Releases rows the broker did not accept so they can be claimed at once. Counts the failed attempt.</summary>
     /// <param name="messageIds">The rows.</param>
@@ -216,7 +216,7 @@ public interface IMessageStore
     /// <param name="failure">A short, non-sensitive description of the failure.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>How many rows were released.</returns>
-    ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct);
+    ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct);
 
     /// <summary>Deletes completed saga records whose purge time has passed.</summary>
     /// <param name="maxRecords">The most records to delete.</param>
@@ -239,7 +239,7 @@ public interface IStoreTransaction : IAsyncDisposable
     /// <param name="tenant">The tenant.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns><see langword="true"/> when a row was removed; <see langword="false"/> when none was found or it is already claimed.</returns>
-    ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct);
+    ValueTask<bool> CancelStagedAsync(string messageId, string? tenant, CancellationToken ct);
 
     /// <summary>Records that a consumer handles a message. A concurrent duplicate waits for this transaction to end, then sees its outcome.</summary>
     /// <param name="entry">The record.</param>

@@ -41,7 +41,7 @@ internal sealed record RecurringDefinition(
     RecurringSchedule Schedule,
     Missed Missed,
     Func<MessageSerializer, object> Probe,
-    Func<MessageStager, IStoreTransaction, StageOptions, CancellationToken, ValueTask<Guid>> Stage);
+    Func<MessageStager, IStoreTransaction, StageOptions, CancellationToken, ValueTask<string>> Stage);
 
 /// <summary>
 /// Stages recurring messages. The schedules are stored in the message store, so they survive a restart; every instance may run a
@@ -96,13 +96,13 @@ public sealed class RecurringScheduler
     }
 
     /// <summary>
-    /// The message ID of an occurrence: a version 7 GUID whose timestamp is the due time and whose remaining bits come from a hash of the
+    /// The message ID of an occurrence: the text of a version 7 GUID whose timestamp is the due time and whose remaining bits come from a hash of the
     /// schedule name. Deterministic, so a duplicate staging of one occurrence has one ID and the outbox and consumers drop the copy.
     /// </summary>
     /// <param name="name">The schedule name.</param>
     /// <param name="due">The due time of the occurrence.</param>
     /// <returns>The message ID.</returns>
-    public static Guid OccurrenceId(string name, DateTimeOffset due)
+    public static string OccurrenceId(string name, DateTimeOffset due)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
@@ -119,7 +119,7 @@ public sealed class RecurringScheduler
         bytes[7] = hash[1];
         bytes[8] = (byte)(0x80 | (hash[2] & 0x3F));
         hash[3..10].CopyTo(bytes[9..]);
-        return new Guid(bytes, bigEndian: true);
+        return new Guid(bytes, bigEndian: true).ToString("D", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>

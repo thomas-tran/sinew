@@ -117,7 +117,7 @@ public sealed class ConsumeContext
         Transaction = transaction;
         Header = header;
         DeliveryCount = deliveryCount;
-        IdempotencyKey = consumer + ":" + header.Id.ToString("N");
+        IdempotencyKey = consumer + ":" + header.Id;
     }
 
     /// <summary>The transaction. Write business data through it so it commits with the dedupe record and staged messages.</summary>
@@ -129,6 +129,9 @@ public sealed class ConsumeContext
     /// <summary>How many times the broker delivered this message, starting at 1.</summary>
     public int DeliveryCount { get; }
 
+    /// <summary>The business key of the message being handled, or <see langword="null"/>. Messages this handler stages inherit it.</summary>
+    public BusinessKey? BusinessKey => Header.BusinessKey;
+
     /// <summary>A key that is the same on every delivery of this message to this consumer. Use it for external idempotency (an upsert key, a payment provider key).</summary>
     public string IdempotencyKey { get; }
 
@@ -138,13 +141,14 @@ public sealed class ConsumeContext
     /// <param name="options">Per-message context, or <see langword="null"/>.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The staged message ID.</returns>
-    public ValueTask<Guid> StageAsync<T>(T message, StageOptions? options = null, CancellationToken ct = default)
+    public ValueTask<string> StageAsync<T>(T message, StageOptions? options = null, CancellationToken ct = default)
         where T : notnull
     {
         var effective = (options ?? new StageOptions()) with
         {
             CausationId = options?.CausationId ?? Header.Id,
             CorrelationId = options?.CorrelationId ?? Header.CorrelationId,
+            InheritedBusinessKey = Header.BusinessKey,
             Tenant = options?.Tenant ?? Header.Tenant,
             OriginSubject = options?.OriginSubject ?? Header.OriginSubject,
         };

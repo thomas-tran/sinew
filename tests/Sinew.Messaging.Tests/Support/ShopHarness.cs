@@ -78,10 +78,10 @@ internal sealed class CollectingSink(Func<IncomingEnvelope, SettlementDecision>?
 
     public IReadOnlyList<IncomingEnvelope> Deliveries => _all.ToArray();
 
-    public IReadOnlyList<Guid> Ids => _all.Select(IdOf).ToArray();
+    public IReadOnlyList<string> Ids => _all.Select(IdOf).ToArray();
 
-    public static Guid IdOf(IncomingEnvelope envelope) =>
-        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : Guid.Empty;
+    public static string IdOf(IncomingEnvelope envelope) =>
+        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : string.Empty;
 
     public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
     {
@@ -169,7 +169,7 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 
     public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
 
-    public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         if (CrashOnNextMark)
         {
@@ -180,7 +180,7 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
         return inner.MarkSentAsync(messageIds, fence, ct);
     }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct) =>
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
         inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);
@@ -220,7 +220,7 @@ internal sealed class ShopHarness : IAsyncDisposable
         Measure = new Measurements(Meters);
     }
 
-    public async Task<Guid> StageAsync<T>(T message, StageOptions? options = null)
+    public async Task<string> StageAsync<T>(T message, StageOptions? options = null)
         where T : notnull
     {
         await using var tx = await Store.BeginTransactionAsync(CancellationToken.None);
@@ -264,7 +264,7 @@ internal sealed class FailingCommitTransaction(IStoreTransaction inner, Action o
 {
     public ValueTask StageAsync(OutboxMessage message, CancellationToken ct) => inner.StageAsync(message, ct);
 
-    public ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct) => inner.CancelStagedAsync(messageId, tenant, ct);
+    public ValueTask<bool> CancelStagedAsync(string messageId, string? tenant, CancellationToken ct) => inner.CancelStagedAsync(messageId, tenant, ct);
 
     public ValueTask<InboxOutcome> RecordInboxAsync(InboxEntry entry, CancellationToken ct) => inner.RecordInboxAsync(entry, ct);
 

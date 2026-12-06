@@ -102,8 +102,13 @@ internal static class MessagingActivities
         {
             activity.SetTag("messaging.operation.type", "process");
             activity.SetTag("messaging.consumer.group.name", consumer);
-            activity.SetTag("messaging.message.id", header.Id.ToString("D", CultureInfo.InvariantCulture));
+            activity.SetTag("messaging.message.id", header.Id);
             activity.SetTag("sinew.attempt", deliveryCount);
+            if (header.BusinessKey is { } businessKey)
+            {
+                activity.SetTag("sinew.business_key.name", businessKey.Name);
+                activity.SetTag("sinew.business_key.value", businessKey.Value);
+            }
         }
 
         return activity;

@@ -103,9 +103,9 @@ public class MaintenanceTests
 
         public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
 
-        public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct) => inner.MarkSentAsync(messageIds, fence, ct);
+        public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct) => inner.MarkSentAsync(messageIds, fence, ct);
 
-        public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct) =>
+        public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
             inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
         public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)

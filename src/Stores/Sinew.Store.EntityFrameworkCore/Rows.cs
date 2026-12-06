@@ -6,7 +6,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 // The mapped shape of each table the store owns. Only OutboxRow is written through the change tracker (a joined transaction adds
 // one per staged message so the application's own SaveChanges writes it). The other three are mapped so the model describes every
 // table the store reads and writes, and a test reads each column through EF to prove the model and the DDL script agree.
-// Message and saga IDs are text on both providers (see MessageIds): an ID is an opaque string on the wire, and one representation
+// Message IDs are text on both providers (see MessageIds): an ID is an opaque string on the wire, and one representation
 // serves both providers. SQL Server uses a binary collation so IDs compare exactly.
 
 internal sealed class OutboxRow
@@ -60,7 +60,7 @@ internal sealed class OutboxRow
 
     public static OutboxRow From(OutboxMessage message) => new()
     {
-        MessageId = MessageIds.ToKey(message.MessageId),
+        MessageId = message.MessageId,
         Tenant = message.Tenant ?? string.Empty,
         MessageType = message.MessageType,
         ContractVersion = message.ContractVersion,

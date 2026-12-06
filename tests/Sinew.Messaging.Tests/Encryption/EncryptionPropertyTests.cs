@@ -115,7 +115,7 @@ public class EncryptionPropertyTests
                 var serialized = await serializer.SerializeAsync(new OrderPlaced(Guid.NewGuid(), "SKU-1", 1), new StageOptions { Tenant = "seller-42" });
                 var moved = which switch
                 {
-                    0 => serialized.Header with { Id = otherId },
+                    0 => serialized.Header with { Id = otherId.ToString("D") },
                     1 => serialized.Header with { Tenant = tenant },
                     _ => serialized.Header with { Contract = new ContractKey("orders.order-placed", 2) },
                 };

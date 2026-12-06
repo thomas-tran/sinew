@@ -21,7 +21,7 @@ public class MessageSerializerTests
         var message = Create().Serialize(new OrderPlaced(Samples.OrderId, "SKU-1", 2));
 
         Span<byte> bytes = stackalloc byte[16];
-        Assert.True(message.Header.Id.TryWriteBytes(bytes, bigEndian: true, out _));
+        Assert.True(Guid.ParseExact(message.Header.Id, "D").TryWriteBytes(bytes, bigEndian: true, out _));
         Assert.Equal(7, bytes[6] >> 4);
         var milliseconds = ((long)bytes[0] << 40) | ((long)bytes[1] << 32) | ((long)bytes[2] << 24) | ((long)bytes[3] << 16) | ((long)bytes[4] << 8) | bytes[5];
         Assert.Equal(Start.ToUnixTimeMilliseconds(), milliseconds);
@@ -63,8 +63,8 @@ public class MessageSerializerTests
     [Fact]
     public void Serialize_carries_the_caller_supplied_context()
     {
-        var correlation = Guid.NewGuid();
-        var causation = Guid.NewGuid();
+        var correlation = Guid.NewGuid().ToString("D");
+        var causation = Guid.NewGuid().ToString("D");
 
         var message = Create().Serialize(new OrderPlaced(Samples.OrderId, "SKU-1", 2), new StageOptions
         {

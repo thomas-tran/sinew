@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
@@ -66,16 +67,17 @@ public sealed class SinewMessagingBuilder
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
     /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>.</param>
+    /// <param name="inboundOnly">The service only receives this contract, so its wire name may be written by another system (any case). See <see cref="ContractRegistryBuilder"/>.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">The type has no <see cref="MessageAttribute"/>, or the wire name and version or the type is already registered.</exception>
-    public SinewMessagingBuilder AddContract<T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
+    public SinewMessagingBuilder AddContract<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false)
         where T : notnull
     {
         // The type is statically known here, so reading its attribute needs no trimming annotation and runs once at startup.
         var attribute = typeof(T).GetCustomAttribute<MessageAttribute>(inherit: false)
             ?? throw new InvalidOperationException(
                 $"{typeof(T).FullName} has no [Message] attribute, so it has no wire name. Add [Message(\"service.message-name\", Version = 1)] to the type.");
-        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey, encrypt);
+        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey, encrypt, inboundOnly);
         return this;
     }
 

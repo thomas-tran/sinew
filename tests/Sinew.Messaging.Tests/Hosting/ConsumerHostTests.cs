@@ -69,14 +69,13 @@ public class ConsumerHostTests
         await using var app = HostedApp.Create(shared);
         await app.StartAsync(Ct);
         var orderId = Guid.NewGuid();
-        var stager = app.Services.GetRequiredService<MessageStager>();
-        var duplicateId = Guid.CreateVersion7();
-        for (var copy = 0; copy < 2; copy++)
-        {
-            await using var transaction = await app.Store.BeginTransactionAsync(Ct);
-            await stager.StageAsync(transaction, new ShipmentBooked(orderId, "post"), new StageOptions { MessageId = duplicateId }, Ct);
-            await transaction.CommitAsync(Ct);
-        }
+        // The broker delivers one message twice. The outbox no longer allows two rows with one ID, so the copy is sent below the outbox.
+        var message = app.Services.GetRequiredService<MessageSerializer>().Serialize(new ShipmentBooked(orderId, "post"));
+        var sender = await shared.Broker.CreateSenderAsync(new RouteDescriptor { Route = message.Destination, Destination = message.Destination }, Ct);
+        var envelope = new OutgoingEnvelope(
+            message.Header.Id, message.Header.Contract.Name, message.Header.Source, null, null, null, null, null,
+            message.Header.ContentType, CloudEventsHeaders.Write(message.Header), message.Payload);
+        await sender.SendBatchAsync(new[] { envelope, envelope }, Ct);
 
         await shared.WithClockAsync(() => shared.Measure.Sum("sinew.consumer.handled", "sinew.outcome", "duplicate") == 1);
         await app.StopAsync(Ct);

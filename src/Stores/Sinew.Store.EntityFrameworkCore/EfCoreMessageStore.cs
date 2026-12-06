@@ -97,7 +97,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         return await RunAsync(
@@ -106,7 +106,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         var now = _time.GetUtcNow();
@@ -190,7 +190,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
         }, ct).ConfigureAwait(false);
     }
 
-    private static async Task<int> UpdateByIdsAsync(DbConnection connection, IReadOnlyList<Guid> ids, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct)
+    private static async Task<int> UpdateByIdsAsync(DbConnection connection, IReadOnlyList<string> ids, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct)
     {
         var total = 0;
         foreach (var (start, count) in StoreDialect.Chunks(ids.Count))
@@ -198,7 +198,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
             var command = addValues(Db.Command(connection, null, statement(count)));
             for (var i = 0; i < count; i++)
             {
-                command.With("id" + i, DbType.String, MessageIds.ToKey(ids[start + i]));
+                command.With("id" + i, DbType.String, ids[start + i]);
             }
 
             await using (command.ConfigureAwait(false))
