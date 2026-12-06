@@ -4,7 +4,7 @@
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew.Store.PostgreSql</RootNamespace>
     <Description>PostgreSQL message store for Sinew: transactional outbox, inbox, saga state and relay leases in the service database, claimed with FOR UPDATE SKIP LOCKED.</Description>
-    <IsAotCompatible>true</IsAotCompatible>
+    <IsAotCompatible>true</IsAotCompatible>    <IsTrimmable>true</IsTrimmable>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 

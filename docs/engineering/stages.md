@@ -122,7 +122,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 - Inheriting the transaction in child scopes (parallel event handlers), correlation and causation on `PublishAsync`, `PublishToTopicAsync`, `PublishOptions`, best-effort delivery, remote commands through `SendAsync`, routing by pattern.
 - Any transport other than in-process. No real broker was exercised.
 - The ordering defect (0.6) is unchanged: two transactions that stage one key at once can commit out of sequence order.
-- `samples/OutboxShop` is not published with Native AOT and no AOT run was made of the messaging packages.
+- `samples/OutboxShop` is not published with Native AOT and no AOT run was made of the messaging packages. Superseded for the messaging packages: see [Production hardening](#production-hardening).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 
@@ -135,7 +135,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Crash after send, before mark | Tested on both: the resend carries the same message ID and the inbox runs the handler once |
 | Rollback of the business transaction | Tested on both: nothing is staged. Checked by breaking the publisher: the rollback tests fail |
 | Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
-| Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6) |
+| Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6). Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
 ## Consumer host and messaging observability (roadmap 0.2 and 0.7)
 
@@ -162,7 +162,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 - Gauges for outbox backlog and oldest age, so the relay check cannot see a backlog.
 - Settle and saga spans, the `messaging.system` tag, and `sinew.relay.circuit.state`.
 - Restart of a receiver that fails after start; access denial and quarantine (0.3).
-- Any transport other than in-process. No broker, and no Native AOT run of the messaging packages.
+- Any transport other than in-process. No broker, and no Native AOT run of the messaging packages. Superseded for the messaging packages: see [Production hardening](#production-hardening).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 
@@ -171,7 +171,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 | New tests, per target framework | 40 in `tests/Sinew.Messaging.Tests/Hosting` (11 host, 6 shutdown and takeover, 3 maintenance, 10 health checks, 6 tracing, 4 metrics), plus 4 sample tests on PostgreSQL |
 | Kill and restart | Tested in memory: a host stops with claimed rows and a held lease, another takes over, nothing is lost, the inbox handles once. Not tested against PostgreSQL or a real process kill |
 | Timing | Tests use a fake clock moved by a real timer while waiting for events, with a 30-second guard that only turns a hang into a failure. The sample tests use real time |
-| Not verified | Behaviour with a broker; Native AOT; load; a relay idle poll longer than the lease lifetime |
+| Not verified | Behaviour with a broker; Native AOT; load; a relay idle poll longer than the lease lifetime. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
 ## Azure Storage Queues transport (M7)
 
@@ -194,7 +194,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 - Claim check, so an outbox row whose message exceeds 48 KiB blocks its shard until it exists.
 - A poison queue. A rejected message is deleted; the database quarantine (0.3) is the planned record.
 - Marking routes ordered from contracts that declare an ordering key (consumer host). Until then a keyed contract on this transport has no order and nothing refuses it.
-- Any run against a real storage account, Entra ID authentication, throughput and cost figures, Native AOT publish.
+- Any run against a real storage account, Entra ID authentication, throughput and cost figures, Native AOT publish. Superseded for the messaging packages: see [Production hardening](#production-hardening).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with Azurite 3.38.0)
 
@@ -203,7 +203,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 | Build, Release, whole solution | 0 warnings, 0 errors |
 | Tests of this package, per target framework | 81 per target framework: 40 unit (no Docker), 8 conformance, 27 specific, 6 end-to-end. Passed twice in a row on `net10.0` and `net11.0`. The whole solution passed except one test of this package that raced its own competing receiver on its first run; fixed by starting the competitor after the first delivery |
 | Conformance kit CK-T01 to CK-T05 | Passes against Azurite (8 cases) |
-| Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT; claim check |
+| Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT; claim check. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
 ## Scheduling and idempotency (roadmap 0.4 and 0.5)
 
@@ -250,7 +250,7 @@ The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring sche
 | Cancel races | Tested: 200 rounds of cancel against the relay in memory, 60 on PostgreSQL |
 | Schedules across a restart | Tested on a fake clock with a second provider over the same PostgreSQL schema |
 | Docs | `npm --prefix docs run build` and `check-samples` pass |
-| Not verified | Native AOT and trimming (`Sinew.AspNetCore` now references `Sinew.Messaging`; `samples/ShopApi` was not republished); any broker; the cost of a keyed request (no benchmark); the EF Core store; clock skew between instances |
+| Not verified | Native AOT and trimming (`Sinew.AspNetCore` now references `Sinew.Messaging`; `samples/ShopApi` was not republished); any broker; the cost of a keyed request (no benchmark); the EF Core store; clock skew between instances. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
 ### Repository caveat
 
@@ -307,3 +307,39 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 
 `dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0`. The docs build and the sample check pass. **Not verified:** an independent cryptography review of the design and code; FIPS-mode platform crypto; any remote key service; throughput and latency (no benchmark was run); Native AOT publish of the messaging package with the new code.
+
+
+## Production hardening
+
+Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.
+
+### Package lock files
+
+- Every project commits `packages.lock.json` (`RestorePackagesWithLockFile` in `Directory.Build.props`), 41 files. `LockFileTests` fails when a project has none or when a multi-targeted project's file lacks the `net11.0` graph.
+- CI restores in locked mode (`RestoreLockedMode`, set when `GITHUB_ACTIONS` is `true`). It is off when the .NET 11 SDK is missing, because an SDK 10 restore has a different target framework set (`NU1004`); the `.NET 10 SDK only` job therefore restores unlocked by design.
+- The Native AOT samples list `RuntimeIdentifiers` so their lock files record `linux-x64` and `win-x64`. A publish with `-r` on the command line fails the locked restore of the referenced projects, so CI publishes without `-r`.
+- A restore with only the .NET 10 SDK rewrites the lock files without the `net11.0` graph. This is a local-workflow hazard, not prevented by tooling; the procedure is in [CONTRIBUTING](https://github.com/thomas-tran/sinew/blob/develop/CONTRIBUTING.md).
+- Verified: a locked restore of the whole solution (`GITHUB_ACTIONS=true`, SDK 11.0.100) and of the AOT sample publish succeed; an SDK 10.0.115 restore in locked mode fails as described above, which is why the condition exists. Not verified: Dependabot updating the lock files (its behaviour with `packages.lock.json` was not tested here).
+
+### Native AOT and trimming of the messaging packages
+
+`samples/MessagingAot` references `Sinew.Messaging`, `Sinew.Transport.InMemory`, `Sinew.Store.PostgreSql` and `Sinew.Transport.AzureStorageQueues`, publishes with Native AOT and runs five checks, with the exit code as the result:
+
+| Check | Needs |
+|---|---|
+| Outbox, relay, in-memory transport, consumer, inbox, in-memory store | nothing |
+| PostgreSQL store reaches the socket on a closed port (a trimming failure would throw something else first) | nothing |
+| Storage Queues transport reaches the socket on a closed port | nothing |
+| Outbox, relay, in-memory transport, consumer and inbox on the PostgreSQL store | PostgreSQL (`MESSAGINGAOT_POSTGRES`) |
+| Outbox, relay, Storage Queues transport, consumer and in-memory inbox | Azurite or a storage account (`MESSAGINGAOT_STORAGE`) |
+
+Result (2026-12-06, Windows 11 x64, SDK 11.0.100 building `net10.0`, ILCompiler 10.0.15, PostgreSQL 17.6 and Azurite 3.38.0 in Docker): the Native AOT publish has 0 warnings with `TrimmerSingleWarn=false` (every warning shown, none from Sinew, Npgsql or the Azure SDK), and all five checks pass. A trimmed, JIT-compiled publish (`-p:SinewTrimmedPublish=true`, `PublishTrimmed`) has 0 warnings and passes the same checks. `Sinew.Messaging`, `Sinew.Transport.InMemory`, `Sinew.Store.PostgreSql` and `Sinew.Transport.AzureStorageQueues` now set `IsTrimmable` as well as `IsAotCompatible`; `AotClaimTests` fails if a claim is dropped from these or added to a package that has no run behind it. `Sinew.AspNetCore` is covered by `samples/ShopApi`, which CI publishes and runs.
+
+CI (`native-aot` job) publishes and runs the sample without services, then with PostgreSQL and Azurite containers pinned by digest, then the trimmed variant. The Linux job has not run yet on this branch.
+
+What the run does not show:
+
+- Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and message-body encryption.
+- `net11.0`: the sample builds `net10.0` only. No Native AOT run on .NET 11.
+- Linux and macOS: the publish ran on win-x64 locally. The Linux run is the CI job.
+- `Sinew.Store.EntityFrameworkCore` does not claim AOT or trimming (EF Core does not support them); `Sinew.Compat.MediatR`, `Sinew.Testing` and `Sinew.Testing.Conformance` do not claim it either.

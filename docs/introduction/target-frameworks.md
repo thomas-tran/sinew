@@ -26,7 +26,7 @@ Sinew is a proposed design. The rules below are the design's commitments for ver
 | Source generator | One generator and analyzer assembly, built against the Roslyn version in the .NET 10 SDK, so it loads in both the .NET 10 and .NET 11 SDKs and in Visual Studio 2026. Generated code uses only C# 14 features, so it compiles for both targets. It is tested under both SDKs |
 | .NET 11 improvements | Used internally where they help, without changing the API |
 | Differences on .NET 10 | The `Sinew.Validation` package uses the experimental `Microsoft.Extensions.Validation` API. Closed-hierarchy contracts rely on generated polymorphism configuration. Everything else behaves the same |
-| CI matrix | Every pull request to the framework builds and tests both targets: unit tests, conformance kit, Native AOT publish, and trimming with warnings as errors. Benchmarks report results per target |
+| CI matrix | Every pull request builds and tests both targets: unit tests and the conformance kit. The Native AOT and trimmed publishes of the samples run on `net10.0` only; there is no Native AOT run on `net11.0` yet. Benchmarks report results per target |
 | Support | Both targets are supported until Microsoft ends support: November 2028 for both .NET 10 (LTS) and .NET 11 (STS). .NET 12 (LTS) is added when it is released |
 
 ## Which runtime should your service use?
@@ -156,7 +156,7 @@ On .NET 11 the codec also understands C# 15 union types and closed hierarchies n
 
 ## Native AOT and trimming
 
-Both targets support Native AOT and trimming, and the framework's CI publishes AOT and runs trimming with warnings as errors on each target. In your service:
+Native AOT and trimming are verified on `net10.0` only: CI publishes the samples with Native AOT and runs them, with warnings as errors. There is no Native AOT or trimmed run on `net11.0` yet, so do not assume it. Which packages were checked, and on which paths, is in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening). In your service:
 
 ```xml
 <PropertyGroup>
