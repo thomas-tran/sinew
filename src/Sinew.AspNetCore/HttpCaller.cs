@@ -35,12 +35,18 @@ internal static class HttpCaller
     /// Returns <see langword="null"/> when the request has no caller: not authenticated, or authenticated with a token
     /// that names neither a user nor a client. Fails closed, so the dispatcher denies the route.
     /// </summary>
-    public static CallerContext? From(ClaimsPrincipal user, DateTimeOffset? deadline)
+    public static CallerContext? From(ClaimsPrincipal user, DateTimeOffset? deadline, EntraAppOnlyPolicy? entra = null, string routeId = "")
     {
         var claims = VerifiedClaims(user);
         if (claims.Count == 0)
         {
             return null;
+        }
+
+        // Before the ordinary mapping: an Entra app-only token usually has a subject, which would otherwise make it a user.
+        if (entra is not null && entra.TryMap(claims, routeId, deadline, out var appOnly))
+        {
+            return appOnly;
         }
 
         var subject = First(claims, Subject, ClaimTypes.NameIdentifier);
