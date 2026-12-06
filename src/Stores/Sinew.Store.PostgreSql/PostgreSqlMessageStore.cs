@@ -283,6 +283,19 @@ internal sealed class Sql
             DELETE FROM {schema}.receipt WHERE (tenant, scope, key) IN (
                 SELECT tenant, scope, key FROM {schema}.receipt WHERE expires_at <= @now LIMIT @max)
             """;
+        AddQuarantine = $"""
+            INSERT INTO {schema}.quarantine (quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status)
+            VALUES (@id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0)
+            ON CONFLICT (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL DO NOTHING
+            """;
+        QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at";
+        GetQuarantine = $"SELECT {QuarantineColumns} FROM {schema}.quarantine WHERE quarantine_id = @id";
+        ListQuarantine = $"""
+            SELECT {QuarantineColumns} FROM {schema}.quarantine
+            WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@status::smallint IS NULL OR status = @status)
+            ORDER BY quarantined_at, quarantine_id LIMIT @max
+            """;
+        ResolveQuarantine = $"UPDATE {schema}.quarantine SET status = @status, resolved_at = @now WHERE quarantine_id = @id AND status = 0";
         SyncRecurring = $"""
             INSERT INTO {schema}.recurring AS r (name, schedule, next_due, version) VALUES (@name, @schedule, @due, 0)
             ON CONFLICT (name) DO UPDATE SET schedule = EXCLUDED.schedule, next_due = EXCLUDED.next_due, version = r.version + 1
@@ -335,6 +348,16 @@ internal sealed class Sql
 
     public string PurgeReceipts { get; }
 
+    public string AddQuarantine { get; }
+
+    public string QuarantineColumns { get; }
+
+    public string GetQuarantine { get; }
+
+    public string ListQuarantine { get; }
+
+    public string ResolveQuarantine { get; }
+
     public string SyncRecurring { get; }
 
     public string ReadRecurring { get; }
@@ -351,7 +374,7 @@ internal sealed class Sql
 }
 
 /// <summary>A store transaction on one PostgreSQL connection. Exposes the connection and transaction so business writes join it.</summary>
-public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTransaction, IRecurringTransaction
+public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTransaction, IRecurringTransaction, IQuarantineTransaction
 {
     // Receipts this transaction claimed; completing any other key is a programming error.
     private readonly HashSet<ReceiptKey> _claimedReceipts = [];
@@ -587,6 +610,102 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRecords);
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AddQuarantineAsync(QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        // The partial unique index on (tenant, consumer, message_id) for active rows is the duplicate check: a concurrent insert of the
+        // same message waits for the first transaction, then does nothing if it committed. A repeated quarantine ID is a programming
+        // error and surfaces as the primary key violation.
+        using var command = Command(_sql.AddQuarantine);
+        command.Parameters.AddWithValue("id", entry.QuarantineId);
+        command.Parameters.AddWithValue("tenant", entry.Tenant ?? string.Empty);
+        command.Parameters.AddWithValue("consumer", entry.Consumer);
+        command.Parameters.Add(Nullable("message_id", NpgsqlDbType.Text, entry.MessageId));
+        command.Parameters.AddWithValue("reason", entry.Reason);
+        command.Parameters.Add(Nullable("description", NpgsqlDbType.Text, entry.Description));
+        command.Parameters.AddWithValue("delivery_count", entry.DeliveryCount);
+        command.Parameters.AddWithValue("envelope", entry.Envelope);
+        command.Parameters.AddWithValue("payload", entry.Payload);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<QuarantineRecord>> ListQuarantineAsync(QuarantineQuery query, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.MaxRecords, 1, nameof(query));
+        using var command = Command(_sql.ListQuarantine);
+        command.Parameters.Add(Nullable("consumer", NpgsqlDbType.Text, query.Consumer));
+        command.Parameters.Add(Nullable("reason", NpgsqlDbType.Text, query.Reason));
+        command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Smallint) { Value = query.Status is { } status ? (object)(short)status : DBNull.Value });
+        command.Parameters.AddWithValue("max", query.MaxRecords);
+        var records = new List<QuarantineRecord>();
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                records.Add(ReadQuarantine(reader));
+            }
+        }
+
+        return records;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<QuarantineRecord?> GetQuarantineAsync(string quarantineId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+        using var command = Command(_sql.GetQuarantine);
+        command.Parameters.AddWithValue("id", quarantineId);
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            return await reader.ReadAsync(ct).ConfigureAwait(false) ? ReadQuarantine(reader) : null;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+        if (status == QuarantineStatus.Active)
+        {
+            throw new ArgumentException("A quarantine record is resolved as Replayed or Discarded, never back to Active.", nameof(status));
+        }
+
+        // A concurrent resolve holds the row lock; this statement waits, then finds the status changed and updates nothing.
+        using var command = Command(_sql.ResolveQuarantine);
+        command.Parameters.AddWithValue("id", quarantineId);
+        command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Smallint) { Value = (short)status });
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    private static QuarantineRecord ReadQuarantine(NpgsqlDataReader reader)
+    {
+        var tenant = reader.GetString(1);
+        var entry = new QuarantineEntry
+        {
+            QuarantineId = reader.GetString(0),
+            Tenant = tenant.Length == 0 ? null : tenant,
+            Consumer = reader.GetString(2),
+            MessageId = reader.IsDBNull(3) ? null : reader.GetString(3),
+            Reason = reader.GetString(4),
+            Description = reader.IsDBNull(5) ? null : reader.GetString(5),
+            DeliveryCount = reader.GetInt32(6),
+            Envelope = reader.GetFieldValue<byte[]>(7),
+            Payload = reader.GetFieldValue<byte[]>(8),
+        };
+        return new QuarantineRecord(
+            entry,
+            reader.GetFieldValue<DateTimeOffset>(9),
+            (QuarantineStatus)reader.GetInt16(10),
+            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11));
     }
 
     /// <inheritdoc />

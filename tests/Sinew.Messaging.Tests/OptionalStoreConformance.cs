@@ -16,3 +16,9 @@ public sealed class InMemoryRecurringConformance : RecurringStoreConformanceTest
     protected override ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct) =>
         new(new InMemoryMessageStore(time));
 }
+
+public sealed class InMemoryQuarantineConformance : QuarantineStoreConformanceTests
+{
+    protected override ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct) =>
+        new(new InMemoryMessageStore(time));
+}
