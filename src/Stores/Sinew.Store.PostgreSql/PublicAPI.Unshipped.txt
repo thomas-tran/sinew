@@ -1,0 +1,34 @@
+#nullable enable
+Sinew.Store.PostgreSql.PostgreSqlMessageStore
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.BeginTransactionAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IStoreTransaction!>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.ClaimOutboxAsync(Sinew.Messaging.OutboxClaim! claim, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>!>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.Join(Npgsql.NpgsqlConnection! connection, Npgsql.NpgsqlTransaction! transaction) -> Sinew.Messaging.IStoreTransaction!
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.Leases.get -> Sinew.Messaging.ILeaseStore!
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<System.Guid>! messageIds, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.PostgreSqlMessageStore(Npgsql.NpgsqlDataSource! dataSource, System.TimeProvider! time, Sinew.Store.PostgreSql.PostgreSqlStoreOptions? options = null) -> void
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.PurgeSagasAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.ReleaseAsync(Sinew.Messaging.Lease! lease, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<System.Guid>! messageIds, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.RenewAsync(Sinew.Messaging.Lease! lease, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.TryAcquireAsync(string! resource, string! owner, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
+Sinew.Store.PostgreSql.PostgreSqlSchema
+const Sinew.Store.PostgreSql.PostgreSqlSchema.CurrentVersion = 1 -> int
+const Sinew.Store.PostgreSql.PostgreSqlSchema.DefaultSchema = "sinew" -> string!
+static Sinew.Store.PostgreSql.PostgreSqlSchema.EnsureAsync(Npgsql.NpgsqlDataSource! dataSource, string! schema, System.TimeProvider! time, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Sinew.Store.PostgreSql.PostgreSqlSchema.Quote(string! schema) -> string!
+static Sinew.Store.PostgreSql.PostgreSqlSchema.Script(string! schema = "sinew") -> string!
+Sinew.Store.PostgreSql.PostgreSqlStoreOptions
+Sinew.Store.PostgreSql.PostgreSqlStoreOptions.PostgreSqlStoreOptions() -> void
+Sinew.Store.PostgreSql.PostgreSqlStoreOptions.Schema.get -> string!
+Sinew.Store.PostgreSql.PostgreSqlStoreOptions.Schema.set -> void
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.CancelStagedAsync(System.Guid messageId, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.CommitAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.Connection.get -> Npgsql.NpgsqlConnection!
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.InsertSagaAsync(Sinew.Messaging.SagaRecord! record, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.LoadSagaAsync(Sinew.Messaging.SagaKey key, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.SagaRecord?>
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.RecordInboxAsync(Sinew.Messaging.InboxEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.InboxOutcome>
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.StageAsync(Sinew.Messaging.OutboxMessage! message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.Transaction.get -> Npgsql.NpgsqlTransaction!
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.UpdateSagaAsync(Sinew.Messaging.SagaRecord! record, int expectedVersion, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask

@@ -1,0 +1,55 @@
+# PostgreSQL message store
+
+`Sinew.Store.PostgreSql` is the message store on PostgreSQL, through Npgsql. Outbox rows, inbox records, saga state and relay leases live in your service's database and commit in your transaction. The wider design (CDC relay, row-level security, managed offerings) is on the [PostgreSQL](/guide/stores/postgresql) page; this page covers what the package does today. The store contract is on [message store contract](/guide/stores/message-store).
+
+## Open the store
+
+<<< @/../tests/Sinew.Store.PostgreSql.Tests/PostgreSqlSamples.cs#open-store{csharp}
+
+`PostgreSqlSchema.EnsureAsync` creates the schema, tables and indexes if they do not exist and records the schema version. It takes an advisory lock, so several instances can start at once. It refuses to run against a database whose recorded version is newer than the package supports. `PostgreSqlSchema.Script(schema)` returns the same idempotent SQL for review or for a migration tool. The schema name must be a plain identifier; anything else throws.
+
+The package takes an `NpgsqlDataSource`, so connection string, pooling, TLS and authentication are yours. Time is read from the `TimeProvider` you pass and sent to PostgreSQL as a parameter; the store never calls `now()` for decisions.
+
+## Commit with your own writes
+
+`PostgreSqlMessageStore.BeginTransactionAsync` opens its own connection and transaction. To commit staged messages with business data you already write, join your transaction instead:
+
+<<< @/../tests/Sinew.Store.PostgreSql.Tests/PostgreSqlSamples.cs#join-transaction{csharp}
+
+A joined transaction never commits or rolls back on its own. A handler of a `MessageConsumer` gets a `PostgreSqlStoreTransaction` as `context.Transaction`, which exposes `Connection` and `Transaction` for the same purpose.
+
+## Tables
+
+| Table | Purpose |
+|---|---|
+| `outbox` | One row per staged message: identity, shard, destination, stored envelope, payload and its hash, due time, status, claim owner, fencing token and expiry, attempts, last error. Unique on `(tenant, message_id)`; a partial index on `(shard, sequence)` for rows not yet sent. |
+| `inbox` | Primary key `(tenant, consumer, message_id)` with the payload hash. The key is the dedupe check. |
+| `saga` | Primary key `(tenant, saga_type, correlation_id)`, with version, status, state bytes, recent message IDs, timeout ID and generation, completion and purge times. |
+| `lease` | One row per resource with owner, fencing token and expiry. |
+| `schema_version` | The applied schema version. |
+
+Sent outbox rows stay in the table. There is no retention job yet, so delete old sent rows yourself.
+
+## How the guarantees map to SQL
+
+- **Claim.** One statement selects due rows of a shard in sequence order with `FOR UPDATE SKIP LOCKED` and updates them with the owner, fence and expiry. A row another worker holds is skipped, never waited for, so two relays never block each other and never claim the same row. A row claimed under an older fence, or whose claim expired, is claimable.
+- **Fencing.** Mark-sent and release match `claim_fence = @fence`. A relay that lost its lease updates nothing and sees a short count.
+- **Inbox.** `INSERT ... ON CONFLICT DO NOTHING`. A concurrent insert of the same key waits for the first transaction; if it rolled back the second inserts, if it committed the second reads the stored hash and reports duplicate or id-conflict.
+- **Saga.** Insert uses `ON CONFLICT DO NOTHING`; update is `WHERE version = @expected`. A second writer waits on the row lock, finds the version changed and gets zero rows, which becomes a `SagaConflictException` without aborting the transaction.
+- **Leases.** One upsert increments the fence only when the existing lease has expired.
+
+## Tests
+
+The store conformance kit and PostgreSQL-specific cases run against PostgreSQL 17.6 in a Docker container started by Testcontainers (image tag `postgres:17.6-alpine`, pinned in `PostgresFixture`). Each test uses its own schema. They are tagged `Category=Integration` and need a running Docker daemon. To skip them:
+
+```powershell
+dotnet test --solution Sinew.slnx -c Release --filter-not-trait "Category=Integration"
+```
+
+The PostgreSQL-specific cases cover concurrent idempotent schema creation, identifier validation, claims that skip locked rows, eight concurrent claimers, a relay that dies after sending and is replaced on a new connection, transport failures with attempt counts, two relays on separate connections, joined transactions, and the consumer inbox handling a resent message once.
+
+## Not built yet
+
+- CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning and retention jobs.
+- Migrations beyond the idempotent create script (there is one schema version).
+- Other databases. SQL Server, Cosmos DB, DynamoDB and the EF Core store are planned.
