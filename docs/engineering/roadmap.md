@@ -67,7 +67,7 @@ Added at the product owner's request on 2026-12-06. All three run on the consume
 |---|---|---|
 | 2.1 | **Batch processing**: `IBatchHandler<T>`, `[Batch]`, `[Dedupe]`; size and time triggers, poison isolation, one transaction for effects and dedupe records | First of the three: it is the smallest and exercises the consumer host. Copy Wolverine's size and trigger-time options only where the behaviour is sound |
 | 2.2 | **Partitioned sequential messaging**: ordering per key, parallelism across keys | Needs the 0.6 ordering fix, or the guarantee is false |
-| 2.3 | **Message-body encryption** for PCI-DSS, HIPAA and GDPR at-rest requirements above broker encryption: envelope-level AES-GCM, key-provider interface, key rotation | Sinew can supply the control. It cannot certify compliance; key custody and access policy stay with the operator. The Key Vault provider comes in the Azure tier. Tests cover tampering, wrong key, rotation and nonce reuse. **Built on `wt/encryption`, not yet merged or reviewed:** see [ADR M6](../adr/M6-message-encryption.md); the Key Vault provider, the `[Encrypted]` attribute and SNW0601 are not built |
+| 2.3 | **Message-body encryption** for PCI-DSS, HIPAA and GDPR at-rest requirements above broker encryption: envelope-level AES-GCM, key-provider interface, key rotation | Sinew can supply the control. It cannot certify compliance; key custody and access policy stay with the operator. The Key Vault provider is built on `wt/keyvault` (package `Sinew.Messaging.KeyVault`, [ADR M9](../adr/M9-azure-key-vault-key-provider.md), Proposed; not run against a real vault). Tests cover tampering, wrong key, rotation and nonce reuse. **Built on `wt/encryption`, not yet merged or reviewed:** see [ADR M6](../adr/M6-message-encryption.md); the Key Vault provider, the `[Encrypted]` attribute and SNW0601 are not built |
 
 ## Tier 3: breadth and verification
 
@@ -85,7 +85,7 @@ Added at the product owner's request on 2026-12-06. All three run on the consume
 1. Azure Service Bus transport, passing the transport conformance kit.
 1. Azure Storage Queues transport (in version 1.0, see [v1-plan](v1-plan.md)), passing the same kit against Azurite. Declared limits: no topics, no ordering guarantee, no native dead-letter, 64 KB messages. Built and tested against Azurite on the `wt/storage-queues` branch; see [stages](stages.md) and [ADR M7](../adr/M7-azure-storage-queues.md). Not run against a real storage account.
 2. Azure SQL (SQL Server) store, then Cosmos DB store, passing the store kit.
-3. Key Vault key provider for 2.3 and Entra ID caller identity.
+3. Key Vault key provider for 2.3 (built on `wt/keyvault`, [ADR M9](../adr/M9-azure-key-vault-key-provider.md), Proposed; tested against a fake `CryptographyClient`, not a real vault) and Entra ID caller identity (not built).
 4. Azure Monitor and OpenTelemetry export.
 5. Azure Functions and Container Apps hosting.
 6. Durable Task and Microsoft Agent Framework bridge (ADR A1): Sinew as the policy-checked tool layer and the idempotent side-effect layer, never a rewrite of the durable runtime.

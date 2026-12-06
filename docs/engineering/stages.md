@@ -14,7 +14,7 @@ Decided by the product owner on 2026-12-06. Each step is finished and verified b
 | 2. Azure stack | Azure Service Bus transport, Azure SQL (SQL Server) store, Cosmos DB store, Azure Functions and Container Apps hosting, Azure Monitor and OpenTelemetry export, Key Vault and Entra ID caller identity, Durable Task for long workflows | Local emulators and containers (Service Bus emulator, SQL Server, Cosmos DB emulator, Azurite) in CI; a real Azure subscription in the nightly workflow, which needs an account that does not exist yet |
 | 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka and RabbitMQ stay cloud-neutral and may come earlier | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
 
-Nothing in rows 2 and 3 is built. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
+Of rows 2 and 3, only the Azure Storage Queues transport and the Key Vault key provider are built (see below); neither has run against the real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
 
 ## Stage 1: local core (this repository state)
 
@@ -298,7 +298,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 
 ### Not built
 
-- Azure Key Vault, AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow.
+- AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow. The Azure Key Vault provider is a separate package: see "Azure Key Vault key provider (M9)" below.
 - `[Encrypted]` attribute, `[PersonalData]` classification and redaction, analyzer SNW0601.
 - Encryption of claim-check blobs (claim check is not built).
 - A per-key message counter metric. The rotation rule (2^30 messages per key) is the operator's to enforce until it exists.
@@ -307,3 +307,37 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 
 `dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0`. The docs build and the sample check pass. **Not verified:** an independent cryptography review of the design and code; FIPS-mode platform crypto; any remote key service; throughput and latency (no benchmark was run); Native AOT publish of the messaging package with the new code.
+
+## Azure Key Vault key provider (M9)
+
+`Sinew.Messaging.KeyVault` supplies message-encryption keys that are wrapped by an Azure Key Vault key. Decisions, limits and what is not verified: [ADR M9](../adr/M9-azure-key-vault-key-provider.md), **Proposed** (not accepted by the product owner). Guide: [Key Vault key provider](../guide/security/key-vault.md).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Package | `Sinew.Messaging.KeyVault` (`src/Providers`): `KeyVaultMessageKeyProvider`, `KeyVaultKeyProviderOptions`, `KeyVaultKeyProviderException`, `KeyVaultRegistration.UseKeyVaultKeyProvider`. Depends on `Azure.Security.KeyVault.Keys` 4.10.2 and `Azure.Identity` 1.21.0 |
+| Key model | A catalog in configuration: `Keys:{id}` holds a data key wrapped by the Key Vault key (`sinew-kv1\|RSA-OAEP-256\|{versioned key URI}\|{base64}`), `CurrentKeyId` names the key for new messages. `CreateWrappedKeyAsync` makes one |
+| Authentication | `DefaultAzureCredential` only (optional `ManagedIdentityClientId`); no public member accepts a secret or a credential |
+| Cache | Absolute lifetime (default 15 minutes, at most 24 hours), capacity (default 64, at most 4096, oldest dropped), single-flight unwrap with its own timeout (default 30 s); no stale-if-error |
+| Rotation | Data key: new wrapped key, then `CurrentKeyId`. Key Vault key: new version used for data keys created afterwards; older versions unwrap the keys they wrapped |
+| Failure | Outage, timeout, refusal, altered or foreign wrapped value, wrong length: `KeyVaultKeyProviderException`; the send fails or the message is redelivered. Unknown ID: `null` (`UnknownKey`) |
+| Start-up | `VerifyOnStartup` (off by default) and public `CheckAsync` |
+| Metrics | `sinew.keyvault.calls` (`sinew.keyvault.operation`, `sinew.keyvault.outcome`), `sinew.keyvault.cache.hits` |
+| Tests | 61 per target framework in `Sinew.Messaging.KeyVault.Tests`, against a fake `CryptographyClient` subclass: round trip through `MessageSerializer`, rotation, cache, outage, tamper, token checks, log content, metrics, registration, start-up check, compiled doc samples |
+
+### Not built
+
+- Re-wrapping data keys under a newer Key Vault key version, so an old version cannot be retired while messages under its data keys exist.
+- Automatic data-key creation; a catalog stored by the library (Key Vault secret, blob, table).
+- A `TokenCredential` overload, sovereign clouds, Managed HSM `A256KW` keys, per-tenant keys.
+- A circuit breaker for a long outage; a duration histogram.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings |
+| Tests of this package | 61 per target framework; see the branch for the run of the whole solution |
+| Mutation checks | Removing the vault host check and returning a zero key on an unwrap failure each made tests fail; both reverted |
+| Not verified | **Any real Key Vault** (no emulator exists; the fake encodes this reading of the SDK's documentation); an independent cryptography review; Native AOT and trimming with the Azure SDK; sovereign clouds; FIPS mode; throughput, latency and Key Vault throttling |

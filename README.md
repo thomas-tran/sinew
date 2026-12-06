@@ -127,6 +127,7 @@ From this repository's tests and a local benchmark on one machine (Intel Core i7
 | `Sinew.Store.PostgreSql` | PostgreSQL message store |
 | `Sinew.Transport.InMemory` | In-process transport for development and tests |
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
+| `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI for the route manifest |
 
