@@ -38,6 +38,9 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Azure.Storage.Queues (Microsoft, MIT): the first-party Storage Queues client. Needed by Sinew.Transport.AzureStorageQueues; no other package covers the service. -->
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
+    <!-- Azure.Security.KeyVault.Keys and Azure.Identity (Microsoft, MIT): the first-party Key Vault key client (CryptographyClient wraps and unwraps data keys) and DefaultAzureCredential (managed identity). Needed by Sinew.Messaging.KeyVault; no other package covers the service. -->
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>

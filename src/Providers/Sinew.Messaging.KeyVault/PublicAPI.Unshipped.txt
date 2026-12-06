@@ -1,0 +1,20 @@
+#nullable enable
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderException
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderException.KeyVaultKeyProviderException(string! message, System.Exception? innerException = null) -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.CacheCapacity.get -> int
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.CacheCapacity.set -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.CacheLifetime.get -> System.TimeSpan
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.CacheLifetime.set -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.KeyVaultKeyProviderOptions() -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.ManagedIdentityClientId.get -> string?
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.ManagedIdentityClientId.set -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.UnwrapTimeout.get -> System.TimeSpan
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.UnwrapTimeout.set -> void
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.VerifyOnStartup.get -> bool
+Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.VerifyOnStartup.set -> void
+Sinew.Messaging.KeyVault.KeyVaultMessageKeyProvider
+Sinew.Messaging.KeyVault.KeyVaultMessageKeyProvider.CreateWrappedKeyAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.KeyVault.KeyVaultMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.KeyVault.KeyVaultMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
+static readonly Sinew.Messaging.KeyVault.KeyVaultKeyProviderOptions.MaxCacheLifetime -> System.TimeSpan
