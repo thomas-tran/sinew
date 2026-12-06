@@ -39,7 +39,7 @@ public sealed class PlaceOrderHandler : ICommandHandler<PlaceOrder, OrderReceipt
     public ValueTask<OrderReceipt> HandleAsync(PlaceOrder cmd, CancellationToken ct) =>
         new(new OrderReceipt(Guid.CreateVersion7()));
 }
-// #endregion
+// #endregion quick-start
 
 // #region result-members
 public static class ValidationResultExamples
@@ -56,7 +56,7 @@ public static class ValidationResultExamples
             ["ShipTo.PostalCode"] = ["Postal code must be four digits.", "Postal code must match the city."],
         });
 }
-// #endregion
+// #endregion result-members
 
 // #region shipping-countries
 public interface IShippingCountries
@@ -78,7 +78,7 @@ public sealed class PlaceOrderShippingValidator(IShippingCountries countries) : 
             ? ValidationResult.Valid
             : ValidationResult.Invalid("ShipTo.Country", $"We do not ship to {cmd.ShipTo.Country}."));
 }
-// #endregion
+// #endregion shipping-countries
 
 // #region shared-validator
 public interface IFlashSaleLine : IMessage
@@ -127,7 +127,7 @@ public sealed class ReserveForFlashSaleHandler : ICommandHandler<ReserveForFlash
 {
     public ValueTask HandleAsync(ReserveForFlashSale command, CancellationToken ct) => default;
 }
-// #endregion
+// #endregion shared-validator
 
 // #region before-hook
 /// <summary>Which carts have been checked out. Thread-safe state would be needed outside a sample.</summary>
@@ -146,7 +146,7 @@ public sealed class CartMustBeOpen(CartState carts) : IBeforeHandler<AddToCart>
             ? HookResult.Invalid("The cart has already been checked out.")
             : HookResult.Continue);
 }
-// #endregion
+// #endregion before-hook
 
 // #region resource-authorizer
 public sealed record GetOrderStatus(Guid OrderId) : IQuery<string>;
@@ -168,7 +168,7 @@ public sealed class OwnOrdersOnly(OrderOwners owners) : IResourceAuthorizer<GetO
             ? AuthorizationOutcome.Allow
             : AuthorizationOutcome.NotFound);   // not Deny: a stranger must not learn that the order exists
 }
-// #endregion
+// #endregion resource-authorizer
 
 public static class Checkout
 {
@@ -185,5 +185,5 @@ public static class Checkout
 
         return result.IsSuccess ? $"Placed {result.Value!.OrderId}" : $"Failed: {result.Failure}";
     }
-    // #endregion
+    // #endregion try-send
 }

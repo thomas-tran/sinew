@@ -35,7 +35,7 @@ public sealed class AuthorizePaymentHandler(IPaymentGateway gateway) : ICommandH
                 new DispatchProblem(FailureKind.Conflict, "card-declined", response.DeclineReason));
     }
 }
-// #endregion
+// #endregion authorize-payment
 
 // #region finally-hook
 public sealed class PaymentAudit
@@ -56,7 +56,7 @@ public sealed class RecordPaymentOutcome(PaymentAudit audit) : IFinallyHandler<A
         return default;
     }
 }
-// #endregion
+// #endregion finally-hook
 
 public static class Payments
 {
@@ -73,7 +73,7 @@ public static class Payments
             _ => $"Error {result.Problem!.Code}",                               // unexpected: the details are in the log
         };
     }
-    // #endregion
+    // #endregion describe
 
     // #region retry
     public static async ValueTask<PaymentReceipt> AuthorizeWithRetryAsync(
@@ -97,5 +97,5 @@ public static class Payments
             }
         }
     }
-    // #endregion
+    // #endregion retry
 }

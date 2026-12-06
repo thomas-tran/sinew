@@ -37,7 +37,7 @@ public class ValidationTests
         Assert.Equal(FailureKind.Invalid, result.Failure);
         Assert.Equal(["Postal code must be four digits."], result.Problem!.Errors!["ShipTo.PostalCode"]);
     }
-    // #endregion
+    // #endregion test-invalid
 
     [Fact]
     public async Task A_valid_order_reaches_the_handler()
@@ -72,7 +72,7 @@ public class ValidationTests
         Assert.Contains("ShipTo.PostalCode", errors.Keys);       // PlaceOrderAddressValidator ran first
         Assert.DoesNotContain("ShipTo.Country", errors.Keys);    // PlaceOrderShippingValidator never ran
     }
-    // #endregion
+    // #endregion test-first-failing-validator
 
     [Fact]
     public async Task The_shipping_validator_rejects_a_country_the_shop_does_not_serve()
@@ -122,7 +122,7 @@ public class ValidationTests
         Assert.Equal("The cart has already been checked out.", result.Problem!.Detail);
         Assert.Empty(host.Services.GetRequiredService<CartState>().Lines);
     }
-    // #endregion
+    // #endregion test-before-hook
 
     [Fact]
     public async Task Validation_runs_before_the_before_hook()
@@ -150,7 +150,7 @@ public class ValidationTests
         Assert.True(owner.IsSuccess);
         Assert.Equal(FailureKind.NotFound, stranger.Failure);
     }
-    // #endregion
+    // #endregion test-resource-authorizer
 
     [Fact]
     public async Task The_checkout_helper_turns_validation_errors_into_text()

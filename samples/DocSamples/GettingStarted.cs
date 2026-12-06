@@ -50,7 +50,7 @@ public sealed class Inventory
         }
     }
 }
-// #endregion
+// #endregion data
 
 // #region query
 [Access(Callers = CallerKinds.All)]
@@ -60,7 +60,7 @@ public sealed class GetProductHandler(Catalogue catalogue) : IQueryHandler<GetPr
 {
     public ValueTask<Product?> HandleAsync(GetProduct query, CancellationToken ct) => new(catalogue.Find(query.Sku));
 }
-// #endregion
+// #endregion query
 
 // #region command
 [Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.System)]
@@ -84,7 +84,7 @@ public sealed class PlaceOrderHandler(Catalogue catalogue, IDispatcher dispatche
         return new OrderReceipt(orderId, product.Price * command.Quantity);
     }
 }
-// #endregion
+// #endregion command
 
 // #region validator
 public sealed class PlaceOrderValidator : IValidator<PlaceOrder>
@@ -94,7 +94,7 @@ public sealed class PlaceOrderValidator : IValidator<PlaceOrder>
             ? ValidationResult.Valid
             : ValidationResult.Invalid(nameof(PlaceOrder.Quantity), "Quantity must be at least 1."));
 }
-// #endregion
+// #endregion validator
 
 // #region event-handler
 public sealed class ReserveStockOnOrderPlaced(Inventory inventory) : IEventHandler<OrderPlaced>
@@ -105,7 +105,7 @@ public sealed class ReserveStockOnOrderPlaced(Inventory inventory) : IEventHandl
         return default;
     }
 }
-// #endregion
+// #endregion event-handler
 
 // #region policy
 /// <summary>Allows the one policy this sample uses. A real service would call its authorization system here.</summary>
@@ -114,7 +114,7 @@ public sealed class ShopPolicies : IAccessPolicyEvaluator
     public ValueTask<AccessDecision> EvaluateAsync(string policy, ICallerContext caller, CancellationToken ct) =>
         new(policy == "Orders.Place" ? AccessDecision.Allow : AccessDecision.Deny("policy-not-granted"));
 }
-// #endregion
+// #endregion policy
 
 public static class Walkthrough
 {
@@ -127,7 +127,7 @@ public static class Walkthrough
             .AddSinew()
             .AddDocSamplesModule()   // generated from the handlers in this project
             .BuildServiceProvider(validateScopes: true);
-    // #endregion
+    // #endregion wiring
 
     // #region run
     public static async Task RunAsync(TextWriter output)
@@ -149,5 +149,5 @@ public static class Walkthrough
         var invalid = await dispatcher.TrySendAsync(new PlaceOrder("LAMP-01", 0));
         await output.WriteLineAsync($"Quantity 0: {invalid.Failure} - {invalid.Problem?.Errors?[nameof(PlaceOrder.Quantity)][0]}");
     }
-    // #endregion
+    // #endregion run
 }

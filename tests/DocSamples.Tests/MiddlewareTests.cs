@@ -47,7 +47,7 @@ public class MiddlewareTests
             ["timing:enter", "tenant-audit:enter:acme", "fraud-check", "tenant-audit:exit", "timing:exit"],
             host.Services.GetRequiredService<PipelineTrace>().Entries);
     }
-    // #endregion
+    // #endregion test-behavior-order
 
     [Fact]
     public async Task A_behavior_can_refuse_the_dispatch_and_the_handler_and_after_hook_never_run()
@@ -99,7 +99,7 @@ public class MiddlewareTests
         await host.SendAsync(new GetProduct("LAMP-01"), ct: Ct);
         Assert.Equal(2, catalogue.Reads);
     }
-    // #endregion
+    // #endregion test-cache
 
     [Fact]
     public async Task A_before_hook_stops_cancelling_a_shipped_order()
@@ -138,7 +138,7 @@ public class MiddlewareTests
 
         Assert.Equal(1, orders.Cancellations);
     }
-    // #endregion
+    // #endregion test-stop
 
     [Fact]
     public async Task An_after_hook_sees_the_result_and_the_caller()

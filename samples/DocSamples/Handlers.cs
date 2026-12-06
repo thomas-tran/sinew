@@ -103,7 +103,7 @@ public sealed class GetProductHandler(Catalogue catalogue) : IQueryHandler<GetPr
 {
     public ValueTask<Product?> HandleAsync(GetProduct query, CancellationToken ct) => new(catalogue.Find(query.Sku));
 }
-// #endregion
+// #endregion quick-start
 
 // #region quick-start-caller
 public sealed class ProductPage(IDispatcher dispatcher)
@@ -111,7 +111,7 @@ public sealed class ProductPage(IDispatcher dispatcher)
     public ValueTask<Product?> Load(string sku, CancellationToken ct) =>
         dispatcher.SendAsync(new GetProduct(sku), ct);
 }
-// #endregion
+// #endregion quick-start-caller
 
 // #region quick-start-registration
 public static class Registration
@@ -125,7 +125,7 @@ public static class Registration
             .AddSinew()
             .AddDocSamplesModule();   // generated: one Add{Name}Module() per project that has handlers
 }
-// #endregion
+// #endregion quick-start-registration
 
 // #region add-to-cart
 public sealed record AddToCart(Guid CartId, string Sku, int Quantity) : ICommand;
@@ -142,7 +142,7 @@ public sealed class AddToCartHandler(Catalogue catalogue, CartStore carts) : ICo
         return default;
     }
 }
-// #endregion
+// #endregion add-to-cart
 
 public interface IOrderEvent : IEvent
 {
@@ -168,7 +168,7 @@ public sealed class PlaceOrderHandler(CartStore carts, ICallerContext caller, ID
         return order;
     }
 }
-// #endregion
+// #endregion place-order
 
 // #region reserve-stock
 public sealed record StockReserved(Guid OrderId) : IEvent;
@@ -191,7 +191,7 @@ public sealed class ReserveStock(Inventory inventory, IDispatcher dispatcher) : 
         await dispatcher.PublishAsync(new StockReserved(evt.OrderId), ct);
     }
 }
-// #endregion
+// #endregion reserve-stock
 
 // #region nightly-job
 public sealed record AuditStockLevels(int Threshold) : ICommand<int>;
@@ -212,7 +212,7 @@ public sealed class NightlyStockAudit(IServiceScopeFactory scopes)
         return await dispatcher.SendAsync(new AuditStockLevels(Threshold: 1), ct);
     }
 }
-// #endregion
+// #endregion nightly-job
 
 public sealed record OrderCancelled(Guid OrderId) : IOrderEvent;
 
@@ -255,4 +255,4 @@ public sealed class OrderTimelineProjection(OrderTimeline timeline, TimeProvider
         return default;
     }
 }
-// #endregion
+// #endregion polymorphic

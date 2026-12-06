@@ -42,7 +42,7 @@ public sealed class SearchProductsHandler(Catalogue catalogue) : IStreamQueryHan
         }
     }
 }
-// #endregion
+// #endregion quick-start
 
 public static class SearchPage
 {
@@ -57,7 +57,7 @@ public static class SearchPage
 
         return names;
     }
-    // #endregion
+    // #endregion quick-start-caller
 }
 
 // #region export
@@ -96,7 +96,7 @@ public sealed class ExportOrdersHandler(IOrderStore orders) : IStreamQueryHandle
         }
     }
 }
-// #endregion
+// #endregion export
 
 // #region live-feed
 public sealed record StockLevel(string Sku, int Available);
@@ -129,7 +129,7 @@ public sealed class WatchStockHandler(StockFeed feed) : IStreamQueryHandler<Watc
         }
     }
 }
-// #endregion
+// #endregion live-feed
 
 // #region hooks
 public sealed class StreamLog
@@ -165,7 +165,7 @@ public sealed class LogWatchEnded(StreamLog log) : IFinallyHandler<WatchStock>
         return default;
     }
 }
-// #endregion
+// #endregion hooks
 
 // #region stream-behavior
 public sealed class StreamStats
@@ -221,7 +221,7 @@ public sealed class ListRecentOrdersHandler(IOrderStore orders) : IStreamQueryHa
         }
     }
 }
-// #endregion
+// #endregion stream-behavior
 
 // #region assistant
 /// <summary>The model behind the assistant. In production this is an <c>IChatClient</c> from Microsoft.Extensions.AI.</summary>
@@ -282,7 +282,7 @@ public sealed class TokenBudget<TQuery, TItem> : IStreamBehavior<TQuery, TItem>
         }
     }
 }
-// #endregion
+// #endregion assistant
 
 public sealed class AllowStorefrontPolicies : IAccessPolicyEvaluator
 {

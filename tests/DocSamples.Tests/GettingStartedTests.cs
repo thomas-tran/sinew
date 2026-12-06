@@ -25,7 +25,7 @@ public class GettingStartedTests
                     s.AddSingleton<IAccessPolicyEvaluator, ShopPolicies>();
                 }
             });
-    // #endregion
+    // #endregion test-host
 
     // #region test-place-order
     [Fact]
@@ -40,7 +40,7 @@ public class GettingStartedTests
         Assert.Equal(receipt.OrderId, placed.OrderId);
         Assert.Equal(8, host.Services.GetRequiredService<Inventory>().Available("LAMP-01"));
     }
-    // #endregion
+    // #endregion test-place-order
 
     // #region test-invalid
     [Fact]
@@ -54,7 +54,7 @@ public class GettingStartedTests
         Assert.Equal(["Quantity must be at least 1."], result.Problem!.Errors![nameof(PlaceOrder.Quantity)]);
         Assert.Empty(host.Messages.PublishedOf<OrderPlaced>());
     }
-    // #endregion
+    // #endregion test-invalid
 
     [Fact]
     public async Task An_unknown_SKU_is_NotFound()
