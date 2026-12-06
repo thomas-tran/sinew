@@ -22,13 +22,15 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero));
     private NpgsqlDataSource _dataSource = null!;
     private PostgreSqlMessageStore _store = null!;
+    private string _rawSchema = null!;
+    private string QuotedSchema => PostgreSqlSchema.Quote(_rawSchema);
 
     public async ValueTask InitializeAsync()
     {
         _dataSource = postgres.CreateDataSource();
-        var schema = PostgresFixture.NewSchema();
-        await PostgreSqlSchema.EnsureAsync(_dataSource, schema, _time);
-        _store = new PostgreSqlMessageStore(_dataSource, _time, new PostgreSqlStoreOptions { Schema = schema });
+        _rawSchema = PostgresFixture.NewSchema();
+        await PostgreSqlSchema.EnsureAsync(_dataSource, _rawSchema, _time);
+        _store = new PostgreSqlMessageStore(_dataSource, _time, new PostgreSqlStoreOptions { Schema = _rawSchema });
     }
 
     public async ValueTask DisposeAsync() => await _dataSource.DisposeAsync();
@@ -142,6 +144,40 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
         await Task.WhenAll(workers);
         var total = (await Claim(guard.Token, shard: 0, batch: 1000)).Count + (await Claim(guard.Token, shard: 1, batch: 1000)).Count;
         Assert.Equal(6 * 25 * 2, total);
+    }
+
+    [Fact]
+    public async Task Claim_fails_loudly_when_the_sequence_trigger_was_disabled_for_a_staged_row()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Execute($"ALTER TABLE {QuotedSchema}.outbox DISABLE TRIGGER outbox_assign_sequence", guard.Token);
+        await using (var tx = await _store.BeginTransactionAsync(guard.Token))
+        {
+            await tx.StageAsync(Message(shard: 0), guard.Token);
+            await tx.CommitAsync(guard.Token);
+        }
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Claim(guard.Token));
+
+        Assert.Contains("outbox_assign_sequence", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ensure_refuses_a_database_with_the_pre_release_version_1_layout()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Execute($"UPDATE {QuotedSchema}.schema_version SET version = 1 WHERE component = 'messaging'", guard.Token);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await PostgreSqlSchema.EnsureAsync(_dataSource, _rawSchema, _time, guard.Token));
+
+        Assert.Contains("version 1", failure.Message, StringComparison.Ordinal);
+    }
+
+    private async Task Execute(string sql, CancellationToken ct)
+    {
+        await using var command = _dataSource.CreateCommand(sql);
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     private ValueTask<IReadOnlyList<ClaimedOutboxMessage>> Claim(CancellationToken ct, int shard = 0, int batch = 10) =>

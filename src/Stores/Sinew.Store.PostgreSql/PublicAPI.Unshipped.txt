@@ -12,7 +12,7 @@ Sinew.Store.PostgreSql.PostgreSqlMessageStore.ReleaseOutboxAsync(System.Collecti
 Sinew.Store.PostgreSql.PostgreSqlMessageStore.RenewAsync(Sinew.Messaging.Lease! lease, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
 Sinew.Store.PostgreSql.PostgreSqlMessageStore.TryAcquireAsync(string! resource, string! owner, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
 Sinew.Store.PostgreSql.PostgreSqlSchema
-const Sinew.Store.PostgreSql.PostgreSqlSchema.CurrentVersion = 1 -> int
+const Sinew.Store.PostgreSql.PostgreSqlSchema.CurrentVersion = 2 -> int
 const Sinew.Store.PostgreSql.PostgreSqlSchema.DefaultSchema = "sinew" -> string!
 static Sinew.Store.PostgreSql.PostgreSqlSchema.EnsureAsync(Npgsql.NpgsqlDataSource! dataSource, string! schema, System.TimeProvider! time, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Sinew.Store.PostgreSql.PostgreSqlSchema.Quote(string! schema) -> string!
