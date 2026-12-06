@@ -19,6 +19,9 @@ public sealed class MessageSerializerOptions
 /// <summary>Per-message context applied when a message is staged.</summary>
 public sealed record StageOptions
 {
+    /// <summary>Uses this message ID instead of a new one. For callers that must record the ID before staging, such as a saga that stores its timeout message ID in the same write.</summary>
+    public Guid? MessageId { get; init; }
+
     /// <summary>The business flow. Defaults to the new message's own ID (a new flow).</summary>
     public Guid? CorrelationId { get; init; }
 
@@ -130,7 +133,7 @@ public sealed class MessageSerializer
 
         var now = Truncate(_time.GetUtcNow());
         var due = options?.DeliverAt is { } deliverAt ? Truncate(deliverAt) : now;
-        var id = Guid.CreateVersion7(now);
+        var id = options?.MessageId ?? Guid.CreateVersion7(now);
         var payload = entry.Encode(message);
 
         var header = new EnvelopeHeader

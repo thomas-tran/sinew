@@ -380,6 +380,9 @@ static Sinew.Messaging.OutgoingEnvelope.operator ==(Sinew.Messaging.OutgoingEnve
 Sinew.Messaging.PayloadHash
 static Sinew.Messaging.PayloadHash.Compute(System.ReadOnlySpan<byte> payload) -> byte[]!
 const Sinew.Messaging.PayloadHash.Length = 16 -> int
+Sinew.Messaging.RejectMessageException
+Sinew.Messaging.RejectMessageException.Reason.get -> string!
+Sinew.Messaging.RejectMessageException.RejectMessageException(string! reason, string! message) -> void
 Sinew.Messaging.RejectReason
 const Sinew.Messaging.RejectReason.DecodeFailed = "DecodeFailed" -> string!
 const Sinew.Messaging.RejectReason.Expired = "Expired" -> string!
@@ -447,9 +450,35 @@ Sinew.Messaging.RouteDescriptor.TopicTemplate.get -> string?
 Sinew.Messaging.RouteDescriptor.TopicTemplate.init -> void
 static Sinew.Messaging.RouteDescriptor.operator !=(Sinew.Messaging.RouteDescriptor? left, Sinew.Messaging.RouteDescriptor? right) -> bool
 static Sinew.Messaging.RouteDescriptor.operator ==(Sinew.Messaging.RouteDescriptor? left, Sinew.Messaging.RouteDescriptor? right) -> bool
+Sinew.Messaging.Saga<TState>
+Sinew.Messaging.Saga<TState>.Complete() -> void
+Sinew.Messaging.Saga<TState>.Complete<T>(T finalEvent) -> void
+Sinew.Messaging.Saga<TState>.Publish<T>(T message) -> void
+Sinew.Messaging.Saga<TState>.Saga() -> void
+Sinew.Messaging.Saga<TState>.Schedule<T>(T message, System.TimeSpan delay) -> void
+Sinew.Messaging.Saga<TState>.Send<T>(T command) -> void
+Sinew.Messaging.Saga<TState>.State.get -> TState!
 Sinew.Messaging.SagaConflictException
 Sinew.Messaging.SagaConflictException.Key.get -> Sinew.Messaging.SagaKey
 Sinew.Messaging.SagaConflictException.SagaConflictException(Sinew.Messaging.SagaKey key, string! message) -> void
+Sinew.Messaging.SagaContracts
+static Sinew.Messaging.SagaContracts.AddSagaTimeouts(this Sinew.Messaging.ContractRegistryBuilder! builder, string! destination) -> Sinew.Messaging.ContractRegistryBuilder!
+const Sinew.Messaging.SagaContracts.TimeoutWireName = "sinew.saga-timeout" -> string!
+Sinew.Messaging.SagaDefinition<TSaga, TState>
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Handles<TMessage>(System.Func<TMessage, string!>! correlate, System.Action<TSaga!, TMessage>! handle) -> Sinew.Messaging.SagaDefinition<TSaga!, TState!>!
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Name.get -> string!
+Sinew.Messaging.SagaDefinition<TSaga, TState>.NotFound<TMessage>(System.Action<TMessage, Sinew.Messaging.SagaNotFoundContext!>! handle) -> Sinew.Messaging.SagaDefinition<TSaga!, TState!>!
+Sinew.Messaging.SagaDefinition<TSaga, TState>.OnTimeout(System.Action<TSaga!>! handle) -> Sinew.Messaging.SagaDefinition<TSaga!, TState!>!
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Retention.get -> System.TimeSpan
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Retention.set -> void
+Sinew.Messaging.SagaDefinition<TSaga, TState>.SagaDefinition(string! name, System.Func<TSaga!>! factory, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TState!>! stateInfo) -> void
+Sinew.Messaging.SagaDefinition<TSaga, TState>.StartedBy<TMessage>(System.Func<TMessage, string!>! correlate, System.Action<TSaga!, TMessage>! handle) -> Sinew.Messaging.SagaDefinition<TSaga!, TState!>!
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Timeout.get -> System.TimeSpan?
+Sinew.Messaging.SagaDefinition<TSaga, TState>.Timeout.set -> void
+Sinew.Messaging.SagaHost
+Sinew.Messaging.SagaHost.Add<TSaga, TState>(Sinew.Messaging.SagaDefinition<TSaga!, TState!>! definition) -> Sinew.Messaging.SagaHost!
+Sinew.Messaging.SagaHost.Register(Sinew.Messaging.MessageConsumer! consumer) -> Sinew.Messaging.MessageConsumer!
+Sinew.Messaging.SagaHost.SagaHost(System.TimeProvider! time, Sinew.Messaging.SagaOptions? options = null, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null) -> void
 Sinew.Messaging.SagaKey
 Sinew.Messaging.SagaKey.CorrelationId.get -> string!
 Sinew.Messaging.SagaKey.CorrelationId.init -> void
@@ -466,6 +495,21 @@ Sinew.Messaging.SagaKey.Tenant.init -> void
 ~override Sinew.Messaging.SagaKey.ToString() -> string
 static Sinew.Messaging.SagaKey.operator !=(Sinew.Messaging.SagaKey left, Sinew.Messaging.SagaKey right) -> bool
 static Sinew.Messaging.SagaKey.operator ==(Sinew.Messaging.SagaKey left, Sinew.Messaging.SagaKey right) -> bool
+Sinew.Messaging.SagaNotFoundContext
+Sinew.Messaging.SagaNotFoundContext.Publish<T>(T message) -> void
+Sinew.Messaging.SagaNotFoundContext.SagaNotFoundContext() -> void
+Sinew.Messaging.SagaNotFoundContext.Send<T>(T command) -> void
+Sinew.Messaging.SagaNotFoundException
+Sinew.Messaging.SagaNotFoundException.Key.get -> Sinew.Messaging.SagaKey
+Sinew.Messaging.SagaNotFoundException.SagaNotFoundException(Sinew.Messaging.SagaKey key) -> void
+Sinew.Messaging.SagaOptions
+Sinew.Messaging.SagaOptions.ConflictRetries.get -> int
+Sinew.Messaging.SagaOptions.ConflictRetries.set -> void
+Sinew.Messaging.SagaOptions.NotFoundRetryWindow.get -> System.TimeSpan
+Sinew.Messaging.SagaOptions.NotFoundRetryWindow.set -> void
+Sinew.Messaging.SagaOptions.RecentMessageIds.get -> int
+Sinew.Messaging.SagaOptions.RecentMessageIds.set -> void
+Sinew.Messaging.SagaOptions.SagaOptions() -> void
 Sinew.Messaging.SagaRecord
 Sinew.Messaging.SagaRecord.<Clone>$() -> Sinew.Messaging.SagaRecord!
 Sinew.Messaging.SagaRecord.CompletedAt.get -> System.DateTimeOffset?
@@ -497,9 +541,33 @@ Sinew.Messaging.SagaRecord.Version.get -> int
 Sinew.Messaging.SagaRecord.Version.init -> void
 static Sinew.Messaging.SagaRecord.operator !=(Sinew.Messaging.SagaRecord? left, Sinew.Messaging.SagaRecord? right) -> bool
 static Sinew.Messaging.SagaRecord.operator ==(Sinew.Messaging.SagaRecord? left, Sinew.Messaging.SagaRecord? right) -> bool
+Sinew.Messaging.SagaState
+Sinew.Messaging.SagaState.Id.get -> System.Guid
+Sinew.Messaging.SagaState.Id.set -> void
+Sinew.Messaging.SagaState.SagaState() -> void
+Sinew.Messaging.SagaState.Version.get -> int
+Sinew.Messaging.SagaState.Version.set -> void
 Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Active = 0 -> Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Completed = 1 -> Sinew.Messaging.SagaStatus
+Sinew.Messaging.SagaTimeout
+Sinew.Messaging.SagaTimeout.<Clone>$() -> Sinew.Messaging.SagaTimeout!
+Sinew.Messaging.SagaTimeout.CorrelationId.get -> string!
+Sinew.Messaging.SagaTimeout.CorrelationId.init -> void
+Sinew.Messaging.SagaTimeout.Deconstruct(out string! SagaType, out string! CorrelationId, out System.Guid SagaId, out int Generation) -> void
+Sinew.Messaging.SagaTimeout.Equals(Sinew.Messaging.SagaTimeout? other) -> bool
+override Sinew.Messaging.SagaTimeout.Equals(object? obj) -> bool
+Sinew.Messaging.SagaTimeout.Generation.get -> int
+Sinew.Messaging.SagaTimeout.Generation.init -> void
+override Sinew.Messaging.SagaTimeout.GetHashCode() -> int
+Sinew.Messaging.SagaTimeout.SagaId.get -> System.Guid
+Sinew.Messaging.SagaTimeout.SagaId.init -> void
+Sinew.Messaging.SagaTimeout.SagaTimeout(string! SagaType, string! CorrelationId, System.Guid SagaId, int Generation) -> void
+Sinew.Messaging.SagaTimeout.SagaType.get -> string!
+Sinew.Messaging.SagaTimeout.SagaType.init -> void
+override Sinew.Messaging.SagaTimeout.ToString() -> string!
+static Sinew.Messaging.SagaTimeout.operator !=(Sinew.Messaging.SagaTimeout? left, Sinew.Messaging.SagaTimeout? right) -> bool
+static Sinew.Messaging.SagaTimeout.operator ==(Sinew.Messaging.SagaTimeout? left, Sinew.Messaging.SagaTimeout? right) -> bool
 Sinew.Messaging.SendBatchException
 Sinew.Messaging.SendBatchException.FailedIndexes.get -> System.Collections.Generic.IReadOnlyList<int>!
 Sinew.Messaging.SendBatchException.SendBatchException(System.Collections.Generic.IReadOnlyList<int>! failedIndexes, System.Exception! inner) -> void
@@ -567,6 +635,8 @@ Sinew.Messaging.StageOptions.ExpiresIn.init -> void
 override Sinew.Messaging.StageOptions.GetHashCode() -> int
 Sinew.Messaging.StageOptions.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 Sinew.Messaging.StageOptions.Headers.init -> void
+Sinew.Messaging.StageOptions.MessageId.get -> System.Guid?
+Sinew.Messaging.StageOptions.MessageId.init -> void
 Sinew.Messaging.StageOptions.OrderingKey.get -> string?
 Sinew.Messaging.StageOptions.OrderingKey.init -> void
 Sinew.Messaging.StageOptions.OriginSubject.get -> string?
