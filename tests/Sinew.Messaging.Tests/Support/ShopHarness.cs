@@ -42,6 +42,8 @@ internal sealed class Measurements : IDisposable
     // Set only while Observe collects an observable gauge, which reports through the same callback as a counter.
     private List<(string Name, long Value, KeyValuePair<string, object?>[] Tags)>? _observed;
 
+    private List<(string Name, double Value)>? _observedDoubles;
+
     public Measurements(TestMeterFactory factory)
     {
         _listener.InstrumentPublished = (instrument, listener) =>
@@ -56,7 +58,11 @@ internal sealed class Measurements : IDisposable
             _all.Add((instrument.Name, value, tags.ToArray()));
             _observed?.Add((instrument.Name, value, tags.ToArray()));
         });
-        _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => _histograms.Add((instrument.Name, value, tags.ToArray())));
+        _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+        {
+            _histograms.Add((instrument.Name, value, tags.ToArray()));
+            _observedDoubles?.Add((instrument.Name, value));
+        });
         _listener.Start();
     }
 
@@ -75,6 +81,42 @@ internal sealed class Measurements : IDisposable
         }
 
         var matches = observed.Where(m => m.Name == name && m.Tags.Any(t => t.Key == tag && Equals(t.Value, value))).ToArray();
+        return matches.Length == 0 ? null : matches[^1].Value;
+    }
+
+    /// <summary>The value an untagged observable gauge of longs reports right now, or null when it reports none.</summary>
+    public long? ObserveAny(string name)
+    {
+        var observed = new List<(string Name, long Value, KeyValuePair<string, object?>[] Tags)>();
+        _observed = observed;
+        try
+        {
+            _listener.RecordObservableInstruments();
+        }
+        finally
+        {
+            _observed = null;
+        }
+
+        var matches = observed.Where(m => m.Name == name).ToArray();
+        return matches.Length == 0 ? null : matches[^1].Value;
+    }
+
+    /// <summary>The value an untagged observable gauge of doubles reports right now, or null when it reports none.</summary>
+    public double? ObserveAnyDouble(string name)
+    {
+        var observed = new List<(string Name, double Value)>();
+        _observedDoubles = observed;
+        try
+        {
+            _listener.RecordObservableInstruments();
+        }
+        finally
+        {
+            _observedDoubles = null;
+        }
+
+        var matches = observed.Where(m => m.Name == name).ToArray();
         return matches.Length == 0 ? null : matches[^1].Value;
     }
 

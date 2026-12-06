@@ -159,6 +159,7 @@ public static class MessagingServiceCollectionExtensions
         if (options.RunRelay)
         {
             services.AddSingleton<IHostedService, RelayHostedService>();
+            services.AddSingleton<IHostedService, OutboxBacklogSampler>();
         }
 
         if (options.RunReceivers && subscriptions.Count > 0)

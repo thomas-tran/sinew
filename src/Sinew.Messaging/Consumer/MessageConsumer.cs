@@ -332,6 +332,20 @@ public sealed class MessageConsumer : IMessageSink
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
+        _telemetry.ConsumerInFlight(_options.Name, 1);
+        try
+        {
+            return await HandleDeliveryAsync(envelope, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _telemetry.ConsumerInFlight(_options.Name, -1);
+        }
+    }
+
+    private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, CancellationToken ct)
+    {
+
         var started = _time.GetTimestamp();
         if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
         {

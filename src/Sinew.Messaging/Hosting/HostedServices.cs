@@ -66,9 +66,12 @@ internal sealed class ReceiverHostedService(
     IServiceProvider services,
     ITransport transport,
     IReadOnlyList<SubscriptionRegistration> subscriptions,
-    MessagingHostOptions options) : IHostedService
+    MessagingHostOptions options) : IHostedService, IDisposable
 {
     private readonly List<SupervisedReceiver> _receivers = [];
+    private readonly ConsumerBacklogs _backlogs = new();
+    private CancellationTokenSource? _sampling;
+    private Task? _sampler;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -100,6 +103,14 @@ internal sealed class ReceiverHostedService(
                 _receivers.Add(receiver);
                 await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
             }
+
+            if (options.BacklogSampleInterval > TimeSpan.Zero)
+            {
+                telemetry.ObserveConsumerBacklog(_backlogs.Snapshot);
+                _sampling = new CancellationTokenSource();
+                var stopSampling = _sampling.Token;
+                _sampler = Task.Run(() => SampleBacklogsAsync(time, logger, stopSampling), CancellationToken.None);
+            }
         }
         catch
         {
@@ -108,6 +119,8 @@ internal sealed class ReceiverHostedService(
             throw;
         }
     }
+
+    public void Dispose() => _sampling?.Dispose();
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -122,8 +135,57 @@ internal sealed class ReceiverHostedService(
         }
     }
 
+    // One query per receiver per interval, and only for transports that implement IBacklogReportingReceiver.
+    private async Task SampleBacklogsAsync(TimeProvider time, ILogger? logger, CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                foreach (var receiver in _receivers.ToArray())
+                {
+                    try
+                    {
+                        if (await receiver.GetBacklogAsync(stop).ConfigureAwait(false) is { } backlog)
+                        {
+                            _backlogs.Set(receiver.Consumer, backlog);
+                        }
+                    }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        if (logger is not null)
+                        {
+                            BacklogLog.ConsumerSampleFailed(logger, ex, receiver.Consumer);
+                        }
+                    }
+                }
+
+                await Task.Delay(options.BacklogSampleInterval, time, stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopping is the normal end of the loop.
+        }
+    }
+
     private async Task StopReceiversAsync(TimeSpan timeout, CancellationToken ct)
     {
+        if (_sampling is not null && _sampler is not null)
+        {
+            await _sampling.CancelAsync().ConfigureAwait(false);
+            await _sampler.ConfigureAwait(false);
+            _sampling.Dispose();
+            _sampling = null;
+            _sampler = null;
+        }
+
         var receivers = _receivers.ToArray();
         _receivers.Clear();
         await Task.WhenAll(receivers.Select(async receiver =>

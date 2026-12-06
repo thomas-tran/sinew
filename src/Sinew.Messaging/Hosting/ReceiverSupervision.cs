@@ -104,6 +104,12 @@ internal sealed class SupervisedReceiver(
 
     public void Dispose() => _stop.Dispose();
 
+    public string Consumer => consumer;
+
+    /// <summary>The backlog the current receiver reports, or null when it cannot report one or is being replaced.</summary>
+    public ValueTask<long?> GetBacklogAsync(CancellationToken ct) =>
+        _current is IBacklogReportingReceiver reporting ? reporting.GetBacklogAsync(ct) : new ValueTask<long?>((long?)null);
+
     public async ValueTask StartAsync(CancellationToken ct)
     {
         Report(ReceiverState.Starting);

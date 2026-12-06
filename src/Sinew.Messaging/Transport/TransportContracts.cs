@@ -73,6 +73,18 @@ public interface IFaultReportingReceiver : IReceiver
     Task<Exception> Faulted { get; }
 }
 
+/// <summary>
+/// An <see cref="IReceiver"/> that can say how many messages wait in its source. Optional: without it the consumer backlog gauge
+/// reports nothing for the subscription. Brokers answer this approximately and with delay, so treat the value as a trend, not a count.
+/// </summary>
+public interface IBacklogReportingReceiver : IReceiver
+{
+    /// <summary>The number of messages waiting in the source that this receiver has not received, or <see langword="null"/> when the broker cannot say.</summary>
+    /// <param name="ct">Cancels the query.</param>
+    /// <returns>The approximate backlog.</returns>
+    ValueTask<long?> GetBacklogAsync(CancellationToken ct);
+}
+
 /// <summary>The callback an adapter drives for every delivered message.</summary>
 public interface IMessageSink
 {

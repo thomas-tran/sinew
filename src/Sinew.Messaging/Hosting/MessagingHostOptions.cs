@@ -21,6 +21,14 @@ public sealed class MessagingHostOptions
     /// </summary>
     public TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(25);
 
+    /// <summary>
+    /// How often the host measures the outbox backlog and the consumer backlogs for the <c>sinew.outbox.backlog</c>,
+    /// <c>sinew.outbox.oldest_age</c> and <c>sinew.consumer.backlog</c> gauges. Each measurement is a store or broker query, so this is
+    /// a cost per instance: the gauges read the last result and cost nothing between samples. <see cref="TimeSpan.Zero"/> turns sampling
+    /// off. The outbox is sampled by an instance that runs the relay. Default 15 seconds.
+    /// </summary>
+    public TimeSpan BacklogSampleInterval { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <summary>The time between maintenance runs. Default one minute.</summary>
     public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromMinutes(1);
 

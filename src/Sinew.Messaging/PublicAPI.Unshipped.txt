@@ -1333,3 +1333,8 @@ static Sinew.Messaging.ReceiverStatus.operator ==(Sinew.Messaging.ReceiverStatus
 
 Sinew.Messaging.TraceContextOptions.PropagateBaggage.get -> bool
 Sinew.Messaging.TraceContextOptions.PropagateBaggage.set -> void
+
+Sinew.Messaging.IBacklogReportingReceiver
+Sinew.Messaging.IBacklogReportingReceiver.GetBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<long?>
+Sinew.Messaging.MessagingHostOptions.BacklogSampleInterval.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.BacklogSampleInterval.set -> void

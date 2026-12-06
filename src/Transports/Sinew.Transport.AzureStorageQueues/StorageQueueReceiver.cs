@@ -15,7 +15,7 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// slots, and a slot is held from receive until settlement, so no more than MaxInFlight messages are leased at once and a leased
 /// message never waits for a handler.
 /// </summary>
-internal sealed class StorageQueueReceiver : IFaultReportingReceiver
+internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogReportingReceiver
 {
     // The most one Get Messages call returns.
     private const int MaxBatch = 32;
@@ -56,6 +56,11 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver
     /// <inheritdoc />
     /// <remarks>A failed poll is retried inside the loop and does not complete this. It completes only for a fault the loop cannot retry.</remarks>
     public Task<Exception> Faulted => _faulted.Task;
+
+    /// <inheritdoc />
+    /// <remarks>The service's approximate message count: it includes messages that are leased to a handler and not yet deleted, and it lags.</remarks>
+    public async ValueTask<long?> GetBacklogAsync(CancellationToken ct) =>
+        (await _queue.GetPropertiesAsync(ct).ConfigureAwait(false)).Value.ApproximateMessagesCount;
 
     private TimeSpan RenewInterval => _options.VisibilityTimeout / 2;
 
