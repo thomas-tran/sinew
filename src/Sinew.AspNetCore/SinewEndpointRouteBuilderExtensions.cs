@@ -73,7 +73,7 @@ public static class SinewEndpointRouteBuilderExtensions
         var json = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
         var endpoint = new MessageEndpoint<TMessage, TResult>(
             descriptor.Id,
-            MessageBinder<TMessage>.Create(json),
+            MessageBinder<TMessage>.Create(json, fromBody: HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method)),
             typeof(TResult) == typeof(Unit) ? null : JsonMetadata.For<TResult>(json),
             dispatch,
             services.GetService<IHostEnvironment>()?.IsDevelopment() ?? false);
