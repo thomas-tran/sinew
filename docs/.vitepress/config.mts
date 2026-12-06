@@ -126,6 +126,7 @@ function guideSidebar() {
       items: [
         { text: 'Choosing a transport', link: '/guide/transports/' },
         { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
+        { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
         { text: 'Azure Event Hubs', link: '/guide/transports/azure-event-hubs' },
         { text: 'RabbitMQ', link: '/guide/transports/rabbitmq' },
         { text: 'Kafka', link: '/guide/transports/kafka' },

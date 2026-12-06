@@ -91,6 +91,7 @@ Settlement, ordering and leases:
 | Transport | Settlement | Native ordering | Long handlers |
 |---|---|---|---|
 | [Azure Service Bus](/guide/transports/azure-service-bus) | Peek-lock complete / abandon | Sessions | Lock renewal (lock max 5 min) |
+| [Azure Storage Queues](/guide/transports/azure-storage-queues) | Delete, or change visibility | None | Visibility renewal by `UpdateMessage`, up to `MaxLeaseRenewal` |
 | [Azure Event Hubs](/guide/transports/azure-event-hubs) | Offset checkpoint | Partition key | Partition paused; no lock |
 | [RabbitMQ](/guide/transports/rabbitmq) | ack / nack | Single active consumer, consistent-hash exchange | `consumer_timeout` (30 min default) |
 | [Kafka](/guide/transports/kafka), consumer groups | Offset commit (watermark) | Partition key | `max.poll.interval.ms` (5 min default); partition paused |
