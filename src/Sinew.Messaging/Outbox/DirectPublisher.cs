@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Sinew.Infrastructure;
 
 namespace Sinew.Messaging;
@@ -50,7 +51,8 @@ internal sealed class DirectSender(
     ITransport transport,
     WireProfiles profiles,
     int shards,
-    MessagingTelemetry telemetry) : IDisposable
+    MessagingTelemetry telemetry,
+    ILogger? logger = null) : IDisposable
 {
     private readonly Dictionary<string, ISender> _senders = new(StringComparer.Ordinal);
 
@@ -69,6 +71,7 @@ internal sealed class DirectSender(
         }
 
         var destination = serialized.Destination;
+        using var logScope = MessagingLogScope.Begin(logger, serialized.Header);
         using var activity = MessagingActivities.StartPublish(destination, serialized.Header);
         var header = MessagingActivities.WithTraceContext(serialized.Header, activity);
 
