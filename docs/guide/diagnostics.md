@@ -136,7 +136,7 @@ Analyzers ship inside the `Sinew` package and run in the IDE and in every build.
 
 | Range | Area | Examples |
 |---|---|---|
-| SNW00xx | Handlers | SNW0001 no handler; SNW0002 two handlers for one command; SNW0003 broadcast message without handler |
+| SNW00xx | Handlers | SNW0001 no handler; SNW0002 two handlers for one command; SNW0003 broadcast message without handler (the generator uses the ID for an unusable type, see the [analyzer reference](/reference/analyzers)); SNW0005 singleton handler with a scoped dependency; SNW0007 generic handler that cannot be closed |
 | SNW01xx | Access and contracts | SNW0101 bound route without `[Access]`; SNW0103 access widened; SNW0104 breaking schema change |
 | SNW02xx | Async and durability | SNW0201 blocking on async; SNW0202 event outside a transactional route; SNW0204 outbound call without idempotency key |
 | SNW03xx | Ordering and topics | SNW0301 two ordering keys; SNW0302 order-breaking error action; SNW0303 unmatched topic |

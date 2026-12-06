@@ -11,7 +11,7 @@ Sinew is a .NET library for dispatching commands, queries and events through a t
 - `IDispatcher` with `SendAsync` (throws on expected failure), `TrySendAsync` (returns a `DispatchResult<T>`) and `PublishAsync`.
 - A fixed pipeline: admission (nesting depth, caller deadline), access guard (fails closed), validation, resource authorization, behaviors, before/after/finally hooks, handler.
 - Handlers, validators, hooks and behaviors are found and registered by a source generator: no assembly scanning, no reflection on the dispatch path, Native AOT compatible.
-- Build-time diagnostics (`SNW0001` no handler, `SNW0002` two handlers, `SNW0003` type the generated code cannot reach, `SNW0011` and `SNW0012` invalid `[Use]` behavior).
+- Build-time diagnostics (`SNW0001` no handler, `SNW0002` two handlers, `SNW0003` type the generated code cannot reach, `SNW0005` singleton handler with a scoped dependency, `SNW0007` generic handler that cannot be closed, `SNW0011` and `SNW0012` invalid `[Use]` behavior).
 - Telemetry: an `ActivitySource` and a duration histogram, both free when nothing listens.
 - `Sinew.Testing`: `TestHost`, `FakeDispatcher` and `TestCaller`.
 

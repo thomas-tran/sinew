@@ -38,7 +38,7 @@ Every MediatR feature in version 15, with what compiles under the compatibility 
 | `INotificationHandler<TNotification>` | Compiles | `IEventHandler<TEvent>` | |
 | `IStreamRequest<TResponse>` | Compiles | `IStreamQuery<TItem>` | |
 | `IStreamRequestHandler<TRequest, TResponse>` | Compiles | `IStreamQueryHandler<TQuery, TItem>` | |
-| Open-generic and constrained generic handlers | Compile | Same; expanded at build time | No `MaxGenericType*` registration limits |
+| Open-generic and constrained generic handlers | Compile | Same; closed at build time over the closed request types written in the project | MediatR closes them when a request is sent. Sinew has no run-time step, so a closed type that is only inferred or written in another project has no route. See [generic handlers](/guide/handlers/#generic-handlers) |
 | Polymorphic notification handlers (`INotificationHandler<INotification>`) | Compile | Same; expanded at build time over known message types | Types loaded at runtime are not seen |
 | `MediatR.Contracts` (netstandard2.0) | — | `Sinew.Abstractions` (also netstandard2.0) | For contract projects shared with older services |
 
@@ -80,7 +80,7 @@ Every MediatR feature in version 15, with what compiles under the compatibility 
 | `AddBehavior`, `AddOpenBehavior` | Keep, in the same order | `o.Behaviors.Add(typeof(T<,>), order: 100)`, `[assembly: ApplyBehavior(...)]`, `[Use(...)]` | |
 | `AddRequestPreProcessor`, `AddRequestPostProcessor`, `AddStreamBehavior`, `AddOpenStreamBehavior` | Remove or keep; discovered either way | Not needed | Hooks and stream behaviors are discovered by the generator |
 | `NotificationPublisher`, `NotificationPublisherType` | Keep | `[PublishStrategy]` per event, or `o.Events.DefaultPublishStrategy` | |
-| `Lifetime` | Ignored | Not needed | See [lifetimes](#lifetimes-and-scopes) |
+| `Lifetime` | Ignored | `[HandlerLifetime]` on a handler class | There is no global setting; see [lifetimes](#lifetimes-and-scopes) |
 | `RequestExceptionActionProcessorStrategy` | Default behaviour kept | Exception actions run for exceptions no exception handler handled | Matches MediatR's default |
 | `AutoRegisterRequestProcessors`, `TypeEvaluator` | Remove | Not needed | No runtime type evaluation |
 | `LicenseKey` | Remove | Not needed | No licence key and no licence logging |
@@ -419,7 +419,7 @@ Handler isolation (each handler with its own retries, dedupe and quarantine) app
 
 | | MediatR | Sinew |
 |---|---|---|
-| Handler lifetime | Transient by default (`cfg.Lifetime`) | Transient, resolved from the caller's scope; `cfg.Lifetime` is ignored |
+| Handler lifetime | Transient by default (`cfg.Lifetime` sets it for all handlers) | Scoped by default, resolved from the caller's scope. `[HandlerLifetime(HandlerLifetime.Singleton)]` or `Transient` on a handler class changes that one handler; `cfg.Lifetime` is ignored |
 | Mediator lifetime | `IMediator` transient | `IDispatcher` scoped, because it carries the caller context |
 | Scope per call | None | None; the handler runs in the caller's DI scope |
 | Inject into a singleton or `BackgroundService` | Compiles; fails at runtime when a handler needs a scoped `DbContext` | Captive dependency; DI scope validation (on by default in Development) rejects it at startup |
