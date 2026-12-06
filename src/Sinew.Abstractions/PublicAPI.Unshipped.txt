@@ -92,3 +92,10 @@ Sinew.IStreamQuery<TItem>
 Sinew.IStreamQueryHandler<TQuery, TItem>
 Sinew.IStreamQueryHandler<TQuery, TItem>.HandleAsync(TQuery query, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
 Sinew.IDispatcher.StreamAsync<TItem>(Sinew.IStreamQuery<TItem>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Scoped = 0 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Singleton = 1 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Transient = 2 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetimeAttribute
+Sinew.HandlerLifetimeAttribute.HandlerLifetimeAttribute(Sinew.HandlerLifetime lifetime) -> void
+Sinew.HandlerLifetimeAttribute.Lifetime.get -> Sinew.HandlerLifetime

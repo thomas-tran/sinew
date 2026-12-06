@@ -23,7 +23,13 @@ internal static class Extraction
             return null;
         }
 
-        return new TypeFacts(declared, LocationInfo.From(type.Locations.FirstOrDefault()), impls, type.Name, nameable);
+        var lifetime = LifetimeReader.Read(type, impls, out var ignoredLifetime);
+        if (lifetime != LifetimeFact.Scoped)
+        {
+            impls = impls.Select(i => i with { Lifetime = lifetime }).ToEquatableArray();
+        }
+
+        return new TypeFacts(declared, LocationInfo.From(type.Locations.FirstOrDefault()), impls, type.Name, nameable, ignoredLifetime);
     }
 
     public static AssemblyFacts ReadAssembly(Compilation compilation)
@@ -84,7 +90,7 @@ internal static class Extraction
 
         var result = resultIndex is { } index ? SymbolMatching.Display(contract.TypeArguments[index]) : SymbolMatching.UnitFqn;
         var resultKey = resultIndex is { } at ? SymbolMatching.Key(contract.TypeArguments[at]) : SymbolMatching.UnitFqn;
-        return new ImplFact(kind, SymbolMatching.Display(type), message, result, resultKey, LocationInfo.From(type.Locations.FirstOrDefault()), ExplicitContractOf(type, contract));
+        return new ImplFact(kind, SymbolMatching.Display(type), message, result, resultKey, LocationInfo.From(type.Locations.FirstOrDefault()), ExplicitContractOf(type, contract), LifetimeFact.Scoped);
     }
 
     // A method that is not public on the type cannot be called directly, so the generated call goes through the interface.

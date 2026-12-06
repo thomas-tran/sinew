@@ -61,6 +61,17 @@ public class AllocationTests
     }
 
     [Fact(Skip = "Allocation gates run in Release only.", SkipWhen = nameof(IsDebugBuild))]
+    public async Task Send_on_a_warm_route_with_a_singleton_handler_allocates_nothing()
+    {
+        await using var harness = Harness.Create();
+        var query = new WhoHandlesSingleton();
+
+        var allocated = await MeasureAsync(async () => await harness.Dispatcher.SendAsync(query, CancellationToken.None));
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact(Skip = "Allocation gates run in Release only.", SkipWhen = nameof(IsDebugBuild))]
     public async Task TrySend_on_a_warm_internal_route_allocates_nothing()
     {
         await using var harness = Harness.Create();

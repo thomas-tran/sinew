@@ -54,4 +54,29 @@ internal static class Diagnostics
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SingletonWithScopedDependency = new(
+        "SNW0005",
+        "Singleton handler depends on a scoped service",
+        "'{0}' is registered as a singleton but its constructor takes '{1}', which is scoped. A singleton cannot hold a scoped service. Make '{0}' scoped or transient, or inject IServiceScopeFactory and create a scope for each call.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Only dependencies the generator can see are checked: Sinew's own scoped services and types this module registers as scoped. Other registrations are checked by the container when scope validation is on.");
+
+    public static readonly DiagnosticDescriptor LifetimeOnNonHandler = new(
+        "SNW0006",
+        "HandlerLifetime has no effect on this type",
+        "'{0}' has [HandlerLifetime] but implements no handler contract, so the attribute is ignored. Validators, authorizers, hooks and behaviors are always scoped.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor TransientDisposable = new(
+        "SNW0009",
+        "Transient handler is disposable",
+        "'{0}' is a transient handler that is disposable. The container keeps every instance until its scope ends, so a long-lived scope collects one per dispatch. Make it scoped, or move the disposable resource into a scoped or singleton service.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
 }
