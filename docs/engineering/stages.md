@@ -2,6 +2,8 @@
 
 What is built, what is not, and where the code differs from the design. Updated with every change that moves something between the lists. The roadmap is in the [implementation plan](../architecture/Sinew-Implementation-Plan.md).
 
+Next work and priorities: [roadmap](roadmap.md). Competitor comparison: [feature parity](feature-parity.md).
+
 ## Delivery order
 
 Decided by the product owner on 2026-12-06. Each step is finished and verified before the next starts.
