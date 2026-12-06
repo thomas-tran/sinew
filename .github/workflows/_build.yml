@@ -39,8 +39,7 @@ jobs:
         run: |
           # One annotation with the first lines of each failure. Colour codes are removed and % is escaped; lines are joined with " | ".
           # Every command can fail without failing this step: its only job is to make the cause readable.
-          msg=$(sed -e 's/\[[0-9;]*m//g' -e 's/%/%25/g' test-output.log | grep -aE '^\s*(failed |.*Assert|.*Exception|.*Expected|.*Actual|.*error)' | head -30 | tr '
-' '|') || true
+          msg=$(sed -e 's/\x1b\[[0-9;]*m//g' -e 's/%/%25/g' test-output.log | grep -aE '^\s*(failed |.*Assert|.*Exception|.*Expected|.*Actual|.*error)' | head -30 | tr '\n' '|') || true
           echo "::error title=Test failures::$msg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
