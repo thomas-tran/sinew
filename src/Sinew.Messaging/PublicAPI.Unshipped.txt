@@ -1241,3 +1241,5 @@ Sinew.Messaging.QuarantineService.ReplayAsync(string! quarantineId, System.Threa
 Sinew.Messaging.QuarantineService.DiscardAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.get -> bool
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.set -> void
+Sinew.Messaging.SubscriptionSinks
+Sinew.Messaging.SubscriptionSinks.For(string! consumer) -> Sinew.Messaging.IMessageSink!
