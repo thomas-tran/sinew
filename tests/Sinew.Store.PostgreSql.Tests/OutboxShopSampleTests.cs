@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using OutboxShop;
 using Sinew.Messaging;
@@ -29,47 +33,127 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         return NpgsqlDataSource.Create(builder.ConnectionString);
     }
 
-    private static async Task PlaceAsync(ServiceProvider provider, string sku, int quantity)
+    /// <summary>An <see cref="IMeterFactory"/> private to one test, so the signal below counts only this test's deliveries.</summary>
+    private sealed class TestMeterFactory : IMeterFactory
     {
-        await using var scope = provider.CreateAsyncScope();
+        private readonly ConcurrentBag<Meter> _meters = [];
+
+        public Meter Create(MeterOptions options)
+        {
+            var meter = new Meter(options.Name, options.Version, options.Tags, this);
+            _meters.Add(meter);
+            return meter;
+        }
+
+        public void Dispose()
+        {
+            foreach (var meter in _meters)
+            {
+                meter.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Counts deliveries the consumer has settled, read from the <c>sinew.consumer.handled</c> metric. The consumer records it after the
+    /// handler and the inbox record committed, so a test waits on this instead of sleeping.
+    /// </summary>
+    private sealed class SettledSignal : IDisposable
+    {
+        private readonly MeterListener _listener = new();
+        private readonly SemaphoreSlim _settled = new(0);
+
+        public SettledSignal(TestMeterFactory factory)
+        {
+            _listener.InstrumentPublished = (instrument, listener) =>
+            {
+                if (ReferenceEquals(instrument.Meter.Scope, factory) && instrument.Name == "sinew.consumer.handled")
+                {
+                    listener.EnableMeasurementEvents(instrument);
+                }
+            };
+            _listener.SetMeasurementEventCallback<long>((_, _, _, _) => _settled.Release());
+            _listener.Start();
+        }
+
+        public async Task WaitForAsync(int deliveries)
+        {
+            using var guard = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            guard.CancelAfter(TimeSpan.FromSeconds(30));
+            for (var i = 0; i < deliveries; i++)
+            {
+                await _settled.WaitAsync(guard.Token);
+            }
+        }
+
+        public void Dispose()
+        {
+            _listener.Dispose();
+            _settled.Dispose();
+        }
+    }
+
+    private sealed class ShopHost(IHost host, SettledSignal signal, TestMeterFactory meters) : IAsyncDisposable
+    {
+        public IHost Host => host;
+
+        public SettledSignal Signal => signal;
+
+        public async ValueTask DisposeAsync()
+        {
+            host.Dispose();
+            signal.Dispose();
+            meters.Dispose();
+            await ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>Builds the sample through the consumer host, with a short relay poll so the test does not wait on the default.</summary>
+    private static async Task<ShopHost> StartShopAsync(NpgsqlDataSource database)
+    {
+        var meters = new TestMeterFactory();
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Services.AddSingleton<IMeterFactory>(meters);
+        builder.Services.AddShop(database, messaging => messaging.ConfigureRelay(relay => relay.IdlePollInterval = TimeSpan.FromMilliseconds(50)));
+        var host = builder.Build();
+        await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimeProvider>(), Ct);
+        var shop = new ShopHost(host, new SettledSignal(meters), meters);
+        await host.StartAsync(Ct);
+        return shop;
+    }
+
+    private static async Task PlaceAsync(IServiceProvider services, string sku, int quantity)
+    {
+        await using var scope = services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-test"));
         await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new PlaceOrder(sku, quantity), Ct);
     }
 
     [Fact]
-    public async Task Place_order_commits_the_order_and_the_event_and_the_inventory_consumer_reserves_stock_once()
+    public async Task Host_runs_relay_and_consumer_so_a_placed_order_reserves_stock_once()
     {
         await using var database = await NewDatabaseAsync();
-        await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
-        await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), Ct);
-        await using var receiver = await Inventory.SubscribeAsync(provider, Ct);
+        await using var shop = await StartShopAsync(database);
 
-        await PlaceAsync(provider, "SKU-1", 2);
-        var relayed = await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
-        await provider.GetRequiredService<InventoryProgress>().WaitForAsync(1, Ct);
+        await PlaceAsync(shop.Host.Services, "SKU-1", 2);
+        await shop.Signal.WaitForAsync(1);
+        await shop.Host.StopAsync(Ct);
 
-        Assert.Equal(1, relayed.Sent);
         Assert.Equal(1, await ShopDatabase.CountAsync(database, "orders", Ct));
         Assert.Equal(1, await ShopDatabase.CountAsync(database, "reservations", Ct));
     }
 
     [Fact]
-    public async Task Two_orders_reserve_stock_twice_and_a_second_relay_cycle_sends_nothing_more()
+    public async Task Two_orders_reserve_stock_twice()
     {
         await using var database = await NewDatabaseAsync();
-        await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
-        await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), Ct);
-        await using var receiver = await Inventory.SubscribeAsync(provider, Ct);
-        var relay = provider.GetRequiredService<OutboxRelay>();
+        await using var shop = await StartShopAsync(database);
 
-        await PlaceAsync(provider, "SKU-1", 1);
-        await PlaceAsync(provider, "SKU-2", 3);
-        var first = await relay.RunOnceAsync(Ct);
-        var second = await relay.RunOnceAsync(Ct);
-        await provider.GetRequiredService<InventoryProgress>().WaitForAsync(2, Ct);
+        await PlaceAsync(shop.Host.Services, "SKU-1", 1);
+        await PlaceAsync(shop.Host.Services, "SKU-2", 3);
+        await shop.Signal.WaitForAsync(2);
+        await shop.Host.StopAsync(Ct);
 
-        Assert.Equal(2, first.Sent);
-        Assert.Equal(0, second.Sent);
         Assert.Equal(2, await ShopDatabase.CountAsync(database, "reservations", Ct));
     }
 
@@ -77,13 +161,27 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
     public async Task An_order_the_handler_refuses_stages_no_event()
     {
         await using var database = await NewDatabaseAsync();
-        await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
-        await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), Ct);
+        await using var shop = await StartShopAsync(database);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await PlaceAsync(provider, "SKU-1", 0));
-        var relayed = await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await PlaceAsync(shop.Host.Services, "SKU-1", 0));
+        var relayed = await shop.Host.Services.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+        await shop.Host.StopAsync(Ct);
 
         Assert.Equal(0, relayed.Sent);
         Assert.Equal(0, await ShopDatabase.CountAsync(database, "orders", Ct));
+    }
+
+    [Fact]
+    public async Task Health_checks_report_the_relay_and_the_store_as_healthy_while_the_host_runs()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var shop = await StartShopAsync(database);
+        await PlaceAsync(shop.Host.Services, "SKU-1", 1);
+        await shop.Signal.WaitForAsync(1);
+
+        var report = await shop.Host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(Ct);
+        await shop.Host.StopAsync(Ct);
+
+        Assert.Equal(HealthStatus.Healthy, report.Status);
     }
 }
