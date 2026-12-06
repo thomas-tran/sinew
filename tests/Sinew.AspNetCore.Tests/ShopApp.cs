@@ -42,7 +42,8 @@ internal sealed class ShopApp : IAsyncDisposable
         Action<WebApplication> map,
         Action<IServiceCollection>? services = null,
         string environment = "Production",
-        bool addSinewAspNetCore = true)
+        bool addSinewAspNetCore = true,
+        bool addProblemDetails = true)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseTestServer();
@@ -54,7 +55,11 @@ internal sealed class ShopApp : IAsyncDisposable
         builder.Services.AddAuthentication(TestAuthHandler.SchemeName).AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
-        builder.Services.AddProblemDetails();
+        if (addProblemDetails)
+        {
+            builder.Services.AddProblemDetails();
+        }
+
         builder.Services.AddSinew().AddTestsModule();
         if (addSinewAspNetCore)
         {
