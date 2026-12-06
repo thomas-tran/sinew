@@ -20,7 +20,7 @@ internal static class MessagingActivities
     private static ActivitySource Source => SinewTelemetry.ActivitySource;
 
     /// <summary>Starts the span of staging a message. <see langword="null"/> without a listener.</summary>
-    public static Activity? StartCreate(string destination, string messageId)
+    public static Activity? StartCreate(string destination, EnvelopeHeader header)
     {
         if (!Source.HasListeners())
         {
@@ -32,14 +32,14 @@ internal static class MessagingActivities
         {
             activity.SetTag("messaging.operation.type", "create");
             activity.SetTag("messaging.destination.name", destination);
-            activity.SetTag("messaging.message.id", messageId);
+            SetMessageTags(activity, header);
         }
 
         return activity;
     }
 
     /// <summary>Starts the span of a direct publish: encoding, the wire profile and the send in one span. <see langword="null"/> without a listener.</summary>
-    public static Activity? StartPublish(string destination, string messageId)
+    public static Activity? StartPublish(string destination, EnvelopeHeader header)
     {
         if (!Source.HasListeners())
         {
@@ -51,7 +51,7 @@ internal static class MessagingActivities
         {
             activity.SetTag("messaging.operation.type", "publish");
             activity.SetTag("messaging.destination.name", destination);
-            activity.SetTag("messaging.message.id", messageId);
+            SetMessageTags(activity, header);
         }
 
         return activity;
@@ -121,16 +121,29 @@ internal static class MessagingActivities
         {
             activity.SetTag("messaging.operation.type", "process");
             activity.SetTag("messaging.consumer.group.name", consumer);
-            activity.SetTag("messaging.message.id", header.Id);
             activity.SetTag("sinew.attempt", deliveryCount);
-            if (header.BusinessKey is { } businessKey)
-            {
-                activity.SetTag("sinew.business_key.name", businessKey.Name);
-                activity.SetTag("sinew.business_key.value", businessKey.Value);
-            }
+            SetMessageTags(activity, header);
         }
 
         return activity;
+    }
+
+    // Span tags may carry identifiers that a metric tag must not (unbounded cardinality): a trace is looked up by them. The business key
+    // value is whatever the application chose, so an application that keys by personal data should key by an opaque ID instead.
+    private static void SetMessageTags(Activity activity, EnvelopeHeader header)
+    {
+        activity.SetTag("messaging.message.id", header.Id);
+        activity.SetTag("sinew.producer", header.Source);
+        if (header.CorrelationId is { } correlation)
+        {
+            activity.SetTag("messaging.message.conversation_id", correlation);
+        }
+
+        if (header.BusinessKey is { } businessKey)
+        {
+            activity.SetTag("sinew.business_key.name", businessKey.Name);
+            activity.SetTag("sinew.business_key.value", businessKey.Value);
+        }
     }
 
     private static bool TryParse(IReadOnlyDictionary<string, string> headers, out ActivityContext context)
