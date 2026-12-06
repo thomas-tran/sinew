@@ -118,7 +118,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 - Contract registration emitted by the source generator, and `[OrderingKey]` on a property. Contracts are registered with `AddContract<T>`, one call each.
 - Handlers declared with `IEventHandler<T>` for an integration event are not called by `PublishAsync`, and nothing delivers to them yet. The consumer host (0.2) will; until then use `MessageConsumer.Handle<T>`.
 - A hosted service that runs the relay and consumers (0.2). Nothing starts `OutboxRelay.RunAsync`.
-- `[Transactional]` unit of work: the application calls `StoreTransactionAccessor.Use` itself. The EF Core store (3.3) is not started; ADR M1 records how it will join.
+- `[Transactional]` unit of work: the application calls `StoreTransactionAccessor.Use` itself. The EF Core store (3.3) joins through `Join(db)`; see [EF Core store](#ef-core-store-roadmap-3-3).
 - Analyzer SNW0202 (publish outside a transaction). The `own-transaction` counter is the only signal.
 - Inheriting the transaction in child scopes (parallel event handlers), correlation and causation on `PublishAsync`, `PublishToTopicAsync`, `PublishOptions`, best-effort delivery, remote commands through `SendAsync`, routing by pattern.
 - Any transport other than in-process. No real broker was exercised.
@@ -136,8 +136,38 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Crash after send, before mark | Tested on both: the resend carries the same message ID and the inbox runs the handler once |
 | Rollback of the business transaction | Tested on both: nothing is staged. Checked by breaking the publisher: the rollback tests fail |
 | Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
-| Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6); EF Core |
+| Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6) |
 
 ### Repository caveat
 
 The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.
+
+## EF Core store (roadmap 3.3)
+
+Package `Sinew.Store.EntityFrameworkCore`, for SQL Server and PostgreSQL. Decisions and limits: [ADR M4](../adr/M4-efcore-store.md). Guide: [EF Core message store](/guide/stores/entity-framework-core).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Model | `modelBuilder.AddSinewMessaging(schema)` maps outbox, inbox, saga and lease, excluded from EF Core migrations. `UseSinewMessaging()` on the options builder |
+| Store | `EfCoreMessageStore<TContext>` (`IMessageStore`, `ILeaseStore`); `Join(context)` returns `EfCoreStoreTransaction<TContext>`, which stages through the change tracker so the next `SaveChanges` writes the outbox row with the business rows; `UseEntityFrameworkCore<TContext>()` registers it |
+| Schema | `EfCoreSchema.Script`, `EnsureAsync`, `CurrentVersion` (1): idempotent script, schema lock, version check. Message IDs and keys are text; SQL Server key columns use a BIN2 collation |
+| Commit order | PostgreSQL: deferred trigger and advisory lock, numbering all of a transaction's rows in staging order. SQL Server: `sp_getapplock` plus `sp_sequence_get_range` in a step run just before COMMIT by a `DbTransactionInterceptor`; claims take the lock in shared mode |
+| Sample | `samples/EfCoreShop`: place an order and publish in one `SaveChanges`; relay; inventory consumer reserves once. Run by `EfCoreShopSampleTests` on both providers |
+| Tests | 142 per target framework in `Sinew.Store.EntityFrameworkCore.Tests`: the whole conformance kit (CK-S01 to CK-S19) in owned and joined form on both providers, joined-transaction cases, schema cases, the sample |
+
+### Not built
+
+- A way to enlist a second `DbContext`, per-tenant contexts, CDC mode, retention jobs, migrations beyond the create script.
+- Providers other than SQL Server and PostgreSQL. Native AOT and trimming (EF Core does not support them).
+- Savepoints, `[Idempotent]` receipts and the `dotnet sinew store` commands described on the design pages.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.x and 11.0.x)
+
+| Check | Status |
+|---|---|
+| Conformance kit and EF Core tests, PostgreSQL 17.6 (Testcontainers) | Pass on net10.0 and net11.0 |
+| Same, SQL Server on LocalDB (SQL Server 2022 engine) | Pass on net10.0 and net11.0; also with `READ_COMMITTED_SNAPSHOT` on (net10.0) |
+| Mutation check of the SQL Server sequence step | With the step disabled the conformance and joined tests fail |
+| Not verified | The SQL Server container image path (`SINEW_ACCEPT_MSSQL_EULA`), SQL Server editions other than LocalDB, Azure SQL, availability groups and standbys, any throughput on either provider, `TransactionScope` and raw `DbTransaction` on SQL Server, PostgreSQL other than 17.6. CI has no SQL Server source until the maintainers decide about the licence terms |
