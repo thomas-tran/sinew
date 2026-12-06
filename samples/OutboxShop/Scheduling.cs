@@ -84,3 +84,29 @@ public sealed class PlaceOrderOnceHandler(
     }
 }
 // #endregion place-order-once-handler
+
+public static class RecurringSetup
+{
+    // #region recurring-options
+    public static void Configure(SinewMessagingBuilder messaging)
+    {
+        // Every 15 minutes, anchored to the Unix epoch. After downtime, send nothing for the missed times and wait for the next one.
+        messaging.Recurring("rebuild-best-sellers", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), new DailyStockReport(), Missed.Skip);
+
+        // Weekdays at 09:30 UTC. Six fields: second, minute, hour, day of month, month, day of week.
+        messaging.Recurring("weekday-digest", RecurringSchedule.Cron("0 30 9 * * MON-FRI"), new DailyStockReport());
+
+        messaging.ConfigureRecurring(options => options.TickInterval = TimeSpan.FromSeconds(5));
+    }
+    // #endregion recurring-options
+
+    // #region run-recurring
+    // Sync writes the schedules to the store and refuses a definition that can never fire. RunAsync then ticks until cancelled.
+    // Run it from a hosted service, in every instance: the store makes sure each due time is staged once.
+    public static async Task RunAsync(IServiceProvider services, CancellationToken stopping)
+    {
+        var scheduler = (RecurringScheduler)services.GetService(typeof(RecurringScheduler))!;
+        await scheduler.RunAsync(stopping);
+    }
+    // #endregion run-recurring
+}

@@ -193,6 +193,10 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 
 | Metric | Type | Unit | Attributes | Emitted by |
 |---|---|---|---|---|
+| `sinew.schedule.scheduled` | Counter | {message} | `sinew.staging` (`transaction`, `own-transaction`) | [Scheduling](/guide/messaging/scheduling). Counted when `ScheduleAsync` stages the message |
+| `sinew.schedule.cancelled` | Counter | {message} | `sinew.result` (`cancelled`, `not-cancellable`) | [Scheduling](/guide/messaging/scheduling). Not the designed `stage` tag: `not-cancellable` covers unknown, already cancelled and already claimed |
+| `sinew.recurring.runs` | Counter | {run} | `sinew.recurring`, `outcome` (`run`, `missed`, `skipped`) | [Scheduling](/guide/messaging/scheduling). `run` on time, `missed` a late catch-up that was staged, `skipped` a late occurrence not staged (`Missed.Skip`) |
+| `sinew.idempotency.requests` | Counter | {request} | `outcome` (`executed`, `replayed`, `mismatch`, `in-progress`, `declined`) | [Idempotency receipts](/guide/durability/idempotency-receipts). Every keyed request, for handler receipts and idempotent HTTP routes. Not the designed `sinew.idempotency.hits`: it counts executions too and has no `route` tag |
 | `sinew.outbox.publish` | Counter | {message} | `sinew.staging` (`transaction`, `own-transaction`) | [Publishing integration events](/guide/messaging/publishing-integration-events). Counted when `PublishAsync` stages the event, so a transaction that later rolls back still counted its events. The designed `sinew.outbox.staged` (committed rows, tag `route`) is not emitted |
 | `sinew.relay.sent` | Counter | {message} | `sinew.shard` | [Outbox relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | {lease} | `sinew.shard` | Outbox relay |
