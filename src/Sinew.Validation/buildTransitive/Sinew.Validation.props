@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    Microsoft.Extensions.Validation is experimental on .NET 10 (diagnostic ASP0029) and its [ValidatableType] attribute is
+    the only way to tell its source generator which messages to cover, so a message that uses it would not compile.
+    This suppresses that one diagnostic ID in projects that reference Sinew.Validation. It hides ASP0029 for any other
+    use of the same API in the project, which is the cost of the trade.
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);ASP0029</NoWarn>
+  </PropertyGroup>
+
+</Project>

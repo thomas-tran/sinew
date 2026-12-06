@@ -2,6 +2,10 @@
 
 The manifest is the reviewable record of what a service exposes: every route with its access level, caller kinds, bindings and pipeline, every wire contract with its schema, ordering and delivery settings, every topic pattern and every elevation to `System`. The generator embeds fragments of it at build time, the CLI merges them with the host's configuration, CI diffs the result against a baseline, and the host checks it at startup. This page defines the format, the merge, the diff algorithm with its classification rules, and the CI integration. The user-facing view is in [manifest and CI gate](/guide/security/manifest).
 
+::: warning Implemented in stage 2
+Built: the route subset of this design (route ID, kind, access level, caller kinds, policy, validation and resource-authorizer flags, pipeline stage names), canonical JSON with `manifestVersion` 1, and the `sinew manifest`, `sinew manifest check` and `sinew explain` commands. The tool reads `[assembly: SinewRoute]` attributes with `System.Reflection.Metadata` instead of loading the host. Not built: bindings, contracts and schemas, topics, system elevations, configuration merge, the startup check, SNW0103 and SNW0104, `diff` (`manifest check` is the stage-2 form, with its own rule set A1 to A11 and R1 for the route subset), and JSON Schema publication.
+:::
+
 ## Responsibilities
 
 - Define a canonical, deterministic JSON format with a published JSON Schema.

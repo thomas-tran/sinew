@@ -98,6 +98,38 @@ public class EmissionTests
     }
 
     [Fact]
+    public void Manifest_attributes_match_the_snapshot()
+    {
+        var run = GeneratorRun.ExecuteAll("Shop.Orders", Scenarios.PlaceOrder, Scenarios.OrderPlacedEvent);
+
+        Snapshot.Verify("Manifest", run.GeneratedSource("Sinew.Manifest.g.cs"));
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void Manifest_lists_every_route_kind_in_route_id_order()
+    {
+        var run = GeneratorRun.ExecuteAll("Shop.Orders", Scenarios.StreamWithHooksAndBehavior, Scenarios.FullRoute, Scenarios.OrderPlacedEvent);
+
+        var manifest = run.GeneratedSource("Sinew.Manifest.g.cs");
+
+        var ids = new[] { "Shop.Orders.GetOrderStatus", "Shop.Orders.OrderPlaced", "Shop.Orders.WatchStock" }
+            .Select(id => manifest.IndexOf($"SinewRoute(\"{id}\"", StringComparison.Ordinal))
+            .ToArray();
+        Assert.All(ids, index => Assert.True(index > 0));
+        Assert.Equal(ids.Order(), ids);
+        Assert.Contains("RouteKind.Stream", manifest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Assembly_without_routes_emits_no_manifest()
+    {
+        var run = GeneratorRun.Execute(Scenarios.EventWithoutHandlers);
+
+        Assert.DoesNotContain(run.Result.Results[0].GeneratedSources, s => s.HintName == "Sinew.Manifest.g.cs");
+    }
+
+    [Fact]
     public void Polymorphic_handler_is_registered_for_every_event_that_implements_the_interface()
     {
         var run = GeneratorRun.Execute(Scenarios.PolymorphicEventHandler);

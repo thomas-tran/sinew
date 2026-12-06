@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -70,17 +71,11 @@ internal static class RouteEmitter
     private static void EmitConstructor(SourceWriter w, RoutePlan plan)
     {
         var m = plan.Message;
-        var kind = m.Kind switch
-        {
-            MessageKind.Query => "Query",
-            MessageKind.StreamQuery => "Stream",
-            _ => "Command",
-        };
-
         w.Line($"private {Naming.RouteClass(m.Fqn)}()");
         w.Line($"    : base(new {Infra}.RouteDescriptor(");
-        w.Line($"        {Naming.Literal(Naming.RouteId(m.Fqn))}, {Infra}.RouteKind.{kind}, {Naming.AccessArguments(m.Access)},");
-        w.Line($"        hasValidation: {Naming.Bool(plan.Validators.Length > 0)}, hasResourceAuthorizer: {Naming.Bool(plan.Authorizers.Length > 0)}))");
+        w.Line($"        {Naming.Literal(Naming.RouteId(m.Fqn))}, {Infra}.RouteKind.{Naming.KindName(m.Kind)}, {Naming.AccessArguments(m.Access)},");
+        w.Line($"        hasValidation: {Naming.Bool(plan.Validators.Length > 0)}, hasResourceAuthorizer: {Naming.Bool(plan.Authorizers.Length > 0)},");
+        w.Line($"        pipeline: {Naming.StringList(PipelineStages.For(plan))}))");
         w.Line("{");
         w.Line("}");
     }
@@ -335,6 +330,15 @@ internal static class Naming
         w.Line();
     }
 
+    /// <summary>The name of the matching <c>RouteKind</c> member.</summary>
+    public static string KindName(MessageKind kind) => kind switch
+    {
+        MessageKind.Query => "Query",
+        MessageKind.StreamQuery => "Stream",
+        MessageKind.Event => "Event",
+        _ => "Command",
+    };
+
     public static string RouteId(string fqn) => fqn.Replace("global::", string.Empty);
 
     public static string RouteClass(string fqn) => Identifier(fqn) + "_Route";
@@ -342,6 +346,9 @@ internal static class Naming
     public static string EventRouteClass(string fqn) => Identifier(fqn) + "_EventRoute";
 
     public static string Literal(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, quote: true);
+
+    /// <summary>A collection expression of string literals, for a parameter typed as a list.</summary>
+    public static string StringList(IReadOnlyList<string> values) => "[" + string.Join(", ", values.Select(Literal)) + "]";
 
     public static string Bool(bool value) => value ? "true" : "false";
 

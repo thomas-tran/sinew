@@ -25,7 +25,7 @@ Sinew is a proposed design. The rules below are the design's commitments for ver
 | Dependencies | `Microsoft.Extensions.*` 10.x on `net10.0` and 11.x on `net11.0`, chosen per target inside each package |
 | Source generator | One generator and analyzer assembly, built against the Roslyn version in the .NET 10 SDK, so it loads in both the .NET 10 and .NET 11 SDKs and in Visual Studio 2026. Generated code uses only C# 14 features, so it compiles for both targets. It is tested under both SDKs |
 | .NET 11 improvements | Used internally where they help, without changing the API |
-| Differences on .NET 10 | The validation adapter uses the experimental `Microsoft.Extensions.Validation` API. Closed-hierarchy contracts rely on generated polymorphism configuration. Everything else behaves the same |
+| Differences on .NET 10 | The `Sinew.Validation` package uses the experimental `Microsoft.Extensions.Validation` API. Closed-hierarchy contracts rely on generated polymorphism configuration. Everything else behaves the same |
 | CI matrix | Every pull request to the framework builds and tests both targets: unit tests, conformance kit, Native AOT publish, and trimming with warnings as errors. Benchmarks report results per target |
 | Support | Both targets are supported until Microsoft ends support: November 2028 for both .NET 10 (LTS) and .NET 11 (STS). .NET 12 (LTS) is added when it is released |
 
@@ -125,7 +125,7 @@ The public API and observable behaviour are the same. Three things differ intern
 
 | Area | On .NET 10 | On .NET 11 | What you do |
 |---|---|---|---|
-| Validation | The adapter uses the experimental `Microsoft.Extensions.Validation` API (diagnostic ASP0029) | The adapter uses the stable, reshaped API | Nothing; `IValidator<TMessage>`, DataAnnotations and validation attributes look the same on both |
+| Validation (`Sinew.Validation`) | Uses the experimental `Microsoft.Extensions.Validation` API (diagnostic ASP0029) | Uses the reshaped API (`ValidationError`, service provider on the context) | Nothing; `IValidator<TMessage>`, DataAnnotations and validation attributes look the same on both |
 | Polymorphic contracts | The generator emits the polymorphism configuration in the source-generated `System.Text.Json` context | The codec uses System.Text.Json's support for C# 15 union types and closed hierarchies | Nothing for hierarchies the generator recognises; see below |
 | Async pipeline | Standard async state machines | Runtime-async improvements to `ExecutionContext` capture benefit the pipeline automatically | Nothing; benchmarks report both |
 
@@ -138,7 +138,7 @@ public sealed record AddToCart(Guid CartId, [property: Required, StringLength(32
     : ICommand;
 ```
 
-You see ASP0029 only if your own code calls the experimental `Microsoft.Extensions.Validation` API directly on .NET 10. Prefer the attributes and `IValidator<TMessage>`; if you must call the API, suppress ASP0029 in that project and expect to revisit the call on .NET 11. Whether to keep this adapter or generate validators on .NET 10 is an open design decision that depends on how much the experimental API changes in 10.0.x servicing.
+`[ValidatableType]` is part of the experimental API on .NET 10, so a message that uses it raises ASP0029. The `Sinew.Validation` package ships a `buildTransitive` props file that suppresses that one diagnostic in the projects that reference it; it does not suppress anything else. If you prefer not to suppress it, write `IValidator<TMessage>` classes by hand. Whether to keep the adapter or generate validators on .NET 10 stays open and depends on how much the experimental API changes in 10.0.x servicing.
 
 ### Closed message hierarchies
 

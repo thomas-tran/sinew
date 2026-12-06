@@ -27,7 +27,8 @@ internal static class EventAndModuleEmitter
             w.Line($"public static readonly {className} Instance = new();");
             w.Line();
             w.Line($"private {className}()");
-            w.Line($"    : base({Naming.Literal(Naming.RouteId(evt))}, {strategy}, {Naming.AccessArguments(plan.Event.Access)})");
+            w.Line($"    : base({Naming.Literal(Naming.RouteId(evt))}, {strategy}, {Naming.AccessArguments(plan.Event.Access)},");
+            w.Line($"        pipeline: {Naming.StringList(PipelineStages.For(plan))})");
             w.Line("{");
             w.Line("}");
             w.Line();
@@ -47,6 +48,32 @@ internal static class EventAndModuleEmitter
         }
 
         return w.ToString();
+    }
+
+    /// <summary>The routes of this assembly as assembly attributes, so a tool can read them from metadata without running code.</summary>
+    public static string EmitManifest(GenerationPlan plan)
+    {
+        var w = new SourceWriter();
+        Naming.WriteHeader(w);
+
+        var routes = plan.Routes
+            .Select(r => ManifestAttribute(r.Message, r.Validators.Length > 0, r.Authorizers.Length > 0, PipelineStages.For(r)))
+            .Concat(plan.Events.Select(e => ManifestAttribute(e.Event, hasValidation: false, hasResourceAuthorizer: false, PipelineStages.For(e))))
+            .OrderBy(entry => entry.Id, StringComparer.Ordinal);
+        foreach (var route in routes)
+        {
+            w.Line(route.Line);
+        }
+
+        return w.ToString();
+    }
+
+    private static (string Id, string Line) ManifestAttribute(MessageFact message, bool hasValidation, bool hasResourceAuthorizer, IReadOnlyList<string> pipeline)
+    {
+        var id = Naming.RouteId(message.Fqn);
+        var line = $"[assembly: global::Sinew.Infrastructure.SinewRoute({Naming.Literal(id)}, global::Sinew.Infrastructure.RouteKind.{Naming.KindName(message.Kind)}, {Naming.AccessArguments(message.Access)}, "
+            + $"{Naming.Bool(hasValidation)}, {Naming.Bool(hasResourceAuthorizer)}, new string[] {{ {string.Join(", ", pipeline.Select(Naming.Literal))} }})]";
+        return (id, line);
     }
 
     public static string EmitModule(GenerationPlan plan)

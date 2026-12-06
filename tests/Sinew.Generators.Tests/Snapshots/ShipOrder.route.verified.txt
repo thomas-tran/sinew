@@ -11,7 +11,8 @@ internal sealed class Shop_Orders_ShipOrder_Route : global::Sinew.Infrastructure
     private Shop_Orders_ShipOrder_Route()
         : base(new global::Sinew.Infrastructure.RouteDescriptor(
             "Shop.Orders.ShipOrder", global::Sinew.Infrastructure.RouteKind.Command, global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None,
-            hasValidation: false, hasResourceAuthorizer: false))
+            hasValidation: false, hasResourceAuthorizer: false,
+            pipeline: ["Telemetry", "Admission", "Access", "Behavior:Shop.Orders.Audit", "Before:Shop.Orders.ShipOrderGuard", "Handler:Shop.Orders.ShipOrderHandler"]))
     {
     }
 

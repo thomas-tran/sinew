@@ -33,6 +33,8 @@
     <InternalsVisibleTo Include="Sinew.Testing" />
     <InternalsVisibleTo Include="Sinew.AspNetCore" />
     <InternalsVisibleTo Include="Sinew.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="Sinew.Tool" />
+    <InternalsVisibleTo Include="Sinew.Tool.Tests" />
     <InternalsVisibleTo Include="Sinew.Tests" />
     <InternalsVisibleTo Include="Sinew.Compat.MediatR" />
   </ItemGroup>

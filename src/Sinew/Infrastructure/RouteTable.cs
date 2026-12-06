@@ -17,6 +17,10 @@ internal sealed class RouteTable
         _events = IndexEvents(events);
     }
 
+    /// <summary>The descriptor of every route and event route, for the manifest. Several event routes may share an ID.</summary>
+    public IEnumerable<RouteDescriptor> Descriptors =>
+        _routes.Values.Select(route => route.Descriptor).Concat(_events.Values.SelectMany(routes => routes).Select(route => route.Descriptor));
+
     // TryGetValue on the concrete type: the GetValueOrDefault extension goes through IReadOnlyDictionary, an interface call per dispatch.
     public Route? FindRoute(Type messageType) => _routes.TryGetValue(messageType, out var route) ? route : null;
 

@@ -14,6 +14,10 @@ A request with a bad postal code never reaches `PlaceOrderHandler`, and the call
 
 The generator finds the validator; there is nothing to register apart from the module (`AddDocSamplesModule()`) and whatever services your validators take.
 
+::: warning What is built
+Attribute validation is an opt-in package in stage 2, not automatic. Add `Sinew.Validation`, mark the message with `[ValidatableType]` (namespace `Microsoft.Extensions.Validation`), call `services.AddValidation()` and `services.AddSinewAttributeValidation()`, and declare one validator per message: `public sealed class PlaceOrderValidator(AttributeValidationEngine engine) : AttributeValidator<PlaceOrder>(engine);`. Sinew finds that class like any hand-written `IValidator<TMessage>`. Without the package, hand-written `IValidator<TMessage>` classes work as before and attributes are not read. The "no registration" behaviour described below is the target, not the current state.
+:::
+
 ## How it works
 
 Validation runs after admission and access, and before resource authorization, behaviors, hooks and the handler:
@@ -80,6 +84,20 @@ See [middleware](/guide/handlers/middleware) for hooks.
 ### Third-party validation libraries
 
 Sinew has no dependency on FluentValidation or similar libraries. To use one, write an ordinary closed validator for each message that calls the library and converts its errors into a `ValidationResult`. An open-generic adapter over every message is not possible, because generic validator classes are not supported.
+
+### Attribute validation with Sinew.Validation
+
+`Sinew.Validation` is backed by `Microsoft.Extensions.Validation` (MIT, Microsoft), which it references at 10.0.x for `net10.0` and 11.0.0 for `net11.0`. Your messages and validators look the same on both targets.
+
+| | .NET 10 | .NET 11 |
+|---|---|---|
+| `Microsoft.Extensions.Validation` API | Experimental resolver API (diagnostic ASP0029) | Reshaped API (`IValidatableTypeInfo`, `ValidationError`) |
+| Warnings in your build | None from Sinew: the package's `buildTransitive` props suppress ASP0029 in consumer projects | None |
+| Nested records, collections, `IValidatableObject` | Yes | Yes |
+
+The package suppresses the single diagnostic ASP0029 in every project that references it, because a message marked `[ValidatableType]` does not compile warning-free on .NET 10 otherwise. That also hides ASP0029 for any other experimental call in those projects. Messages that are not marked fail closed: the validator throws `InvalidOperationException` naming the type, instead of letting the message through unvalidated.
+
+You must call `AddValidation()` yourself in the project that declares the messages. Its source generator intercepts that call, so Sinew cannot make it for you. Validation-related behaviour of the package is not yet measured under Native AOT; the generated metadata is source-generated, and the sample in this repository does not use it.
 
 ## Failure mapping
 

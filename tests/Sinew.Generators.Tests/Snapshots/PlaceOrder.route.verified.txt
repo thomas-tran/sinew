@@ -11,7 +11,8 @@ internal sealed class Shop_Orders_PlaceOrder_Route : global::Sinew.Infrastructur
     private Shop_Orders_PlaceOrder_Route()
         : base(new global::Sinew.Infrastructure.RouteDescriptor(
             "Shop.Orders.PlaceOrder", global::Sinew.Infrastructure.RouteKind.Command, global::Sinew.Infrastructure.AccessLevel.Protected, "Orders.Place", (global::Sinew.CallerKinds)3,
-            hasValidation: true, hasResourceAuthorizer: false))
+            hasValidation: true, hasResourceAuthorizer: false,
+            pipeline: ["Telemetry", "Admission", "Access", "Validator:Shop.Orders.PlaceOrderValidator", "Handler:Shop.Orders.PlaceOrderHandler"]))
     {
     }
 
