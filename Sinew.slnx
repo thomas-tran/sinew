@@ -5,11 +5,14 @@
     <Project Path="src/Sinew.Messaging/Sinew.Messaging.csproj" />
     <Project Path="src/Sinew.Testing/Sinew.Testing.csproj" />
     <Project Path="src/Sinew/Sinew.csproj" />
+    <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
     <Project Path="tests/Sinew.Messaging.Tests/Sinew.Messaging.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.InMemory.Tests/Sinew.Transport.InMemory.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">

@@ -1,0 +1,536 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Sinew.Messaging;
+
+namespace Sinew.Transport.InMemory;
+
+/// <summary>Settings for <see cref="InMemoryTransport"/>.</summary>
+public sealed class InMemoryTransportOptions
+{
+    /// <summary>The largest accepted message in bytes. Larger payloads are refused by the sender.</summary>
+    public int MaxMessageBytes { get; set; } = 1024 * 1024;
+}
+
+/// <summary>A message the receiver refused. Kept so tests can assert on refusals; a real broker would dead-letter it.</summary>
+/// <param name="Headers">The headers as sent.</param>
+/// <param name="Payload">The payload as sent.</param>
+/// <param name="Reason">The reason code.</param>
+public sealed record RejectedMessage(IReadOnlyDictionary<string, string> Headers, ReadOnlyMemory<byte> Payload, string Reason);
+
+/// <summary>
+/// An in-process transport for tests and local development. Each destination is a queue; receivers of one source compete
+/// for its messages. Messages live in memory only: nothing survives the process. Delays use the supplied
+/// <see cref="TimeProvider"/>, so a test that advances a fake clock controls redelivery.
+/// </summary>
+/// <remarks>
+/// Not supported, and refused with <see cref="NotSupportedException"/>: topic patterns, and consumer modes other than
+/// <see cref="ConsumerMode.Competing"/>. Declared capabilities are limited to what the conformance kit verifies.
+/// </remarks>
+public sealed class InMemoryTransport : ITransport
+{
+    private readonly TimeProvider _time;
+    private readonly InMemoryTransportOptions _options;
+    private readonly object _queuesGate = new();
+    private readonly Dictionary<string, MemoryQueue> _queues = new(StringComparer.Ordinal);
+    private readonly object _rejectedGate = new();
+    private readonly List<RejectedMessage> _rejected = [];
+    private long _sequence;
+
+    /// <summary>Creates a transport with its own, empty broker.</summary>
+    /// <param name="name">The configured transport name.</param>
+    /// <param name="time">The clock used for redelivery delays.</param>
+    /// <param name="options">Settings; defaults when <see langword="null"/>.</param>
+    public InMemoryTransport(string name, TimeProvider time, InMemoryTransportOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(time);
+        Name = name;
+        _time = time;
+        _options = options ?? new InMemoryTransportOptions();
+        Capabilities = new TransportCapabilities(
+            SettlementModel.PerMessage, OrderingModel.None, NativeDeduplication: false, DeduplicationWindow: null,
+            NativeDelayedDelivery: false, MaxDelay: null, NativeDeadLetter: false, LeaseRenewal: false,
+            MaxMessageBytes: _options.MaxMessageBytes, BrokerSideFiltering: false, PerKeyOrderingAcrossConsumers: false);
+    }
+
+    /// <inheritdoc />
+    public string Name { get; }
+
+    /// <inheritdoc />
+    public TransportCapabilities Capabilities { get; }
+
+    /// <summary>The messages receivers refused, oldest first.</summary>
+    public IReadOnlyList<RejectedMessage> Rejected
+    {
+        get
+        {
+            lock (_rejectedGate)
+            {
+                return _rejected.ToArray();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask<ISender>(new Sender(this, GetQueue(route.Destination)));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        ArgumentNullException.ThrowIfNull(sink);
+        ct.ThrowIfCancellationRequested();
+        if (subscription.Mode != ConsumerMode.Competing)
+        {
+            throw new NotSupportedException(
+                $"The in-memory transport supports only {nameof(ConsumerMode.Competing)} subscriptions, not {subscription.Mode}. Use a broker adapter for that mode.");
+        }
+
+        if (subscription.TopicPatterns.Count > 0)
+        {
+            throw new NotSupportedException("The in-memory transport has no topics. Leave TopicPatterns empty and filter in the consumer.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(subscription.MaxInFlight, 1);
+        return new ValueTask<IReceiver>(new Receiver(this, GetQueue(subscription.Source), sink, subscription.MaxInFlight));
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => default;
+
+    private MemoryQueue GetQueue(string name)
+    {
+        lock (_queuesGate)
+        {
+            if (!_queues.TryGetValue(name, out var queue))
+            {
+                queue = new MemoryQueue();
+                _queues[name] = queue;
+            }
+
+            return queue;
+        }
+    }
+
+    private void RecordRejected(Entry entry, string reason)
+    {
+        lock (_rejectedGate)
+        {
+            _rejected.Add(new RejectedMessage(entry.Headers, entry.Payload, reason));
+        }
+    }
+
+    private sealed class Entry(long sequence, IReadOnlyDictionary<string, string> headers, byte[] payload, DateTimeOffset enqueuedAt)
+    {
+        public long Sequence { get; } = sequence;
+
+        public IReadOnlyDictionary<string, string> Headers { get; } = headers;
+
+        public byte[] Payload { get; } = payload;
+
+        public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
+
+        public int Deliveries { get; set; }
+
+        public DateTimeOffset VisibleAt { get; set; }
+
+        public bool InFlight { get; set; }
+    }
+
+    /// <summary>One destination. The lock protects the entry list and every entry's state.</summary>
+    private sealed class MemoryQueue
+    {
+        private readonly object _gate = new();
+        private readonly List<Entry> _entries = [];
+        private readonly List<SemaphoreSlim> _wakers = [];
+
+        public void Add(IEnumerable<Entry> entries)
+        {
+            lock (_gate)
+            {
+                _entries.AddRange(entries);
+            }
+
+            WakeAll();
+        }
+
+        public void Subscribe(SemaphoreSlim waker)
+        {
+            lock (_gate)
+            {
+                _wakers.Add(waker);
+            }
+        }
+
+        public void Unsubscribe(SemaphoreSlim waker)
+        {
+            lock (_gate)
+            {
+                _wakers.Remove(waker);
+            }
+        }
+
+        /// <summary>Takes the oldest visible entry, or reports when the next one becomes visible.</summary>
+        public bool TryTake(DateTimeOffset now, out Entry? taken, out DateTimeOffset? nextVisibleAt)
+        {
+            lock (_gate)
+            {
+                taken = null;
+                nextVisibleAt = null;
+                foreach (var entry in _entries)
+                {
+                    if (entry.InFlight)
+                    {
+                        continue;
+                    }
+
+                    if (entry.VisibleAt <= now)
+                    {
+                        entry.InFlight = true;
+                        entry.Deliveries++;
+                        taken = entry;
+                        return true;
+                    }
+
+                    nextVisibleAt = nextVisibleAt is { } current && current <= entry.VisibleAt ? current : entry.VisibleAt;
+                }
+
+                return false;
+            }
+        }
+
+        public void Remove(Entry entry)
+        {
+            lock (_gate)
+            {
+                _entries.Remove(entry);
+            }
+        }
+
+        /// <summary>Returns an entry to the queue at its original position, visible from <paramref name="visibleAt"/>.</summary>
+        public void Return(Entry entry, DateTimeOffset visibleAt)
+        {
+            lock (_gate)
+            {
+                entry.InFlight = false;
+                entry.VisibleAt = visibleAt;
+            }
+
+            WakeAll();
+        }
+
+        private void WakeAll()
+        {
+            SemaphoreSlim[] wakers;
+            lock (_gate)
+            {
+                wakers = _wakers.ToArray();
+            }
+
+            foreach (var waker in wakers)
+            {
+                waker.Release();
+            }
+        }
+    }
+
+    private sealed class Sender(InMemoryTransport transport, MemoryQueue queue) : ISender
+    {
+        public ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var span = batch.Span;
+            var max = transport._options.MaxMessageBytes;
+            foreach (var envelope in span)
+            {
+                if (envelope.Payload.Length > max)
+                {
+                    throw new ArgumentException(
+                        $"Message {envelope.MessageId} has a {envelope.Payload.Length}-byte payload; the in-memory transport accepts at most {max}. Use claim check for larger payloads.",
+                        nameof(batch));
+                }
+            }
+
+            var now = transport._time.GetUtcNow();
+            var entries = new List<Entry>(span.Length);
+            foreach (var envelope in span)
+            {
+                // Copied so a caller that reuses its buffer cannot change a queued message.
+                var entry = new Entry(
+                    Interlocked.Increment(ref transport._sequence),
+                    new Dictionary<string, string>(envelope.Headers, StringComparer.Ordinal),
+                    envelope.Payload.ToArray(),
+                    now)
+                {
+                    VisibleAt = now,
+                };
+                entries.Add(entry);
+            }
+
+            queue.Add(entries);
+            return default;
+        }
+    }
+
+    private sealed class Receiver : IReceiver
+    {
+        private readonly InMemoryTransport _transport;
+        private readonly MemoryQueue _queue;
+        private readonly IMessageSink _sink;
+        private readonly int _maxInFlight;
+        private readonly SemaphoreSlim _slots;
+        private readonly SemaphoreSlim _wake = new(0);
+        private readonly CancellationTokenSource _stopFetching = new();
+        private readonly CancellationTokenSource _handlers = new();
+        private readonly object _gate = new();
+        private readonly HashSet<Delivery> _inFlight = [];
+        private Task? _pump;
+
+        public Receiver(InMemoryTransport transport, MemoryQueue queue, IMessageSink sink, int maxInFlight)
+        {
+            _transport = transport;
+            _queue = queue;
+            _sink = sink;
+            _maxInFlight = maxInFlight;
+            _slots = new SemaphoreSlim(maxInFlight, maxInFlight);
+        }
+
+        public ValueTask StartAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_pump is not null)
+            {
+                throw new InvalidOperationException("The receiver is already started.");
+            }
+
+            _queue.Subscribe(_wake);
+            _pump = Task.Run(() => PumpAsync(_stopFetching.Token), CancellationToken.None);
+            return default;
+        }
+
+        public async ValueTask StopAsync(DrainOptions drain, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(drain);
+            if (_pump is null)
+            {
+                return;
+            }
+
+            await _stopFetching.CancelAsync().ConfigureAwait(false);
+            await _pump.ConfigureAwait(false);
+            _queue.Unsubscribe(_wake);
+
+            await DrainAsync(drain, ct).ConfigureAwait(false);
+            await _handlers.CancelAsync().ConfigureAwait(false);
+            _pump = null;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await StopAsync(new DrainOptions(TimeSpan.Zero), CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private async Task DrainAsync(DrainOptions drain, CancellationToken ct)
+        {
+            try
+            {
+                for (var i = 0; i < _maxInFlight; i++)
+                {
+                    await _slots.WaitAsync(CancellationToken.None).WaitAsync(drain.Timeout, _transport._time, ct).ConfigureAwait(false);
+                }
+            }
+            catch (TimeoutException)
+            {
+                // Handlers did not finish in time: unfinished messages go back to the queue when asked to.
+            }
+
+            Delivery[] unfinished;
+            lock (_gate)
+            {
+                unfinished = _inFlight.ToArray();
+            }
+
+            foreach (var delivery in unfinished)
+            {
+                delivery.Abandon(drain.RetryUnfinished);
+            }
+        }
+
+        private async Task PumpAsync(CancellationToken ct)
+        {
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await _slots.WaitAsync(ct).ConfigureAwait(false);
+                    var taken = await TakeAsync(ct).ConfigureAwait(false);
+                    var delivery = new Delivery(this, taken);
+                    lock (_gate)
+                    {
+                        _inFlight.Add(delivery);
+                    }
+
+                    _ = delivery.RunAsync(_sink, _handlers.Token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopping: the slot taken before cancellation is released by whoever holds it.
+            }
+        }
+
+        private async Task<Entry> TakeAsync(CancellationToken ct)
+        {
+            try
+            {
+                while (true)
+                {
+                    var now = _transport._time.GetUtcNow();
+                    if (_queue.TryTake(now, out var entry, out var nextVisibleAt))
+                    {
+                        return entry!;
+                    }
+
+                    ITimer? timer = null;
+                    if (nextVisibleAt is { } at)
+                    {
+                        timer = _transport._time.CreateTimer(_ => _wake.Release(), null, at - now, Timeout.InfiniteTimeSpan);
+                    }
+
+                    try
+                    {
+                        await _wake.WaitAsync(ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        timer?.Dispose();
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                _slots.Release();
+                throw;
+            }
+        }
+
+        private void Finished(Delivery delivery)
+        {
+            lock (_gate)
+            {
+                _inFlight.Remove(delivery);
+            }
+
+            _slots.Release();
+        }
+
+        private sealed class Delivery(Receiver receiver, Entry entry) : IReceivedMessage
+        {
+            private int _settled;
+
+            public async Task RunAsync(IMessageSink sink, CancellationToken ct)
+            {
+                var envelope = new IncomingEnvelope
+                {
+                    Headers = entry.Headers,
+                    Payload = entry.Payload,
+                    DeliveryCount = entry.Deliveries,
+                    EnqueuedAt = entry.EnqueuedAt,
+                    Received = this,
+                };
+
+                SettlementDecision decision;
+                try
+                {
+                    decision = await sink.OnMessageAsync(envelope, ct).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // A sink that throws failed before settling: redeliver, as a broker does when a consumer dies.
+                    Settle(() => receiver._queue.Return(entry, receiver._transport._time.GetUtcNow()));
+                    return;
+                }
+
+                switch (decision.Kind)
+                {
+                    case SettlementKind.Complete:
+                        Settle(() => receiver._queue.Remove(entry));
+                        break;
+                    case SettlementKind.RetryLater:
+                        Settle(() => ReturnAfter(decision.Delay));
+                        break;
+                    case SettlementKind.Reject:
+                        Settle(() => Refuse(decision.Reason ?? "Rejected"));
+                        break;
+                    case SettlementKind.Deferred:
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unknown settlement kind {decision.Kind}.");
+                }
+            }
+
+            public ValueTask CompleteAsync(CancellationToken ct) => SettleOnce(() => receiver._queue.Remove(entry));
+
+            public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleOnce(() => ReturnAfter(delay));
+
+            public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleOnce(() => Refuse(reason));
+
+            public ValueTask RenewLeaseAsync(CancellationToken ct) => default;
+
+            public void Abandon(bool retry)
+            {
+                if (Interlocked.Exchange(ref _settled, 1) == 0)
+                {
+                    if (retry)
+                    {
+                        receiver._queue.Return(entry, receiver._transport._time.GetUtcNow());
+                    }
+                    else
+                    {
+                        receiver._queue.Remove(entry);
+                    }
+
+                    receiver.Finished(this);
+                }
+            }
+
+            private ValueTask SettleOnce(Action apply)
+            {
+                if (Interlocked.Exchange(ref _settled, 1) != 0)
+                {
+                    throw new InvalidOperationException("The message was already settled.");
+                }
+
+                apply();
+                receiver.Finished(this);
+                return default;
+            }
+
+            private void Settle(Action apply)
+            {
+                if (Interlocked.Exchange(ref _settled, 1) == 0)
+                {
+                    apply();
+                    receiver.Finished(this);
+                }
+            }
+
+            private void ReturnAfter(TimeSpan? delay) =>
+                receiver._queue.Return(entry, receiver._transport._time.GetUtcNow() + (delay ?? TimeSpan.Zero));
+
+            private void Refuse(string reason)
+            {
+                receiver._transport.RecordRejected(entry, reason);
+                receiver._queue.Remove(entry);
+            }
+        }
+    }
+}
