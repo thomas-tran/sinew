@@ -172,7 +172,15 @@ public sealed record TransportCapabilities(
     bool LeaseRenewal,
     int MaxMessageBytes,
     bool BrokerSideFiltering,
-    bool PerKeyOrderingAcrossConsumers);
+    bool PerKeyOrderingAcrossConsumers)
+{
+    /// <summary>
+    /// The most messages one receiver can hold leased and unsettled at once for a subscription, or <see langword="null"/> when the
+    /// adapter knows of no limit. A batch subscription holds <see cref="BatchOptions.MaxSize"/> times
+    /// <see cref="BatchOptions.MaxConcurrentBatches"/> messages, and the host refuses to start it above this value.
+    /// </summary>
+    public int? MaxBatchSize { get; init; }
+}
 
 /// <summary>Consumption mode of a subscription.</summary>
 public enum ConsumerMode

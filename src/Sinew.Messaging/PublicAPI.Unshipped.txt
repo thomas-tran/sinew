@@ -1255,3 +1255,20 @@ Sinew.Messaging.MessageConsumer.HandleBatch<T>(System.Func<Sinew.Messaging.Messa
 Sinew.Messaging.MessageConsumer.OnBatchAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.IncomingEnvelope!>! envelopes, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.SettlementDecision>!>
 Sinew.Messaging.MessageConsumerOptions.IsolateBatchFailures.get -> bool
 Sinew.Messaging.MessageConsumerOptions.IsolateBatchFailures.set -> void
+Sinew.Messaging.BatchOptions
+Sinew.Messaging.BatchOptions.BatchOptions() -> void
+Sinew.Messaging.BatchOptions.IsolateFailures.get -> bool
+Sinew.Messaging.BatchOptions.IsolateFailures.set -> void
+Sinew.Messaging.BatchOptions.LeaseRenewInterval.get -> System.TimeSpan
+Sinew.Messaging.BatchOptions.LeaseRenewInterval.set -> void
+Sinew.Messaging.BatchOptions.MaxConcurrentBatches.get -> int
+Sinew.Messaging.BatchOptions.MaxConcurrentBatches.set -> void
+Sinew.Messaging.BatchOptions.MaxSize.get -> int
+Sinew.Messaging.BatchOptions.MaxSize.set -> void
+Sinew.Messaging.BatchOptions.MaxWait.get -> System.TimeSpan
+Sinew.Messaging.BatchOptions.MaxWait.set -> void
+Sinew.Messaging.IBatchHandler<T>
+Sinew.Messaging.IBatchHandler<T>.HandleAsync(Sinew.Messaging.MessageBatch<T>! batch, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Messaging.SinewMessagingBuilder.SubscribeBatch<T>(string! destination, string! consumer, System.Action<Sinew.Messaging.BatchOptions!>? configureBatch = null, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.TransportCapabilities.MaxBatchSize.get -> int?
+Sinew.Messaging.TransportCapabilities.MaxBatchSize.init -> void

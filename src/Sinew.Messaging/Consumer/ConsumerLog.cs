@@ -16,4 +16,7 @@ internal static partial class ConsumerLog
 
     [LoggerMessage(EventId = 203, Level = LogLevel.Warning, Message = "Consumer {Consumer}: renewing the message lease while a hook ran failed. The hook continues; the transport's own lease handling applies.")]
     public static partial void LeaseRenewalFailed(ILogger logger, Exception exception, string consumer);
+
+    [LoggerMessage(EventId = 204, Level = LogLevel.Warning, Message = "Consumer {Consumer}: renewing the lease of a message it is holding for a batch or an ordering key failed. The message stays held; the transport's own lease handling applies.")]
+    public static partial void HeldLeaseRenewalFailed(ILogger logger, Exception exception, string consumer);
 }

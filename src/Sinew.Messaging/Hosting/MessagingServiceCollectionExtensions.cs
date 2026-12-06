@@ -55,6 +55,16 @@ public static class MessagingServiceCollectionExtensions
             }
         }
 
+        foreach (var subscription in subscriptions)
+        {
+            if (subscription.Batch is { } batch
+                && !contracts.Entries.Any(e => e.ClrType == batch.ContractType && string.Equals(e.Destination, subscription.Destination, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"Subscription '{subscription.Consumer}' collects batches of {batch.ContractType.Name} from destination '{subscription.Destination}', but that type is not registered as a contract for that destination. Register it with AddContract first.");
+            }
+        }
+
         if (contracts.FirstEncryptedContract is { } encrypted)
         {
             RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted: call UseKeyProvider(...). Without one it could not be sent or read");

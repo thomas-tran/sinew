@@ -1,8 +1,32 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Sinew.Messaging;
+
+/// <summary>
+/// Handles a batch of messages of one contract. Register it in dependency injection, for example
+/// <c>services.AddScoped&lt;IBatchHandler&lt;OrderPlaced&gt;, OrderPlacedBatchHandler&gt;()</c>, and subscribe with
+/// <see cref="SinewMessagingBuilder.SubscribeBatch{T}"/>. A new instance is resolved in a new scope for each batch, with a workload
+/// caller for the consumer and the batch transaction current in the scope, so work that publishes through the dispatcher joins it.
+/// </summary>
+/// <typeparam name="T">The message type.</typeparam>
+public interface IBatchHandler<T>
+    where T : notnull
+{
+    /// <summary>
+    /// Handles the batch. Everything written through <see cref="MessageBatch{T}.Transaction"/> commits together with the inbox record of
+    /// each message, or not at all. An exception rolls the whole batch back and the failure setting decides what happens to each message
+    /// (see <see cref="MessageConsumer.OnBatchAsync"/>), which can run this method again for a subset of the batch, so effects outside
+    /// the transaction must be safe to repeat.
+    /// </summary>
+    /// <param name="batch">The messages, in delivery order. At least one.</param>
+    /// <param name="ct">Cancelled when the receiver stops.</param>
+    /// <returns>A task that completes when the batch is handled.</returns>
+    ValueTask HandleAsync(MessageBatch<T> batch, CancellationToken ct);
+}
 
 /// <summary>One message of a <see cref="MessageBatch{T}"/>: the decoded message and the context of its own delivery.</summary>
 /// <typeparam name="T">The message type.</typeparam>

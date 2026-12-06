@@ -198,7 +198,34 @@ public sealed class SinewMessagingBuilder
     /// <param name="consumer">The consumer name. The inbox keeps one record per message and consumer name, so every subscription of a service needs its own, and the name must not change while messages are in flight.</param>
     /// <param name="configure">Changes the subscription settings.</param>
     /// <returns>This builder.</returns>
-    public SinewMessagingBuilder Subscribe(string destination, string consumer, Action<SubscriptionOptions>? configure = null)
+    public SinewMessagingBuilder Subscribe(string destination, string consumer, Action<SubscriptionOptions>? configure = null) =>
+        AddSubscription(destination, consumer, configure, batch: null);
+
+    /// <summary>
+    /// Receives the messages of one contract sent to a destination in batches and hands each batch to the <see cref="IBatchHandler{T}"/>
+    /// registered in dependency injection. A batch closes when it holds <see cref="BatchOptions.MaxSize"/> messages or
+    /// <see cref="BatchOptions.MaxWait"/> after its first message arrived. It holds one tenant's messages. The inbox records, the
+    /// handler's writes and the messages it stages commit in one transaction per batch; settlement is per message. Other contracts on the
+    /// destination are rejected as having no handler. Needs <see cref="UseHost"/>.
+    /// </summary>
+    /// <typeparam name="T">The message type. It must be registered with <see cref="AddContract{T}"/> for this destination.</typeparam>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <param name="consumer">The consumer name. The inbox keeps one record per message and consumer name, so every subscription of a service needs its own.</param>
+    /// <param name="configureBatch">Changes the batch settings.</param>
+    /// <param name="configure">Changes the subscription settings. <see cref="SubscriptionOptions.MaxInFlight"/> does not apply: the receiver holds <see cref="BatchOptions.MaxSize"/> times <see cref="BatchOptions.MaxConcurrentBatches"/> messages.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A batch setting is out of range.</exception>
+    /// <exception cref="InvalidOperationException">A subscription setting does not apply to a batch subscription, or the consumer name is already used.</exception>
+    public SinewMessagingBuilder SubscribeBatch<T>(string destination, string consumer, Action<BatchOptions>? configureBatch = null, Action<SubscriptionOptions>? configure = null)
+        where T : notnull
+    {
+        var batch = new BatchOptions();
+        configureBatch?.Invoke(batch);
+        batch.Validate();
+        return AddSubscription(destination, consumer, configure, new BatchSubscription<T>(batch));
+    }
+
+    private SinewMessagingBuilder AddSubscription(string destination, string consumer, Action<SubscriptionOptions>? configure, BatchSubscription? batch)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
@@ -227,7 +254,13 @@ public sealed class SinewMessagingBuilder
                 $"Subscription '{consumer}' has no message store (UseMessageStore is false), so it cannot write quarantine records. Turn QuarantineRejected off or use a message store.");
         }
 
-        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options));
+        if (batch is not null && options.MaxInFlight != 1)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' collects batches and sets MaxInFlight to {options.MaxInFlight}, but a batch subscription holds BatchOptions.MaxSize times MaxConcurrentBatches messages at once and ignores MaxInFlight. Remove it and size the batch instead.");
+        }
+
+        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options, batch));
         return this;
     }
 

@@ -10,7 +10,14 @@ using Microsoft.Extensions.Logging;
 namespace Sinew.Messaging;
 
 /// <summary>A subscription as configured on the builder.</summary>
-internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options);
+internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null)
+{
+    /// <summary>
+    /// The messages the receiver holds at once. A batch subscription holds as many as its batches can need, or a batch could never fill:
+    /// <see cref="SubscriptionOptions.MaxInFlight"/> does not apply to it.
+    /// </summary>
+    public int MaxInFlight => Batch is { } batch ? batch.Options.MaxSize * batch.Options.MaxConcurrentBatches : Options.MaxInFlight;
+}
 
 /// <summary>
 /// Runs the outbox relay for the life of the host. A stop first lets the cycle in progress finish (and sends what committed in the
@@ -73,13 +80,14 @@ internal sealed class ReceiverHostedService(
         {
             foreach (var subscription in subscriptions)
             {
-                var sink = SubscriptionConsumers.Create(services, subscription);
+                RequireTransportCanHold(subscription);
+                var sink = SubscriptionConsumers.CreateSink(services, subscription);
                 var receiver = await transport.CreateReceiverAsync(
                     new SubscriptionDescriptor
                     {
                         Subscription = subscription.Consumer,
                         Source = subscription.Destination,
-                        MaxInFlight = subscription.Options.MaxInFlight,
+                        MaxInFlight = subscription.MaxInFlight,
                     },
                     sink,
                     cancellationToken).ConfigureAwait(false);
@@ -92,6 +100,16 @@ internal sealed class ReceiverHostedService(
             // A host that fails to start does not call StopAsync, so the receivers that did start are stopped here.
             await StopReceiversAsync(TimeSpan.Zero, CancellationToken.None).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    // Checked before the receiver exists: a batch the broker cannot hold would never fill, or would lose messages to lease expiry while it waited.
+    private void RequireTransportCanHold(SubscriptionRegistration subscription)
+    {
+        if (subscription.Batch is not null && transport.Capabilities.MaxBatchSize is { } limit && subscription.MaxInFlight > limit)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{subscription.Consumer}' holds up to {subscription.MaxInFlight} messages for its batches (MaxSize times MaxConcurrentBatches), but transport '{transport.Name}' lets a receiver hold at most {limit} (TransportCapabilities.MaxBatchSize). Lower MaxSize or MaxConcurrentBatches.");
         }
     }
 
@@ -233,6 +251,25 @@ internal static class SubscriptionConsumers
             services.GetService<ILogger<QuarantineService>>());
     }
 
+    /// <summary>The sink a receiver drives: the consumer, behind the batching sink when the subscription collects batches.</summary>
+    public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription)
+    {
+        var consumer = Create(services, subscription);
+        if (subscription.Batch is not { } batch)
+        {
+            return consumer;
+        }
+
+        return new BatchingMessageSink(
+            consumer,
+            services.GetRequiredService<WireProfiles>().For(subscription.Destination),
+            batch.Options,
+            services.GetRequiredService<TimeProvider>(),
+            subscription.Consumer,
+            services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
+            services.GetService<ILogger<BatchingMessageSink>>());
+    }
+
     public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription)
     {
         var options = subscription.Options;
@@ -255,9 +292,18 @@ internal static class SubscriptionConsumers
                 OnFailed = options.OnFailed,
                 QuarantineRejected = options.QuarantineRejected,
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
+                IsolateBatchFailures = subscription.Batch?.Options.IsolateFailures ?? true,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());
+
+        if (subscription.Batch is { } batch)
+        {
+            // A batch subscription handles one contract, through its batch handler. Other contracts of the destination are rejected as
+            // having no handler, as for any consumer that cannot handle them.
+            batch.Attach(consumer, services, subscription.Consumer);
+            return consumer;
+        }
 
         var routes = services.GetRequiredService<Sinew.Infrastructure.RouteTable>();
         var delivery = new EventDelivery(services.GetRequiredService<IServiceScopeFactory>(), subscription.Consumer, services.GetService<ILoggerFactory>()?.CreateLogger<EventDelivery>());
