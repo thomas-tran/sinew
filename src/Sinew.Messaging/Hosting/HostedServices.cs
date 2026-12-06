@@ -206,18 +206,23 @@ internal static class SubscriptionConsumers
     {
         var options = subscription.Options;
         var consumer = new MessageConsumer(
-            services.GetRequiredService<IMessageStore>(),
+            options.UseMessageStore ? services.GetRequiredService<IMessageStore>() : null,
             services.GetRequiredService<MessageSerializer>(),
             services.GetRequiredService<MessageStager>(),
             services.GetRequiredService<TimeProvider>(),
             new MessageConsumerOptions
             {
                 Name = subscription.Consumer,
+                UseMessageStore = options.UseMessageStore,
                 Dedupe = options.Dedupe,
                 WireProfile = services.GetRequiredService<WireProfiles>().For(subscription.Destination),
+                FailurePolicy = options.FailurePolicy,
                 MaxDeliveryAttempts = options.MaxDeliveryAttempts,
                 RetryBaseDelay = options.RetryBaseDelay,
                 RetryMaxDelay = options.RetryMaxDelay,
+                OnSucceeded = options.OnSucceeded,
+                OnFailed = options.OnFailed,
+                HookLeaseRenewInterval = options.HookLeaseRenewInterval,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());

@@ -284,7 +284,6 @@ static Sinew.Messaging.Lease.operator !=(Sinew.Messaging.Lease? left, Sinew.Mess
 static Sinew.Messaging.Lease.operator ==(Sinew.Messaging.Lease? left, Sinew.Messaging.Lease? right) -> bool
 Sinew.Messaging.MessageConsumer
 Sinew.Messaging.MessageConsumer.Handle<T>(System.Func<T, Sinew.Messaging.ConsumeContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! handler) -> Sinew.Messaging.MessageConsumer!
-Sinew.Messaging.MessageConsumer.MessageConsumer(Sinew.Messaging.IMessageStore! store, Sinew.Messaging.MessageSerializer! serializer, Sinew.Messaging.MessageStager! stager, System.TimeProvider! time, Sinew.Messaging.MessageConsumerOptions! options, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.MessageConsumer!>? logger = null) -> void
 Sinew.Messaging.MessageConsumer.OnMessageAsync(Sinew.Messaging.IncomingEnvelope! envelope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.SettlementDecision>
 Sinew.Messaging.MessageConsumerOptions
 Sinew.Messaging.MessageConsumerOptions.Dedupe.get -> Sinew.Messaging.IDedupeStrategy!
@@ -1055,3 +1054,93 @@ static Sinew.Messaging.SettlementDecision.RetryLater(System.TimeSpan? delay, str
 static Sinew.Messaging.SettlementDecision.Reject(string! reason, string? description = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> Sinew.Messaging.SettlementDecision
 Sinew.Messaging.SettlementDecision.WithDetails(string? description, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> Sinew.Messaging.SettlementDecision
 Sinew.Messaging.IReceivedMessage.SettleAsync(Sinew.Messaging.SettlementDecision decision, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Messaging.ConsumerStage.Validation = 0 -> Sinew.Messaging.ConsumerStage
+Sinew.Messaging.ConsumerStage.Handler = 1 -> Sinew.Messaging.ConsumerStage
+Sinew.Messaging.ConsumerStage.OnSucceeded = 2 -> Sinew.Messaging.ConsumerStage
+Sinew.Messaging.ConsumerSucceededContext
+Sinew.Messaging.FailureContext.Consumer.get -> string!
+Sinew.Messaging.FailureContext.Consumer.init -> void
+Sinew.Messaging.FailureContext.Stage.get -> Sinew.Messaging.ConsumerStage
+Sinew.Messaging.FailureContext.Exception.get -> System.Exception!
+Sinew.Messaging.FailureAction.RetryLater = 0 -> Sinew.Messaging.FailureAction
+Sinew.Messaging.FailureContext.Stage.init -> void
+Sinew.Messaging.FailureContext.Exception.init -> void
+Sinew.Messaging.FailureAction.Reject = 1 -> Sinew.Messaging.FailureAction
+Sinew.Messaging.FailureContext.DeliveryCount.get -> int
+Sinew.Messaging.FailureContext.DeliveryCount.init -> void
+Sinew.Messaging.ConsumerStage
+Sinew.Messaging.FailureDecision.Action.get -> Sinew.Messaging.FailureAction
+Sinew.Messaging.FailureDecision.Action.init -> void
+Sinew.Messaging.FailureDecision.Reason.get -> string?
+Sinew.Messaging.FailureDecision.Delay.get -> System.TimeSpan?
+Sinew.Messaging.FailureDecision.Reason.init -> void
+Sinew.Messaging.FailureDecision.Description.get -> string?
+Sinew.Messaging.FailureDecision.Delay.init -> void
+Sinew.Messaging.FailureDecision.Description.init -> void
+Sinew.Messaging.FailureContext
+Sinew.Messaging.FailureContext.FailureContext() -> void
+~override Sinew.Messaging.FailureContext.ToString() -> string
+static Sinew.Messaging.FailureContext.operator !=(Sinew.Messaging.FailureContext left, Sinew.Messaging.FailureContext right) -> bool
+static Sinew.Messaging.FailureContext.operator ==(Sinew.Messaging.FailureContext left, Sinew.Messaging.FailureContext right) -> bool
+override Sinew.Messaging.FailureContext.GetHashCode() -> int
+~override Sinew.Messaging.FailureContext.Equals(object obj) -> bool
+Sinew.Messaging.FailureAction
+Sinew.Messaging.FailureContext.Equals(Sinew.Messaging.FailureContext other) -> bool
+Sinew.Messaging.FailureContext.Deconstruct(out string! Consumer, out Sinew.Messaging.EnvelopeHeader! Header, out int DeliveryCount, out Sinew.Messaging.ConsumerStage Stage, out System.Exception! Exception) -> void
+Sinew.Messaging.FailureContext.Header.get -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.FailureContext.Header.init -> void
+Sinew.Messaging.ConsumerFailedContext
+Sinew.Messaging.FailureDecision
+Sinew.Messaging.FailureDecision.FailureDecision() -> void
+~override Sinew.Messaging.FailureDecision.ToString() -> string
+static Sinew.Messaging.FailureDecision.operator !=(Sinew.Messaging.FailureDecision left, Sinew.Messaging.FailureDecision right) -> bool
+static Sinew.Messaging.FailureDecision.operator ==(Sinew.Messaging.FailureDecision left, Sinew.Messaging.FailureDecision right) -> bool
+override Sinew.Messaging.FailureDecision.GetHashCode() -> int
+~override Sinew.Messaging.FailureDecision.Equals(object obj) -> bool
+Sinew.Messaging.FailureDecision.Equals(Sinew.Messaging.FailureDecision other) -> bool
+Sinew.Messaging.FailureDecision.Deconstruct(out Sinew.Messaging.FailureAction Action, out System.TimeSpan? Delay, out string? Reason, out string? Description) -> void
+Sinew.Messaging.IFailurePolicy
+Sinew.Messaging.FailurePolicies
+Sinew.Messaging.IFailurePolicy.DecideAsync(Sinew.Messaging.FailureContext context, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.FailureDecision>
+Sinew.Messaging.FailureDecision.FailureDecision(Sinew.Messaging.FailureAction Action, System.TimeSpan? Delay = null, string? Reason = null, string? Description = null) -> void
+Sinew.Messaging.FailureContext.FailureContext(string! Consumer, Sinew.Messaging.EnvelopeHeader! Header, int DeliveryCount, Sinew.Messaging.ConsumerStage Stage, System.Exception! Exception) -> void
+Sinew.Messaging.ConsumerFailedContext.Consumer.get -> string!
+Sinew.Messaging.ConsumerFailedContext.Header.get -> Sinew.Messaging.EnvelopeHeader?
+Sinew.Messaging.ConsumerFailedContext.Exception.get -> System.Exception?
+Sinew.Messaging.ConsumerFailedContext.DeliveryCount.get -> int
+Sinew.Messaging.ConsumerFailedContext.Stage.get -> Sinew.Messaging.ConsumerStage
+Sinew.Messaging.ConsumerFailedContext.Decision.get -> Sinew.Messaging.SettlementDecision
+Sinew.Messaging.ConsumerSucceededContext.DeliveryCount.get -> int
+Sinew.Messaging.ConsumerSucceededContext.Consumer.get -> string!
+Sinew.Messaging.ConsumerSucceededContext.IsDuplicate.get -> bool
+Sinew.Messaging.ConsumerSucceededContext.Header.get -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.MessageConsumerOptions.UseMessageStore.set -> void
+Sinew.Messaging.MessageConsumerOptions.UseMessageStore.get -> bool
+static Sinew.Messaging.FailureDecision.Abandon() -> Sinew.Messaging.FailureDecision
+Sinew.Messaging.ConsumerSucceededContext.IdempotencyKey.get -> string!
+Sinew.Messaging.MessageConsumerOptions.FailurePolicy.get -> Sinew.Messaging.IFailurePolicy?
+Sinew.Messaging.MessageConsumerOptions.FailurePolicy.set -> void
+static Sinew.Messaging.FailureDecision.RetryLater(System.TimeSpan? delay, string? description = null) -> Sinew.Messaging.FailureDecision
+Sinew.Messaging.MessageConsumerOptions.OnSucceeded.get -> System.Func<Sinew.Messaging.ConsumerSucceededContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+static Sinew.Messaging.FailurePolicies.ExponentialRetry(int maxAttempts = 5, System.TimeSpan? baseDelay = null, System.TimeSpan? maxDelay = null) -> Sinew.Messaging.IFailurePolicy!
+Sinew.Messaging.MessageConsumerOptions.OnSucceeded.set -> void
+Sinew.Messaging.MessageConsumerOptions.OnFailed.set -> void
+Sinew.Messaging.ConsumerSucceededContext.BusinessKey.get -> Sinew.Messaging.BusinessKey?
+Sinew.Messaging.MessageConsumerOptions.HookLeaseRenewInterval.get -> System.TimeSpan
+Sinew.Messaging.MessageConsumerOptions.OnFailed.get -> System.Func<Sinew.Messaging.ConsumerFailedContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+static Sinew.Messaging.FailurePolicies.BrokerManaged.get -> Sinew.Messaging.IFailurePolicy!
+static Sinew.Messaging.FailurePolicies.Custom(System.Func<Sinew.Messaging.FailureContext, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Sinew.Messaging.FailureDecision>>! decide) -> Sinew.Messaging.IFailurePolicy!
+static Sinew.Messaging.FailureDecision.Reject(string! reason, string? description = null) -> Sinew.Messaging.FailureDecision
+Sinew.Messaging.MessageConsumer.MessageConsumer(Sinew.Messaging.IMessageStore? store, Sinew.Messaging.MessageSerializer! serializer, Sinew.Messaging.MessageStager! stager, System.TimeProvider! time, Sinew.Messaging.MessageConsumerOptions! options, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.MessageConsumer!>? logger = null) -> void
+Sinew.Messaging.MessageConsumerOptions.HookLeaseRenewInterval.set -> void
+Sinew.Messaging.ConsumeContext.HasTransaction.get -> bool
+Sinew.Messaging.SubscriptionOptions.UseMessageStore.get -> bool
+Sinew.Messaging.SubscriptionOptions.UseMessageStore.set -> void
+Sinew.Messaging.SubscriptionOptions.FailurePolicy.set -> void
+Sinew.Messaging.SubscriptionOptions.FailurePolicy.get -> Sinew.Messaging.IFailurePolicy?
+Sinew.Messaging.SubscriptionOptions.OnSucceeded.set -> void
+Sinew.Messaging.SubscriptionOptions.OnFailed.get -> System.Func<Sinew.Messaging.ConsumerFailedContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+Sinew.Messaging.SubscriptionOptions.OnSucceeded.get -> System.Func<Sinew.Messaging.ConsumerSucceededContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+Sinew.Messaging.SubscriptionOptions.OnFailed.set -> void
+Sinew.Messaging.SubscriptionOptions.HookLeaseRenewInterval.get -> System.TimeSpan
+Sinew.Messaging.SubscriptionOptions.HookLeaseRenewInterval.set -> void

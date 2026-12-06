@@ -15,6 +15,7 @@ internal sealed class ScopeTransactions(IMessageStore store, StoreTransactionAcc
 
     public async ValueTask<string> RunAsync(Func<IStoreTransaction, ValueTask> work, CancellationToken ct)
     {
+        transactions.ThrowIfNoStore();
         if (transactions.Current is { } current)
         {
             await work(current).ConfigureAwait(false);

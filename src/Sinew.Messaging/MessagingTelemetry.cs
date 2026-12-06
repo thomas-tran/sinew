@@ -18,6 +18,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
+    private readonly Counter<long> _hookFailures;
     private readonly Counter<long> _sagaStarted;
     private readonly Counter<long> _sagaCompleted;
     private readonly Counter<long> _sagaTimeouts;
@@ -44,6 +45,7 @@ internal sealed class MessagingTelemetry
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
+        _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
         _sagaStarted = meter.CreateCounter<long>("sinew.saga.started", "{saga}", "Saga instances started.");
         _sagaCompleted = meter.CreateCounter<long>("sinew.saga.completed", "{saga}", "Saga instances completed.");
         _sagaTimeouts = meter.CreateCounter<long>("sinew.saga.timeouts", "{saga}", "Valid saga timeouts fired.");
@@ -84,6 +86,9 @@ internal sealed class MessagingTelemetry
 
     public void ConsumerHandled(string consumer, string outcome) =>
         _consumerHandled.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public void HookFailed(string hook) =>
+        _hookFailures.Add(1, new KeyValuePair<string, object?>("sinew.hook", hook));
 
     public void RelayResent(long count, int shard) =>
         _relayResent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
