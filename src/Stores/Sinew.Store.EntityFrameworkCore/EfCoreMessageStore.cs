@@ -78,6 +78,11 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
         if (dialect.AssignsSequenceAtCommit)
         {
             CommitOrder.RequireInterceptor(context);
+
+            // EF Core runs a SaveChanges that issues one command (or only the outbox inserts) without a transaction. Without a
+            // transaction there is no commit for the interceptor to hook, and the rows would have no sequence. Always asks EF Core
+            // for its own transaction around every SaveChanges of this context instance.
+            context.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
         }
 
         return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope: null, owned: null);
