@@ -40,8 +40,4 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="Sinew.Compat.MediatR.Tests" />
-  </ItemGroup>
-
 </Project>
