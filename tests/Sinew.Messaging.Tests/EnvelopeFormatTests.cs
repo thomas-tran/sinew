@@ -79,7 +79,7 @@ public class EnvelopeFormatTests
     public void TryRead_when_the_format_version_is_newer_than_supported_fails()
     {
         var json = Encoding.UTF8.GetString(EnvelopeFormat.Write(Samples.MinimalHeader()))
-            .Replace("\"sinewenvversion\":\"1\"", "\"sinewenvversion\":\"2\"", StringComparison.Ordinal);
+            .Replace("\"sinewenvversion\":\"1\"", "\"sinewenvversion\":\"3\"", StringComparison.Ordinal);
 
         var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out _, out var error);
 

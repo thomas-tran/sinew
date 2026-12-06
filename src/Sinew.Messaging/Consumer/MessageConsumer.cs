@@ -230,7 +230,7 @@ public sealed class MessageConsumer : IMessageSink
 
         // The span starts before any check that can refuse, so a refused message is visible in the trace too.
         using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount);
-        var decoded = _serializer.Deserialize(header, envelope.Payload);
+        var decoded = await _serializer.DeserializeAsync(header, envelope.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
         {
             return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason, started, activity);

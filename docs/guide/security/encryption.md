@@ -1,171 +1,124 @@
-# Payload encryption and data classification
+# Message-body encryption
 
-`[Encrypted]` envelope-encrypts a message's payload before it is written to the outbox, so the body is ciphertext in the database, on the broker, in claim-check storage and in quarantine. `[PersonalData]` classifies properties that hold personal data; the classification drives redaction in logs and traces and analyzer SNW0601. Use both on any message that leaves the process and carries customer details.
+Marking a contract `encrypt: true` encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
 
-## Quick start
-
-```csharp
-[Message("shipping.shipment-requested", Version = 1)]
-[Encrypted]
-public sealed record ShipmentRequested(
-    [property: OrderingKey] Guid OrderId,
-    [property: PersonalData] string RecipientName,
-    [property: PersonalData] Address ShipTo,
-    [property: PersonalData] string? Phone,
-    IReadOnlyList<OrderLine> Lines) : IIntegrationEvent;
-```
-
-```csharp
-builder.Services.AddSinew(o =>
-{
-    o.Encryption(e => e.UseAzureKeyVault(
-        vault: new Uri("https://shop-orders-kv.vault.azure.net/"),
-        keyName: "orders-messages"));
-});
-```
-
-The consumer in Shipping configures the same key provider (with permission to unwrap only) and receives the decrypted record in its handler. Nothing changes in handler code.
-
-::: warning
-`Sinew.PersonalDataAttribute` has the same simple name as `Microsoft.AspNetCore.Identity.PersonalDataAttribute`. In projects that reference ASP.NET Core Identity, qualify it or add a `using` alias. The analyzer only recognises the Sinew attribute.
+::: info Status
+Built and tested, in memory and on PostgreSQL. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Planned](#planned-not-yet-available) does not exist yet.
 :::
 
-## How it works
+::: warning What this does and does not do
+Sinew supplies a control that compliance regimes such as PCI-DSS, HIPAA and GDPR ask for: the message body is encrypted at rest above what the broker or the database provides. Sinew cannot certify that your system complies with any of them. Where the keys live, who may read them, how often they rotate and when they are destroyed is your decision and your responsibility; Sinew only asks your key provider for a key. Payment card data still does not belong in a message: send the payment provider's token.
+:::
 
-Encryption uses the standard envelope pattern:
+## What is protected
 
-1. When a message is staged, the framework takes a **data encryption key** (DEK, 256-bit) from a local cache, or generates one and asks the key provider to wrap it with the **key encryption key** (KEK) held in Key Vault or KMS.
-2. The serialized payload is encrypted with AES-256-GCM using a fresh 96-bit nonce. The envelope's routing headers (type, ID, schema version, tenant, ordering key) are bound as associated data, so a ciphertext cannot be moved to another envelope.
-3. The outbox row stores the ciphertext, the wrapped DEK and the KEK version. The relay sends those bytes unchanged.
-4. The consumer unwraps the DEK (cached by its wrapped value), decrypts, verifies the tag and deserializes.
+| Encrypted | Readable by anyone who can read the outbox row or the message |
+|---|---|
+| The payload (the encoded message body) | Message ID, source, contract name and version, time, subject or topic, correlation and causation IDs, **tenant**, **ordering key**, expiry, origin subject, propagated headers, the key ID, the payload size |
 
-Headers stay readable, so brokers can route, partition and filter without the key. Only the payload is protected. Because the payload is encrypted once at staging and never re-serialized, the duplicate-conflict check still hashes identical bytes on every resend.
+Put identifiers in the tenant, the ordering key and propagated headers, never names or card numbers: those are not encrypted. The ciphertext is 28 bytes longer than the plaintext, so the size of a message is visible.
 
-Key material never appears in the envelope in clear, in telemetry or in the manifest. The [threat model](/design/security) lists what encryption does and does not cover.
+## Turn it on
+
+Declare the contract as usual. Encryption is chosen where the contract is registered, not on the type.
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#encrypted-contract{csharp}
+
+Register the contract with `encrypt: true` and give messaging a key provider:
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#register-encryption{csharp}
+
+`AddSinewMessaging` throws if a contract is encrypted and there is no key provider, so a missing key source fails at startup, not on the first message. The same flag on the receiving side means the receiver refuses a plaintext message for that contract. A receiving service that did not mark the contract encrypted still decrypts an encrypted message when it has a key provider, so you can switch producers before every consumer is redeployed.
+
+Call `MessageSerializer.SerializeAsync` and `DeserializeAsync` when you use the serializer directly: the key provider is asynchronous. `Serialize` throws for an encrypted contract and `Deserialize` refuses an encrypted message; both say so in their message.
 
 ## Key providers
 
-| Provider | Configure | Package | KEK reference |
-|---|---|---|---|
-| Azure Key Vault (or Managed HSM) | `e.UseAzureKeyVault(vault, keyName)` | `Sinew.Cloud.Azure` | Key name; version recorded per message |
-| AWS KMS | `e.UseAwsKms("alias/orders-messages")` | `Sinew.Cloud.Aws` | Key ID, ARN or alias |
-| Google Cloud KMS | `e.UseGoogleCloudKms("projects/shop/locations/global/keyRings/messages/cryptoKeys/orders")` | `Sinew.Cloud.GoogleCloud` | Crypto key resource name |
-| Custom | `e.UseKeyProvider<TProvider>()` implementing `IKeyProvider` | `Sinew.Messaging` | Your choice |
+A key provider turns a key ID into a 256-bit key. Sinew never stores, generates or rotates keys for you.
 
-Authenticate with the platform's workload identity (managed identity, IAM role, GKE workload identity); the providers use `DefaultAzureCredential`, the AWS SDK credential chain and Google application default credentials. Grant producers wrap (encrypt) and consumers unwrap (decrypt) permission on the key; neither needs key management rights.
-
-Key rotation in the KMS is transparent: new DEKs are wrapped with the current KEK version, and old messages carry the version they were wrapped with, which stays usable until you disable it.
-
-## Options
-
-| Key | Default | Meaning |
+| Provider | Use for | Notes |
 |---|---|---|
-| `Encryption:Provider` | `None` | `AzureKeyVault`, `AwsKms`, `GoogleCloudKms` or `Custom` |
-| `Encryption:KeyId` | none | KEK name, ARN or resource name |
-| `Encryption:PerTenantKeys` | `false` | Use the tenant catalog's key for each tenant's messages |
-| `Encryption:DataKeyCacheTtl` | `00:05:00` | How long one DEK is reused for new messages |
-| `Encryption:DataKeyMaxMessages` | `10000` | Rotate the DEK after this many messages, whichever comes first |
-| `Encryption:UnwrapCacheSize` | `1000` | Unwrapped DEKs kept in memory on the consumer |
+| `StaticMessageKeyProvider` | Tests, development, keys loaded once at startup from a source you control | A fixed set held in memory. One current key and any number of retired keys. Rotating means a new process. |
+| `ConfigurationMessageKeyProvider` | Keys supplied through configuration: environment variables, user secrets, the Azure Key Vault configuration provider | Reads `CurrentKeyId` and `Keys:{id}` (32 bytes, base64) on every call, so a configuration reload rotates without a restart. Only as safe as the configuration source: anything that can read the process's settings can read the keys. |
+| Your own `IMessageKeyProvider` | A vault, a KMS or an HSM | Two async methods: the current key ID for a contract and tenant, and a key by ID. Return `null` for an ID you do not know; throw for an outage. |
 
-With the defaults, a busy producer makes about one KMS wrap call every five minutes per instance, and a consumer one unwrap per distinct DEK. KMS latency and quotas therefore do not sit on the message path.
-
-## Per-tenant keys
-
-In the marketplace, large brands can bring their own key. Turn on per-tenant keys and put each tenant's KEK in the [tenant catalog](/guide/multi-tenancy):
-
-```csharp
-o.Encryption(e =>
+```json
 {
-    e.UseAzureKeyVault(new Uri("https://shop-orders-kv.vault.azure.net/"), keyName: "orders-messages");
-    e.PerTenantKeys();     // tenants without a key in the catalog use "orders-messages"
-});
+  "Sinew": {
+    "Encryption": {
+      "CurrentKeyId": "2026-12",
+      "Keys": {
+        "2026-06": "base64 of 32 random bytes",
+        "2026-12": "base64 of 32 random bytes"
+      }
+    }
+  }
+}
 ```
 
-The DEK cache is partitioned by tenant, so a DEK wrapped for `seller-42` is never used for `seller-7`. A tenant's key can live in its own vault and region, which keeps encrypted data under that tenant's residency rules.
+A key ID is 1 to 64 characters from `A-Z a-z 0-9 . _ -`. Generate keys from a cryptographic random source (`RandomNumberGenerator.GetBytes(32)`); a passphrase is not a key. The key ID is carried in every encrypted envelope and is not secret.
 
-## Crypto-shredding
+## Rotate keys
 
-When a tenant offboards, or a regulator requires erasure of data you cannot find and delete row by row, destroy the tenant's KEK. Every message, outbox row, quarantined payload and claim-check blob encrypted under it becomes unreadable at once, wherever copies exist (broker retention, backups, replicas).
+New messages use the key the provider names as current. Old messages carry the ID of the key they were encrypted with, so old keys must keep resolving until nothing encrypted with them is left (outbox, broker retention, quarantine, replay).
 
-The offboarding workflow does it in order:
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#rotate-keys{csharp}
 
-1. Pause the tenant's relay and drain its outbox.
-2. Export the tenant's data if the contract requires it.
-3. Delete the tenant's rows on schedule.
-4. Disable, then after the KMS's waiting period delete, the tenant's KEK.
+Order of a rotation: add the new key to every consumer, then make it current on producers, then retire the old key after its messages are gone. Removing a key that messages still need makes those messages unreadable: they are rejected as `UnknownKey`.
 
-Messages that arrive afterwards for that tenant fail to decrypt and are quarantined with reason `KeyUnavailable`; they are not retried. Crypto-shredding only works for data that was encrypted: use `[Encrypted]` from the start on messages that carry a tenant's customers' personal data.
+Rotate each key at the earliest of 90 days (or your own policy), 2^30 messages across all producers, or any suspicion of compromise. The volume limit exists because every message uses a random 96-bit nonce under the key; two messages with the same nonce under one key break the confidentiality and the integrity of both. At 2^30 messages the chance of any repeat is about 7 in 10^12; the figures and the 2^32 ceiling are in [ADR M6](/adr/M6-message-encryption). Sinew does not count messages across processes, so you have to: the key ID is readable in each envelope.
 
-## Classification and redaction
+## What a receiver does with a bad message
 
-`[PersonalData]` maps to a data classification in `Microsoft.Extensions.Compliance`. Sinew uses it in three places:
+| Situation | Result | Retried |
+|---|---|---|
+| Contract is encrypted, message is plaintext | Rejected: `EncryptionRequired` | No |
+| Key ID not known to the provider, or no provider | Rejected: `UnknownKey` | No. Add the key, then replay from quarantine. |
+| Payload altered, wrong key, ciphertext moved under another message ID, tenant or contract | Rejected: `DecryptFailed`. These are one outcome on purpose. | No |
+| Encryption attributes malformed or unsupported | Rejected: `InvalidEnvelope` | No |
+| The key provider fails (timeout, outage) | Not rejected. The exception goes to the transport, which redelivers. | Yes |
 
-| Where | What happens to a `[PersonalData]` property |
-|---|---|
-| Logs and traces | Redacted through the registered redactor before it is written. By default message property values are not logged at all; a property opted in with `[Audited]` is logged, redacted if it is also personal data |
-| Audit records | Redacted the same way; the audit record keeps the route, caller and outcome |
-| Quarantine browsing | Hidden in the admin API and CLI unless the operator holds the `Sinew.PersonalData` policy |
+The ciphertext is bound to the message ID, contract name and version, tenant, key ID, algorithm and scheme version. A captured ciphertext cannot be attached to another message, and a message cannot be sent again as a different one. Other headers (expiry, ordering key, subject) are not authenticated: protect who can write to the broker with the broker's own access control.
 
-Register a redactor for the classification. Hashing keeps values correlatable without exposing them:
+Reject details name the message ID and, for `UnknownKey`, the key ID. They never contain payload content or key material. A handler that throws is logged with its exception, as before: do not put personal data in your own exception messages.
 
-```csharp
-builder.Services.AddRedaction(r =>
-{
-    r.SetRedactor<ErasingRedactor>(new DataClassificationSet(SinewTaxonomy.PersonalData));
-    // or, to correlate: r.SetHmacRedactor(o => { o.Key = keyFromVault; o.KeyId = 1; }, new DataClassificationSet(SinewTaxonomy.PersonalData));
-});
-```
+## Duplicates and the payload hash
 
-If no redactor is registered, Sinew uses an erasing redactor for personal data, so the safe outcome is the default.
-
-Payment card data never belongs in a message, encrypted or not. Send the payment provider's token instead.
-
-## Claim-check encryption
-
-Payloads above the transport's size limit go through [claim check](/guide/durability/claim-check): the body is uploaded to blob storage and the envelope carries a reference.
-
-- For an `[Encrypted]` message, the body is already ciphertext when it is uploaded, so the blob store never sees plaintext.
-- For other messages, claim-check bodies are still encrypted with the configured key provider. In the `Production` environment the host refuses to start when claim check is enabled and no key provider is configured.
-- Blob lifetime follows `ClaimCheck:Retention`; deleting a tenant's KEK also makes their claim-check blobs unreadable.
-
-## SNW0601
-
-Analyzer SNW0601 (warning) fires when a message on a transport route has at least one `[PersonalData]` property but is not `[Encrypted]`:
-
-```csharp
-[Message("loyalty.points-awarded", Version = 1)]
-public sealed record PointsAwarded(Guid CustomerId, [property: PersonalData] string Email, int Points)
-    : IIntegrationEvent;
-// SNW0601: 'PointsAwarded' is routed to a transport and carries personal data (Email) but is not [Encrypted].
-// Code fix: Add [Encrypted]
-```
-
-It does not fire for in-process messages (`IEvent`, local commands and queries), which never leave the process. Better than suppressing it: remove the personal data from the message and let the consumer look it up by ID.
+Duplicate detection hashes the stored bytes, which for an encrypted message are the ciphertext. A redelivery of the same bytes is a duplicate. If a producer encrypts the same message twice under one message ID, the two ciphertexts differ and the consumer reports `IdConflict` for the second. The outbox encrypts once, at staging, and resends the stored bytes, so this does not happen through it. The hash is taken over ciphertext on purpose: a hash of the plaintext would sit in the database next to the ciphertext and let anyone with read access test guesses of a short body.
 
 ## Limits
 
-- Encryption adds 28 bytes (nonce and tag) plus the wrapped DEK (about 300 to 600 bytes depending on the KMS) per message, which counts against the transport's size limit.
-- Encrypted payloads cannot be filtered by content on the broker. Filter on headers or topics instead.
-- Projection replays and redrives need the key. Keep KEK versions enabled for at least the replay horizon (dedupe retention, 7 days by default) plus quarantine retention.
-- A KMS outage blocks new DEK creation after the cache expires. Producers then fail the command (nothing is staged). Consumers treat a failed unwrap as transient and retry with backoff; they do not quarantine. Only a key that is disabled or deleted leads to `KeyUnavailable`.
+- Encrypted payloads cannot be filtered by content on the broker. Filter on headers or topics.
+- Replay, redrive and quarantine inspection need the key.
+- A key provider outage stops staging encrypted messages (nothing is staged) and makes consumers redeliver. How long a persistent outage is retried is bounded only by the consumer's delivery limit.
+- The service's own memory holds plaintext and keys while it works. A process dump contains them. Sinew clears the buffers it allocates for encryption; the decoded message and the codec's buffers are not cleared.
+- Encryption does not separate services that share a key. Use a different key per contract or per tenant if a compromise of one service must not expose another's messages.
+- Platform crypto: `AesGcm` uses the operating system's implementation. Whether that meets a FIPS requirement depends on the platform and its configuration; Sinew makes no claim.
 
-## Testing
+## Test it
 
-The test host uses an in-memory key provider, so encryption runs in every test. To check classification and redaction:
+Search raw bytes, not what the library returns:
 
-```csharp
-await using var host = await TestHost.StartAsync(s => s.AddShippingModule());
-await host.ExecuteAndWaitAsync(() => host.DeliverAsync(shipmentRequested).AsTask());
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#assert-no-plaintext{csharp}
 
-Assert.DoesNotContain(host.Logs, l => l.Message.Contains(shipmentRequested.RecipientName));
-```
+The repository's tests do this against the stored outbox row, the bytes the relay sends and the inbox record on PostgreSQL. Use `StaticMessageKeyProvider` in tests.
 
-To test crypto-shredding, call `host.Keys.Destroy("seller-42")` and assert that the next message for that tenant is quarantined with reason `KeyUnavailable`.
+## Planned (not yet available)
+
+These are designed, not built. None of them is in `src/` or in the public API.
+
+- Key providers for Azure Key Vault, AWS KMS and Google Cloud KMS. The Azure Key Vault provider comes in the Azure tier and needs no change to `IMessageKeyProvider`.
+- Per-tenant keys from the tenant catalog. A provider can already choose a key by tenant, since the tenant is passed to `GetCurrentKeyIdAsync`.
+- A crypto-shredding workflow: destroying a key makes every message encrypted under it unreadable, which works today; the offboarding steps around it are not built.
+- An `[Encrypted]` attribute on the message type, `[PersonalData]` classification with redaction, and analyzer SNW0601.
+- Encryption of claim-check blobs (claim check itself is not built).
+- A per-key message counter metric, to support the rotation rule above.
+- Field-level encryption.
 
 ## Related
 
+- [ADR M6: message-body encryption](/adr/M6-message-encryption)
 - [Claim check](/guide/durability/claim-check)
 - [Multi-tenancy](/guide/multi-tenancy)
 - [Observability](/guide/observability)
-- [Analyzer reference](/reference/analyzers)
 - [Threat model](/design/security)

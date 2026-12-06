@@ -48,6 +48,9 @@ public sealed record EnvelopeHeader
     /// <summary>The originating user, for consumer audit only. Never an access decision input.</summary>
     public string? OriginSubject { get; init; }
 
+    /// <summary>How the payload is encrypted, or <see langword="null"/> when it is plaintext. Set by the serializer for contracts registered with encryption; it selects the key and the scheme on receive.</summary>
+    public PayloadEncryption? Encryption { get; init; }
+
     /// <summary>Allowlisted propagated headers. Names are lowercase; they travel next to the envelope.</summary>
     public IReadOnlyDictionary<string, string> Headers { get; init; } = NoHeaders;
 
@@ -71,6 +74,7 @@ public sealed record EnvelopeHeader
             && OrderingKey == other.OrderingKey
             && ExpiresAt == other.ExpiresAt
             && OriginSubject == other.OriginSubject
+            && Encryption == other.Encryption
             && Headers.Count == other.Headers.Count
             && Headers.All(h => other.Headers.TryGetValue(h.Key, out var v) && v == h.Value);
     }

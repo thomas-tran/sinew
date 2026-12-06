@@ -62,16 +62,36 @@ public sealed class SinewMessagingBuilder
     /// <param name="typeInfo">Generated JSON metadata for <typeparamref name="T"/>, from a <c>JsonSerializerContext</c>.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
+    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">The type has no <see cref="MessageAttribute"/>, or the wire name and version or the type is already registered.</exception>
-    public SinewMessagingBuilder AddContract<T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null)
+    public SinewMessagingBuilder AddContract<T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
         where T : notnull
     {
         // The type is statically known here, so reading its attribute needs no trimming annotation and runs once at startup.
         var attribute = typeof(T).GetCustomAttribute<MessageAttribute>(inherit: false)
             ?? throw new InvalidOperationException(
                 $"{typeof(T).FullName} has no [Message] attribute, so it has no wire name. Add [Message(\"service.message-name\", Version = 1)] to the type.");
-        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey);
+        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey, encrypt);
+        return this;
+    }
+
+    /// <summary>
+    /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c>, and lets a
+    /// service that only receives read encrypted messages of contracts it did not mark encrypted.
+    /// </summary>
+    /// <param name="provider">The key provider. It is a singleton and is called on every encrypted send and receive, so it should cache.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">A key provider was already set.</exception>
+    public SinewMessagingBuilder UseKeyProvider(IMessageKeyProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        if (Services.Any(d => d.ServiceType == typeof(IMessageKeyProvider)))
+        {
+            throw new InvalidOperationException("A key provider was already set. A service has one source of message keys.");
+        }
+
+        Services.AddSingleton(provider);
         return this;
     }
 
