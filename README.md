@@ -133,7 +133,7 @@ Migration guides for teams coming from other dispatch and messaging libraries ar
 
 ## Status
 
-Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core and the first messaging slice are built and tested. Version 1.0 is planned to add Azure Service Bus, an EF Core store, a consumer host, error handling with replay, batching, ordered processing per key, message encryption and an end-to-end sample on .NET Aspire. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits, and is updated with every change.
+Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core, the first messaging slice, a consumer host and an EF Core store for SQL Server and PostgreSQL are built and tested (SQL Server verified on LocalDB only). Version 1.0 is planned to add Azure Service Bus, error handling with replay, batching, ordered processing per key, message encryption and an end-to-end sample on .NET Aspire. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits, and is updated with every change.
 
 ## Build from source
 

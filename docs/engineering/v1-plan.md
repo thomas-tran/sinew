@@ -76,7 +76,7 @@ Each milestone ends in a tagged preview and a verification record in `stages.md`
 | M1 preview.1 | A, B, C | Sample publishes in a PostgreSQL transaction, relay sends, consumer handles; crash between commit and send loses nothing and duplicates nothing observable; ordering test passes |
 | M2 preview.2 | Consumer host, quarantine and replay, scheduling, idempotency, traces, health checks | Kill-and-restart test: a host dies mid-batch, another takes over, no message is lost; operator replays a quarantined message from the CLI |
 | M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness |
-| M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it |
+| M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it **Built and merged; SQL Server verified on LocalDB only, see [ADR M4](/adr/M4-efcore-store)** |
 | M4 rc.1 | Azure Service Bus transport, Azure Storage Queues transport, Key Vault provider | Transports and key provider pass their kits (Storage Queues against Azurite in CI); soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
 | M5 1.0 | Docs rewrite and cleanup (run once the feature set is stable, so they are not redone), migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed |
 

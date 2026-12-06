@@ -17,8 +17,14 @@ export function defaultPages(root = docsRoot) {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => join(root, 'guide', 'handlers', name))
-  // The publishing and consumer host pages are written only from compiled samples; the other messaging pages still carry planned designs.
-  return [join(root, 'introduction', 'getting-started.md'), ...handlers, join(root, 'guide', 'messaging', 'publishing-integration-events.md'), join(root, 'guide', 'messaging', 'consumer-host.md')]
+  // The publishing, consumer host and EF Core store pages are written only from compiled samples; the other messaging and store pages still carry planned designs.
+  return [
+    join(root, 'introduction', 'getting-started.md'),
+    ...handlers,
+    join(root, 'guide', 'messaging', 'publishing-integration-events.md'),
+    join(root, 'guide', 'messaging', 'consumer-host.md'),
+    join(root, 'guide', 'stores', 'entity-framework-core.md'),
+  ]
 }
 
 // The same marker shapes VitePress accepts for a region name.

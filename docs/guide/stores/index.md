@@ -1,7 +1,7 @@
 # Message stores
 
 ::: info Status
-Built today: the store contract with an in-memory store ([message store contract](/guide/stores/message-store)) and PostgreSQL ([PostgreSQL message store](/guide/stores/postgresql-message-store)). Registration is `services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` or `m.UseInMemoryStore()` ([publishing integration events](/guide/messaging/publishing-integration-events)); the `AddSinew(o => o.UsePostgreSql(connectionStringName: ...))` form shown below, configuration sections, migrations through the CLI and every other store on this page are planned and not available yet.
+Built today: the store contract with an in-memory store ([message store contract](/guide/stores/message-store)) PostgreSQL ([PostgreSQL message store](/guide/stores/postgresql-message-store)) and EF Core over SQL Server or PostgreSQL ([EF Core message store](/guide/stores/entity-framework-core)). Registration is `services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` or `m.UseInMemoryStore()` ([publishing integration events](/guide/messaging/publishing-integration-events)); the `AddSinew(o => o.UsePostgreSql(connectionStringName: ...))` form shown below, configuration sections, migrations through the CLI and every other store on this page are planned and not available yet.
 :::
 
 
@@ -36,7 +36,7 @@ Install the framework tables before the first deployment with `dotnet sinew stor
 |---|---|---|---|---|
 | [PostgreSQL](/guide/stores/postgresql) (incl. Aurora, AlloyDB, Cloud SQL, Azure) | Core | Database transaction | Signal, or CDC by logical decoding | Row-level security for shared tenancy; one replication slot per database |
 | [SQL Server](/guide/stores/sql-server) (incl. Azure SQL, RDS, Cloud SQL) | Core | Database transaction | Signal, or CDC (5 s; 20 s on Azure SQL Database) | Row-level security for shared tenancy |
-| [EF Core](/guide/stores/entity-framework-core) over either | Core | The `DbContext` transaction | As above | The unit of work saves the `DbContext` |
+| [EF Core](/guide/stores/entity-framework-core) over either | Core (built) | The `DbContext` transaction | As above (signal only today) | Your `SaveChanges` writes the outbox row |
 | [Cosmos DB](/guide/stores/cosmos-db) (NoSQL API) | GA scope (stage 5) | Transactional batch in one logical partition | Change feed | Hierarchical partition key with tenant first |
 | [DynamoDB](/guide/stores/dynamodb) | GA scope (stage 5) | `TransactWriteItems` (100 items, 4 MB) | DynamoDB Streams | Tenant prefix in partition keys |
 | [MongoDB, SQLite](/guide/stores/other-stores) | Deferred | Multi-document or database transaction | Change streams or polling | SQLite for edge gateways |
