@@ -71,6 +71,8 @@ public static class MessagingServiceCollectionExtensions
         var relayOptions = builder.BuildRelayOptions();
         relayOptions.WireProfiles = wireProfiles;
         var serviceName = builder.ServiceName;
+        var propagateBaggage = builder.BuildPropagateBaggage();
+        services.AddSingleton(new TraceBaggageOption(propagateBaggage));
 
         var stagerOptions = new MessageStagerOptions { Shards = builder.Shards, WireProfiles = wireProfiles };
         var recurringDefinitions = builder.BuildRecurring();
@@ -81,7 +83,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton(wireProfiles);
         services.AddSingleton(sp =>
         {
-            var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>() };
+            var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>(), PropagateBaggage = propagateBaggage };
             if (serviceName is not null)
             {
                 serializerOptions.ServiceName = serviceName;

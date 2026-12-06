@@ -1330,3 +1330,6 @@ static Sinew.Messaging.ReceiverStatus.operator !=(Sinew.Messaging.ReceiverStatus
 static Sinew.Messaging.ReceiverStatus.operator ==(Sinew.Messaging.ReceiverStatus left, Sinew.Messaging.ReceiverStatus right) -> bool
 ~override Sinew.Messaging.ReceiverStatus.Equals(object obj) -> bool
 ~override Sinew.Messaging.ReceiverStatus.ToString() -> string
+
+Sinew.Messaging.TraceContextOptions.PropagateBaggage.get -> bool
+Sinew.Messaging.TraceContextOptions.PropagateBaggage.set -> void

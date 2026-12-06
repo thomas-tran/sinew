@@ -349,6 +349,17 @@ public sealed class SinewMessagingBuilder
         return this;
     }
 
+    internal bool BuildPropagateBaggage()
+    {
+        var traceContext = new TraceContextOptions();
+        foreach (var configure in _traceContext)
+        {
+            configure(traceContext);
+        }
+
+        return traceContext.PropagateBaggage;
+    }
+
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
     {
         var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);

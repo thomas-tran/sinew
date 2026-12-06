@@ -9,6 +9,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging;
 
+/// <summary>Whether the service propagates W3C baggage (<see cref="TraceContextOptions.PropagateBaggage"/>), for the consumers the host builds.</summary>
+internal sealed record TraceBaggageOption(bool Enabled);
+
 /// <summary>A subscription as configured on the builder.</summary>
 internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options);
 
@@ -266,6 +269,7 @@ internal static class SubscriptionConsumers
                 OnFailed = options.OnFailed,
                 QuarantineRejected = options.QuarantineRejected,
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
+                PropagateBaggage = services.GetRequiredService<TraceBaggageOption>().Enabled,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());

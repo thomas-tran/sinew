@@ -16,6 +16,10 @@ internal static class MessagingActivities
 {
     public const string TraceParent = "traceparent";
     public const string TraceState = "tracestate";
+    public const string Baggage = "baggage";
+
+    // W3C Baggage: at most 8192 bytes. Members beyond it are dropped, not truncated mid-member.
+    private const int MaxBaggageChars = 8192;
 
     private static ActivitySource Source => SinewTelemetry.ActivitySource;
 
@@ -108,7 +112,7 @@ internal static class MessagingActivities
     }
 
     /// <summary>Starts the span of handling a delivered message as a child of the span that staged it. <see langword="null"/> without a listener.</summary>
-    public static Activity? StartProcess(string consumer, IReadOnlyDictionary<string, string> headers, EnvelopeHeader header, int deliveryCount)
+    public static Activity? StartProcess(string consumer, IReadOnlyDictionary<string, string> headers, EnvelopeHeader header, int deliveryCount, bool restoreBaggage = false)
     {
         if (!Source.HasListeners())
         {
@@ -125,9 +129,69 @@ internal static class MessagingActivities
             activity.SetTag("messaging.consumer.group.name", consumer);
             activity.SetTag("sinew.attempt", deliveryCount);
             SetMessageTags(activity, header);
+            if (restoreBaggage && (headers.TryGetValue(Baggage, out var baggage) || header.Headers.TryGetValue(Baggage, out baggage)))
+            {
+                RestoreBaggage(activity, baggage);
+            }
         }
 
         return activity;
+    }
+
+    /// <summary>The baggage of the current activity as a W3C <c>baggage</c> header value, or <see langword="null"/> when there is none.</summary>
+    public static string? CurrentBaggage()
+    {
+        if (Activity.Current is not { } current)
+        {
+            return null;
+        }
+
+        var builder = new System.Text.StringBuilder();
+        foreach (var (key, value) in current.Baggage)
+        {
+            if (string.IsNullOrEmpty(key) || value is null)
+            {
+                continue;
+            }
+
+            var member = Uri.EscapeDataString(key) + "=" + Uri.EscapeDataString(value);
+            if (builder.Length + member.Length + 1 > MaxBaggageChars)
+            {
+                break;
+            }
+
+            if (builder.Length > 0)
+            {
+                builder.Append(',');
+            }
+
+            builder.Append(member);
+        }
+
+        return builder.Length == 0 ? null : builder.ToString();
+    }
+
+    // A malformed member is skipped: baggage is advisory and must never fail a delivery. Member properties (after a semicolon) are dropped.
+    private static void RestoreBaggage(Activity activity, string header)
+    {
+        foreach (var part in header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var member = part.Split(';', 2)[0];
+            var equals = member.IndexOf('=', StringComparison.Ordinal);
+            if (equals <= 0)
+            {
+                continue;
+            }
+
+            try
+            {
+                activity.AddBaggage(Uri.UnescapeDataString(member[..equals].Trim()), Uri.UnescapeDataString(member[(equals + 1)..].Trim()));
+            }
+            catch (UriFormatException)
+            {
+                // Skipped, as above.
+            }
+        }
     }
 
     // Span tags may carry identifiers that a metric tag must not (unbounded cardinality): a trace is looked up by them. The business key

@@ -16,6 +16,9 @@ public sealed class MessageSerializerOptions
     /// <summary>The service name used in the envelope <c>source</c>, <c>/services/{ServiceName}</c>. Defaults to the entry assembly name.</summary>
     public string ServiceName { get; set; } = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "service";
 
+    // Set from TraceContextOptions.PropagateBaggage by the builder; a serializer built by hand does not propagate baggage.
+    internal bool PropagateBaggage { get; set; }
+
     /// <summary>The largest payload a receiver accepts, in bytes. Larger payloads are rejected as <see cref="RejectReason.Oversize"/> before decoding.</summary>
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
 
@@ -125,6 +128,7 @@ public sealed class MessageSerializer
     private readonly string _source;
     private readonly int _maxPayloadBytes;
     private readonly IMessageKeyProvider? _keys;
+    private readonly bool _propagateBaggage;
 
     /// <summary>Creates a serializer.</summary>
     /// <param name="contracts">The contract allowlist.</param>
@@ -140,6 +144,7 @@ public sealed class MessageSerializer
         _source = "/services/" + options.ServiceName;
         _maxPayloadBytes = options.MaxPayloadBytes;
         _keys = options.KeyProvider;
+        _propagateBaggage = options.PropagateBaggage;
 
         if (contracts.FirstEncryptedContract is { } encrypted && _keys is null)
         {
@@ -233,6 +238,10 @@ public sealed class MessageSerializer
             OriginSubject = options?.OriginSubject,
             Headers = options?.Headers is { Count: > 0 } headers ? new Dictionary<string, string>(headers) : new Dictionary<string, string>(),
         };
+        if (_propagateBaggage && MessagingActivities.CurrentBaggage() is { } baggage && !header.Headers.ContainsKey(MessagingActivities.Baggage))
+        {
+            ((Dictionary<string, string>)header.Headers)[MessagingActivities.Baggage] = baggage;
+        }
 
         return (entry, header, payload, due);
     }
