@@ -122,6 +122,8 @@ The Azure Storage Queues adapter emits `sinew.consumer.lease.lost` itself, with 
 |---|---|---|---|---|
 | `sinew.payload.size` | Histogram | By | `route` | Serialized payload size at staging |
 | `sinew.claim_check.uploads` | Counter | {message} | `route` | Payloads moved to claim-check storage |
+| `sinew.keyvault.calls` | Counter | {call} | `sinew.keyvault.operation` (`wrap`, `unwrap`), `sinew.keyvault.outcome` (`success`, `failure`) | Calls the Key Vault key provider makes to Key Vault. Built |
+| `sinew.keyvault.cache.hits` | Counter | {hit} | none | Keys the Key Vault key provider served from its cache. Built |
 | `sinew.encryption.kms.duration` | Histogram | s | `sinew.kms.provider`, `sinew.kms.operation` (`wrap`, `unwrap`), `error.type` | Key provider calls |
 
 ## AI

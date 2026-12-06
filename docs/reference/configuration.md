@@ -135,6 +135,8 @@ Provider-specific keys (sessions, consumer groups, prefetch, share groups) are o
 
 ## Encryption
 
+The built Key Vault provider is registered in code with `UseKeyVaultKeyProvider` and reads `CurrentKeyId` and `Keys:{id}` from the section you pass it; see the [Key Vault key provider](/guide/security/key-vault). The keys below are the earlier design and are not read by any code.
+
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `Encryption:Provider` | `None` \| `AzureKeyVault` \| `AwsKms` \| `GoogleCloudKms` \| `Custom` | `None` | Key provider for `[Encrypted]` and claim check |

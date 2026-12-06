@@ -157,7 +157,8 @@ function guideSidebar() {
       items: [
         { text: 'Access and caller identity', link: '/guide/security/access' },
         { text: 'Manifest and CI gate', link: '/guide/security/manifest' },
-        { text: 'Message-body encryption', link: '/guide/security/encryption' }
+        { text: 'Message-body encryption', link: '/guide/security/encryption' },
+        { text: 'Key Vault key provider', link: '/guide/security/key-vault' }
       ]
     },
     { text: 'AI agents and MCP', link: '/guide/ai' },
