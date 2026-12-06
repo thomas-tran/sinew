@@ -1,319 +1,125 @@
 # Streaming
 
-A stream query returns its result as a sequence of items that arrive over time, as an `IAsyncEnumerable<TItem>`. Use it when the caller benefits from seeing the first items before the last one exists: AI answers token by token, large exports row by row, or a live feed of stock levels during a flash sale. Streams run in-process and can be exposed over HTTP as Server-Sent Events with one line.
+A stream query returns its result as a sequence of items that arrive over time, as an `IAsyncEnumerable<TItem>`. Use it when the caller benefits from seeing the first items before the last one exists: an AI answer token by token, a large export row by row, or a live feed of stock levels during a flash sale. Streams run in-process.
+
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Serving a stream over HTTP as Server-Sent Events and several other features are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
 
 ## Quick start
 
-```csharp
-public sealed record AskShoppingAssistant(string Question) : IStreamQuery<string>;
+<<< @/../samples/DocSamples/Streaming.cs#quick-start{csharp}
 
-public sealed class AskShoppingAssistantHandler(IChatClient chat)
-    : IStreamQueryHandler<AskShoppingAssistant, string>
-{
-    public async IAsyncEnumerable<string> HandleAsync(
-        AskShoppingAssistant query, [EnumeratorCancellation] CancellationToken ct)
-    {
-        await foreach (var update in chat.GetStreamingResponseAsync(query.Question, cancellationToken: ct))
-            yield return update.Text;
-    }
-}
-```
+The caller enumerates with `await foreach`:
 
-```csharp
-// In-process
-await foreach (var token in dispatcher.StreamAsync(new AskShoppingAssistant("Which kettle boils fastest?"), ct))
-    Console.Write(token);
+<<< @/../samples/DocSamples/Streaming.cs#quick-start-caller{csharp}
 
-// Over HTTP, as Server-Sent Events
-app.MapStream<AskShoppingAssistant>("/assistant");
-```
+<<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-quick-start{csharp}
 
 ## How it works
 
 `dispatcher.StreamAsync` returns an `IAsyncEnumerable<TItem>` immediately. Nothing runs until the caller starts enumerating. On the first `MoveNextAsync`:
 
-1. The fixed pipeline stages run once: telemetry, admission, access, rate limit, validation, resource authorization, and any before hooks.
+1. The fixed pipeline stages run once: telemetry, admission, access, validation and resource authorization, then the before hooks.
 2. Stream behaviors wrap the handler's sequence, outermost first.
 3. The handler's iterator starts and produces items one at a time.
 
 Each item flows back through the stream behaviors to the caller. The stream ends when the handler's iterator completes, the caller stops enumerating, or the token is cancelled.
 
-```mermaid
-sequenceDiagram
-    participant C as Caller
-    participant P as Pipeline stages
-    participant B as Stream behavior
-    participant H as Handler
-    C->>P: first MoveNextAsync
-    P->>P: admission, access, validation (once)
-    P->>B: HandleAsync(query, next)
-    B->>H: next(query, ct)
-    loop each item
-        H-->>B: yield item
-        B-->>C: yield item (maybe transformed)
-    end
-```
+<<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-lazy{csharp}
 
-Stream queries have exactly one handler (SNW0002) and must have one (SNW0001). They are never routed to a transport and never transactional: a stream can take minutes, and holding a database transaction open that long is a reliability risk. Read with a short-lived query per page, or from a read replica.
+A stream query needs exactly one handler (SNW0001 and SNW0002). Streams are not transactional; there is no transaction in Sinew yet, and a stream that runs for minutes should not hold one open when there is.
 
 ## Writing stream handlers
 
 ### Mark the token with `[EnumeratorCancellation]`
 
-`IAsyncEnumerable<T>` gets its cancellation token from two places: the argument to the handler and the token passed to `WithCancellation` by the consumer. `[EnumeratorCancellation]` makes the compiler combine them. Without it, a caller that cancels through `WithCancellation` (as the SSE binding does) does not stop your handler.
+`IAsyncEnumerable<T>` gets its cancellation token from two places: the argument to the handler and the token passed to `WithCancellation` by the consumer. `[EnumeratorCancellation]` makes the compiler combine them. Without it, a caller that cancels through `WithCancellation` does not stop your handler.
 
-### Page through the database
+### Page through a store
 
-```csharp
-[Access(Policy = "Orders.Export")]
-public sealed record ExportOrders(DateOnly From, DateOnly To) : IStreamQuery<OrderExportRow>;
+<<< @/../samples/DocSamples/Streaming.cs#export{csharp}
 
-public sealed class ExportOrdersHandler(IDbContextFactory<OrdersDb> dbs)
-    : IStreamQueryHandler<ExportOrders, OrderExportRow>
-{
-    public async IAsyncEnumerable<OrderExportRow> HandleAsync(
-        ExportOrders query, [EnumeratorCancellation] CancellationToken ct)
-    {
-        Guid? after = null;
-        while (true)
-        {
-            await using var db = await dbs.CreateDbContextAsync(ct);   // short-lived context per page
-            var page = await db.Orders
-                .Where(o => o.PlacedOn >= query.From && o.PlacedOn <= query.To)
-                .Where(o => after == null || o.Id.CompareTo(after.Value) > 0)
-                .OrderBy(o => o.Id)
-                .Take(500)
-                .Select(o => new OrderExportRow(o.Id, o.CustomerId, o.Total, o.Status))
-                .ToListAsync(ct);
-
-            foreach (var row in page)
-                yield return row;
-
-            if (page.Count < 500) yield break;
-            after = page[^1].Id;
-        }
-    }
-}
-```
-
-A context per page releases the connection between pages, so a slow client does not pin a pooled connection for the whole export.
+Reading one page per call releases the connection between pages, so a slow consumer does not hold a connection for the whole export.
 
 ### Live feeds
 
-A handler can stream until cancelled, for example stock levels for a flash-sale SKU fed by a `Channel<T>` that a `StockChanged` consumer writes to:
+A handler can stream until cancelled. This one streams stock levels for a flash-sale SKU from a bounded channel. Only the latest level matters, so the channel drops the oldest when the reader is slow:
 
-```csharp
-public sealed record WatchStock(string Sku) : IStreamQuery<StockLevel>;
+<<< @/../samples/DocSamples/Streaming.cs#live-feed{csharp}
 
-public sealed class WatchStockHandler(IStockFeed feed) : IStreamQueryHandler<WatchStock, StockLevel>
-{
-    public async IAsyncEnumerable<StockLevel> HandleAsync(WatchStock query, [EnumeratorCancellation] CancellationToken ct)
-    {
-        await foreach (var level in feed.SubscribeAsync(query.Sku, ct))
-            yield return level;
-    }
-}
-```
+<<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-live-feed{csharp}
 
-The feed's subscription channel must be bounded (`Channel.CreateBounded<T>` with `BoundedChannelFullMode.DropOldest` for stock levels, where only the latest value matters).
+## Which stages apply to streams
 
-## Stream behaviors
-
-`IStreamBehavior<TQuery, TItem>` wraps a stream the way `IBehavior<,>` wraps a request. It receives the query and a `next` delegate that returns the inner sequence, and returns its own sequence. It can filter, transform, count or stop items.
-
-```csharp
-// Log the time to first item and the item count for every stream
-public sealed class StreamTiming<TQuery, TItem>(ILogger<StreamTiming<TQuery, TItem>> log)
-    : IStreamBehavior<TQuery, TItem>
-{
-    public async IAsyncEnumerable<TItem> HandleAsync(
-        TQuery query,
-        Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        var started = Stopwatch.GetTimestamp();
-        var count = 0;
-        await foreach (var item in next(query, ct).WithCancellation(ct))
-        {
-            if (count++ == 0)
-                log.LogInformation("{Query} first item after {Ms} ms", typeof(TQuery).Name,
-                    Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            yield return item;
-        }
-        log.LogInformation("{Query} streamed {Count} items", typeof(TQuery).Name, count);
-    }
-}
-```
-
-Stream behaviors are applied the same ways as other middleware: by generic constraint, `[Use(typeof(...))]`, `[assembly: ApplyBehavior(...)]` or `o.Behaviors.Add(...)`, and ordered by `Order`. Request behaviors (`IBehavior<,>`) are never woven into stream routes, and stream behaviors never into request routes. See [middleware](/guide/handlers/middleware).
-
-Which hooks apply to streams:
+<<< @/../samples/DocSamples/Streaming.cs#hooks{csharp}
 
 | Middleware | Applies to stream queries |
 |---|---|
-| Validation, `IResourceAuthorizer<T>` | Yes, once before the first item |
-| `IBeforeHandler<T>` | Yes, once before the first item; `HookResult.NotFound` and `Invalid` end the stream before it starts |
-| `IAfterHandler<,>`, `IAfterCommit<,>` | No (there is no single result and no transaction) |
+| Validation, `IResourceAuthorizer<T>` | Yes, once before the first item. A failure throws `DispatchFailedException` from the first `MoveNextAsync` |
+| `IBeforeHandler<T>` | Yes, once before the first item; `NotFound`, `Invalid` and `Forbidden` end the stream before it starts |
+| `IAfterHandler<,>` | No: a stream has no single result, so the generator attaches none |
 | `IFinallyHandler<T>` | Yes, when the stream completes, fails or is abandoned |
-| Exception handlers and actions | Exception actions yes; exception handlers no (a fallback cannot replace items already sent) |
 
-## Serving streams over HTTP
+<<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-before-hook{csharp}
 
-`MapStream<TQuery>` exposes a stream query as Server-Sent Events, built on ASP.NET Core's `TypedResults.ServerSentEvents`:
+## Stream behaviors
 
-```csharp
-[Access(Policy = "Storefront.Assistant", Callers = CallerKinds.User)]
-public sealed record AskShoppingAssistant(string Question) : IStreamQuery<string>;
+`IStreamBehavior<TQuery, TItem>` wraps a stream the way `IBehavior<,>` wraps a request. It receives the query and a `next` function that returns the inner sequence, and returns its own sequence. It can filter, transform, count or stop items. It must be an open generic with exactly two type parameters.
 
-app.MapStream<AskShoppingAssistant>("/assistant");
-```
+<<< @/../samples/DocSamples/Streaming.cs#stream-behavior{csharp}
 
-The binding reads the query from the JSON request body, runs the pipeline, and writes each item as an SSE `data:` line, serialized with the message codec:
-
-```bash
-curl -N -X POST https://shop.example.com/assistant \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"question":"Which kettle boils fastest?"}'
-```
-
-```text
-data: "The"
-
-data: " Breville"
-
-data: " Quick Boil"
-
-event: end
-data: {}
-```
-
-Like any bound route, a stream needs `[Access]` (SNW0101). Failures before the first item return a normal ProblemDetails response (401, 403, 400, 404, 503). A failure after the first item cannot change the status code, which is already sent; the binding writes an `event: error` frame with a ProblemDetails body and closes the stream. Browser clients use `EventSource` or `fetch` with a stream reader. See [HTTP bindings](/guide/http).
+Stream behaviors are applied with `[Use(typeof(...))]` on the query or with `[assembly: ApplyBehavior(...)]`, and are ordered by `Order`, the same as other behaviors. See [middleware](/guide/handlers/middleware).
 
 ## Cancellation and back pressure
 
-**Cancellation.** The token passed to the handler is cancelled when:
+**Cancellation.** The token passed to the handler is cancelled when the caller's token is cancelled. When the caller breaks out of `await foreach`, the compiler disposes the enumerator, which runs your iterator's `finally` blocks and `await using` disposals. Put cleanup there, not after the loop.
 
-- the HTTP client disconnects (`HttpContext.RequestAborted`);
-- the caller breaks out of `await foreach` or disposes the enumerator;
-- the caller's deadline passes;
-- `[Timeout]` elapses (the timeout covers the whole stream, not each item);
-- the host shuts down.
-
-When the caller breaks out of the loop, the compiler disposes the enumerator, which runs your iterator's `finally` blocks and `await using` disposals. Put cleanup there, not after the loop.
-
-**Back pressure.** `IAsyncEnumerable<T>` is pull-based: the handler's iterator advances only when the caller asks for the next item. With SSE, each item is written and flushed before the next one is requested, so a slow client slows the handler down rather than filling memory. The framework adds no buffer between the handler and the caller.
+**Back pressure.** `IAsyncEnumerable<T>` is pull-based: the handler's iterator advances only when the caller asks for the next item. Sinew adds no buffer between the handler and the caller.
 
 Two places can still buffer:
 
-- A source you read from (a chat client, a channel) may buffer internally. Bound it.
-- A behavior that collects items (for example, to cache the full answer) holds them all in memory. Cap the count or size.
+- A source you read from (a model client, a channel) may buffer internally. Bound it.
+- A behavior that collects items holds them all in memory. Cap the count or size.
 
-If a client is so slow that holding resources becomes a problem, add a stream behavior that cancels after an idle period or a maximum duration.
+## Example: AI answer streaming with a budget
 
-## Example: AI token streaming with a budget
+The storefront assistant streams an answer and caps its length with a stream behavior. The behavior is applied with `[Use]` and constrained to queries that implement `IBudgetedPrompt`. The model is behind a small interface so the sample needs no model package; in production it would wrap an `IChatClient` from Microsoft.Extensions.AI.
 
-The storefront chat streams the assistant's answer and caps cost with a token budget. The budget is a stream behavior applied only to queries that implement a marker interface.
+<<< @/../samples/DocSamples/Streaming.cs#assistant{csharp}
 
-```csharp
-public interface IBudgetedPrompt { int MaxOutputTokens { get; } }
-
-[Access(Policy = "Storefront.Assistant", Callers = CallerKinds.User)]
-[Admission(Priority.BestEffort), RateLimit("per-user", PermitsPerSecond = 1)]
-[Timeout(Seconds = 60)]
-public sealed record AskShoppingAssistant(string Question) : IStreamQuery<string>, IBudgetedPrompt
-{
-    public int MaxOutputTokens => 800;
-}
-
-public sealed class AskShoppingAssistantHandler(IChatClient chat, ICatalogSearch catalog)
-    : IStreamQueryHandler<AskShoppingAssistant, string>
-{
-    public async IAsyncEnumerable<string> HandleAsync(
-        AskShoppingAssistant query, [EnumeratorCancellation] CancellationToken ct)
-    {
-        var products = await catalog.SearchAsync(query.Question, top: 5, ct);
-        List<ChatMessage> messages =
-        [
-            new(ChatRole.System, "You are a shopping assistant. Recommend only products from this list:\n" +
-                                  string.Join('\n', products.Select(p => $"{p.Sku}: {p.Name}, {p.Price:C}"))),
-            new(ChatRole.User, query.Question),
-        ];
-
-        await foreach (var update in chat.GetStreamingResponseAsync(messages, cancellationToken: ct))
-        {
-            if (!string.IsNullOrEmpty(update.Text))
-                yield return update.Text;
-        }
-    }
-}
-
-// Woven only into stream routes whose query implements IBudgetedPrompt
-public sealed class TokenBudget<TQuery>(ITokenCounter tokens) : IStreamBehavior<TQuery, string>
-    where TQuery : IBudgetedPrompt
-{
-    public async IAsyncEnumerable<string> HandleAsync(
-        TQuery query,
-        Func<TQuery, CancellationToken, IAsyncEnumerable<string>> next,
-        [EnumeratorCancellation] CancellationToken ct)
-    {
-        var used = 0;
-        await foreach (var text in next(query, ct).WithCancellation(ct))
-        {
-            used += tokens.Count(text);
-            yield return text;
-            if (used >= query.MaxOutputTokens)
-            {
-                yield return " [answer truncated]";
-                yield break;   // disposes the inner enumerator, which cancels the model call
-            }
-        }
-    }
-}
-```
+<<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-assistant{csharp}
 
 Points to notice:
 
-- `[Admission(Priority.BestEffort)]` sheds the assistant first during a flash sale, before checkout is affected.
-- The per-user rate limit and the budget together bound model cost per shopper.
-- `yield break` in the behavior disposes the handler's enumerator, which cancels the chat client's request. The model stops generating, so you stop paying for tokens nobody reads.
-- The handler sees only what it needs: the question and the catalog. Model rate limits and retries belong in `Microsoft.Extensions.AI` middleware on `IChatClient`; see [AI](/guide/ai).
+- The budget here counts items. A real budget would count model tokens.
+- `yield break` in the behavior disposes the handler's enumerator, which ends the handler and the model call. The model stops generating.
+- `[Access]` is checked once, before the first item. A caller kind that is not allowed gets `caller-kind-not-allowed`, and a policy with no evaluator registered fails closed with `no-policy-evaluator`.
 
 ## Limits
 
-- Stream queries are in-process only. To stream between services, expose `MapStream` and call it over HTTP, or publish events.
-- Streams are not transactional and cannot use `[Transactional]` or `[Idempotent]`.
-- Errors after the first item cannot be turned into a different HTTP status code.
-- `[Timeout]` applies to the whole stream. Live feeds that run indefinitely should have no timeout and rely on client disconnects.
+- Stream queries are in-process only.
+- Streams are not transactional.
+- A stream throws `DispatchFailedException` for expected failures at the first `MoveNextAsync`. A failure after the first item is an ordinary exception from the enumerator.
+- Exceptions thrown inside a stream are not mapped to results; there is no `TrySendAsync` for streams.
 
-## Testing
+## Planned, not yet available
 
-```csharp
-[Fact]
-public async Task Assistant_answer_is_capped_by_the_budget()
-{
-    await using var host = await TestHost.StartAsync(s =>
-    {
-        s.AddStorefrontModule();
-        s.AddSingleton<IChatClient>(new FakeChatClient(tokens: Enumerable.Repeat("word ", 2_000)));
-    });
+::: warning Planned, not yet available
+Nothing in this section exists in the code. It is the intended design, fenced as `text`.
+:::
 
-    var items = await host.StreamAsync(new AskShoppingAssistant("Best kettle?"), caller: TestCaller.User(shopperId))
-                          .ToListAsync();
+**Server-Sent Events over HTTP.** `Sinew.AspNetCore` would expose a stream query with one line and write each item as an SSE `data:` frame, with an `event: error` frame for a failure after the first item:
 
-    items.Last().Should().Be(" [answer truncated]");
-}
-
-[Fact]
-public async Task Abandoning_the_stream_cancels_the_handler()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddStorefrontModule());
-
-    await foreach (var _ in host.StreamAsync(new AskShoppingAssistant("Hi"), caller: TestCaller.User(shopperId)))
-        break;   // the handler's token is cancelled and its finally blocks run
-}
+```text
+app.MapStream<AskShoppingAssistant>("/assistant");
 ```
 
-`host.StreamAsync` runs the full pipeline, including access and admission, just as `host.SendAsync` does for requests.
+**Stream attributes.** `[Admission(Priority.BestEffort)]`, `[RateLimit(...)]` and `[Timeout(Seconds = 60)]` on a stream query, and the per-stream timeout, are not built.
+
+**Global behaviors.** `o.Behaviors.Add(typeof(StreamTiming<,>), order: 100)` is not built; use `[Use]` or `[assembly: ApplyBehavior]`.
+
+**Exception actions and handlers for streams**, and after-commit hooks, depend on features that do not exist yet. See [middleware](/guide/handlers/middleware#planned-not-yet-available).
+
+**Idle and maximum-duration cutoffs** for slow clients would be stream behaviors; none is provided.
 
 ## Related
 
