@@ -481,6 +481,58 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Assert.Equal(InboxOutcome.IdConflict, different);
     }
 
+    /// <summary>CK-S22: an entry that allows replacing a changed payload replaces the stored hash, so the new payload is then a duplicate and the old one is a conflict.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S22_an_entry_may_replace_the_stored_hash_of_a_reused_id()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var id = NewId();
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        InboxOutcome replaced = default;
+        InboxOutcome unchanged = default;
+        InboxOutcome refused = default;
+
+        await Commit(async tx =>
+        {
+            refused = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
+            replaced = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2], ReplaceOnConflict: true), guard.Token);
+            unchanged = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
+        }, guard.Token);
+        InboxOutcome later = default;
+        InboxOutcome old = default;
+        await Commit(async tx =>
+        {
+            later = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
+            old = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token);
+        }, guard.Token);
+
+        Assert.Equal(InboxOutcome.IdConflict, refused);
+        Assert.Equal(InboxOutcome.Replaced, replaced);
+        Assert.Equal(InboxOutcome.Duplicate, unchanged);
+        Assert.Equal(InboxOutcome.Duplicate, later);
+        Assert.Equal(InboxOutcome.IdConflict, old);
+    }
+
+    /// <summary>CK-S23: a replacement that rolls back leaves the stored hash as it was.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S23_a_rolled_back_replacement_keeps_the_old_hash()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var id = NewId();
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        await using (var tx = await Store.BeginTransactionAsync(guard.Token))
+        {
+            Assert.Equal(InboxOutcome.Replaced, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2], ReplaceOnConflict: true), guard.Token));
+        }
+
+        InboxOutcome after = default;
+        await Commit(async tx => after = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+
+        Assert.Equal(InboxOutcome.Duplicate, after);
+    }
+
     /// <summary>The inbox is per consumer and per tenant: other consumers and tenants handle the same ID once each.</summary>
     /// <returns>A task.</returns>
     [Fact]

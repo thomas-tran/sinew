@@ -64,7 +64,11 @@ public sealed record OutboxClaim(int Shard, string Owner, long Fence, int BatchS
 /// <param name="Consumer">The consumer name; one message is handled once per consumer.</param>
 /// <param name="MessageId">The message ID.</param>
 /// <param name="PayloadHash">The hash of the received payload bytes.</param>
-public sealed record InboxEntry(string? Tenant, string Consumer, string MessageId, byte[] PayloadHash);
+/// <param name="ReplaceOnConflict">
+/// When the ID was seen with a different payload, store the new hash and report <see cref="InboxOutcome.Replaced"/> instead of
+/// <see cref="InboxOutcome.IdConflict"/>. The replacement commits or rolls back with the transaction.
+/// </param>
+public sealed record InboxEntry(string? Tenant, string Consumer, string MessageId, byte[] PayloadHash, bool ReplaceOnConflict = false);
 
 /// <summary>The result of recording a message in the inbox.</summary>
 public enum InboxOutcome
@@ -77,6 +81,9 @@ public enum InboxOutcome
 
     /// <summary>Seen before with a different payload: a producer reused the ID.</summary>
     IdConflict,
+
+    /// <summary>Seen before with a different payload and the entry allowed replacing it: the stored hash is now the new one and the handler runs.</summary>
+    Replaced,
 }
 
 /// <summary>Identifies one saga instance. Two tenants with the same correlation value never share an instance.</summary>

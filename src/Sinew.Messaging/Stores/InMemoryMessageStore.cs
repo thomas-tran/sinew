@@ -321,7 +321,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 ct.ThrowIfCancellationRequested();
                 if (_inbox.TryGetValue(key, out var own))
                 {
-                    return Compare(own, entry.PayloadHash);
+                    return Compare(own, entry, key);
                 }
 
                 Task? wait = null;
@@ -329,7 +329,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 {
                     if (store._inbox.TryGetValue(key, out var committed))
                     {
-                        return Compare(committed.Hash, entry.PayloadHash);
+                        return Compare(committed.Hash, entry, key);
                     }
 
                     if (store._openReservations.TryGetValue(key, out var other))
@@ -633,8 +633,22 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             row.Message.MessageId == id && Normalize(row.Message.Tenant) == Normalize(tenant)
             && row.Status == RowStatus.Ready && row.ClaimFence is null;
 
-        private static InboxOutcome Compare(byte[] stored, byte[] received) =>
-            stored.AsSpan().SequenceEqual(received) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+        // A replacement is written to this transaction's own inbox, which commit copies over the committed hash, so a rollback drops it.
+        private InboxOutcome Compare(byte[] stored, InboxEntry received, InboxKey key)
+        {
+            if (stored.AsSpan().SequenceEqual(received.PayloadHash))
+            {
+                return InboxOutcome.Duplicate;
+            }
+
+            if (!received.ReplaceOnConflict)
+            {
+                return InboxOutcome.IdConflict;
+            }
+
+            _inbox[key] = received.PayloadHash;
+            return InboxOutcome.Replaced;
+        }
 
         private void End()
         {

@@ -156,8 +156,29 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
         await using (read.ConfigureAwait(false))
         {
             var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
-            return stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+            if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash))
+            {
+                return InboxOutcome.Duplicate;
+            }
+
+            if (!entry.ReplaceOnConflict || stored is null)
+            {
+                return InboxOutcome.IdConflict;
+            }
         }
+
+        // Same transaction as the handler: a failed handler rolls the new hash back, so the redelivery is judged against the old one.
+        var replace = Db.Command(connection, transaction, _dialect.ReplaceInboxHash)
+            .With("tenant", DbType.String, tenant)
+            .With("consumer", DbType.String, entry.Consumer)
+            .With("message_id", DbType.String, id)
+            .With("hash", DbType.Binary, entry.PayloadHash);
+        await using (replace.ConfigureAwait(false))
+        {
+            await replace.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        return InboxOutcome.Replaced;
     }
 
     /// <inheritdoc />

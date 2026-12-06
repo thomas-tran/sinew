@@ -39,7 +39,8 @@ public static class DedupeStrategies
 {
     /// <summary>
     /// Records the message ID in the inbox in the handler's transaction, so the record and the handler's effects commit together.
-    /// A concurrent duplicate waits for the first attempt to finish. The default.
+    /// A concurrent duplicate waits for the first attempt to finish. A message whose ID was seen with a different payload is refused
+    /// as <see cref="RejectReason.IdConflict"/>; <see cref="InboxAcceptingChangedPayload"/> is the alternative. The default.
     /// </summary>
     public static IDedupeStrategy Inbox { get; } = new InboxDedupe();
 
@@ -49,14 +50,22 @@ public static class DedupeStrategies
     /// </summary>
     public static IDedupeStrategy HandlerIsIdempotent { get; } = new NoDedupe();
 
-    private sealed class InboxDedupe : IDedupeStrategy
+    /// <summary>
+    /// Like <see cref="Inbox"/>, except that a message whose ID was seen before with a different payload is accepted: the handler runs
+    /// again and the new payload replaces the stored one, so a redelivery of the new payload is then a duplicate. For a consumer whose
+    /// producer legitimately sends an updated message under the same business-derived ID. The handler must be able to apply an update
+    /// of a message it already handled. It gives up the protection against a producer that reuses an ID by mistake.
+    /// </summary>
+    public static IDedupeStrategy InboxAcceptingChangedPayload { get; } = new InboxDedupe(replaceOnConflict: true);
+
+    private sealed class InboxDedupe(bool replaceOnConflict = false) : IDedupeStrategy
     {
         public async ValueTask<DedupeDecision> BeginAsync(IStoreTransaction transaction, string consumer, EnvelopeHeader header, byte[] payloadHash, CancellationToken ct)
         {
-            var outcome = await transaction.RecordInboxAsync(new InboxEntry(header.Tenant, consumer, header.Id, payloadHash), ct).ConfigureAwait(false);
+            var outcome = await transaction.RecordInboxAsync(new InboxEntry(header.Tenant, consumer, header.Id, payloadHash, replaceOnConflict), ct).ConfigureAwait(false);
             return outcome switch
             {
-                InboxOutcome.Recorded => DedupeDecision.Proceed,
+                InboxOutcome.Recorded or InboxOutcome.Replaced => DedupeDecision.Proceed,
                 InboxOutcome.Duplicate => DedupeDecision.Duplicate,
                 _ => DedupeDecision.IdConflict,
             };
