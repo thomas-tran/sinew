@@ -177,7 +177,7 @@ The reasoning and the options are in [ADR M1](../adr/M1-dispatcher-to-outbox.md)
 The reasoning and the options are in [ADR M5](../adr/M5-scheduling-and-idempotency.md). The decisions that differ from the design text or that the design left open:
 
 - **Scheduling is `IMessageScheduler`, not members on `IDispatcher`.** A new `IDispatcher` member breaks every implementer. `ScheduleAsync(message, DateTimeOffset | TimeSpan)` and `CancelScheduledAsync` use the same transaction rule as `PublishAsync` (join the scope's current transaction, or commit in an own short one). The design's `dispatcher.ScheduleAsync` and `dispatcher.CancelScheduledAsync` do not exist.
-- **Schedule IDs are text.** `ScheduledMessageId` wraps a string and converts to and from the GUID message ID at the boundary (interop request: message IDs become opaque strings). An ID that is not a GUID cancels nothing.
+- **Schedule IDs are text.** `ScheduledMessageId` wraps a string and is the message ID itself (message IDs became strings in roadmap 1.6, ADR M8). An ID that matches no row cancels nothing.
 - **Cancel is exact before the claim and a no-op after it; there is no tombstone.** The design's cancellation marker and native-broker cancel are not built. The in-memory store now hides a row cancelled by an open transaction from claims, as PostgreSQL's row lock does; three conformance cases pin it.
 - **Recurring state is advanced by a version compare-and-set in the staging transaction, not a lease.** The occurrence ID is a deterministic UUIDv7 from the name and due time. The design's lease, overlap policy, pause, resume, trigger, operator CLI, time zones and orphan marking are not built. `Missed.RunOnce` and `Missed.Skip` are; a tick later than `MissedThreshold` (1 minute) counts as late.
 - **Recurring registration is `builder.Recurring(name, schedule, message, missed)` on `SinewMessagingBuilder`,** with a constant message instance, not `o.Recurring<T>(cron, overlap, missed)` with a command type. The design's recurring message is dispatched as a `System` caller; the built one stages an integration event.
@@ -232,7 +232,7 @@ The reasoning and the options are in [ADR M4](../adr/M4-efcore-store.md). Where 
 - **Tables are not in EF Core migrations.** The design says `dotnet ef migrations add` includes them. They are mapped with `ExcludeFromMigrations`, and `EfCoreSchema` owns an idempotent script, because the trigger, sequence, filtered indexes and collations cannot be written in the model. Applications run `EnsureAsync` or put the script in a migration.
 - **No `UseEntityFrameworkCore` inside `AddSinew`, no unit of work.** Registration is `AddSinewMessaging(m => m.UseEntityFrameworkCore<TContext>())`. The application calls `store.Join(db)` and `StoreTransactionAccessor.Use` itself, then one `SaveChanges`. The design's automatic `SaveChanges` after the handler, execution-strategy wrapping of the whole unit, savepoints, `Enlist<T>` and `PerTenant` are not built.
 - **The store's own writes are raw SQL on a connection from a context of its own.** EF Core's retrying execution strategy refuses a user transaction held open across calls. This bypasses the application's retry strategy for claims and leases.
-- **Message IDs are text columns (interop requirement SG-01/02).** The SPI still uses `Guid`; the conversion is in one class (`MessageIds`), so moving the SPI to strings changes that class and the column lengths. The design pages say `uuid` and `binary(16)`.
+- **Message IDs are text columns (interop requirement SG-01/02).** The SPI now uses `string` (ADR M8); `MessageIds` keeps only the helpers for the saga instance ID, which stays a GUID. The design pages say `uuid` and `binary(16)` and are not updated.
 - **SQL Server assigns the outbox sequence from the client.** There is no deferred trigger, so a pre-COMMIT step in a `DbTransactionInterceptor` does it under `sp_getapplock`. A transaction that commits without the interceptor leaves rows with no sequence, and the claim throws. Not measured for throughput.
 - **`stage_ordinal` column** (not in the design): EF Core inserts a batch in primary key order, so the staging order is stored and used to number rows.
 - **Schema version 1.** `schema_version` holds `component = 'messaging'`. The design's per-component versions and SHA-256 script hashes are not built.
@@ -272,3 +272,25 @@ Full reasoning and options: [ADR M6](../adr/M6-message-encryption.md). The desig
 - **New dependency:** `Microsoft.Extensions.Configuration.Abstractions` in `Sinew.Messaging` (MIT, first-party), and `Microsoft.Extensions.Configuration` in the messaging tests only.
 - **`MessageSerializer.Serialize` throws for an encrypted contract; `Deserialize` refuses an encrypted message.** The key provider is asynchronous, so the synchronous overloads cannot serve them. Callers must use `SerializeAsync` and `DeserializeAsync`; the stager and the consumer now do.
 - **Not verified:** independent cryptography review; FIPS-mode crypto; a remote key service; Native AOT publish with the new code; any benchmark.
+
+## Implementation, roadmap 1.6 string identity and wire profiles (decisions taken while building; review against the design)
+
+Full reasoning and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md). The design pages [envelope-and-codecs](../design/envelope-and-codecs.md) and [message-store-schema](../design/message-store-schema.md) describe `Guid` and `uuid` IDs as the design; only the `id` row of the envelope page was updated.
+
+- **The ID limit is 128 UTF-16 code units, not bytes.** It matches `nvarchar(128)` and the Service Bus message ID. Empty values and control characters are refused too. The error never contains the value.
+- **No truncation, ever.** A value over the limit is an error at staging. A receiver applies the same rule to IDs it reads from a foreign message.
+- **The default ID is `Guid.CreateVersion7` in `"D"` form.** `ConsumeContext.IdempotencyKey` is `consumer:id` with that text (it was the 32-digit form), and the shard hash input for a default ID changed with it. Nothing had shipped.
+- **PostgreSQL schema version 3 has no upgrade from 1 or 2.** Those were never released. The saga instance `id` stays `uuid`.
+- **The in-memory store now enforces unique (tenant, message ID) at commit.** It did not before, and `Redelivered_event_runs_the_handler_once` relied on that. The test now simulates the duplicate delivery at the broker.
+- **The EF Core model gives outbox keys an ordinal comparer.** The SQL Server provider's tracker compared string keys case-insensitively and a joined context could not stage `Order-1` and `order-1`.
+- **The business key is two envelope attributes**, `businesskeyname` and `businesskey`, with the same ID rule. Precedence: `StageOptions.BusinessKey`, the marked property, the inherited key. `[BusinessKey]` is read by reflection per staged message, cached at registration; a generator is the alternative. Two marked properties fail at registration.
+- **Outbound wire names must be lower case now.** The rule was documented and not enforced. `inboundOnly: true` allows any case and cannot be staged.
+- **The profile applies at send and read time, not at staging.** The outbox keeps Sinew's own envelope. The stager only validates. A hand-built stager, relay and consumer must be given the same `WireProfiles`.
+- **`PlainPropertiesProfile` default property names are neutral guesses.** The brief's example contract was not in the repository. Fix them against a recording.
+- **Type sources default to the type property, then the native subject**, and a disagreement rejects the message. This is the order the brief asks for; no recording shows what real partners do.
+- **`EmptyBodyAsObject` is off by default** because it changes how a real `{}` payload reads, and `JsonContractCodec` cannot decode an empty payload. The acceptance tests use a zero-byte codec.
+- **A tenant is refused at staging when the profile has no tenant property**, rather than being dropped. Same for an encrypted contract and for a body together with a claim check pointer.
+- **The changed-payload setting is a dedupe strategy** (`InboxAcceptingChangedPayload`), not a flag. An out-of-order older payload is accepted as another change.
+- **The Azure Storage Queues transport ignores the native subject, correlation ID and message ID** a profile sets. Its frame carries headers and payload only.
+- **Acceptance fixtures are synthetic.** They are invented from the brief's description. No real recording was tested, and no broker-side filter ran.
+- **Not verified:** Service Bus, Native AOT and trimming of `Sinew.Interop`, any benchmark of the reflection per message, `text` against `uuid` index behaviour at volume.
