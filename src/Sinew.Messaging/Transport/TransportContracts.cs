@@ -59,6 +59,20 @@ public interface IReceiver : IAsyncDisposable
     ValueTask StopAsync(DrainOptions drain, CancellationToken ct);
 }
 
+/// <summary>
+/// An <see cref="IReceiver"/> that reports when its delivery loop died on its own. Optional: a receiver that does not implement it is
+/// started once and never restarted by the consumer host, because the host cannot tell that it stopped delivering.
+/// </summary>
+public interface IFaultReportingReceiver : IReceiver
+{
+    /// <summary>
+    /// Completes, with the exception that ended it, when the delivery loop stopped without <see cref="IReceiver.StopAsync"/> having been
+    /// called: the receiver delivers nothing more and the host should replace it. Never completes for a normal stop. A loop that retries
+    /// a transient broker error itself, and keeps running, does not complete it. The task never faults: the exception is its result.
+    /// </summary>
+    Task<Exception> Faulted { get; }
+}
+
 /// <summary>The callback an adapter drives for every delivered message.</summary>
 public interface IMessageSink
 {

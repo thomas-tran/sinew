@@ -1291,3 +1291,42 @@ Sinew.Messaging.RetentionOptions.SentOutbox.get -> System.TimeSpan?
 Sinew.Messaging.RetentionOptions.SentOutbox.set -> void
 Sinew.Messaging.SinewMessagingBuilder.UseRetention(System.Action<Sinew.Messaging.RetentionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
 static Sinew.Messaging.RetentionOptions.MinimumInboxWindow.get -> System.TimeSpan
+
+Sinew.Messaging.IFaultReportingReceiver
+Sinew.Messaging.IFaultReportingReceiver.Faulted.get -> System.Threading.Tasks.Task<System.Exception!>!
+Sinew.Messaging.MessagingHostOptions.ReceiverHealthyAfter.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ReceiverHealthyAfter.set -> void
+Sinew.Messaging.MessagingHostOptions.ReceiverRestartMaxDelay.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ReceiverRestartMaxDelay.set -> void
+Sinew.Messaging.MessagingHostOptions.ReceiverRestartMinDelay.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ReceiverRestartMinDelay.set -> void
+Sinew.Messaging.ReceiverMonitor
+Sinew.Messaging.ReceiverMonitor.Snapshot() -> System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ReceiverStatus>!
+Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverState.Restarting = 2 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverState.Running = 1 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverState.Starting = 0 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverState.Stopped = 3 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverStatus
+Sinew.Messaging.ReceiverStatus.Consumer.get -> string!
+Sinew.Messaging.ReceiverStatus.Consumer.init -> void
+Sinew.Messaging.ReceiverStatus.Deconstruct(out string! Consumer, out Sinew.Messaging.ReceiverState State, out int Restarts, out System.DateTimeOffset? LastFaultAt, out string? LastFault) -> void
+Sinew.Messaging.ReceiverStatus.Equals(Sinew.Messaging.ReceiverStatus other) -> bool
+Sinew.Messaging.ReceiverStatus.LastFault.get -> string?
+Sinew.Messaging.ReceiverStatus.LastFault.init -> void
+Sinew.Messaging.ReceiverStatus.LastFaultAt.get -> System.DateTimeOffset?
+Sinew.Messaging.ReceiverStatus.LastFaultAt.init -> void
+Sinew.Messaging.ReceiverStatus.ReceiverStatus() -> void
+Sinew.Messaging.ReceiverStatus.ReceiverStatus(string! Consumer, Sinew.Messaging.ReceiverState State, int Restarts, System.DateTimeOffset? LastFaultAt, string? LastFault) -> void
+Sinew.Messaging.ReceiverStatus.Restarts.get -> int
+Sinew.Messaging.ReceiverStatus.Restarts.init -> void
+Sinew.Messaging.ReceiverStatus.State.get -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.ReceiverStatus.State.init -> void
+Sinew.Messaging.ReceiversHealthCheck
+Sinew.Messaging.ReceiversHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
+Sinew.Messaging.ReceiversHealthCheck.ReceiversHealthCheck(Sinew.Messaging.ReceiverMonitor! monitor) -> void
+override Sinew.Messaging.ReceiverStatus.GetHashCode() -> int
+static Sinew.Messaging.ReceiverStatus.operator !=(Sinew.Messaging.ReceiverStatus left, Sinew.Messaging.ReceiverStatus right) -> bool
+static Sinew.Messaging.ReceiverStatus.operator ==(Sinew.Messaging.ReceiverStatus left, Sinew.Messaging.ReceiverStatus right) -> bool
+~override Sinew.Messaging.ReceiverStatus.Equals(object obj) -> bool
+~override Sinew.Messaging.ReceiverStatus.ToString() -> string

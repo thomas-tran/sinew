@@ -39,6 +39,9 @@ internal sealed class Measurements : IDisposable
     private readonly ConcurrentBag<(string Name, long Value, KeyValuePair<string, object?>[] Tags)> _all = [];
     private readonly ConcurrentBag<(string Name, double Value, KeyValuePair<string, object?>[] Tags)> _histograms = [];
 
+    // Set only while Observe collects an observable gauge, which reports through the same callback as a counter.
+    private List<(string Name, long Value, KeyValuePair<string, object?>[] Tags)>? _observed;
+
     public Measurements(TestMeterFactory factory)
     {
         _listener.InstrumentPublished = (instrument, listener) =>
@@ -48,9 +51,31 @@ internal sealed class Measurements : IDisposable
                 listener.EnableMeasurementEvents(instrument);
             }
         };
-        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => _all.Add((instrument.Name, value, tags.ToArray())));
+        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
+        {
+            _all.Add((instrument.Name, value, tags.ToArray()));
+            _observed?.Add((instrument.Name, value, tags.ToArray()));
+        });
         _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => _histograms.Add((instrument.Name, value, tags.ToArray())));
         _listener.Start();
+    }
+
+    /// <summary>The value an observable gauge of longs reports right now for the series with the tag, or null when it reports none.</summary>
+    public long? Observe(string name, string tag, object value)
+    {
+        var observed = new List<(string Name, long Value, KeyValuePair<string, object?>[] Tags)>();
+        _observed = observed;
+        try
+        {
+            _listener.RecordObservableInstruments();
+        }
+        finally
+        {
+            _observed = null;
+        }
+
+        var matches = observed.Where(m => m.Name == name && m.Tags.Any(t => t.Key == tag && Equals(t.Value, value))).ToArray();
+        return matches.Length == 0 ? null : matches[^1].Value;
     }
 
     public long Sum(string name) => _all.Where(m => m.Name == name).Sum(m => m.Value);

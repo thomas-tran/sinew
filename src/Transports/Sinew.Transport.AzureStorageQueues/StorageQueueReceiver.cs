@@ -15,7 +15,7 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// slots, and a slot is held from receive until settlement, so no more than MaxInFlight messages are leased at once and a leased
 /// message never waits for a handler.
 /// </summary>
-internal sealed class StorageQueueReceiver : IReceiver
+internal sealed class StorageQueueReceiver : IFaultReportingReceiver
 {
     // The most one Get Messages call returns.
     private const int MaxBatch = 32;
@@ -35,6 +35,7 @@ internal sealed class StorageQueueReceiver : IReceiver
     // Protects _inFlight, the set drain walks to release unfinished messages.
     private readonly object _gate = new();
     private readonly HashSet<Delivery> _inFlight = [];
+    private readonly TaskCompletionSource<Exception> _faulted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _pump;
 
     public StorageQueueReceiver(
@@ -51,6 +52,10 @@ internal sealed class StorageQueueReceiver : IReceiver
         _hider = hider;
         _slots = new SemaphoreSlim(maxInFlight, maxInFlight);
     }
+
+    /// <inheritdoc />
+    /// <remarks>A failed poll is retried inside the loop and does not complete this. It completes only for a fault the loop cannot retry.</remarks>
+    public Task<Exception> Faulted => _faulted.Task;
 
     private TimeSpan RenewInterval => _options.VisibilityTimeout / 2;
 
@@ -174,6 +179,13 @@ internal sealed class StorageQueueReceiver : IReceiver
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Stopping is the normal end of the loop.
+        }
+#pragma warning disable CA1031 // The loop is dead either way; the host is told so it can replace this receiver.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            StorageQueuesLog.PumpFaulted(_logger, ex, _queue.Name);
+            _faulted.TrySetResult(ex);
         }
     }
 

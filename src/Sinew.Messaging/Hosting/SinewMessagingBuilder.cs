@@ -276,6 +276,9 @@ public sealed class SinewMessagingBuilder
             ArgumentOutOfRangeException.ThrowIfLessThan(host.ShutdownTimeout, TimeSpan.Zero, nameof(MessagingHostOptions.ShutdownTimeout));
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.MaintenanceInterval, TimeSpan.Zero, nameof(MessagingHostOptions.MaintenanceInterval));
             ArgumentOutOfRangeException.ThrowIfLessThan(host.SagaPurgeBatchSize, 1, nameof(MessagingHostOptions.SagaPurgeBatchSize));
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.ReceiverRestartMinDelay, TimeSpan.Zero, nameof(MessagingHostOptions.ReceiverRestartMinDelay));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ReceiverRestartMaxDelay, host.ReceiverRestartMinDelay, nameof(MessagingHostOptions.ReceiverRestartMaxDelay));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ReceiverHealthyAfter, TimeSpan.Zero, nameof(MessagingHostOptions.ReceiverHealthyAfter));
         }
 
         return _host;

@@ -56,7 +56,8 @@ internal sealed class RelayHostedService(OutboxRelay relay, MessagingHostOptions
 
 /// <summary>
 /// Starts a receiver for every subscription and stops them together. A stop waits for handlers in flight up to the shutdown timeout,
-/// then cancels them; their transactions roll back and the broker redelivers those messages.
+/// then cancels them; their transactions roll back and the broker redelivers those messages. A receiver whose delivery loop dies later
+/// is replaced with backoff (see <see cref="SupervisedReceiver"/>).
 /// </summary>
 internal sealed class ReceiverHostedService(
     IServiceProvider services,
@@ -64,25 +65,35 @@ internal sealed class ReceiverHostedService(
     IReadOnlyList<SubscriptionRegistration> subscriptions,
     MessagingHostOptions options) : IHostedService
 {
-    private readonly List<IReceiver> _receivers = [];
+    private readonly List<SupervisedReceiver> _receivers = [];
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await SubscriptionConsumers.RequireQuarantineSupportAsync(services, subscriptions, cancellationToken).ConfigureAwait(false);
+        var monitor = services.GetRequiredService<ReceiverMonitor>();
+        var telemetry = services.GetRequiredService<MessagingTelemetry>();
+        var time = services.GetRequiredService<TimeProvider>();
+        var logger = services.GetService<ILoggerFactory>()?.CreateLogger<SupervisedReceiver>();
         try
         {
             foreach (var subscription in subscriptions)
             {
+                // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
                 var sink = SubscriptionConsumers.Create(services, subscription);
-                var receiver = await transport.CreateReceiverAsync(
-                    new SubscriptionDescriptor
-                    {
-                        Subscription = subscription.Consumer,
-                        Source = subscription.Destination,
-                        MaxInFlight = subscription.Options.MaxInFlight,
-                    },
-                    sink,
-                    cancellationToken).ConfigureAwait(false);
+                var descriptor = new SubscriptionDescriptor
+                {
+                    Subscription = subscription.Consumer,
+                    Source = subscription.Destination,
+                    MaxInFlight = subscription.Options.MaxInFlight,
+                };
+                var receiver = new SupervisedReceiver(
+                    subscription.Consumer,
+                    ct => transport.CreateReceiverAsync(descriptor, sink, ct),
+                    options,
+                    monitor,
+                    telemetry,
+                    time,
+                    logger);
                 _receivers.Add(receiver);
                 await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -115,7 +126,7 @@ internal sealed class ReceiverHostedService(
         await Task.WhenAll(receivers.Select(async receiver =>
         {
             await receiver.StopAsync(new DrainOptions(timeout, RetryUnfinished: true), ct).ConfigureAwait(false);
-            await receiver.DisposeAsync().ConfigureAwait(false);
+            receiver.Dispose();
         })).ConfigureAwait(false);
     }
 }

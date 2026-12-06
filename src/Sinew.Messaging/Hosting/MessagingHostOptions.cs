@@ -26,4 +26,19 @@ public sealed class MessagingHostOptions
 
     /// <summary>The most saga tombstones one maintenance run deletes. A run repeats at once while it finds a full batch. Default 500.</summary>
     public int SagaPurgeBatchSize { get; set; } = 500;
+
+    /// <summary>
+    /// The first wait before the host replaces a receiver whose delivery loop died. The wait doubles for each further fault up to
+    /// <see cref="ReceiverRestartMaxDelay"/>. Applies to receivers that implement <see cref="IFaultReportingReceiver"/>. Default one second.
+    /// </summary>
+    public TimeSpan ReceiverRestartMinDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The longest wait between receiver restarts. Default one minute.</summary>
+    public TimeSpan ReceiverRestartMaxDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// How long a restarted receiver must run before the restart wait goes back to <see cref="ReceiverRestartMinDelay"/>. A receiver
+    /// that dies sooner is treated as the same outage and waits longer. Default one minute.
+    /// </summary>
+    public TimeSpan ReceiverHealthyAfter { get; set; } = TimeSpan.FromMinutes(1);
 }

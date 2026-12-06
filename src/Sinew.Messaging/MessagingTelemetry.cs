@@ -32,6 +32,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _sagaNotFound;
     private readonly Counter<long> _relayResent;
     private readonly Counter<long> _retentionDeleted;
+    private readonly Counter<long> _receiverRestarts;
     private readonly Counter<long> _retentionFailures;
     private readonly Histogram<long> _relayBatchSize;
     private readonly Histogram<double> _relaySendDuration;
@@ -65,6 +66,7 @@ internal sealed class MessagingTelemetry
         _relayResent = meter.CreateCounter<long>("sinew.relay.resent", "{message}", "Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted: the store does not record it.");
         _retentionDeleted = meter.CreateCounter<long>("sinew.retention.deleted", "{row}", "Rows the retention loop deleted, per kind: outbox (sent rows), inbox, quarantine (resolved records) or receipt (expired).");
         _retentionFailures = meter.CreateCounter<long>("sinew.retention.failures", "{failure}", "Retention runs of one kind that threw (store outage, deadlock). The next interval tries again.");
+        _receiverRestarts = meter.CreateCounter<long>("sinew.receiver.restarts", "{restart}", "Receivers the consumer host replaced after their delivery loop died, per consumer. A restart that itself failed is counted once, when the receiver is running again.");
         _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
@@ -136,6 +138,27 @@ internal sealed class MessagingTelemetry
 
     public void RetentionDeleted(string kind, long rows) =>
         _retentionDeleted.Add(rows, new KeyValuePair<string, object?>("sinew.kind", kind));
+
+    public void ReceiverRestarted(string consumer) =>
+        _receiverRestarts.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    /// <summary>Publishes whether each receiver of this host is running, as a gauge read by the collector.</summary>
+    public void ObserveReceivers(Func<IReadOnlyList<ReceiverStatus>> status) =>
+        _meter.CreateObservableGauge(
+            "sinew.receiver.running",
+            () =>
+            {
+                var statuses = status();
+                var measurements = new Measurement<long>[statuses.Count];
+                for (var i = 0; i < measurements.Length; i++)
+                {
+                    measurements[i] = new Measurement<long>(statuses[i].State == ReceiverState.Running ? 1 : 0, new KeyValuePair<string, object?>("sinew.consumer", statuses[i].Consumer));
+                }
+
+                return measurements;
+            },
+            "{receiver}",
+            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, or stopped.");
 
     public void RetentionFailed(string kind) =>
         _retentionFailures.Add(1, new KeyValuePair<string, object?>("sinew.kind", kind));

@@ -143,6 +143,7 @@ public static class MessagingServiceCollectionExtensions
     private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention)
     {
         services.AddSingleton(options);
+        services.AddSingleton(sp => new ReceiverMonitor(sp.GetRequiredService<MessagingTelemetry>()));
         if (options.RunMaintenance)
         {
             services.AddSingleton<IHostedService, MaintenanceHostedService>();
