@@ -67,6 +67,7 @@ Added at the product owner's request on 2026-12-06. All three run on the consume
 ## Azure stack (after Tier 0 to 3 are verified)
 
 1. Azure Service Bus transport, passing the transport conformance kit.
+1. Azure Storage Queues transport (in version 1.0, see [v1-plan](v1-plan.md)), passing the same kit against Azurite. Declared limits: no topics, no ordering guarantee, no native dead-letter, 64 KB messages.
 2. Azure SQL (SQL Server) store, then Cosmos DB store, passing the store kit.
 3. Key Vault key provider for 2.3 and Entra ID caller identity.
 4. Azure Monitor and OpenTelemetry export.

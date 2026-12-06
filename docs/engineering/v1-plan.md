@@ -13,7 +13,7 @@ Concretely, 1.0 contains:
 | Dispatch | Everything built today, plus handler lifetimes and open-generic handlers | MediatR features outside the compatibility list in the docs |
 | Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
 | Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
-| Transport | In-memory, **Azure Service Bus** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
+| Transport | In-memory, **Azure Service Bus**, **Azure Storage Queues** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
 | Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB, DynamoDB, a dedicated ADO.NET SQL Server store |
 | Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
 | Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |
@@ -22,6 +22,25 @@ Concretely, 1.0 contains:
 Why EF Core is in 1.0: most .NET teams write their data access with EF Core, and the outbox only works if the message is saved in the same transaction as the business change. Without an EF Core integration those teams would have to leave their `DbContext` to use Sinew. It is Microsoft first-party and MIT, and one store covers SQL Server and PostgreSQL. Decision for you to confirm: the EF Core store is the SQL Server route in 1.0, so a dedicated ADO.NET SQL Server store moves after 1.0 unless benchmarks show EF Core's overhead matters on the relay path.
 
 Why one broker and the stores above: "production ready" needs a real broker and stores that the Microsoft-centred users the delivery order targets already run. Azure Service Bus and Azure SQL (through EF Core) follow the delivery order set on 2026-12-06. PostgreSQL is already built and tested. Everything else in the matrix is decided after 1.0 so that 1.0 is small enough to verify properly.
+
+## Why Azure Storage Queues is in 1.0
+
+Decision requested by the product owner on 2026-12-06; this is the reasoning.
+
+**For.**
+- **It is the cheap, simple Azure queue.** Many Azure teams use it for background work because it costs a fraction of Service Bus and has no namespace to size. A lightweight Sinew profile on Azure needs a transport that matches that.
+- **Azure Functions and Container Apps scale on it** out of the box, so it is the usual first queue for those hosts.
+- **Competitors have it.** Wolverine, NServiceBus and Rebus list a Storage Queues transport, so its absence would show up in the comparison table.
+- **It is verifiable in CI with no Azure account.** Azurite, the Microsoft storage emulator (MIT), starts in a container in seconds. The Service Bus emulator needs more setup. A second transport that passes the same conformance kit also tests whether the transport interface is really broker-neutral, before Service Bus is built on it.
+- **Low cost.** The client library `Azure.Storage.Queues` is Microsoft first-party and MIT, and the work is one adapter against an interface that already exists.
+
+**Against, and how it is handled.**
+- **Limited features.** There are no topics, no ordering guarantee, no native duplicate detection, and no dead-letter queue; messages are limited to 64 KB (about 48 KB after Base64 encoding). Sinew will not hide that. The transport declares what it lacks, the docs say so, and the consumer uses Sinew's own inbox for duplicates and quarantine (roadmap 0.3) once the dequeue count passes the retry limit. Large payloads use the claim-check design (planned).
+- **Ordered processing per key is not supported on this transport** unless each partition has its own queue. The docs state this next to the partitioning feature, and configuration that asks for it fails at startup instead of silently losing order.
+- **Scheduled delivery is capped by the 7-day visibility timeout.** Longer schedules stay in the Sinew store and are released later.
+- **Scope growth.** It adds one transport and one test project. It does not replace another item; it is the smallest item in M4 and is cut first if M4 slips.
+
+**Not claimed.** Throughput and cost figures for Storage Queues are not stated. Service Bus remains the recommended transport when topics, ordering or dead-lettering matter.
 
 ## What is built first, and why
 
@@ -48,7 +67,7 @@ Each milestone ends in a tagged preview and a verification record in `stages.md`
 | M2 preview.2 | Consumer host, quarantine and replay, scheduling, idempotency, traces, health checks | Kill-and-restart test: a host dies mid-batch, another takes over, no message is lost; operator replays a quarantined message from the CLI |
 | M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness |
 | M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it |
-| M4 rc.1 | Azure Service Bus transport, Key Vault provider | Transport and key provider pass their kits; soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
+| M4 rc.1 | Azure Service Bus transport, Azure Storage Queues transport, Key Vault provider | Transports and key provider pass their kits (Storage Queues against Azurite in CI); soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
 | M5 1.0 | Docs rewrite and cleanup (run once the feature set is stable, so they are not redone), migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed |
 
 ## Release gates for 1.0
@@ -73,6 +92,7 @@ A 1.0 tag requires every line below. The Aspire sample is part of gate 8: it bui
 | A public API shape is wrong | Breaking change after 1.0 | Ship three previews; sample and docs written against each before freeze |
 | Service Bus behaviour differs from the emulator | A bug found only in production | Run the soak against the real service if a subscription is available; otherwise say in the 1.0 notes that only the emulator was used |
 | Encryption design flaw | Data exposure | Use `AesGcm` from the platform, no custom primitives; independent review of the design before M3 closes |
+| Storage Queues has fewer broker features than Service Bus | Users expect ordering or topics that it cannot give | The transport declares its capabilities; unsupported settings fail at startup; docs include a feature table |
 | Scope growth | 1.0 never ships | Anything not in the table above waits for 1.x; items are added only by replacing another |
 | Parallel work conflicts in the generator and the store interface | Rework | One writer per file set; merge before the next stream starts; interfaces frozen at the M2 exit |
 
