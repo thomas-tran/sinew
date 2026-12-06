@@ -29,7 +29,7 @@ public sealed class InventoryProgress : IDisposable
 
 public static class Inventory
 {
-    #region inventory-consumer
+    // #region inventory-consumer
     // The handler runs in one transaction with the inbox record. A redelivered OrderPlaced is skipped before the handler runs,
     // so the reservation is written once even though the relay delivers at least once.
     public static MessageConsumer CreateConsumer(IServiceProvider services) =>
@@ -52,7 +52,7 @@ public static class Inventory
                 insert.Parameters.AddWithValue("quantity", order.Quantity);
                 await insert.ExecuteNonQueryAsync(ct);
             });
-    #endregion
+    // #endregion inventory-consumer
 
     // Subscribes the consumer to the destination the OrderPlaced contract is sent to. Messages arrive once the receiver is started.
     public static async Task<IReceiver> SubscribeAsync(IServiceProvider services, CancellationToken ct)

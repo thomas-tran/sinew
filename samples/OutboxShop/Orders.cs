@@ -9,17 +9,17 @@ using Sinew.Store.PostgreSql;
 
 namespace OutboxShop;
 
-#region order-placed-contract
+// #region order-placed-contract
 // The wire name and version identify the contract between services. The CLR type can be renamed or moved without breaking receivers.
 [Message("orders.order-placed", Version = 1)]
 public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity) : IIntegrationEvent;
-#endregion
+// #endregion order-placed-contract
 
 public sealed record OrderReceipt(Guid OrderId);
 
 public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
 
-#region place-order-handler
+// #region place-order-handler
 public sealed class PlaceOrderHandler(
     NpgsqlDataSource database,
     PostgreSqlMessageStore store,
@@ -53,7 +53,7 @@ public sealed class PlaceOrderHandler(
         return new OrderReceipt(orderId);
     }
 }
-#endregion
+// #endregion place-order-handler
 
 [JsonSerializable(typeof(OrderPlaced))]
 internal sealed partial class ShopJson : JsonSerializerContext
