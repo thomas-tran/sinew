@@ -4,6 +4,25 @@
 
 The bindings are thin by design. They do not replace minimal APIs or MVC: you can mix them freely in one host, and every builder method you know (`RequireAuthorization`, `WithTags`, `RequireRateLimiting`, `CacheOutput`) still works.
 
+::: warning Stage 1 status
+Part of this page is built, in the `Sinew.AspNetCore` package, and the code differs from the examples below in the ways listed here. The rest of the page is the design target.
+
+**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429 and idempotency); the deadline from the endpoint's request timeout; produces metadata for success and problem statuses.
+
+**Differences from the examples:**
+
+- Calls take the result type explicitly: `MapCommand<PlaceOrder, OrderReceipt>("/orders")`, `MapQuery<GetOrderStatus, OrderStatusDto>(...)`, and `MapCommand<CancelOrder>(...)` for a command with no result. Without the generator a call cannot infer the result from the command's interface; the single-type-argument form needs the generator.
+- The extension methods are in the `Sinew.AspNetCore` namespace.
+- Binding is done at run time from `System.Text.Json` metadata, not from generated code. The message and result types must be in the serializer's context (reflection-based serialization also works). Properties are matched by their JSON name, and the JSON depth limit is the serializer's `MaxDepth` (64 by default, not 32). Non-nullable constructor parameters are enforced only when the serializer option `RespectRequiredConstructorParameters` is on; `required` members always are.
+- A route without `[Access]`, one that only workloads may call, a policy with no evaluator, and a route parameter with no matching property throw while the endpoints are mapped, instead of failing the build ([SNW0101](/reference/analyzers) is not built).
+- A request with no verified identity has no caller, so the route denies it with 401. Anonymous `User` callers, which the design allows for public routes, are not built.
+- The `Service` rule is fixed: `idtyp = app`, or a token with no subject claim. It is not replaceable per host yet. The tenant is not set, and the propagated deadline header is not read.
+- A client that disconnects gets the status 499 (the handler's token is cancelled); it is not a `FailureKind`.
+- A failure with kind `Shed` is 504 for an expired deadline and 503 otherwise, without `Retry-After`.
+
+**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, idempotency keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, the OpenAPI operation IDs and `x-sinew` extension, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
+:::
+
 ## Quick start
 
 ```csharp
