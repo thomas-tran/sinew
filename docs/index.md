@@ -81,6 +81,18 @@ Wiring found by reflection at startup fails late. Sinew's source generator write
 
 <div class="home-section">
 
+## How it works
+
+<img class="arch" src="/diagrams/sinew-architecture.svg" alt="Sinew architecture: at build time a source generator turns messages and handlers into routes and a route manifest; at run time callers reach a generated dispatch pipeline; handlers save data and events in one transaction and a fenced relay delivers them to a consumer with an inbox.">
+
+1. **At build time**, a source generator reads your messages and handlers and writes the routes, the DI registration and a manifest of who can call what. CI compares the manifest with the committed copy.
+2. **At run time**, every call goes through the same generated pipeline, whether it comes from an HTTP request, your own code or a queue. Access is checked before validation, and the handler runs last.
+3. **For messaging**, the handler saves its data and the outgoing event in one transaction. A relay sends the event, and the receiving side's inbox makes sure it is handled once.
+
+</div>
+
+<div class="home-section">
+
 ## See it in code
 
 ::: code-group
@@ -128,18 +140,18 @@ Assert.Equal(FailureKind.Denied, result.Problem?.Kind);   // services may not pl
 
 <div class="home-section">
 
-## What you will not find elsewhere
+## Advantages you get only with Sinew
 
 We compared Sinew with the documentation of the most used .NET dispatch and messaging libraries ([comparison](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)). None of them documents these, and each one exists in Sinew's code today.
 
-| Capability | What it means for you |
-|---|---|
-| **Access rule on every route**, with caller kinds for users, services and AI agents, plus checks such as "does this customer own this order" | Security is enforced where the work happens, whether the call comes over HTTP, from a queue or from code. |
-| **Route manifest checked in CI** | Nobody widens access to a sensitive operation without it showing up in review. |
-| **Fenced outbox relay** | If a relay pauses and another takes over, the old one can no longer mark messages as sent. |
-| **Content check on received messages** | A reused message ID with different content is rejected, not silently dropped as a duplicate. |
-| **Conformance test kits** for stores and transports | Adapters you write for your own database or broker are held to the same tests as the built-in ones. |
-| **Expected failures as values** next to exceptions | Validation errors and access denials are normal results that map straight to HTTP problem responses. |
+<div class="adv">
+<div class="adv-card"><span>🛡️</span><h3>Access rule on every route</h3><p>Caller kinds for users, services and AI agents, plus checks such as "does this customer own this order", enforced wherever the call comes from.</p></div>
+<div class="adv-card"><span>🧾</span><h3>Route manifest checked in CI</h3><p>Nobody widens access to a sensitive operation without it showing up in the pull request.</p></div>
+<div class="adv-card"><span>🔐</span><h3>Fenced outbox relay</h3><p>If a relay pauses and another takes over, the old one can no longer mark messages as sent.</p></div>
+<div class="adv-card"><span>🔎</span><h3>Content check on received messages</h3><p>A reused message ID with different content is rejected, not silently dropped as a duplicate.</p></div>
+<div class="adv-card"><span>🧪</span><h3>Conformance test kits</h3><p>Stores and transports you write for your own database or broker are held to the same tests as the built-in ones.</p></div>
+<div class="adv-card"><span>✅</span><h3>Failures as values</h3><p>Validation errors and access denials come back as normal results that map straight to HTTP problem responses.</p></div>
+</div>
 
 </div>
 
