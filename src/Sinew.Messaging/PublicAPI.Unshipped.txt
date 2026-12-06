@@ -36,6 +36,7 @@ Sinew.Messaging.ContractEntry
 Sinew.Messaging.ContractEntry.ClrType.get -> System.Type!
 Sinew.Messaging.ContractEntry.ContentType.get -> string!
 Sinew.Messaging.ContractEntry.Destination.get -> string!
+Sinew.Messaging.ContractEntry.Encrypted.get -> bool
 Sinew.Messaging.ContractEntry.Key.get -> Sinew.Messaging.ContractKey
 Sinew.Messaging.ContractKey
 Sinew.Messaging.ContractKey.ContractKey() -> void
@@ -43,6 +44,8 @@ Sinew.Messaging.ContractKey.ContractKey(string! Name, int Version) -> void
 Sinew.Messaging.ContractKey.DataSchema.get -> string!
 Sinew.Messaging.ContractKey.Deconstruct(out string! Name, out int Version) -> void
 Sinew.Messaging.ContractKey.Equals(Sinew.Messaging.ContractKey other) -> bool
+Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, Sinew.Messaging.IContractCodec<T>! codec, string! destination, System.Func<T, string?>? orderingKey = null, bool encrypt = false) -> Sinew.Messaging.ContractRegistryBuilder!
+Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null, bool encrypt = false) -> Sinew.Messaging.ContractRegistryBuilder!
 const Sinew.Messaging.EnvelopeFormat.EncryptedVersion = 2 -> int
 Sinew.Messaging.EnvelopeHeader.Encryption.get -> Sinew.Messaging.PayloadEncryption?
 Sinew.Messaging.EnvelopeHeader.Encryption.init -> void
@@ -57,6 +60,10 @@ const Sinew.Messaging.MessageKey.MaxIdLength = 64 -> int
 Sinew.Messaging.MessageKey.MessageKey(string! id, System.ReadOnlySpan<byte> material) -> void
 const Sinew.Messaging.MessageKey.SizeInBytes = 32 -> int
 override Sinew.Messaging.MessageKey.ToString() -> string!
+Sinew.Messaging.MessageSerializer.DeserializeAsync(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.DeserializeResult>
+Sinew.Messaging.MessageSerializer.SerializeAsync<T>(T message, Sinew.Messaging.StageOptions? options = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.SerializedMessage!>
+Sinew.Messaging.MessageSerializerOptions.KeyProvider.get -> Sinew.Messaging.IMessageKeyProvider?
+Sinew.Messaging.MessageSerializerOptions.KeyProvider.set -> void
 Sinew.Messaging.PayloadEncryption
 Sinew.Messaging.PayloadEncryption.<Clone>$() -> Sinew.Messaging.PayloadEncryption!
 const Sinew.Messaging.PayloadEncryption.AesGcm256 = "A256GCM" -> string!
@@ -75,6 +82,9 @@ Sinew.Messaging.PayloadEncryption.Version.get -> int
 Sinew.Messaging.PayloadEncryption.Version.init -> void
 static Sinew.Messaging.PayloadEncryption.operator !=(Sinew.Messaging.PayloadEncryption? left, Sinew.Messaging.PayloadEncryption? right) -> bool
 static Sinew.Messaging.PayloadEncryption.operator ==(Sinew.Messaging.PayloadEncryption? left, Sinew.Messaging.PayloadEncryption? right) -> bool
+const Sinew.Messaging.RejectReason.DecryptFailed = "DecryptFailed" -> string!
+const Sinew.Messaging.RejectReason.EncryptionRequired = "EncryptionRequired" -> string!
+const Sinew.Messaging.RejectReason.UnknownKey = "UnknownKey" -> string!
 Sinew.Messaging.StaticMessageKeyProvider
 Sinew.Messaging.StaticMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
 Sinew.Messaging.StaticMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
@@ -93,8 +103,6 @@ Sinew.Messaging.ContractRegistry
 Sinew.Messaging.ContractRegistry.TryGetByType(System.Type! type, out Sinew.Messaging.ContractEntry? entry) -> bool
 Sinew.Messaging.ContractRegistry.TryResolve(Sinew.Messaging.ContractKey key, out Sinew.Messaging.ContractEntry? entry) -> bool
 Sinew.Messaging.ContractRegistryBuilder
-Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, Sinew.Messaging.IContractCodec<T>! codec, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.ContractRegistryBuilder!
-Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.ContractRegistryBuilder!
 Sinew.Messaging.ContractRegistryBuilder.Build() -> Sinew.Messaging.ContractRegistry!
 Sinew.Messaging.ContractRegistryBuilder.ContractRegistryBuilder() -> void
 Sinew.Messaging.DedupeDecision

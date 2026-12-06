@@ -220,7 +220,7 @@ public sealed class MessageConsumer : IMessageSink
             return Refuse(RejectReason.InvalidEnvelope, error);
         }
 
-        var decoded = _serializer.Deserialize(header, envelope.Payload);
+        var decoded = await _serializer.DeserializeAsync(header, envelope.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
         {
             return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason);
