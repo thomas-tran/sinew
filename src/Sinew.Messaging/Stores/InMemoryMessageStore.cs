@@ -27,6 +27,15 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
     // which is what a unique index does in a database.
     private readonly Dictionary<InboxKey, TaskCompletionSource> _openReservations = [];
     private readonly Dictionary<string, LeaseRow> _leases = new(StringComparer.Ordinal);
+
+    // Receipts follow the inbox pattern: a claim reserves the key until its transaction ends, and a second claim waits.
+    private readonly Dictionary<ReceiptKey, StoredReceipt> _receipts = [];
+    private readonly Dictionary<ReceiptKey, TaskCompletionSource> _openReceiptClaims = [];
+
+    // Recurring schedules by name. A name an open transaction advanced is held until it ends, so two advances of one
+    // version cannot both return true.
+    private readonly Dictionary<string, RecurringRecord> _recurring = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object> _recurringHeldBy = new(StringComparer.Ordinal);
     private long _sequence;
 
     /// <summary>Creates an empty store.</summary>
@@ -237,10 +246,28 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
     private sealed record StoredInbox(byte[] Hash);
 
+    private sealed record StoredReceipt(byte[] Hash, byte[]? Result, DateTimeOffset ExpiresAt);
+
+    private sealed class PendingReceipt(byte[] hash, DateTimeOffset expiresAt)
+    {
+        public byte[] Hash { get; } = hash;
+
+        public DateTimeOffset ExpiresAt { get; } = expiresAt;
+
+        public byte[]? Result { get; set; }
+    }
+
+    private static ReceiptKey Normalize(ReceiptKey key) => key with { Tenant = Normalize(key.Tenant) };
+
     private sealed record LeaseRow(string Owner, long Token, DateTimeOffset ExpiresAt);
 
-    private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction
+    private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction, IReceiptTransaction, IRecurringTransaction
     {
+        private readonly Dictionary<ReceiptKey, PendingReceipt> _pendingReceipts = [];
+        private readonly Dictionary<ReceiptKey, TaskCompletionSource> _receiptReservations = [];
+        private readonly Dictionary<string, RecurringRecord> _pendingRecurring = new(StringComparer.Ordinal);
+        private readonly List<string> _heldRecurring = [];
+
         private readonly List<OutboxMessage> _staged = [];
         private readonly List<Row> _cancelled = [];
         private readonly Dictionary<InboxKey, byte[]> _inbox = [];
@@ -377,6 +404,138 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             return default;
         }
 
+        public async ValueTask<ReceiptClaim> ClaimReceiptAsync(ReceiptKey key, byte[] requestHash, TimeSpan retention, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(requestHash);
+            EnsureOpen();
+            key = Normalize(key);
+
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_pendingReceipts.TryGetValue(key, out var own))
+                {
+                    return own.Hash.AsSpan().SequenceEqual(requestHash)
+                        ? new ReceiptClaim(own.Result is null ? ReceiptOutcome.Claimed : ReceiptOutcome.Replay, own.Result)
+                        : new ReceiptClaim(ReceiptOutcome.RequestMismatch, null);
+                }
+
+                Task? wait = null;
+                lock (store._gate)
+                {
+                    var now = store._time.GetUtcNow();
+                    if (store._receipts.TryGetValue(key, out var committed) && committed.ExpiresAt > now)
+                    {
+                        if (committed.Result is null)
+                        {
+                            throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.");
+                        }
+
+                        return committed.Hash.AsSpan().SequenceEqual(requestHash)
+                            ? new ReceiptClaim(ReceiptOutcome.Replay, committed.Result)
+                            : new ReceiptClaim(ReceiptOutcome.RequestMismatch, null);
+                    }
+
+                    if (store._openReceiptClaims.TryGetValue(key, out var other))
+                    {
+                        wait = other.Task;
+                    }
+                    else
+                    {
+                        var reservation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        store._openReceiptClaims[key] = reservation;
+                        _receiptReservations[key] = reservation;
+                        _pendingReceipts[key] = new PendingReceipt((byte[])requestHash.Clone(), now + retention);
+                        return new ReceiptClaim(ReceiptOutcome.Claimed, null);
+                    }
+                }
+
+                await wait.WaitAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        public ValueTask CompleteReceiptAsync(ReceiptKey key, byte[] result, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(result);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            if (!_pendingReceipts.TryGetValue(Normalize(key), out var pending))
+            {
+                throw new InvalidOperationException($"This transaction did not claim receipt '{key.Key}' in scope '{key.Scope}'. Call ClaimReceiptAsync first.");
+            }
+
+            pending.Result = (byte[])result.Clone();
+            return default;
+        }
+
+        public ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                var now = store._time.GetUtcNow();
+                var expired = store._receipts.Where(r => r.Value.ExpiresAt <= now).Select(r => r.Key).Take(maxRecords).ToList();
+                foreach (var key in expired)
+                {
+                    store._receipts.Remove(key);
+                }
+
+                return new ValueTask<int>(expired.Count);
+            }
+        }
+
+        public ValueTask<RecurringRecord> SyncRecurringAsync(string name, string schedule, DateTimeOffset firstDue, CancellationToken ct)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(name);
+            ArgumentException.ThrowIfNullOrEmpty(schedule);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                var current = _pendingRecurring.TryGetValue(name, out var own) ? own : store._recurring.GetValueOrDefault(name);
+                var row = current is null
+                    ? new RecurringRecord(name, schedule, firstDue, null, 0)
+                    : current.Schedule == schedule ? current : current with { Schedule = schedule, NextDue = firstDue, Version = current.Version + 1 };
+                _pendingRecurring[name] = row;
+                return new ValueTask<RecurringRecord>(row);
+            }
+        }
+
+        public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                var now = store._time.GetUtcNow();
+                IReadOnlyList<RecurringRecord> due = store._recurring.Values.Where(r => r.NextDue <= now).OrderBy(r => r.NextDue).ThenBy(r => r.Name, StringComparer.Ordinal).Take(maxRecords).ToList();
+                return new ValueTask<IReadOnlyList<RecurringRecord>>(due);
+            }
+        }
+
+        public ValueTask<bool> AdvanceRecurringAsync(string name, int expectedVersion, DateTimeOffset nextDue, DateTimeOffset firedDue, CancellationToken ct)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(name);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                // A database row update would make a second advance wait for the first transaction and then find the version changed.
+                // Answering false at once is the same result for the caller: it stages nothing, and the next tick sees the new state.
+                if (!store._recurring.TryGetValue(name, out var current) || current.Version != expectedVersion
+                    || (store._recurringHeldBy.TryGetValue(name, out var holder) && !ReferenceEquals(holder, this)))
+                {
+                    return new ValueTask<bool>(false);
+                }
+
+                store._recurringHeldBy[name] = this;
+                _heldRecurring.Add(name);
+                _pendingRecurring[name] = current with { NextDue = nextDue, LastFiredDue = firedDue, Version = current.Version + 1 };
+                return new ValueTask<bool>(true);
+            }
+        }
+
         public ValueTask CommitAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -420,6 +579,20 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                     foreach (var (key, hash) in _inbox)
                     {
                         store._inbox[key] = new StoredInbox(hash);
+                    }
+
+                    foreach (var (key, pending) in _pendingReceipts)
+                    {
+                        store._receipts[key] = new StoredReceipt(pending.Hash, pending.Result, pending.ExpiresAt);
+                    }
+
+                    foreach (var (name, row) in _pendingRecurring)
+                    {
+                        // A sync of a schedule another transaction already created must not overwrite its newer state.
+                        if (!store._recurring.TryGetValue(name, out var committed) || committed.Version <= row.Version)
+                        {
+                            store._recurring[name] = row;
+                        }
                     }
                 }
             }
@@ -465,6 +638,17 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 {
                     store._openReservations.Remove(key);
                     reservation.TrySetResult();
+                }
+
+                foreach (var (key, reservation) in _receiptReservations)
+                {
+                    store._openReceiptClaims.Remove(key);
+                    reservation.TrySetResult();
+                }
+
+                foreach (var name in _heldRecurring)
+                {
+                    store._recurringHeldBy.Remove(name);
                 }
             }
         }
