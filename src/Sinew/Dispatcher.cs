@@ -83,6 +83,11 @@ internal sealed class Dispatcher : IDispatcher
             throw new ArgumentNullException(nameof(evt));
         }
 
+        if (evt is IIntegrationEvent integrationEvent)
+        {
+            return PublishIntegrationEventAsync(integrationEvent, ct);
+        }
+
         var routes = _routes.FindEventRoutes(evt.GetType());
         return routes.Length switch
         {
@@ -90,6 +95,28 @@ internal sealed class Dispatcher : IDispatcher
             1 => PublishToAsync(routes[0], evt, ct),
             _ => PublishToAllAsync(routes, evt, ct),
         };
+    }
+
+    // An integration event leaves the process, so it never runs local handlers: the outbox publisher stages it and a consumer handles
+    // it after the relay delivers it. Without a publisher the call fails instead of falling back to local handlers, because a service
+    // whose events silently stay in process after a configuration mistake would lose them without any error.
+    private ValueTask PublishIntegrationEventAsync(IIntegrationEvent evt, CancellationToken ct)
+    {
+        if (Gate.RequireCaller(_scope) is { } failure)
+        {
+            return ValueTask.FromException(failure.ToException());
+        }
+
+        if (ct.IsCancellationRequested)
+        {
+            return ValueTask.FromCanceled(ct);
+        }
+
+        return _scope.Services.GetService<IIntegrationEventPublisher>() is { } publisher
+            ? publisher.PublishAsync(evt, ct)
+            : ValueTask.FromException(new InvalidOperationException(
+                $"{evt.GetType().FullName} is an integration event, which is sent through the outbox, but messaging is not configured. "
+                + "Call services.AddSinewMessaging(...) after AddSinew() and register a store, a transport and the event's contract."));
     }
 
     // An event nobody handles is valid, but publishing without a caller is a bug in the publisher and must not depend on who listens.
