@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using Sinew.Infrastructure;
+
+namespace Sinew.Messaging;
+
+/// <summary>
+/// The spans of the messaging path and the W3C trace context that links them. A message carries the context of the span that staged
+/// it in the <c>traceparent</c> and <c>tracestate</c> propagated headers of its envelope, so the relay span links to it and the
+/// consumer span continues it, with no change to the envelope format. Nothing is created while no listener is attached, but a
+/// caller's current span is still carried, so a trace started elsewhere (an HTTP request) is not cut by a missing Sinew listener.
+/// </summary>
+internal static class MessagingActivities
+{
+    public const string TraceParent = "traceparent";
+    public const string TraceState = "tracestate";
+
+    private static ActivitySource Source => SinewTelemetry.ActivitySource;
+
+    /// <summary>Starts the span of staging a message. <see langword="null"/> without a listener.</summary>
+    public static Activity? StartCreate(string destination, string messageId)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        var activity = Source.StartActivity("create " + destination, ActivityKind.Producer);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "create");
+            activity.SetTag("messaging.destination.name", destination);
+            activity.SetTag("messaging.message.id", messageId);
+        }
+
+        return activity;
+    }
+
+    /// <summary>
+    /// Returns the header with the trace context of <paramref name="create"/>, or of the current activity when Sinew has no span, added
+    /// to its propagated headers. A <c>traceparent</c> the caller set is kept.
+    /// </summary>
+    public static EnvelopeHeader WithTraceContext(EnvelopeHeader header, Activity? create)
+    {
+        var source = create ?? Activity.Current;
+        if (source is null || source.IdFormat != ActivityIdFormat.W3C || source.Id is not { } traceParent || header.Headers.ContainsKey(TraceParent))
+        {
+            return header;
+        }
+
+        var headers = new Dictionary<string, string>(header.Headers, StringComparer.Ordinal) { [TraceParent] = traceParent };
+        if (!string.IsNullOrEmpty(source.TraceStateString))
+        {
+            headers[TraceState] = source.TraceStateString;
+        }
+
+        return header with { Headers = headers };
+    }
+
+    /// <summary>Starts the span of one relay send to a destination, linked to the span that staged each message. <see langword="null"/> without a listener.</summary>
+    public static Activity? StartSend(string destination, ReadOnlySpan<OutgoingEnvelope> batch)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        var links = new List<ActivityLink>(batch.Length);
+        foreach (var envelope in batch)
+        {
+            if (TryParse(envelope.Headers, out var context))
+            {
+                links.Add(new ActivityLink(context));
+            }
+        }
+
+        var activity = Source.StartActivity("send " + destination, ActivityKind.Producer, default(ActivityContext), links: links);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "send");
+            activity.SetTag("messaging.destination.name", destination);
+            activity.SetTag("messaging.batch.message_count", batch.Length);
+        }
+
+        return activity;
+    }
+
+    /// <summary>Starts the span of handling a delivered message as a child of the span that staged it. <see langword="null"/> without a listener.</summary>
+    public static Activity? StartProcess(string consumer, IReadOnlyDictionary<string, string> headers, EnvelopeHeader header, int deliveryCount)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        // A message without a context starts a trace of its own: the consumer must not join whatever span the receiver loop happens to run in.
+        var parent = TryParse(headers, out var context) ? context : default;
+        var activity = Source.StartActivity("process " + header.Contract.Name, ActivityKind.Consumer, parent);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "process");
+            activity.SetTag("messaging.consumer.group.name", consumer);
+            activity.SetTag("messaging.message.id", header.Id.ToString("D", CultureInfo.InvariantCulture));
+            activity.SetTag("sinew.attempt", deliveryCount);
+        }
+
+        return activity;
+    }
+
+    private static bool TryParse(IReadOnlyDictionary<string, string> headers, out ActivityContext context)
+    {
+        if (headers.TryGetValue(TraceParent, out var traceParent))
+        {
+            headers.TryGetValue(TraceState, out var traceState);
+            return ActivityContext.TryParse(traceParent, traceState, isRemote: true, out context);
+        }
+
+        context = default;
+        return false;
+    }
+}
