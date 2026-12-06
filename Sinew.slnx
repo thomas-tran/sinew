@@ -29,6 +29,7 @@
     <Project Path="tests/Sinew.Store.EntityFrameworkCore.Tests/Sinew.Store.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Sinew.Store.PostgreSql.Tests/Sinew.Store.PostgreSql.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
+    <Project Path="tests/Sinew.Repository.Tests/Sinew.Repository.Tests.csproj" />
     <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
     <Project Path="tests/Sinew.Validation.Tests/Sinew.Validation.Tests.csproj" />
     <Project Path="tests/Sinew.Transport.AzureStorageQueues.Tests/Sinew.Transport.AzureStorageQueues.Tests.csproj" />
@@ -41,6 +42,7 @@
     <Project Path="samples/GenericHandlers/GenericHandlers.csproj" />
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
+    <Project Path="samples/MessagingAot/MessagingAot.csproj" />
     <Project Path="samples/OutboxShop/OutboxShop.csproj" />
     <Project Path="samples/StorageQueuesShop/StorageQueuesShop.csproj" />
     <Project Path="samples/ShopApi/ShopApi.csproj" />

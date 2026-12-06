@@ -5,6 +5,7 @@
     <RootNamespace>Sinew.Transport.InMemory</RootNamespace>
     <Description>In-process transport for Sinew tests and development. Messages live in memory and are lost when the process ends.</Description>
     <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>    <IsTrimmable>true</IsTrimmable>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 

@@ -5,6 +5,7 @@
     <RootNamespace>Sinew.Transport.AzureStorageQueues</RootNamespace>
     <Description>Azure Storage Queues transport for Sinew. A low-cost queue with a 64 KB message limit, no topics, no ordering and no dead-letter queue; the adapter declares those limits and fails at startup when configuration asks for more.</Description>
     <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>    <IsTrimmable>true</IsTrimmable>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 
