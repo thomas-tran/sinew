@@ -1,6 +1,6 @@
 # M3: The consumer host
 
-**Status:** Proposed, implemented on branch `wt/consumer-host`, awaiting review · **Roadmap:** 0.2, 0.7 · **Scope:** `Sinew.Messaging` (hosting, relay runner, consumer, telemetry) and two small additions in `Sinew`
+**Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** 0.2, 0.7 · **Scope:** `Sinew.Messaging` (hosting, relay runner, consumer, telemetry) and two small additions in `Sinew`
 
 ## Context
 
