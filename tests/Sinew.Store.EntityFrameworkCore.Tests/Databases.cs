@@ -48,13 +48,25 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
     public EfCoreStoreProvider Provider => EfCoreStoreProvider.PostgreSql;
 
     /// <inheritdoc />
-    public string? Unavailable => null;
+    public string? Unavailable { get; private set; }
 
     /// <summary>The connection string of the container's default database.</summary>
     public string ConnectionString => _container.GetConnectionString();
 
     /// <inheritdoc />
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync()
+    {
+        // Where Docker cannot run Linux containers (the Windows CI runner) the PostgreSQL tests are skipped with the cause, like the
+        // SQL Server tests, and the tests that need no database still run.
+        try
+        {
+            await _container.StartAsync();
+        }
+        catch (Exception e)
+        {
+            Unavailable = "The PostgreSQL container did not start (is Docker running Linux containers?): " + e.GetBaseException().Message;
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
