@@ -70,6 +70,14 @@ public static class MessagingServiceCollectionExtensions
             recurringDefinitions,
             sp.GetService<IMeterFactory>(),
             sp.GetService<ILogger<RecurringScheduler>>()));
+        services.AddSingleton(builder.BuildIdempotencyOptions());
+        services.AddScoped(sp => new IdempotentExecutor(
+            sp.GetRequiredService<IMessageStore>(),
+            sp.GetRequiredService<StoreTransactionAccessor>(),
+            sp.GetRequiredService<ICallerContextAccessor>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IdempotencyOptions>(),
+            sp.GetRequiredService<MessagingTelemetry>()));
         services.AddScoped<ScopeTransactions>();
         services.AddScoped<IIntegrationEventPublisher, OutboxIntegrationEventPublisher>();
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
