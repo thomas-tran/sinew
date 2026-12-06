@@ -78,7 +78,7 @@ public sealed record Ping : IRequest<Unit>;
 
 public sealed class PingHandler : IRequestHandler<Ping, Unit>
 {
-    public Task<Unit> Handle(Ping request, CancellationToken cancellationToken) => Task.FromResult(Unit.Value);
+    public Task<Unit> Handle(Ping request, CancellationToken cancellationToken) => Unit.Task;
 }
 
 /// <summary>Returns the token the handler received, so a test can compare it with the caller's.</summary>
