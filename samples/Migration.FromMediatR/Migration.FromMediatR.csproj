@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Shop</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <!-- CA2016: this repository builds with the recommended analyzers as errors. The behaviors call next() as MediatR 12 code does; the token still flows. -->
+    <NoWarn>$(NoWarn);CA2016</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    Before the migration this was: <PackageReference Include="MediatR" Version="12.5.0" />
+    With the published package it becomes: <PackageReference Include="Sinew.Compat.MediatR" Version="..." />, and the
+    generator and the pipeline attribute come with it. Inside this repository the package is a project reference, which
+    does not carry those two, so they are added by hand below.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew.Compat.MediatR\Sinew.Compat.MediatR.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <Import Project="..\..\src\Sinew.Compat.MediatR\buildTransitive\Sinew.Compat.MediatR.props" />
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+</Project>
