@@ -43,6 +43,18 @@ Nothing else in messaging can be called finished until these exist.
 | 1.4 | **Open-generic handlers**. Built for closed message types written in the project; SNW0007, SNW0008 | MediatR migration blocker; the compat page currently over-promises | none; generator work |
 | 1.5 | **MediatR compatibility gaps**: `Send(object)`, stream requests, processors, exception handlers | Migration is the main adoption path for existing teams | 1.4 |
 
+## Tier 1.5: adoption beside an existing messaging system
+
+From the interop brief (SG-01 to SG-16); verdicts and reasoning in [interop-adoption.md](interop-adoption.md). Built before Tier 2 because these change public types that freeze at 1.0.
+
+| # | Work item | Brief IDs | Depends on |
+|---|---|---|---|
+| 1.6 | String message ID and correlation ID, business key, wire profile abstraction, `Sinew.Interop` plain-properties profile, contract key from properties, body rules | SG-01 to SG-05 | 0.1 (done), the current envelope and store streams |
+| 1.7 | Consumer lifecycle: store-less mode, `OnSucceeded` and `OnFailed`, pluggable failure policy, settlement reason, description and properties | SG-08 to SG-11 | 0.2, 0.3 |
+| 1.8 | Service Bus existing-topology mode, Azure Functions trigger adapter | SG-06, SG-07 | 1.6, 1.7 |
+| 1.9 | Direct publish, messaging telemetry tags, Entra app-only caller option | SG-12 to SG-14 | 0.7, 1.6 |
+| 1.10 | Interop acceptance suite (needs recordings from the adopter) | section 9 of the brief | 1.6 to 1.8 |
+
 ## Tier 2: the three requested features
 
 Added at the product owner's request on 2026-12-06. All three run on the consumer host, so they follow 0.2.
