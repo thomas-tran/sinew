@@ -11,7 +11,8 @@ internal sealed class Shop_Orders_GetOrderStatus_Route : global::Sinew.Infrastru
     private Shop_Orders_GetOrderStatus_Route()
         : base(new global::Sinew.Infrastructure.RouteDescriptor(
             "Shop.Orders.GetOrderStatus", global::Sinew.Infrastructure.RouteKind.Query, global::Sinew.Infrastructure.AccessLevel.Protected, null, (global::Sinew.CallerKinds)63,
-            hasValidation: false, hasResourceAuthorizer: true))
+            hasValidation: false, hasResourceAuthorizer: true,
+            pipeline: ["Telemetry", "Admission", "Access", "ResourceAuthorizer:Shop.Orders.OwnOrdersOnly", "Handler:Shop.Orders.GetOrderStatusHandler", "After:Shop.Orders.RecordView", "Finally:Shop.Orders.ReleaseLock"]))
     {
     }
 

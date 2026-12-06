@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<SinewTelemetry>();
         services.TryAddSingleton<RouteTable>();
+        services.TryAddSingleton<IRouteManifest>(static sp => RouteManifest.Create(sp.GetRequiredService<RouteTable>().Descriptors));
         services.TryAddScoped<ICallerContextAccessor, CallerContextAccessor>();
         services.TryAddScoped<ICallerContext, CallerContextView>();
         services.TryAddScoped<NestingDepthSeed>();
