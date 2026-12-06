@@ -69,6 +69,23 @@ public static class DedupeStrategies
     }
 }
 
+/// <summary>Thrown by a handler to refuse the message for good: nothing is retried and the message is rejected with <see cref="Reason"/>.</summary>
+public sealed class RejectMessageException : Exception
+{
+    /// <summary>Creates the exception.</summary>
+    /// <param name="reason">A reason code, for example <see cref="RejectReason.NoHandler"/> or a handler-specific code.</param>
+    /// <param name="message">What was wrong, without payload content.</param>
+    public RejectMessageException(string reason, string message)
+        : base(message)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        Reason = reason;
+    }
+
+    /// <summary>The reason code.</summary>
+    public string Reason { get; }
+}
+
 /// <summary>Settings for <see cref="MessageConsumer"/>.</summary>
 public sealed class MessageConsumerOptions
 {
@@ -223,6 +240,10 @@ public sealed class MessageConsumer : IMessageSink
         {
             // The receiver is stopping. Nothing was committed, so the broker redelivers the message.
             throw;
+        }
+        catch (RejectMessageException ex)
+        {
+            return Refuse(ex.Reason, ex.Message);
         }
 #pragma warning disable CA1031 // Any handler or store failure is retried; the exception is logged, never swallowed silently.
         catch (Exception ex)
