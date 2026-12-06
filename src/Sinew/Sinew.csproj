@@ -31,6 +31,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sinew.Testing" />
+    <InternalsVisibleTo Include="Sinew.Tool" />
+    <InternalsVisibleTo Include="Sinew.Tool.Tests" />
     <InternalsVisibleTo Include="Sinew.Tests" />
   </ItemGroup>
 
