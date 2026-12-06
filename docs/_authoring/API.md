@@ -143,7 +143,13 @@ public abstract class Saga<TState> where TState : SagaState, new()
 // handler methods: public void Handle(TMessage m); optional public void OnTimeout(); optional static void NotFound(TMessage m) or NotFound(TMessage m, SagaNotFoundContext ctx), where ctx.Send/ctx.Publish stage compensating messages; [Saga(Retention = "7.00:00:00")] sets tombstone retention
 ```
 
+## Built today for `PublishAsync` to the outbox (`Sinew.Messaging`, stage 0.1)
+
+The design shapes below are not all built. What exists: `IIntegrationEvent`, `[Message(name, Version = n)]`, `services.AddSinewMessaging(Action<SinewMessagingBuilder>)`, `SinewMessagingBuilder` (`Services`, `Shards`, `ServiceName`, `UseInMemoryStore()`, `AddContract<T>(JsonTypeInfo<T>, destination, orderingKey)`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use(IStoreTransaction)`), `UseInMemoryTransport()`, `UsePostgreSql(NpgsqlDataSource | Func<IServiceProvider, NpgsqlDataSource>, configure)`. Decisions: [ADR M1](../adr/M1-dispatcher-to-outbox.md).
+
 ## Configuration (code)
+
+The block below is the designed form. `o.UsePostgreSql(connectionStringName: ...)` and the other `o.` calls are not built; use `AddSinewMessaging` as above.
 
 ```csharp
 builder.Services.AddSinew(o =>

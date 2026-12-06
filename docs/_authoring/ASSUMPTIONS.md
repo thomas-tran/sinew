@@ -155,3 +155,19 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
 - **Saga state versioning gaps.** Unknown-member preservation, `StateSchemaVersion` upgrades and `Supersedes` are not built. `StateSchemaVersion` is stored (always 1).
 - **No hosted services.** Nothing runs the relay, the saga purge or inbox and outbox retention on a schedule. `OutboxRelay.RunAsync` is a loop for the host to start.
 
+## Implementation, roadmap 0.1 dispatcher to outbox (decisions taken while building; review against the design)
+
+The reasoning and the options are in [ADR M1](../adr/M1-dispatcher-to-outbox.md). The decisions that differ from the design text or that the design left open:
+
+- **Transaction discovery is a scope-bound accessor, not a unit of work.** The design has a `[Transactional]` unit-of-work stage that owns the transaction. It is not built. `StoreTransactionAccessor.Use(transaction)` is what the application (and later the unit of work) calls; `PublishAsync` reads `Current`. No `AsyncLocal`, no new `IDispatcher` member.
+- **Registration is `AddSinewMessaging(m => ...)`, not `AddSinew(o => o.UsePostgreSql(...))`.** The core package cannot reference messaging, and store and transport packages extend `SinewMessagingBuilder`. `UsePostgreSql` takes an `NpgsqlDataSource` (or a factory), not `connectionStringName`; configuration sections are not built. Guide pages that show the design form say it is planned.
+- **No transaction in scope: own short transaction, as the design says.** Durable but not atomic, so it is counted (`sinew.outbox.publish`, tag `sinew.staging`). Throwing was the alternative; a strict mode can be added later without breaking callers. SNW0202 is not built, so a forgotten `Use` is silent apart from the counter.
+- **`sinew.outbox.publish` is not the design's `sinew.outbox.staged`.** The design counts committed rows with a `route` tag. A joined transaction can roll back after `PublishAsync` returns, so the new counter counts at staging time and says so. `sinew.outbox.staged` is still not emitted.
+- **The dispatcher seam is internal** (`IIntegrationEventPublisher`, `InternalsVisibleTo` to `Sinew.Messaging`), and `Sinew.Messaging` now references `Sinew`. Nothing public was added for the seam.
+- **An integration event never runs local handlers; with no messaging configured it throws.** The design says handlers in the same service consume it through the durable-local transport. That transport and the consumer host are not built, so a generated `IEventHandler<T>` for an integration event is dead code until 0.2. The generator was not changed and does not warn.
+- **`AddContract<T>` reads `[Message]` at startup with `GetCustomAttribute<T>`.** The design has the generator emit the registration. The reflection call is on a statically known type, once, outside the dispatch path; it was not checked under a Native AOT publish.
+- **The user identity is not copied into the envelope** (`originsub`); the tenant is. The design lists this as an open question.
+- **`PublishAsync` does not set correlation or causation.** The dispatcher has no consume context. Inside a consumer handler use `ConsumeContext.StageAsync`.
+- **Child scopes do not inherit the transaction.** Parallel event handlers run in child scopes, so an integration event published from one is staged in its own transaction. The design's downgrade of `Parallel` to `Sequential` inside a unit of work is not built.
+- **Shards live on the builder** and apply to the stager and the relay; a different `RelayOptions.Shards` throws.
+- **Not verified:** Native AOT and trimming of the messaging packages and the sample; behaviour with several concurrent publishers per key (0.6); any broker; EF Core joining (ADR M1 describes the plan, no EF code exists).

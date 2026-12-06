@@ -2,6 +2,10 @@
 
 `IDispatcher` is the one interface you inject to send commands and queries, publish events, schedule messages and stream results. This page describes every member, what it does inside and outside a transaction, and how it fails.
 
+::: info Status
+Built today: `PublishAsync` of an `IIntegrationEvent` (see [publishing integration events](/guide/messaging/publishing-integration-events)). The rest of the messaging members on this page (`PublishToTopicAsync`, `BroadcastToInstancesAsync`, `ScheduleAsync`, `RequestAsync`, `AsSystem`, `ForTenant`, remote commands through `SendAsync`, `PublishOptions`) are the planned design and are not on `IDispatcher`. The `IDispatcher` listing below is the planned interface; `PublishAsync(evt, configure, ct)` does not exist yet.
+:::
+
 ## Quick start
 
 ```csharp
