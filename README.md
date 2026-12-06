@@ -1,23 +1,42 @@
 <p align="center"><img src="https://raw.githubusercontent.com/thomas-tran/sinew/develop/docs/public/sinew-logo.png" alt="Sinew" width="360"></p>
 
-# Sinew
+<h3 align="center">Build event-driven .NET services that are secure by default</h3>
 
-Sinew is a .NET library for dispatching commands, queries and events through a typed pipeline that a Roslyn source generator writes at build time. It is a drop-in style replacement for MediatR-like in-process dispatch, and the foundation for durable messaging (outbox, sagas, transports) described in the design.
+<p align="center">
+Commands, queries and events with access control on every route, events that survive a crash,<br>
+and a reviewable record of who can call what. Wired at build time. No reflection, no licence keys.
+</p>
 
-> **Status: the local core is implemented, and a first slice of durable messaging works end to end.** `PublishAsync` of an integration event stages it in the outbox in your PostgreSQL transaction, a relay sends it and a consumer handles it once. The only transport is in-process, there is no consumer host yet, and most of the messaging design (error policies, scheduling API, batching, partitioning, encryption, brokers) is **not built**. See [what is built and what is not](docs/engineering/stages.md).
+<p align="center">
+<a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
+<a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
+<img src="https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4" alt=".NET 10 and 11">
+<img src="https://img.shields.io/badge/Native%20AOT-ready-2ea44f" alt="Native AOT ready">
+<img src="https://img.shields.io/badge/status-preview-orange" alt="Preview">
+</p>
 
-## What stage 1 gives you
+<p align="center">
+<a href="https://thomas-tran.github.io/sinew/">Documentation</a> ·
+<a href="https://thomas-tran.github.io/sinew/introduction/getting-started">Get started</a> ·
+<a href="https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md">What is built</a> ·
+<a href="https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-plan.md">Road to 1.0</a>
+</p>
 
-- `IDispatcher` with `SendAsync` (throws on expected failure), `TrySendAsync` (returns a `DispatchResult<T>`) and `PublishAsync`.
-- A fixed pipeline: admission (nesting depth, caller deadline), access guard (fails closed), validation, resource authorization, behaviors, before/after/finally hooks, handler.
-- Handlers, validators, hooks and behaviors are found and registered by a source generator: no assembly scanning, no reflection on the dispatch path, Native AOT compatible.
-- Build-time diagnostics (`SNW0001` no handler, `SNW0002` two handlers, `SNW0003` type the generated code cannot reach, `SNW0005` singleton handler with a scoped dependency, `SNW0007` generic handler that cannot be closed, `SNW0011` and `SNW0012` invalid `[Use]` behavior).
-- Telemetry: an `ActivitySource` and a duration histogram, both free when nothing listens.
-- `Sinew.Testing`: `TestHost`, `FakeDispatcher` and `TestCaller`.
+---
 
-## Example
+## Why Sinew
+
+Every growing service runs into the same three questions. Sinew answers them in the framework, so each team does not have to.
+
+- **Who is allowed to call this?** Each message declares its callers and policy. Users, services and AI agents are separate kinds of caller. The rule is enforced wherever the message comes from, and the full list is written to one file that CI checks on every pull request.
+- **Did that event actually go out?** Events are saved in the same database transaction as your data and sent afterwards. A crash in between loses nothing, and the receiver records what it handled, so a resend runs the handler once.
+- **Why did this only break in production?** A source generator writes the wiring at build time. A missing or duplicate handler is a compile error, startup does no scanning, and the same code publishes with Native AOT.
+
+## A quick look
 
 ```csharp
+// A message, who may send it, and its handler
+[Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.Agent)]
 public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
 
 public sealed class PlaceOrderHandler(Catalogue catalogue) : ICommandHandler<PlaceOrder, OrderReceipt>
@@ -25,48 +44,85 @@ public sealed class PlaceOrderHandler(Catalogue catalogue) : ICommandHandler<Pla
     public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) => /* ... */;
 }
 
-services.AddSinew().AddShopModule();      // AddShopModule() is generated from the handlers in the Shop project
-
+// Register and call. AddShopModule() is generated from your handlers.
+services.AddSinew().AddShopModule();
 var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
+
+// Test it as any caller, no server needed
+await using var host = await TestHost.StartAsync(s => s.AddShopModule());
+var result = await host.TrySendAsync(new PlaceOrder("SKU-1", 2), TestCaller.Service("nightly-job"));
+Assert.Equal(FailureKind.Denied, result.Problem?.Kind);   // services may not place orders
 ```
 
-A complete program is in [samples/GettingStarted](samples/GettingStarted), and it publishes with Native AOT.
+Complete programs: [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted) (publishes with Native AOT) and [samples/OutboxShop](https://github.com/thomas-tran/sinew/tree/develop/samples/OutboxShop) (an order and its `OrderPlaced` event saved in one PostgreSQL transaction, then delivered once).
 
-## Durable messaging (preview)
+## What you get
 
-Mark an event with `IIntegrationEvent` and `[Message("orders.order-placed", Version = 1)]`, register a store, a transport and its contract with `services.AddSinewMessaging(...)`, and call `PublishAsync` inside the transaction that holds your business writes. [samples/OutboxShop](samples/OutboxShop) places an order and publishes `OrderPlaced` in one PostgreSQL transaction; a test runs it. The page [publishing integration events](docs/guide/messaging/publishing-integration-events.md) lists what fails how and the limits, and [ADR M1](docs/adr/M1-dispatcher-to-outbox.md) records the API decisions. The sample is not published with Native AOT; that has not been checked.
+**In-process dispatch**
+- `SendAsync` and `PublishAsync`, plus `TrySendAsync` that returns expected failures (denied, invalid, not found, conflict) as values that map to HTTP problem responses.
+- Commands, queries, events and streaming queries; pipeline behaviors and before, after and finally hooks; handler lifetimes; generic handlers.
+- Zero bytes allocated per warmed dispatch, and a pipeline generated per message type.
+- Build-time diagnostics for missing, duplicate or unusable handlers, and an analyzer with a code fix for blocking on async calls.
+
+**Security and governance**
+- Access rules on every route, caller kinds for users, services, workloads, devices and AI agents, and resource checks such as "does this customer own this order".
+- A route manifest and the `sinew` CLI (`manifest`, `manifest check`, `explain`) so CI flags any change that widens access.
+- Validation through `Microsoft.Extensions.Validation` or your own validators.
+
+**Durable messaging (preview)**
+- Transactional outbox: `PublishAsync` saves integration events in your transaction.
+- A relay with fencing, so a paused relay cannot mark messages as sent after another takes over.
+- An inbox that runs each message once and rejects a reused message ID with different content.
+- Lightweight sagas with timeouts, and delayed delivery.
+- PostgreSQL store and an in-process transport, with conformance test kits for writing your own.
+
+**Integration**
+- ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
+- Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready; `ILogger` through source-generated logging. Messaging traces are not built yet.
+- An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://github.com/thomas-tran/sinew/blob/develop/docs/guide/ai-assistants.md)).
+
+## Measured, not promised
+
+From this repository's tests and a local benchmark on one machine (Intel Core i7-10700K, .NET 10). The method and raw numbers are in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+
+| Measure | Result |
+|---|---|
+| Memory allocated per warmed dispatch | 0 bytes (an allocation test enforces it in Release builds) |
+| Time added over a direct call, no behaviors | about 38 to 52 ns |
+| Time added by two pipeline behaviors | about 110 ns |
+| Automated tests | 1,700+ on .NET 10 and .NET 11, including PostgreSQL integration tests |
+| Line coverage of the core assemblies | at least 90% |
 
 ## Packages
 
 | Package | Purpose |
 |---|---|
-| `Sinew.Abstractions` | Message, handler, dispatcher and caller contracts for libraries |
-| `Sinew` | Dispatcher, pipeline and the source generator (shipped as an analyzer) |
+| `Sinew` | Dispatcher, pipeline, source generator and analyzers in one reference |
+| `Sinew.Abstractions` | Message, handler and caller contracts for shared libraries (also `netstandard2.0`) |
 | `Sinew.Testing` | Test host, fake dispatcher and test callers |
-| `Sinew.Messaging` | Envelope, contract allowlist, outbox stager and relay, consumer with inbox, lightweight sagas, in-memory store, `AddSinewMessaging` |
-| `Sinew.Store.PostgreSql` | PostgreSQL message store (Npgsql) and `UsePostgreSql` |
-| `Sinew.Transport.InMemory` | In-process transport for tests and development |
+| `Sinew.AspNetCore` | Endpoints from messages, caller identity from HTTP |
+| `Sinew.Validation` | Validation through `Microsoft.Extensions.Validation` |
+| `Sinew.Messaging` | Outbox, relay, inbox consumer, sagas, `AddSinewMessaging` |
+| `Sinew.Store.PostgreSql` | PostgreSQL message store |
+| `Sinew.Transport.InMemory` | In-process transport for development and tests |
+| `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
+| `Sinew.Tool` | The `sinew` CLI for the route manifest |
 
-Targets: `net10.0` (LTS) and `net11.0` when the .NET 11 SDK is installed. `Sinew.Abstractions` also targets `netstandard2.0`. Nothing is published to NuGet yet.
+Migration guides for teams coming from other dispatch and messaging libraries are in the [documentation](https://thomas-tran.github.io/sinew/introduction/choosing).
 
-## Measured so far
+## Status
 
-These come from this repository's tests and a local benchmark on one machine (Intel Core i7-10700K, .NET 10.0.15). They are results, not guarantees.
+Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core and the first messaging slice are built and tested. Version 1.0 is planned to add Azure Service Bus, an EF Core store, a consumer host, error handling with replay, batching, ordered processing per key, message encryption and an end-to-end sample on .NET Aspire. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits, and is updated with every change.
 
-- A warmed local dispatch allocates **0 bytes** on `net10.0` (allocation gate, Release builds).
-- The design target of at most 50 ns added over a direct call is met for a dispatch with no behaviors (about 38 to 52 ns across runs, so with little margin) and **not met** with behaviors: two behaviors add about 110 ns. The benchmark and its numbers are in [stage status](docs/engineering/stages.md).
-- Coverage of the four source assemblies is at least 90% of lines and 85% of branches.
-- The tests also pass on `net11.0` (SDK 11.0.100), and CI passes on Linux and Windows, but .NET 11 is not supported yet: benchmarks and Native AOT have only been run on .NET 10.
-
-## Build and test
+## Build from source
 
 ```powershell
 dotnet build -c Release
 dotnet test --solution Sinew.slnx -c Release
 ```
 
-Documentation: `npm --prefix docs ci; npm --prefix docs run dev`. The architecture and per-component designs are under [docs](docs/README.md).
+The PostgreSQL integration tests need Docker. To run the docs locally: `npm --prefix docs ci; npm --prefix docs run dev`.
 
-## Contributing and security
+## Contributing, security and licence
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed under [Apache-2.0](LICENSE).
+See [CONTRIBUTING.md](https://github.com/thomas-tran/sinew/blob/develop/CONTRIBUTING.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md). Sinew is licensed under [Apache-2.0](https://github.com/thomas-tran/sinew/blob/develop/LICENSE), with no commercial dependencies.

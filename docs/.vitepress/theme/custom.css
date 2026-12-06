@@ -83,3 +83,17 @@
 .VPHero .name .clip { background-image: linear-gradient(120deg, #fbbf24 10%, #fb7185 90%); -webkit-background-clip: text; background-clip: text; }
 .home-section { max-width: 1152px; margin: 0 auto; padding: 24px 24px 8px; }
 .home-section h2 { border-top: none; margin-top: 24px; }
+
+/* Home sections: stats band, problem cards, closing call to action. */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 8px; }
+.stat { border: 1px solid var(--vp-c-divider); border-radius: 14px; padding: 20px; background: var(--vp-c-bg-soft); }
+.stat strong { display: block; font-size: 28px; line-height: 1.2; background: linear-gradient(120deg, #f59e0b, #f43f5e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat span { color: var(--vp-c-text-2); font-size: 14px; }
+.problems { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.problem { border: 1px solid var(--vp-c-divider); border-radius: 14px; padding: 4px 20px 12px; background: var(--vp-c-bg-soft); }
+.problem h3 { margin-top: 16px; font-size: 18px; }
+.problem p { color: var(--vp-c-text-2); font-size: 15px; }
+.home-section .vp-doc h2, .home-section h2 { font-size: 28px; }
+.cta { text-align: center; padding-bottom: 64px; }
+.cta-button { display: inline-block; margin-top: 8px; padding: 10px 28px; border-radius: 999px; background: var(--vp-button-brand-bg); color: #fff !important; font-weight: 600; text-decoration: none !important; }
+.cta-button:hover { background: var(--vp-button-brand-hover-bg); }
