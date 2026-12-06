@@ -1,6 +1,6 @@
 # M1: PublishAsync stages integration events in a scope-bound store transaction
 
-**Status:** Accepted for the first 1.0 preview, open to change until the public API is frozen (release gate 1) · **Roadmap:** 0.1
+**Status:** Accepted by the product owner on 2026-12-06, open to change until the public API is frozen (release gate 1) · **Roadmap:** 0.1
 
 ## Context
 
