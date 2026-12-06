@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -248,6 +250,34 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
     }
 
     [Fact]
+    public async Task A_host_settlement_after_the_lock_is_lost_is_counted_and_does_not_throw_and_drops_the_details()
+    {
+        var meters = new ScopedMeterFactory();
+        long lost = 0;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, meters) && instrument.Name == "sinew.consumer.lease.lost")
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref lost, value));
+        listener.Start();
+        await using var harness = new StorageQueueHarness(azurite, o => o.VisibilityTimeout = TimeSpan.FromSeconds(30), meterFactory: meters);
+        var queue = AzuriteFixture.NewQueueName();
+        var queueListener = await harness.ListenAsync(queue, (_, _) => new ValueTask<SettlementDecision>(SettlementDecision.Deferred));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
+        var delivered = await queueListener.NextAsync();
+
+        // Clearing the queue removes the message, so the pop receipt the settlement uses is no longer known to the service.
+        await azurite.RawQueue(queue).ClearMessagesAsync(Ct);
+        await delivered.Received.SettleAsync(SettlementDecision.Reject("Late", "details the queue cannot store"), Ct);
+
+        Assert.Equal(1, Interlocked.Read(ref lost));
+    }
+
+    [Fact]
     public async Task The_delivery_count_is_the_services_dequeue_count()
     {
         await using var harness = new StorageQueueHarness(azurite);
@@ -491,3 +521,32 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         Assert.Equal(2, (await other.NextAsync()).DeliveryCount);
     }
 }
+
+/// <summary>A meter factory whose meters are scoped to it, so a listener sees only this test's measurements.</summary>
+internal sealed class ScopedMeterFactory : IMeterFactory
+{
+    private readonly List<Meter> _meters = [];
+
+    public Meter Create(MeterOptions options)
+    {
+        var meter = new Meter(options.Name, options.Version, options.Tags, scope: this);
+        lock (_meters)
+        {
+            _meters.Add(meter);
+        }
+
+        return meter;
+    }
+
+    public void Dispose()
+    {
+        lock (_meters)
+        {
+            foreach (var meter in _meters)
+            {
+                meter.Dispose();
+            }
+        }
+    }
+}
+

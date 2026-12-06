@@ -18,7 +18,29 @@ public sealed class InMemoryTransportOptions
 /// <param name="Headers">The headers as sent.</param>
 /// <param name="Payload">The payload as sent.</param>
 /// <param name="Reason">The reason code.</param>
-public sealed record RejectedMessage(IReadOnlyDictionary<string, string> Headers, ReadOnlyMemory<byte> Payload, string Reason);
+/// <param name="Description">The description the settlement carried, or <see langword="null"/>.</param>
+/// <param name="Properties">The properties the settlement carried, or <see langword="null"/>.</param>
+public sealed record RejectedMessage(
+    IReadOnlyDictionary<string, string> Headers,
+    ReadOnlyMemory<byte> Payload,
+    string Reason,
+    string? Description = null,
+    IReadOnlyDictionary<string, string>? Properties = null);
+
+/// <summary>A settlement the receiver applied. Kept so tests can assert on what a consumer decided and the details it attached.</summary>
+/// <param name="Headers">The headers of the message as sent.</param>
+/// <param name="Kind">What was decided: <see cref="SettlementKind.Complete"/>, <see cref="SettlementKind.RetryLater"/> or <see cref="SettlementKind.Reject"/>.</param>
+/// <param name="Delay">The redelivery delay, for <see cref="SettlementKind.RetryLater"/>.</param>
+/// <param name="Reason">The reason code, for <see cref="SettlementKind.Reject"/>.</param>
+/// <param name="Description">The description the settlement carried, or <see langword="null"/>.</param>
+/// <param name="Properties">The properties the settlement carried, or <see langword="null"/>.</param>
+public sealed record SettledMessage(
+    IReadOnlyDictionary<string, string> Headers,
+    SettlementKind Kind,
+    TimeSpan? Delay,
+    string? Reason,
+    string? Description,
+    IReadOnlyDictionary<string, string>? Properties);
 
 /// <summary>
 /// An in-process transport for tests and local development. Each destination is a queue; receivers of one source compete
@@ -37,6 +59,7 @@ public sealed class InMemoryTransport : ITransport
     private readonly Dictionary<string, MemoryQueue> _queues = new(StringComparer.Ordinal);
     private readonly object _rejectedGate = new();
     private readonly List<RejectedMessage> _rejected = [];
+    private readonly List<SettledMessage> _settlements = [];
     private long _sequence;
 
     /// <summary>Creates a transport with its own, empty broker.</summary>
@@ -70,6 +93,18 @@ public sealed class InMemoryTransport : ITransport
             lock (_rejectedGate)
             {
                 return _rejected.ToArray();
+            }
+        }
+    }
+
+    /// <summary>Every settlement a receiver applied, oldest first. Unlike a real broker this keeps the description and properties of each one.</summary>
+    public IReadOnlyList<SettledMessage> Settlements
+    {
+        get
+        {
+            lock (_rejectedGate)
+            {
+                return _settlements.ToArray();
             }
         }
     }
@@ -120,11 +155,16 @@ public sealed class InMemoryTransport : ITransport
         }
     }
 
-    private void RecordRejected(Entry entry, string reason)
+    // One gate for both lists so a reader never sees a rejection without its settlement.
+    private void Record(Entry entry, SettlementDecision decision)
     {
         lock (_rejectedGate)
         {
-            _rejected.Add(new RejectedMessage(entry.Headers, entry.Payload, reason));
+            _settlements.Add(new SettledMessage(entry.Headers, decision.Kind, decision.Delay, decision.Reason, decision.Description, decision.Properties));
+            if (decision.Kind == SettlementKind.Reject)
+            {
+                _rejected.Add(new RejectedMessage(entry.Headers, entry.Payload, decision.Reason ?? "Rejected", decision.Description, decision.Properties));
+            }
         }
     }
 
@@ -476,29 +516,34 @@ public sealed class InMemoryTransport : ITransport
                     return;
                 }
 
-                switch (decision.Kind)
+                if (decision.Kind == SettlementKind.Deferred)
                 {
-                    case SettlementKind.Complete:
-                        Settle(() => receiver._queue.Remove(entry));
-                        break;
-                    case SettlementKind.RetryLater:
-                        Settle(() => ReturnAfter(decision.Delay));
-                        break;
-                    case SettlementKind.Reject:
-                        Settle(() => Refuse(decision.Reason ?? "Rejected"));
-                        break;
-                    case SettlementKind.Deferred:
-                        break;
-                    default:
-                        throw new InvalidOperationException($"Unknown settlement kind {decision.Kind}.");
+                    return;
                 }
+
+                if (decision.Kind is not (SettlementKind.Complete or SettlementKind.RetryLater or SettlementKind.Reject))
+                {
+                    throw new InvalidOperationException($"Unknown settlement kind {decision.Kind}.");
+                }
+
+                Settle(() => Apply(decision));
             }
 
-            public ValueTask CompleteAsync(CancellationToken ct) => SettleOnce(() => receiver._queue.Remove(entry));
+            public ValueTask CompleteAsync(CancellationToken ct) => SettleAsync(SettlementDecision.Complete, ct);
 
-            public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleOnce(() => ReturnAfter(delay));
+            public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleAsync(SettlementDecision.RetryLater(delay), ct);
 
-            public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleOnce(() => Refuse(reason));
+            public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleAsync(SettlementDecision.Reject(reason), ct);
+
+            public ValueTask SettleAsync(SettlementDecision decision, CancellationToken ct)
+            {
+                if (decision.Kind is not (SettlementKind.Complete or SettlementKind.RetryLater or SettlementKind.Reject))
+                {
+                    throw new ArgumentException($"A {decision.Kind} decision does not settle the message; give Complete, RetryLater or Reject.", nameof(decision));
+                }
+
+                return SettleOnce(() => Apply(decision));
+            }
 
             public ValueTask RenewLeaseAsync(CancellationToken ct) => default;
 
@@ -540,13 +585,19 @@ public sealed class InMemoryTransport : ITransport
                 }
             }
 
-            private void ReturnAfter(TimeSpan? delay) =>
-                receiver._queue.Return(entry, receiver._transport._time.GetUtcNow() + (delay ?? TimeSpan.Zero));
-
-            private void Refuse(string reason)
+            private void Apply(SettlementDecision decision)
             {
-                receiver._transport.RecordRejected(entry, reason);
-                receiver._queue.Remove(entry);
+                receiver._transport.Record(entry, decision);
+                switch (decision.Kind)
+                {
+                    case SettlementKind.Complete:
+                    case SettlementKind.Reject:
+                        receiver._queue.Remove(entry);
+                        break;
+                    default:
+                        receiver._queue.Return(entry, receiver._transport._time.GetUtcNow() + (decision.Delay ?? TimeSpan.Zero));
+                        break;
+                }
             }
         }
     }

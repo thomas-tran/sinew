@@ -69,7 +69,14 @@ public interface IMessageSink
     ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct);
 }
 
-/// <summary>Settles one delivered message. Used when the sink returned <see cref="SettlementDecision.Deferred"/>.</summary>
+/// <summary>
+/// Settles one delivered message. Used when the sink returned <see cref="SettlementDecision.Deferred"/>.
+/// </summary>
+/// <remarks>
+/// A broker lock that is already lost when settlement is attempted (another receiver holds the message, or the lease ran out) is not an
+/// error the caller can act on: the adapter counts it, logs it and returns normally, and the broker redelivers the message. Any other
+/// failure of the broker call is thrown to the caller.
+/// </remarks>
 public interface IReceivedMessage
 {
     /// <summary>Acknowledges the message; it is not redelivered.</summary>
@@ -93,6 +100,24 @@ public interface IReceivedMessage
     /// <param name="ct">Cancels the operation.</param>
     /// <returns>A task that completes when the lease is extended.</returns>
     ValueTask RenewLeaseAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Settles the message as <paramref name="decision"/> says, including its <see cref="SettlementDecision.Description"/> and
+    /// <see cref="SettlementDecision.Properties"/> where the broker can carry them. The default maps the decision to
+    /// <see cref="CompleteAsync"/>, <see cref="RetryLaterAsync"/> or <see cref="RejectAsync"/> and drops the description and properties,
+    /// which is what an adapter does when its broker has nowhere to put them. An adapter that can carry them overrides this method.
+    /// </summary>
+    /// <param name="decision">What to do. <see cref="SettlementKind.Deferred"/> is not a settlement and is refused.</param>
+    /// <param name="ct">Cancels the operation.</param>
+    /// <returns>A task that completes when the broker has recorded it.</returns>
+    /// <exception cref="ArgumentException">The decision is <see cref="SettlementKind.Deferred"/>.</exception>
+    ValueTask SettleAsync(SettlementDecision decision, CancellationToken ct) => decision.Kind switch
+    {
+        SettlementKind.Complete => CompleteAsync(ct),
+        SettlementKind.RetryLater => RetryLaterAsync(decision.Delay, ct),
+        SettlementKind.Reject => RejectAsync(decision.Reason ?? "Rejected", ct),
+        _ => throw new ArgumentException($"A {decision.Kind} decision does not settle the message; give Complete, RetryLater or Reject.", nameof(decision)),
+    };
 }
 
 /// <summary>How the broker settles messages.</summary>
@@ -304,7 +329,17 @@ public enum SettlementKind
 /// <param name="Kind">What to do.</param>
 /// <param name="Delay">The redelivery delay for <see cref="SettlementKind.RetryLater"/>.</param>
 /// <param name="Reason">The reason code for <see cref="SettlementKind.Reject"/>.</param>
-public readonly record struct SettlementDecision(SettlementKind Kind, TimeSpan? Delay = null, string? Reason = null)
+/// <param name="Description">
+/// Free text that says why, for a person reading the broker's dead-letter record. Never put payload content or secrets in it. A
+/// transport that cannot carry it ignores it; the in-memory transport records it, Azure Storage Queues has no place for it.
+/// </param>
+/// <param name="Properties">Extra name and value pairs for the broker's settlement record, under the same rule as <paramref name="Description"/>.</param>
+public readonly record struct SettlementDecision(
+    SettlementKind Kind,
+    TimeSpan? Delay = null,
+    string? Reason = null,
+    string? Description = null,
+    IReadOnlyDictionary<string, string>? Properties = null)
 {
     /// <summary>Acknowledge the message.</summary>
     public static SettlementDecision Complete => new(SettlementKind.Complete);
@@ -312,15 +347,28 @@ public readonly record struct SettlementDecision(SettlementKind Kind, TimeSpan? 
     /// <summary>The host settles the message later through <see cref="IncomingEnvelope.Received"/>.</summary>
     public static SettlementDecision Deferred => new(SettlementKind.Deferred);
 
-    /// <summary>Redeliver the message, not before <paramref name="delay"/>.</summary>
+    /// <summary>Redeliver the message, not before <paramref name="delay"/>. This is the abandon of brokers that call it that.</summary>
     /// <param name="delay">The earliest redelivery, or <see langword="null"/>.</param>
+    /// <param name="description">Free text for the broker's record, or <see langword="null"/>.</param>
+    /// <param name="properties">Extra pairs for the broker's record, or <see langword="null"/>.</param>
     /// <returns>The decision.</returns>
-    public static SettlementDecision RetryLater(TimeSpan? delay) => new(SettlementKind.RetryLater, delay);
+    public static SettlementDecision RetryLater(TimeSpan? delay, string? description = null, IReadOnlyDictionary<string, string>? properties = null) =>
+        new(SettlementKind.RetryLater, delay, Description: description, Properties: properties);
 
     /// <summary>Refuse the message.</summary>
     /// <param name="reason">A reason code.</param>
+    /// <param name="description">Free text for the broker's record, or <see langword="null"/>.</param>
+    /// <param name="properties">Extra pairs for the broker's record, or <see langword="null"/>.</param>
     /// <returns>The decision.</returns>
-    public static SettlementDecision Reject(string reason) => new(SettlementKind.Reject, Reason: reason);
+    public static SettlementDecision Reject(string reason, string? description = null, IReadOnlyDictionary<string, string>? properties = null) =>
+        new(SettlementKind.Reject, Reason: reason, Description: description, Properties: properties);
+
+    /// <summary>Returns this decision with a description and properties, for kinds that have no factory parameter for them (<see cref="Complete"/>).</summary>
+    /// <param name="description">Free text for the broker's record, or <see langword="null"/>.</param>
+    /// <param name="properties">Extra pairs for the broker's record, or <see langword="null"/>.</param>
+    /// <returns>The decision with the details set.</returns>
+    public SettlementDecision WithDetails(string? description, IReadOnlyDictionary<string, string>? properties = null) =>
+        this with { Description = description, Properties = properties };
 }
 
 /// <summary>How a receiver stops.</summary>
