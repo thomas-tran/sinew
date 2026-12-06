@@ -159,6 +159,13 @@ public sealed class MessageConsumerOptions
     public bool QuarantineRejected { get; set; }
 
     /// <summary>
+    /// What a batch does when its handler throws. <see langword="true"/> (the default) rolls the batch back and runs each message
+    /// alone, so the message that fails is the only one that is retried or rejected. <see langword="false"/> gives every message of
+    /// the batch the same failure. See <see cref="MessageConsumer.OnBatchAsync"/>.
+    /// </summary>
+    public bool IsolateBatchFailures { get; set; } = true;
+
+    /// <summary>
     /// How often the consumer asks the transport to extend the message lease while a hook runs, starting with one request when the hook
     /// starts. Set it well below the broker's lock duration. A transport that cannot renew ignores the request, and one that has a
     /// ceiling (Azure Storage Queues: <c>MaxLeaseRenewal</c>) stops extending at it: a hook that outlives the ceiling loses the message to
@@ -239,7 +246,7 @@ public sealed class ConsumeContext
 /// the handler or the hook goes to the <see cref="IFailurePolicy"/>, and <see cref="MessageConsumerOptions.OnFailed"/> runs before the
 /// message is abandoned or rejected. Register as the <see cref="IMessageSink"/> of a subscription.
 /// </summary>
-public sealed class MessageConsumer : IMessageSink
+public sealed partial class MessageConsumer : IMessageSink
 {
     private readonly IMessageStore? _store;
     private readonly MessageSerializer _serializer;
@@ -316,7 +323,7 @@ public sealed class MessageConsumer : IMessageSink
     // The consumer host knows the CLR type from the contract registry, not as a type argument, so it registers the handler boxed.
     internal MessageConsumer Handle(Type messageType, Func<object, ConsumeContext, CancellationToken, ValueTask> handler)
     {
-        if (!_handlers.TryAdd(messageType, handler))
+        if (_batchHandlers.ContainsKey(messageType) || !_handlers.TryAdd(messageType, handler))
         {
             throw new InvalidOperationException($"{messageType.FullName} already has a handler in consumer '{_options.Name}'.");
         }
@@ -348,6 +355,11 @@ public sealed class MessageConsumer : IMessageSink
         var message = decoded.Message;
         if (!_handlers.TryGetValue(message.GetType(), out var handler))
         {
+            if (_batchHandlers.TryGetValue(message.GetType(), out var batchHandler))
+            {
+                return await RunAsBatchOfOneAsync(envelope, header, message, batchHandler, started, activity, ct).ConfigureAwait(false);
+            }
+
             return await RefuseAsync(envelope, header, ConsumerStage.Validation, RejectReason.NoHandler, $"Consumer '{_options.Name}' has no handler for {message.GetType().Name}.", null, started, activity, ct).ConfigureAwait(false);
         }
 

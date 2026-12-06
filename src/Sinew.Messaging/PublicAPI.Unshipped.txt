@@ -1241,3 +1241,17 @@ Sinew.Messaging.QuarantineService.ReplayAsync(string! quarantineId, System.Threa
 Sinew.Messaging.QuarantineService.DiscardAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.get -> bool
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.set -> void
+Sinew.Messaging.BatchItem<T>
+Sinew.Messaging.BatchItem<T>.BatchItem() -> void
+Sinew.Messaging.BatchItem<T>.Context.get -> Sinew.Messaging.ConsumeContext!
+Sinew.Messaging.BatchItem<T>.Message.get -> T
+Sinew.Messaging.MessageBatch<T>
+Sinew.Messaging.MessageBatch<T>.Count.get -> int
+Sinew.Messaging.MessageBatch<T>.GetEnumerator() -> System.Collections.Generic.IEnumerator<Sinew.Messaging.BatchItem<T>>!
+Sinew.Messaging.MessageBatch<T>.HasTransaction.get -> bool
+Sinew.Messaging.MessageBatch<T>.Transaction.get -> Sinew.Messaging.IStoreTransaction!
+Sinew.Messaging.MessageBatch<T>.this[int index].get -> Sinew.Messaging.BatchItem<T>
+Sinew.Messaging.MessageConsumer.HandleBatch<T>(System.Func<Sinew.Messaging.MessageBatch<T>!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! handler) -> Sinew.Messaging.MessageConsumer!
+Sinew.Messaging.MessageConsumer.OnBatchAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.IncomingEnvelope!>! envelopes, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.SettlementDecision>!>
+Sinew.Messaging.MessageConsumerOptions.IsolateBatchFailures.get -> bool
+Sinew.Messaging.MessageConsumerOptions.IsolateBatchFailures.set -> void

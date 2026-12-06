@@ -130,6 +130,37 @@ internal static class MessagingActivities
         return activity;
     }
 
+    /// <summary>
+    /// Starts the one span of handling a batch. It is not a child of any message's span: a batch has many producers, so it starts a
+    /// trace of its own and links to the span that staged each message. <see langword="null"/> without a listener.
+    /// </summary>
+    public static Activity? StartProcessBatch(string consumer, string contractName, int count, IReadOnlyList<(IReadOnlyDictionary<string, string> Wire, EnvelopeHeader Header)> messages)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        var links = new List<ActivityLink>(messages.Count);
+        foreach (var (wire, header) in messages)
+        {
+            if (TryParse(wire, out var context) || TryParse(header.Headers, out context))
+            {
+                links.Add(new ActivityLink(context));
+            }
+        }
+
+        var activity = Source.StartActivity("process " + contractName, ActivityKind.Consumer, default(ActivityContext), links: links);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "process");
+            activity.SetTag("messaging.consumer.group.name", consumer);
+            activity.SetTag("messaging.batch.message_count", count);
+        }
+
+        return activity;
+    }
+
     // Span tags may carry identifiers that a metric tag must not (unbounded cardinality): a trace is looked up by them. The business key
     // value is whatever the application chose, so an application that keys by personal data should key by an opaque ID instead.
     private static void SetMessageTags(Activity activity, EnvelopeHeader header)

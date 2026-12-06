@@ -35,6 +35,10 @@ internal sealed class MessagingTelemetry
     private readonly Histogram<double> _relaySendDuration;
     private readonly Histogram<double> _relayLatency;
     private readonly Histogram<double> _consumerDuration;
+    private readonly Counter<long> _batchIsolations;
+    private readonly Histogram<long> _batchSize;
+    private readonly Histogram<double> _batchWait;
+    private readonly Histogram<double> _batchDuration;
 
     public MessagingTelemetry(IMeterFactory? meterFactory)
     {
@@ -65,6 +69,10 @@ internal sealed class MessagingTelemetry
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
         _consumerDuration = meter.CreateHistogram<double>("sinew.consumer.duration", "s", "Time a consumer took for a delivery: envelope checks, handler and commit. Recorded for every delivery that was settled.");
+        _batchIsolations = meter.CreateCounter<long>("sinew.batch.isolations", "{batch}", "Batches whose handler failed and whose messages were then run one at a time to find the one that failed.");
+        _batchSize = meter.CreateHistogram<long>("sinew.batch.size", "{message}", "Messages in a batch handed to a batch handler, per consumer and what closed the batch: size (the limit was reached) or time (the wait ran out).");
+        _batchWait = meter.CreateHistogram<double>("sinew.batch.wait", "s", "Time from the first message of a batch arriving to the batch being handed to the handler: the latency the batch adds to its first message.");
+        _batchDuration = meter.CreateHistogram<double>("sinew.batch.duration", "s", "Time a batch handler and its commit took, per consumer and outcome: committed or failed. Recorded once per run of the handler, so an isolated batch records the failed run and each single-message run.");
     }
 
     /// <summary>
@@ -142,6 +150,19 @@ internal sealed class MessagingTelemetry
 
     public void ConsumerDuration(string consumer, string outcome, double seconds) =>
         _consumerDuration.Record(seconds, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public void BatchIsolated(string consumer) =>
+        _batchIsolations.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    public void BatchClosed(string consumer, string trigger, int size, double waitSeconds)
+    {
+        var consumerTag = new KeyValuePair<string, object?>("sinew.consumer", consumer);
+        _batchSize.Record(size, consumerTag, new KeyValuePair<string, object?>("sinew.trigger", trigger));
+        _batchWait.Record(waitSeconds, consumerTag);
+    }
+
+    public void BatchDuration(string consumer, string outcome, double seconds) =>
+        _batchDuration.Record(seconds, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
 
     public bool RelayLatencyEnabled => _relayLatency.Enabled;
 
