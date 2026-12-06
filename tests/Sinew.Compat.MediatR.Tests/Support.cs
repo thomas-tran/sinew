@@ -27,6 +27,7 @@ internal static class ShopHost
                 s.AddSingleton<AuditLog>();
                 s.AddSingleton<ProductCatalog>();
                 s.AddSingleton<TokenBox>();
+                s.AddScoped<ScopeMarker>();
                 services?.Invoke(s);
             });
 

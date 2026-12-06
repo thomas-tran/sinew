@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sinew;
 
 namespace MediatR;
 
@@ -10,12 +11,38 @@ namespace MediatR;
 public sealed class MediatRServiceConfiguration
 {
     private readonly List<ServiceDescriptor> _behaviors = [];
+    private Type _notificationPublisherType = typeof(ForeachAwaitPublisher);
+    private PublishStrategy? _publishStrategy;
 
     /// <summary>
     /// Accepted so that code that sets it compiles. It has no effect: handlers are registered by the generated module,
     /// as scoped services resolved from the caller's scope.
     /// </summary>
     public ServiceLifetime Lifetime { get; set; } = ServiceLifetime.Transient;
+
+    /// <summary>
+    /// How handlers of a notification run: <see cref="ForeachAwaitPublisher"/> (sequential, the default) or
+    /// <see cref="TaskWhenAllPublisher"/> (concurrent). Maps onto the default publish strategy of Sinew, which a
+    /// <c>[PublishStrategy]</c> attribute on a notification still overrides. Leaving it unset keeps whatever the Sinew options say.
+    /// </summary>
+    /// <exception cref="ArgumentException">The type is neither of the two publishers; custom publishers are not supported.</exception>
+    public Type NotificationPublisherType
+    {
+        get => _notificationPublisherType;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _publishStrategy = value == typeof(ForeachAwaitPublisher) ? PublishStrategy.Sequential
+                : value == typeof(TaskWhenAllPublisher) ? PublishStrategy.Parallel
+                : throw new ArgumentException(
+                    $"{value} is not supported. Use typeof(ForeachAwaitPublisher) or typeof(TaskWhenAllPublisher); a custom INotificationPublisher cannot be honoured. Choose the strategy per notification with [PublishStrategy] instead.",
+                    nameof(value));
+            _notificationPublisherType = value;
+        }
+    }
+
+    /// <summary>The strategy the configuration asked for, or <see langword="null"/> when it never set a publisher.</summary>
+    internal PublishStrategy? RequestedPublishStrategy => _publishStrategy;
 
     /// <summary>
     /// Registers an open generic behavior such as <c>typeof(LoggingBehavior&lt;,&gt;)</c>. Behaviors run in the order they are
