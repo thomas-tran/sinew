@@ -72,3 +72,19 @@ jobs:
         with:
           name: packages
           path: artifacts/packages/*.nupkg
+
+  manifest-gate:
+    name: Route manifest gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # MinVer reads tags
+      - uses: ./.github/actions/setup
+      # Fails when the routes of the sample differ from the committed baseline in any way. Refresh the baseline with
+      # `dotnet run --project src/Sinew.Tool -c Release -- manifest samples/GettingStarted --out samples/GettingStarted/sinew-manifest.json`.
+      - name: Compare the built routes with the committed manifest
+        run: >
+          dotnet run --project src/Sinew.Tool -c Release --
+          manifest check samples/GettingStarted
+          --baseline samples/GettingStarted/sinew-manifest.json --fail-on any
