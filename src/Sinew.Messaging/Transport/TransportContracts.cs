@@ -228,7 +228,7 @@ public sealed record SubscriptionDescriptor
 /// <param name="DeliverAt">The native delivery time, for adapters that support it.</param>
 /// <param name="ExpiresAt">The absolute expiry.</param>
 /// <param name="ContentType">The payload media type.</param>
-/// <param name="Headers">Every envelope attribute and propagated header, mapped by the route's wire profile.</param>
+/// <param name="Headers">Every envelope attribute and propagated header, mapped by the route's <see cref="IWireProfile"/>.</param>
 /// <param name="Payload">The payload bytes, sent unchanged.</param>
 /// <param name="Subject">The broker's native subject (a Service Bus subject, an AMQP subject), or <see langword="null"/> when the profile sets none. An adapter without a native subject ignores it.</param>
 /// <param name="CorrelationId">The broker's native correlation ID, or <see langword="null"/> when the profile sets none. An adapter without one ignores it.</param>

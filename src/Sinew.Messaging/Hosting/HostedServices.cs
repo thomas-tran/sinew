@@ -214,6 +214,7 @@ internal static class SubscriptionConsumers
             {
                 Name = subscription.Consumer,
                 Dedupe = options.Dedupe,
+                WireProfile = services.GetRequiredService<WireProfiles>().For(subscription.Destination),
                 MaxDeliveryAttempts = options.MaxDeliveryAttempts,
                 RetryBaseDelay = options.RetryBaseDelay,
                 RetryMaxDelay = options.RetryMaxDelay,

@@ -23,6 +23,8 @@ public sealed class SinewMessagingBuilder
     private readonly List<Action<IdempotencyOptions>> _idempotency = [];
     private readonly List<Action<RecurringOptions>> _recurringOptions = [];
     private int _shards = 1;
+    private IWireProfile? _defaultProfile;
+    private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -238,6 +240,59 @@ public sealed class SinewMessagingBuilder
         }
 
         return _host;
+    }
+
+    /// <summary>
+    /// Sets how envelopes map to the transport for every route that has no profile of its own: when sent by the relay, when checked at
+    /// staging, and when read by a consumer. Without it the profile is CloudEvents.
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">A default profile was already set.</exception>
+    public SinewMessagingBuilder UseWireProfile(IWireProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (_defaultProfile is not null)
+        {
+            throw new InvalidOperationException($"A default wire profile ('{_defaultProfile.Name}') was already set. A service has one default; give other routes their own with UseWireProfile(destination, profile).");
+        }
+
+        _defaultProfile = profile;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets how envelopes map to the transport for one route: the messages sent to the destination and the subscriptions that read it.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <param name="profile">The profile.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">The destination already has a profile.</exception>
+    public SinewMessagingBuilder UseWireProfile(string destination, IWireProfile profile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!_routeProfiles.TryAdd(destination, profile))
+        {
+            throw new InvalidOperationException($"Destination '{destination}' already has the wire profile '{_routeProfiles[destination].Name}'. A route has one profile.");
+        }
+
+        return this;
+    }
+
+    internal WireProfiles BuildWireProfiles(IEnumerable<string> knownDestinations)
+    {
+        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
+        foreach (var destination in _routeProfiles.Keys)
+        {
+            if (!known.Contains(destination))
+            {
+                throw new InvalidOperationException(
+                    $"A wire profile is set for destination '{destination}', but no registered contract uses it. Check the spelling, or register the contract first.");
+            }
+        }
+
+        return new WireProfiles(_defaultProfile, _routeProfiles);
     }
 
     internal IReadOnlyList<SubscriptionRegistration> Subscriptions => _subscriptions;

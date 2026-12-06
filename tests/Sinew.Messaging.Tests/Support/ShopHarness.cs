@@ -209,14 +209,14 @@ internal sealed class ShopHarness : IAsyncDisposable
 
     private readonly List<IAsyncDisposable> _receivers = [];
 
-    public ShopHarness(int shards = 1, ContractRegistry? contracts = null, IMessageKeyProvider? keys = null)
+    public ShopHarness(int shards = 1, ContractRegistry? contracts = null, IMessageKeyProvider? keys = null, WireProfiles? profiles = null)
     {
         InnerStore = new InMemoryMessageStore(Time);
         Store = new CrashingStore(InnerStore);
         Broker = new InMemoryTransport("memory", Time);
         Transport = new FaultyTransport(Broker);
         Serializer = new MessageSerializer(contracts ?? Contracts.Shop(), Time, new MessageSerializerOptions { ServiceName = "orders", KeyProvider = keys });
-        Stager = new MessageStager(Serializer, new MessageStagerOptions { Shards = shards });
+        Stager = new MessageStager(Serializer, new MessageStagerOptions { Shards = shards, WireProfiles = profiles });
         Measure = new Measurements(Meters);
     }
 

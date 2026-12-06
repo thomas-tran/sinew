@@ -14,12 +14,19 @@ public sealed class MessageStagerOptions
     /// so per-key order holds. Changing the count after rows exist moves keys to other shards: drain the outbox first.
     /// </summary>
     public int Shards { get; set; } = 1;
+
+    /// <summary>
+    /// The wire profiles the relay uses, so a message a route profile cannot write is refused at staging. Defaults to CloudEvents
+    /// everywhere. Must be the same set the relay uses.
+    /// </summary>
+    public WireProfiles? WireProfiles { get; set; }
 }
 
 /// <summary>Writes messages to the outbox inside the caller's store transaction.</summary>
 public sealed class MessageStager
 {
     private readonly MessageSerializer _serializer;
+    private readonly WireProfiles _profiles;
 
     /// <summary>Creates a stager.</summary>
     /// <param name="serializer">Encodes messages and builds envelopes.</param>
@@ -28,6 +35,7 @@ public sealed class MessageStager
     {
         ArgumentNullException.ThrowIfNull(serializer);
         _serializer = serializer;
+        _profiles = options?.WireProfiles ?? new WireProfiles();
         Shards = options?.Shards ?? 1;
         ArgumentOutOfRangeException.ThrowIfLessThan(Shards, 1, nameof(options));
     }
@@ -51,6 +59,15 @@ public sealed class MessageStager
         // The span covers encoding and the store write. The envelope carries its context, so the relay and the consumer continue the trace.
         using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header.Id);
         var header = MessagingActivities.WithTraceContext(serialized.Header, activity);
+
+        // The relay would fail on this row on every attempt and hold up its shard, so the caller is told now and the row is not staged.
+        var profile = _profiles.For(serialized.Destination);
+        if (profile.Validate(header, serialized.Payload) is { } problem)
+        {
+            throw new InvalidOperationException(
+                $"Wire profile '{profile.Name}' of destination '{serialized.Destination}' cannot send contract '{header.Contract.Name}': {problem}");
+        }
+
         var row = new OutboxMessage
         {
             MessageId = header.Id,

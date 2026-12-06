@@ -96,6 +96,9 @@ public sealed class MessageConsumerOptions
     /// <summary>How duplicates are detected. Defaults to <see cref="DedupeStrategies.Inbox"/>.</summary>
     public IDedupeStrategy Dedupe { get; set; } = DedupeStrategies.Inbox;
 
+    /// <summary>How a received message is mapped to an envelope and payload. Defaults to <see cref="CloudEventsWireProfile"/>.</summary>
+    public IWireProfile WireProfile { get; set; } = CloudEventsWireProfile.Instance;
+
     /// <summary>The delivery count at which a failing message is rejected as <see cref="RejectReason.RetriesExhausted"/>.</summary>
     public int MaxDeliveryAttempts { get; set; } = 5;
 
@@ -227,14 +230,16 @@ public sealed class MessageConsumer : IMessageSink
         ArgumentNullException.ThrowIfNull(envelope);
 
         var started = _time.GetTimestamp();
-        if (!CloudEventsHeaders.TryRead(envelope.Headers, out var header, out var error))
+        if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
         {
             return Refuse(RejectReason.InvalidEnvelope, error, started, null);
         }
 
+        var header = received.Header;
+
         // The span starts before any check that can refuse, so a refused message is visible in the trace too.
         using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount);
-        var decoded = await _serializer.DeserializeAsync(header, envelope.Payload, ct).ConfigureAwait(false);
+        var decoded = await _serializer.DeserializeAsync(header, received.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
         {
             return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason, started, activity);
