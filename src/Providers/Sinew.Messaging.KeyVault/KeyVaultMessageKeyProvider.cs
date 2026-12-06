@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure;
+using Azure.Identity;
 using Azure.Security.KeyVault.Keys.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -39,6 +40,26 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
     private readonly ILogger? _logger;
     private readonly KeyVaultTelemetry _telemetry;
 
+    /// <summary>Creates a provider that reaches Key Vault with <c>DefaultAzureCredential</c>. Most services use <see cref="KeyVaultRegistration.UseKeyVaultKeyProvider"/> instead.</summary>
+    /// <param name="keyEncryptionKeyId">The Key Vault key without a version, <c>https://{vault}.vault.azure.net/keys/{name}</c>.</param>
+    /// <param name="wrappedKeys">The section holding <c>CurrentKeyId</c> and <c>Keys:{id}</c>.</param>
+    /// <param name="options">Provider options, or <see langword="null"/> for the defaults.</param>
+    /// <param name="timeProvider">The clock for cache lifetimes and timeouts, or <see langword="null"/> for the system clock.</param>
+    /// <param name="meterFactory">Creates the meter, or <see langword="null"/>.</param>
+    /// <param name="logger">Receives failure logs, or <see langword="null"/>.</param>
+    /// <exception cref="ArgumentException"><paramref name="keyEncryptionKeyId"/> is not an https Key Vault key URI without a version.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option is outside its bounds.</exception>
+    public KeyVaultMessageKeyProvider(
+        Uri keyEncryptionKeyId,
+        IConfiguration wrappedKeys,
+        KeyVaultKeyProviderOptions? options = null,
+        TimeProvider? timeProvider = null,
+        IMeterFactory? meterFactory = null,
+        ILogger<KeyVaultMessageKeyProvider>? logger = null)
+        : this(keyEncryptionKeyId, CredentialClients(options), wrappedKeys, options, timeProvider, meterFactory, logger)
+    {
+    }
+
     internal KeyVaultMessageKeyProvider(
         Uri keyEncryptionKeyId,
         Func<Uri, CryptographyClient> clients,
@@ -51,6 +72,7 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         ArgumentNullException.ThrowIfNull(keyEncryptionKeyId);
         ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(wrappedKeys);
+        ValidateKeyEncryptionKeyId(keyEncryptionKeyId);
         options ??= new KeyVaultKeyProviderOptions();
         options.Validate();
         _time = time ?? TimeProvider.System;
@@ -103,6 +125,19 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         }
     }
 
+    /// <summary>Checks that the current key unwraps: the setting names a wrapped key, Key Vault is reachable and the identity may unwrap it. Use it at start-up or in a health check.</summary>
+    /// <param name="ct">Cancels the check.</param>
+    /// <returns>A task that completes when the key unwrapped.</returns>
+    /// <exception cref="KeyVaultKeyProviderException">The current key is missing, unusable or could not be unwrapped.</exception>
+    public async ValueTask CheckAsync(CancellationToken ct)
+    {
+        var id = CurrentKeyId();
+        if (await GetKeyAsync(id, ct).ConfigureAwait(false) is null)
+        {
+            throw new KeyVaultKeyProviderException($"The current message key '{id}' has no wrapped key under 'Keys'.");
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask<string> GetCurrentKeyIdAsync(ContractKey contract, string? tenant, CancellationToken ct)
     {
@@ -127,6 +162,30 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         }
 
         return await Join(keyId, text).WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    internal static void ValidateKeyEncryptionKeyId(Uri keyId)
+    {
+        var segments = keyId.IsAbsoluteUri ? keyId.AbsolutePath.Trim('/').Split('/') : [];
+        if (!keyId.IsAbsoluteUri
+            || keyId.Scheme != Uri.UriSchemeHttps
+            || keyId.Query.Length > 0
+            || keyId.Fragment.Length > 0
+            || segments.Length != 2
+            || segments[0] != "keys"
+            || segments[1].Length == 0)
+        {
+            throw new ArgumentException(
+                "The Key Vault key must be https://{vault}.vault.azure.net/keys/{name} with no version, query or fragment. A version is read from each wrapped key, so a pinned version would stop rotation working.",
+                nameof(keyId));
+        }
+    }
+
+    private static Func<Uri, CryptographyClient> CredentialClients(KeyVaultKeyProviderOptions? options)
+    {
+        // One credential for every client, so tokens are cached once. DefaultAzureCredential picks managed identity in Azure.
+        var credential = new DefaultAzureCredential(new DefaultAzureCredentialOptions { ManagedIdentityClientId = options?.ManagedIdentityClientId });
+        return uri => new CryptographyClient(uri, credential);
     }
 
     private string CurrentKeyId()
