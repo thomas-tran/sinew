@@ -93,6 +93,13 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
+                // A committed row always has a sequence. Null means the sequence trigger was disabled (for example by
+                // session_replication_role = replica), and sending such a row would break ordering, so stop loudly.
+                if (reader.IsDBNull(12))
+                {
+                    throw new InvalidOperationException($"Outbox row {reader.GetGuid(0)} has no sequence. The outbox_assign_sequence trigger on the outbox table must be enabled in every session that stages messages; re-enable it and assign sequences to the rows that lack one.");
+                }
+
                 rows.Add(new ClaimedOutboxMessage(
                     new OutboxMessage
                     {
@@ -114,7 +121,7 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
             }
         }
 
-        // UPDATE ... RETURNING does not promise an order, and the relay sends in sequence order.
+        // UPDATE ... RETURNING does not promise an order, and the relay sends in sequence order, which is commit order.
         rows.Sort(static (a, b) => a.Sequence.CompareTo(b.Sequence));
         return rows;
     }
@@ -223,16 +230,16 @@ internal sealed class Sql
         Schema = schema;
         Claim = $"""
             WITH due AS (
-                SELECT sequence FROM {schema}.outbox
+                SELECT tenant, message_id FROM {schema}.outbox
                 WHERE status = 0 AND shard = @shard AND due_at <= @now
                   AND (claim_fence IS NULL OR claim_fence < @fence OR claim_until <= @now)
-                ORDER BY sequence
+                ORDER BY sequence NULLS LAST
                 LIMIT @batch
                 FOR UPDATE SKIP LOCKED)
             UPDATE {schema}.outbox o
             SET claim_owner = @owner, claim_fence = @fence, claim_until = @until
             FROM due
-            WHERE o.sequence = due.sequence
+            WHERE o.tenant = due.tenant AND o.message_id = due.message_id
             RETURNING o.message_id, o.tenant, o.message_type, o.contract_version, o.destination, o.topic, o.ordering_key,
                       o.shard, o.envelope, o.payload, o.payload_hash, o.due_at, o.sequence, o.attempts
             """;

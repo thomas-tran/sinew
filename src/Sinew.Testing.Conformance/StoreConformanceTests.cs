@@ -10,8 +10,8 @@ using Xunit;
 namespace Sinew.Testing.Conformance;
 
 /// <summary>
-/// Conformance cases for a message store (design cases CK-S01 to CK-S06, CK-S09, CK-S10, CK-S18, and cancel-before-claim
-/// from CK-S11). Derive a test class and implement <see cref="CreateStoreAsync"/>. The store must take its time from the
+/// Conformance cases for a message store (design cases CK-S01 to CK-S06, CK-S09, CK-S10, CK-S18, commit-order claims, and
+/// cancel-before-claim from CK-S11). Derive a test class and implement <see cref="CreateStoreAsync"/>. The store must take its time from the
 /// supplied <see cref="FakeTimeProvider"/>, so the kit controls lease expiry, claim expiry and due times.
 /// </summary>
 /// <remarks>
@@ -120,6 +120,74 @@ public abstract class StoreConformanceTests : IAsyncLifetime
 
         Assert.Equal(ids, claimed.Select(c => c.Message.MessageId));
         Assert.Equal(claimed.Select(c => c.Sequence).OrderBy(s => s), claimed.Select(c => c.Sequence));
+    }
+
+    /// <summary>
+    /// CK-S19: when two transactions commit in the opposite order to the one in which they staged, both rows are claimed in
+    /// commit order. Sequence order is commit order, so a consumer never sees a row whose transaction committed later first.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S19_rows_of_transactions_that_commit_out_of_staging_order_are_claimed_in_commit_order()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var first = Message(shard: 0);
+        var second = Message(shard: 0);
+        await using var stagedFirst = await Store.BeginTransactionAsync(guard.Token);
+        await using var stagedSecond = await Store.BeginTransactionAsync(guard.Token);
+        await stagedFirst.StageAsync(first, guard.Token);
+        await stagedSecond.StageAsync(second, guard.Token);
+
+        await stagedSecond.CommitAsync(guard.Token);
+        await stagedFirst.CommitAsync(guard.Token);
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+
+        Assert.Equal([second.MessageId, first.MessageId], claimed.Select(c => c.Message.MessageId));
+        Assert.True(claimed[0].Sequence < claimed[1].Sequence);
+    }
+
+    /// <summary>
+    /// CK-S19: a later claim never returns a row with a lower sequence than a row an earlier claim returned, even when the
+    /// transaction that staged first commits after the relay has already claimed the other row.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S19_sequence_never_goes_backwards_between_claims_when_an_earlier_stager_commits_late()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var first = Message(shard: 0);
+        var second = Message(shard: 0);
+        await using var stagedFirst = await Store.BeginTransactionAsync(guard.Token);
+        await using var stagedSecond = await Store.BeginTransactionAsync(guard.Token);
+        await stagedFirst.StageAsync(first, guard.Token);
+        await stagedSecond.StageAsync(second, guard.Token);
+        await stagedSecond.CommitAsync(guard.Token);
+        var firstClaim = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+
+        await stagedFirst.CommitAsync(guard.Token);
+        var secondClaim = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+
+        var sequences = firstClaim.Concat(secondClaim).Select(c => c.Sequence).ToList();
+        Assert.Equal(2, sequences.Count);
+        Assert.True(sequences[0] < sequences[1], $"Sequence went backwards between claims: {sequences[0]} then {sequences[1]}.");
+    }
+
+    /// <summary>CK-S19: a transaction that rolls back after another staged behind it does not hold back or reorder the other row.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S19_rolled_back_stager_does_not_block_rows_staged_after_it()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var kept = Message(shard: 0);
+        await using (var abandoned = await Store.BeginTransactionAsync(guard.Token))
+        {
+            await abandoned.StageAsync(Message(shard: 0), guard.Token);
+            await Commit(tx => tx.StageAsync(kept, guard.Token), guard.Token);
+        }
+
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
+
+        Assert.Equal(kept.MessageId, Assert.Single(claimed).Message.MessageId);
     }
 
     /// <summary>CK-S02: a row is not claimed before its due time.</summary>
