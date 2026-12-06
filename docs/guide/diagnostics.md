@@ -2,6 +2,10 @@
 
 Sinew moves as many mistakes as possible to build time, and makes the rest visible at startup or from the command line. This page covers the `dotnet sinew` CLI, the startup reports the host writes, and an overview of the analyzers. Use it when you want to know what a route actually does, why the host refused to start, or what is sitting in quarantine.
 
+::: warning What is built
+Only `manifest`, `manifest check` and `explain` exist in stage 2, and they take a target (an assembly, a project or a folder), not `--project`, and are invoked as `sinew`, not `dotnet sinew`. `explain` takes the full message type name and prints the pipeline stages with a one-line description each; the bindings, admission, hooks and publish lines in the sample below, and the other commands in this page, are the target design.
+:::
+
 ## Quick start
 
 ```bash

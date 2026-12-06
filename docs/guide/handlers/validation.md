@@ -40,7 +40,9 @@ Content-Type: application/problem+json
 }
 ```
 
-No registration and no `AddValidation()` call: the generator finds the attributes and the validators.
+::: warning What is built
+Attribute validation is an opt-in package in stage 2, not automatic. Add `Sinew.Validation`, mark the message with `[ValidatableType]` (namespace `Microsoft.Extensions.Validation`), call `services.AddValidation()` and `services.AddSinewAttributeValidation()`, and declare one validator per message: `public sealed class PlaceOrderValidator(AttributeValidationEngine engine) : AttributeValidator<PlaceOrder>(engine);`. Sinew finds that class like any hand-written `IValidator<TMessage>`. Without the package, hand-written `IValidator<TMessage>` classes work as before and attributes are not read. The "no registration" behaviour described below is the target, not the current state.
+:::
 
 ## How it works
 
@@ -170,21 +172,17 @@ Register FluentValidation's validators in DI as usual. The open-generic adapter 
 
 ## .NET 10 and .NET 11
 
-Attribute validation is backed by `Microsoft.Extensions.Validation`, behind an adapter, so your messages and validators look the same on both targets.
+`Sinew.Validation` is backed by `Microsoft.Extensions.Validation` (MIT, Microsoft), which it references at 10.0.x for `net10.0` and 11.0.0 for `net11.0`. Your messages and validators look the same on both targets.
 
 | | .NET 10 | .NET 11 |
 |---|---|---|
-| `Microsoft.Extensions.Validation` API used | Experimental resolver API (diagnostic ASP0029) | Stable, reshaped API |
-| Warnings in your build | None: generated code suppresses ASP0029 | None |
-| Your code | Same | Same |
-| Nested records and collections | Yes | Yes |
-| AOT | Yes (source-generated metadata) | Yes |
+| `Microsoft.Extensions.Validation` API | Experimental resolver API (diagnostic ASP0029) | Reshaped API (`IValidatableTypeInfo`, `ValidationError`) |
+| Warnings in your build | None from Sinew: the package's `buildTransitive` props suppress ASP0029 in consumer projects | None |
+| Nested records, collections, `IValidatableObject` | Yes | Yes |
 
-You do not call `AddValidation()` or add `[ValidatableType]`: the Sinew generator emits the equivalent metadata for every message type in each assembly, including messages declared in contracts packages.
+The package suppresses the single diagnostic ASP0029 in every project that references it, because a message marked `[ValidatableType]` does not compile warning-free on .NET 10 otherwise. That also hides ASP0029 for any other experimental call in those projects. Messages that are not marked fail closed: the validator throws `InvalidOperationException` naming the type, instead of letting the message through unvalidated.
 
-::: info
-Whether to keep the adapter over the experimental .NET 10 API or generate Sinew's own validators on .NET 10 is an open design decision. The public surface on this page (attributes and `IValidator<TMessage>`) is the same either way. See [target frameworks](/introduction/target-frameworks).
-:::
+You must call `AddValidation()` yourself in the project that declares the messages. Its source generator intercepts that call, so Sinew cannot make it for you. Validation-related behaviour of the package is not yet measured under Native AOT; the generated metadata is source-generated, and the sample in this repository does not use it.
 
 ## ProblemDetails mapping
 
