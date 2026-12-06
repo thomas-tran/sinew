@@ -17,13 +17,14 @@ export function defaultPages(root = docsRoot) {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => join(root, 'guide', 'handlers', name))
-  // The publishing, consumer host and EF Core store pages are written only from compiled samples; the other messaging and store pages still carry planned designs.
+  // The publishing, consumer host, EF Core store and Storage Queues pages are written only from compiled samples; the other messaging, store and transport pages still carry planned designs.
   return [
     join(root, 'introduction', 'getting-started.md'),
     ...handlers,
     join(root, 'guide', 'messaging', 'publishing-integration-events.md'),
     join(root, 'guide', 'messaging', 'consumer-host.md'),
     join(root, 'guide', 'stores', 'entity-framework-core.md'),
+    join(root, 'guide', 'transports', 'azure-storage-queues.md'),
   ]
 }
 

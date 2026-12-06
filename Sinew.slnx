@@ -14,6 +14,7 @@
     <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
     <Project Path="src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj" />
     <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureStorageQueues/Sinew.Transport.AzureStorageQueues.csproj" />
     <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -28,6 +29,7 @@
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
     <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
     <Project Path="tests/Sinew.Validation.Tests/Sinew.Validation.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureStorageQueues.Tests/Sinew.Transport.AzureStorageQueues.Tests.csproj" />
     <Project Path="tests/Sinew.Transport.InMemory.Tests/Sinew.Transport.InMemory.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
   </Folder>
@@ -38,6 +40,7 @@
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
     <Project Path="samples/OutboxShop/OutboxShop.csproj" />
+    <Project Path="samples/StorageQueuesShop/StorageQueuesShop.csproj" />
     <Project Path="samples/ShopApi/ShopApi.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">

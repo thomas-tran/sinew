@@ -146,7 +146,7 @@ public abstract class Saga<TState> where TState : SagaState, new()
 
 ## Built today for `PublishAsync` to the outbox (`Sinew.Messaging`, stage 0.1)
 
-The design shapes below are not all built. What exists: `IIntegrationEvent`, `[Message(name, Version = n)]`, `services.AddSinewMessaging(Action<SinewMessagingBuilder>)`, `SinewMessagingBuilder` (`Services`, `Shards`, `ServiceName`, `UseInMemoryStore()`, `AddContract<T>(JsonTypeInfo<T>, destination, orderingKey)`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use(IStoreTransaction)`), `UseInMemoryTransport()`, `UsePostgreSql(NpgsqlDataSource | Func<IServiceProvider, NpgsqlDataSource>, configure)`. Decisions: [ADR M1](../adr/M1-dispatcher-to-outbox.md).
+The design shapes below are not all built. What exists: `IIntegrationEvent`, `[Message(name, Version = n)]`, `services.AddSinewMessaging(Action<SinewMessagingBuilder>)`, `SinewMessagingBuilder` (`Services`, `Shards`, `ServiceName`, `UseInMemoryStore()`, `AddContract<T>(JsonTypeInfo<T>, destination, orderingKey)`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use(IStoreTransaction)`), `UseInMemoryTransport()`, `UseAzureStorageQueues(connectionString | Func<IServiceProvider, QueueClientOptions, QueueServiceClient>, configure, name)` (package `Sinew.Transport.AzureStorageQueues`, [ADR M7](../adr/M7-azure-storage-queues.md)), `UsePostgreSql(NpgsqlDataSource | Func<IServiceProvider, NpgsqlDataSource>, configure)`. Decisions: [ADR M1](../adr/M1-dispatcher-to-outbox.md).
 
 ## Configuration (code)
 
