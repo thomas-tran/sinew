@@ -14,7 +14,7 @@ namespace Sinew.Store.PostgreSql;
 public static partial class PostgreSqlSchema
 {
     /// <summary>The schema version this package writes and expects.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     /// <summary>The default schema name.</summary>
     public const string DefaultSchema = "sinew";
@@ -55,9 +55,13 @@ public static partial class PostgreSqlSchema
                 applied_at timestamptz NOT NULL
             );
 
-            -- One row per staged message. "sequence" orders rows within a shard. Rows stay after sending (status 1) until retention removes them.
+            -- Assigned by outbox_assign_sequence at commit, not at insert, so sequence order is commit order (see below).
+            CREATE SEQUENCE IF NOT EXISTS {{s}}.outbox_sequence;
+
+            -- One row per staged message. "sequence" orders rows within a shard and is NULL until the staging transaction commits.
+            -- Rows stay after sending (status 1) until retention removes them.
             CREATE TABLE IF NOT EXISTS {{s}}.outbox (
-                sequence         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                sequence         bigint      NULL,
                 message_id       uuid        NOT NULL,
                 tenant           text        NOT NULL DEFAULT '',
                 message_type     text        NOT NULL,
@@ -76,10 +80,39 @@ public static partial class PostgreSqlSchema
                 claim_until      timestamptz NULL,
                 attempts         integer     NOT NULL DEFAULT 0,
                 last_error       text        NULL,
-                CONSTRAINT outbox_message_unique UNIQUE (tenant, message_id)
+                CONSTRAINT outbox_message_unique UNIQUE (tenant, message_id),
+                CONSTRAINT outbox_sequence_unique UNIQUE (sequence)
             );
             CREATE INDEX IF NOT EXISTS outbox_ready ON {{s}}.outbox (shard, sequence) WHERE status = 0;
             CREATE INDEX IF NOT EXISTS outbox_message_id ON {{s}}.outbox (message_id);
+
+            -- Why the sequence is assigned at commit. A sequence taken at insert orders rows by when each transaction staged, but the
+            -- relay sees rows in the order the transactions commit, so a later sequence can become visible before an earlier one. The
+            -- relay would then send them out of sequence order. Taking the sequence in a deferred trigger, under a lock that lasts
+            -- until the transaction ends, makes sequence order equal commit order: the next holder of the lock draws its number only
+            -- after the previous transaction is visible, so no row can appear with a lower sequence than one already visible.
+            -- The lock is database-wide for this outbox, not per shard: two transactions that stage on two shards in opposite
+            -- order would otherwise deadlock at commit. Transactions that stage nothing never take it.
+            CREATE OR REPLACE FUNCTION {{s}}.outbox_assign_sequence() RETURNS trigger LANGUAGE plpgsql AS $fn$
+            BEGIN
+                PERFORM pg_advisory_xact_lock(1397509463, hashtext('{{s}}.outbox'));
+                UPDATE {{s}}.outbox SET sequence = nextval('{{s}}.outbox_sequence') WHERE tenant = NEW.tenant AND message_id = NEW.message_id;
+                RETURN NULL;
+            END
+            $fn$;
+
+            -- Deferred triggers of one transaction fire at commit in insertion order, so a transaction's own rows keep their staging order.
+            -- Created only when missing: CREATE OR REPLACE TRIGGER would lock the outbox against writers on every start.
+            DO $do$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'outbox_assign_sequence' AND tgrelid = '{{s}}.outbox'::regclass) THEN
+                    CREATE CONSTRAINT TRIGGER outbox_assign_sequence
+                        AFTER INSERT ON {{s}}.outbox
+                        DEFERRABLE INITIALLY DEFERRED
+                        FOR EACH ROW EXECUTE FUNCTION {{s}}.outbox_assign_sequence();
+                END IF;
+            END
+            $do$;
 
             -- One row per (tenant, consumer, message). The primary key is the dedupe check: a concurrent insert waits for the first transaction.
             CREATE TABLE IF NOT EXISTS {{s}}.inbox (
@@ -125,7 +158,7 @@ public static partial class PostgreSqlSchema
     /// <param name="time">The clock for the applied-at timestamp.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>A task.</returns>
-    /// <exception cref="InvalidOperationException">The database holds a newer schema version than this package knows.</exception>
+    /// <exception cref="InvalidOperationException">The database holds a newer schema version than this package knows, or the pre-release version 1 layout, which has no upgrade.</exception>
     public static async Task EnsureAsync(NpgsqlDataSource dataSource, string schema, TimeProvider time, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
@@ -163,6 +196,12 @@ public static partial class PostgreSqlSchema
                     if (found > CurrentVersion)
                     {
                         throw new InvalidOperationException($"The database has message store schema version {found}; this package supports up to {CurrentVersion}. Upgrade the package.");
+                    }
+
+                    if (found < CurrentVersion)
+                    {
+                        // Version 1 was a development layout (sequence assigned at insert) that no release used. There is no upgrade script for it.
+                        throw new InvalidOperationException($"The database has message store schema version {found}, a pre-release layout that this package ({CurrentVersion}) cannot upgrade. Drop the '{schema}' schema and start again.");
                     }
                 }
 

@@ -47,7 +47,7 @@ public sealed record OutboxMessage
 
 /// <summary>An outbox row claimed by a relay worker.</summary>
 /// <param name="Message">The row.</param>
-/// <param name="Sequence">The staging sequence; rows of one shard are sent in this order.</param>
+/// <param name="Sequence">The sequence the store assigned when the staging transaction committed; rows of one shard are sent in this order. Sequence order is commit order.</param>
 /// <param name="Attempts">How many sends of this row failed before.</param>
 public sealed record ClaimedOutboxMessage(OutboxMessage Message, long Sequence, int Attempts);
 
@@ -194,7 +194,10 @@ public interface IMessageStore
     /// <returns>The transaction.</returns>
     ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct);
 
-    /// <summary>Claims due rows of one shard in sequence order, adopting rows claimed under an older fence.</summary>
+    /// <summary>Claims due rows of one shard in sequence order, adopting rows claimed under an older fence. Sequence order is the order in which
+    /// the staging transactions committed, whatever order they staged in, and a row becomes claimable only once its transaction has
+    /// committed. So a claim never returns a row with a lower sequence than a row an earlier claim of the shard returned, except a row
+    /// that was not yet due then, or one released or whose claim expired.</summary>
     /// <param name="claim">The claim.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The claimed rows, in sequence order.</returns>
