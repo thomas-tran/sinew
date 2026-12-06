@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Sinew.Infrastructure;
 
 namespace Sinew.Messaging;
@@ -12,10 +13,12 @@ namespace Sinew.Messaging;
 /// stages the follow-up in the transaction that also holds the inbox record. All knowledge of how a delivery maps to a scope lives
 /// here, so the lifecycle (hooks, a mode without a store transaction) can change without touching the public surface.
 /// </summary>
-internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer)
+internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer, ILogger? logger = null)
 {
     public async ValueTask HandleAsync(object message, ConsumeContext context, CancellationToken ct)
     {
+        // Opened here, around the handlers, because this is where application code starts; the scope ends with the delivery.
+        using var logScope = MessagingLogScope.Begin(logger, context.Header, consumer);
         var scope = scopes.CreateAsyncScope();
         await using (scope.ConfigureAwait(false))
         {

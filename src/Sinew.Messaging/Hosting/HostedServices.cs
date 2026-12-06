@@ -223,7 +223,7 @@ internal static class SubscriptionConsumers
             services.GetService<ILogger<MessageConsumer>>());
 
         var routes = services.GetRequiredService<Sinew.Infrastructure.RouteTable>();
-        var delivery = new EventDelivery(services.GetRequiredService<IServiceScopeFactory>(), subscription.Consumer);
+        var delivery = new EventDelivery(services.GetRequiredService<IServiceScopeFactory>(), subscription.Consumer, services.GetService<ILoggerFactory>()?.CreateLogger<EventDelivery>());
         foreach (var entry in services.GetRequiredService<ContractRegistry>().Entries)
         {
             if (string.Equals(entry.Destination, subscription.Destination, StringComparison.Ordinal)

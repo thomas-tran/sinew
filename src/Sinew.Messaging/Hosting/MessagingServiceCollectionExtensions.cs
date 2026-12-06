@@ -90,7 +90,8 @@ public static class MessagingServiceCollectionExtensions
             sp.GetRequiredService<ITransport>(),
             wireProfiles,
             builder.Shards,
-            sp.GetRequiredService<MessagingTelemetry>()));
+            sp.GetRequiredService<MessagingTelemetry>(),
+            sp.GetService<ILoggerFactory>()?.CreateLogger<DirectSender>()));
         services.AddSingleton(sp => new DirectRoutes(sp.GetRequiredService<ContractRegistry>(), directDestinations));
         services.AddSingleton(sp => new OutboxRelay(
             sp.GetRequiredService<IMessageStore>(),
