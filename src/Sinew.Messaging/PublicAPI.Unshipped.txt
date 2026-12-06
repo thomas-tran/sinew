@@ -806,3 +806,21 @@ static Sinew.Messaging.RecurringRecord.operator ==(Sinew.Messaging.RecurringReco
 ~override Sinew.Messaging.ReceiptClaim.ToString() -> string
 ~override Sinew.Messaging.ReceiptKey.Equals(object obj) -> bool
 ~override Sinew.Messaging.ReceiptKey.ToString() -> string
+Sinew.Messaging.Missed
+Sinew.Messaging.Missed.RunOnce = 0 -> Sinew.Messaging.Missed
+Sinew.Messaging.Missed.Skip = 1 -> Sinew.Messaging.Missed
+Sinew.Messaging.RecurringOptions
+Sinew.Messaging.RecurringOptions.MaxSchedulesPerTick.get -> int
+Sinew.Messaging.RecurringOptions.MaxSchedulesPerTick.set -> void
+Sinew.Messaging.RecurringOptions.MissedThreshold.get -> System.TimeSpan
+Sinew.Messaging.RecurringOptions.MissedThreshold.set -> void
+Sinew.Messaging.RecurringOptions.RecurringOptions() -> void
+Sinew.Messaging.RecurringOptions.TickInterval.get -> System.TimeSpan
+Sinew.Messaging.RecurringOptions.TickInterval.set -> void
+Sinew.Messaging.RecurringScheduler
+Sinew.Messaging.RecurringScheduler.RunAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
+Sinew.Messaging.RecurringScheduler.SyncAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Sinew.Messaging.RecurringScheduler.TickAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Sinew.Messaging.SinewMessagingBuilder.ConfigureRecurring(System.Action<Sinew.Messaging.RecurringOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.Recurring<T>(string! name, Sinew.Messaging.RecurringSchedule! schedule, T message, Sinew.Messaging.Missed missed = Sinew.Messaging.Missed.RunOnce) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Messaging.RecurringScheduler.OccurrenceId(string! name, System.DateTimeOffset due) -> System.Guid
