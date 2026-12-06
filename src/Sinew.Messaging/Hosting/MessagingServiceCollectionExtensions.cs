@@ -36,18 +36,28 @@ public static class MessagingServiceCollectionExtensions
         RequireRegistered<ITransport>(services, "a transport: call UseInMemoryTransport(). Without one, staged messages would never leave the outbox");
 
         var contracts = builder.BuildContracts();
-        var relayOptions = builder.BuildRelayOptions();
-        var serializerOptions = new MessageSerializerOptions();
-        if (builder.ServiceName is { } serviceName)
+        if (contracts.FirstEncryptedContract is { } encrypted)
         {
-            serializerOptions.ServiceName = serviceName;
+            RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted: call UseKeyProvider(...). Without one it could not be sent or read");
         }
+
+        var relayOptions = builder.BuildRelayOptions();
+        var serviceName = builder.ServiceName;
 
         var stagerOptions = new MessageStagerOptions { Shards = builder.Shards };
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(contracts);
-        services.AddSingleton(sp => new MessageSerializer(sp.GetRequiredService<ContractRegistry>(), sp.GetRequiredService<TimeProvider>(), serializerOptions));
+        services.AddSingleton(sp =>
+        {
+            var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>() };
+            if (serviceName is not null)
+            {
+                serializerOptions.ServiceName = serviceName;
+            }
+
+            return new MessageSerializer(sp.GetRequiredService<ContractRegistry>(), sp.GetRequiredService<TimeProvider>(), serializerOptions);
+        });
         services.AddSingleton(sp => new MessageStager(sp.GetRequiredService<MessageSerializer>(), stagerOptions));
         services.AddSingleton(sp => new MessagingTelemetry(sp.GetService<IMeterFactory>()));
         services.AddSingleton(sp => new OutboxRelay(
