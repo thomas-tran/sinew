@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Sinew.Tests.Shop;
@@ -21,6 +22,28 @@ public class RegistrationTests
         Assert.Equal(3, options.MaxNestingDepth);
         Assert.Equal(PublishStrategy.Parallel, options.DefaultPublishStrategy);
         Assert.Single(services, d => d.ServiceType == typeof(SinewOptions));
+    }
+
+    [Fact]
+    public void AddSinew_applies_service_registrations_queued_by_the_options_callback_exactly_once()
+    {
+        var services = new ServiceCollection()
+            .AddSinew(o => o.ConfigureServices(s => s.AddSingleton<RegistrationMarker>()))
+            .AddSinew();
+
+        Assert.Single(services, d => d.ServiceType == typeof(RegistrationMarker));
+    }
+
+    [Fact]
+    public void AddSinew_applies_registrations_queued_by_each_call_in_order()
+    {
+        var order = new List<string>();
+
+        _ = new ServiceCollection()
+            .AddSinew(o => o.ConfigureServices(_ => order.Add("first")))
+            .AddSinew(o => o.ConfigureServices(_ => order.Add("second")));
+
+        Assert.Equal(["first", "second"], order);
     }
 
     [Fact]
@@ -49,4 +72,8 @@ public class RegistrationTests
 
         Assert.Equal(["email", "reserve-stock"], provider.GetRequiredService<CallLog>().Entries);
     }
+}
+
+internal sealed class RegistrationMarker
+{
 }

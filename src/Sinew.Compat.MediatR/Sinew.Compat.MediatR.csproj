@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <!-- The types live in the MediatR namespace so that migrated code compiles unchanged; the folder and package name stay Sinew.Compat.MediatR. -->
+    <RootNamespace>MediatR</RootNamespace>
+    <Description>MediatR-shaped interfaces (IRequest, IRequestHandler, INotification, ISender, IPipelineBehavior, ...) in the MediatR namespace, mapped onto Sinew. A migration aid: swap the package, keep the code, then move routes to native Sinew interfaces. Does not reference MediatR.</Description>
+    <!--
+      Behaviors are registered as open generics and closed by the DI container at run time, which is not trim- or AOT-safe.
+      The native Sinew types stay AOT-compatible; only this migration layer is not.
+    -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <!--
+      The names and shapes below are MediatR's, so that migrated code compiles unchanged:
+      RS0026: Send has the optional CancellationToken on two overloads, as ISender does.
+      CA1711: the delegate is called RequestHandlerDelegate.
+      CA1716: the parameter of IPipelineBehavior.Handle is called next.
+    -->
+    <NoWarn>$(NoWarn);RS0026;CA1711;CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew\Sinew.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <!-- Consumers get the pipeline attribute through buildTransitive; the file is never compiled into this assembly. -->
+  <ItemGroup>
+    <Compile Remove="buildTransitive\**" />
+    <None Include="buildTransitive\Sinew.Compat.MediatR.props" Pack="true" PackagePath="buildTransitive/Sinew.Compat.MediatR.props" />
+    <None Include="buildTransitive\ApplyMediatRPipeline.cs" Pack="true" PackagePath="buildTransitive/ApplyMediatRPipeline.cs" />
+  </ItemGroup>
+
+  <!-- This package has its own readme: it lists what is not provided. The repository readme that Packaging.props adds is replaced. -->
+  <ItemGroup>
+    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,13 @@
+<Project>
+
+  <!--
+    Applies the MediatR pipeline to every request in the project that references this package, so migrated code needs no
+    attribute of its own. The source generator reads assembly attributes from the compilation, wherever they were declared.
+    C# only, like the generator itself. MSBuildProjectExtension is used because $(Language) is not defined yet when a
+    package's props file is evaluated.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <Compile Include="$(MSBuildThisFileDirectory)ApplyMediatRPipeline.cs" Visible="false" />
+  </ItemGroup>
+
+</Project>

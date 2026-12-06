@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <!-- Like application code, not under the Sinew namespace: inside it, Unit would mean Sinew.Unit and MediatR would mean the compat namespace. -->
+    <RootNamespace>CompatTests</RootNamespace>
+    <!-- CA2016: the shop behaviors call next() without a token, as MediatR 12 code does; the pipeline passes the caller token on. -->
+    <NoWarn>$(NoWarn);CA2016</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew.Compat.MediatR\Sinew.Compat.MediatR.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Testing\Sinew.Testing.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <!-- A NuGet reference imports this file by itself; a project reference does not. -->
+  <Import Project="..\..\src\Sinew.Compat.MediatR\buildTransitive\Sinew.Compat.MediatR.props" />
+
+</Project>
