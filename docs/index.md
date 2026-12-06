@@ -6,8 +6,8 @@ hero:
     src: /sinew-mark.png
     alt: Sinew logo
   name: Sinew
-  text: Typed dispatch for .NET, with the controls your reviewers ask for
-  tagline: Replace MediatR with handlers that are compiled, access-checked and easy to test. Add a transactional outbox and sagas when you need messaging. No reflection on the hot path, Native AOT ready.
+  text: Messages in. Safe, checked results out.
+  tagline: Sinew is a .NET library for the code behind your API. You write a message and a handler. Sinew checks who is allowed to send it, runs it, and can save events so that a crash does not lose them.
   actions:
     - theme: brand
       text: Get started
@@ -16,33 +16,33 @@ hero:
       text: Why Sinew
       link: /introduction/what-is-sinew
     - theme: alt
-      text: Coming from MediatR
-      link: /introduction/from-mediatr
+      text: Compare with others
+      link: /introduction/choosing
 
 features:
   - icon: 📄
     title: Two files per feature
-    details: A message and a handler. SendAsync, PublishAsync and pipeline behaviors work the way MediatR users expect, so a new teammate reads the first feature and understands the rest.
-  - icon: ⚙️
-    title: Compiled, not reflected
-    details: A Roslyn source generator wires handlers and pipelines at build time. No assembly scanning and no runtime code generation, so startup is predictable and trimming and Native AOT work.
+    details: A message and a handler. A new teammate reads the first feature and understands the rest.
   - icon: 🔒
-    title: Access that fails closed
-    details: A message is internal until you expose it. Callers are users, services or AI agents, and a route nobody authorised cannot be reached from outside the process.
+    title: Locked unless you open it
+    details: A message can only be sent from inside your process until you say who else may send it. Users, services and AI agents are separate caller types.
   - icon: 🧾
-    title: A manifest your CI reviews
-    details: Every route, who may call it and which policy guards it is written to a file. The sinew tool compares it with the committed copy, so widening access shows up in the pull request.
+    title: A list of who can call what
+    details: Sinew writes every route and its access rule to a file. Your build compares it with the saved copy, so a pull request that widens access is flagged.
+  - icon: ⚙️
+    title: Mistakes show up at build time
+    details: A message with no handler, or with two, is a build error, not a crash in production. Wiring is generated code, so there is no scanning at startup.
   - icon: 📬
-    title: Messaging when you need it
-    details: Transactional outbox, inbox deduplication, a fenced relay and lightweight sagas, tested on PostgreSQL. Add them to one service without rewriting the others.
-  - icon: 🧭
-    title: Move off MediatR in steps
-    details: A compatibility package runs existing pipeline behaviors on Sinew while you migrate handler by handler. The migration guide lists what works and what does not.
+    title: Events that survive a crash
+    details: Events are saved in the same database transaction as your change, then sent. Duplicates are caught on the receiving side. Tested on PostgreSQL.
+  - icon: 🧪
+    title: Tests without a server
+    details: Run a handler with a fake caller and a fake clock in a few lines. Test kits for your own stores and transports are included.
 ---
 
 <div class="home-section">
 
-## Two files, one call
+## What it looks like
 
 ```csharp
 public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
@@ -57,19 +57,37 @@ services.AddSinew().AddShopModule();   // generated from the handlers in your pr
 var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
 ```
 
-The generator finds the handler, builds the pipeline for `PlaceOrder` and reports a build error if a message has no handler or two.
+Sinew finds the handler and builds the call path for `PlaceOrder`. If a message has no handler, or two, the build fails and says which.
 
 </div>
 
 <div class="home-section">
 
-## Why teams choose it
+## What other libraries do not give you
 
-| If you are | You get |
+These are things the documentation of the libraries we compared against ([Wolverine, Mediator.Net, DispatchR and others](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)) does not show. We checked that each one exists in Sinew's code.
+
+| Feature | Why it matters |
 |---|---|
-| **A CTO or engineering manager** | A written, reviewable record of who can call what, an Apache-2.0 library with no commercial dependencies, and one framework that grows from an in-process dispatcher to durable messaging. |
-| **A solution architect** | Clear delivery guarantees, an explicit failure model, and design documents that say where the code differs from the design. |
-| **A developer** | Familiar `Send` and `Publish`, build-time errors instead of runtime surprises, and a test kit that runs a handler with a fake caller in a few lines. |
+| **An access rule on every route**, with separate caller types for users, services and AI agents, and a check for "does this user own this order" | Access is enforced where the message is handled, whether it arrives over HTTP, from a queue or from code. |
+| **A route manifest that your build checks** | A change that lets more callers reach a route cannot slip through review unnoticed. |
+| **Fencing on the outbox relay** | If a relay is paused and another takes over, the old one cannot mark messages as sent. |
+| **Payload check on the receiving side** | If a message ID is reused with different content, it is rejected instead of silently dropped as a duplicate. |
+| **No memory allocated on the dispatch path**, measured | Less garbage collection under load. We measured this on one machine; the numbers are in the status page. |
+| **Test kits for your own stores and transports** | If you write an adapter for another database or broker, you can prove it behaves like the built-in ones. |
+| **Expected failures as values** (`TrySendAsync`) next to exceptions (`SendAsync`) | Validation errors and access denials become normal results, and map to HTTP problem responses. |
+
+</div>
+
+<div class="home-section">
+
+## Who it is for
+
+| If you are | What you get |
+|---|---|
+| **A CTO or engineering manager** | A written record of who can call what, an Apache-2.0 library with no commercial dependencies, and one framework that grows from in-process calls to durable messaging. |
+| **A solution architect** | Clear delivery guarantees, a written failure model, and design documents that say where the code differs from the design. |
+| **A developer** | Plain `Send` and `Publish`, build errors instead of runtime surprises, and a test kit that fits in a few lines. |
 | **Using an AI coding assistant** | An instruction file and an `llms.txt` index so the assistant uses the current API. See [Using Sinew with AI coding assistants](/guide/ai-assistants). |
 
 </div>
@@ -78,15 +96,15 @@ The generator finds the handler, builds the pipeline for `PlaceOrder` and report
 
 ## Where it stands
 
-Sinew is in preview. The table is the short version; [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) is the full list and is updated with every change.
+Sinew is in preview. This table is the short version. [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) is the full list, updated with every change.
 
 | Area | Status |
 |---|---|
 | Commands, queries, events, stream queries, behaviors, hooks | Built and tested |
 | Access control, validation, route manifest and CLI | Built and tested |
-| ASP.NET Core endpoints, MediatR compatibility package | Built, with documented gaps |
-| Outbox, inbox, relay, sagas, PostgreSQL store, in-memory transport | Built as libraries; not yet connected to `PublishAsync` |
-| Azure Service Bus, EF Core store, batching, partitioned ordering, message encryption | Planned for 1.0 |
+| ASP.NET Core endpoints | Built, with documented gaps |
+| Saving events with `PublishAsync`, relay, inbox, sagas, PostgreSQL store | Built and tested; nothing starts the relay for you yet |
+| Azure Service Bus, EF Core store, batching, ordered processing per key, message encryption | Planned for 1.0 |
 | AWS and Google Cloud adapters | Planned after the Azure stack |
 
 </div>
