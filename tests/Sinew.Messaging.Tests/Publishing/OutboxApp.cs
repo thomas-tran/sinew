@@ -48,6 +48,16 @@ internal sealed class OutboxApp : IAsyncDisposable
 
     public IDispatcher Dispatcher => Services.GetRequiredService<IDispatcher>();
 
+    /// <summary>A second scope with its own caller, over the same store: another request, possibly of another tenant.</summary>
+    public AsyncServiceScope NewScope(ICallerContext caller)
+    {
+        var scope = _provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(caller);
+        return scope;
+    }
+
+    public IMessageScheduler Scheduler => Services.GetRequiredService<IMessageScheduler>();
+
     public StoreTransactionAccessor Transactions => Services.GetRequiredService<StoreTransactionAccessor>();
 
     public OutboxRelay Relay => _provider.GetRequiredService<OutboxRelay>();

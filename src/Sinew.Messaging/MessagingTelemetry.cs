@@ -10,6 +10,8 @@ internal sealed class MessagingTelemetry
     public const string MeterName = "Sinew";
 
     private readonly Counter<long> _staged;
+    private readonly Counter<long> _scheduled;
+    private readonly Counter<long> _scheduleCancelled;
     private readonly Counter<long> _relaySent;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _duplicates;
@@ -27,6 +29,8 @@ internal sealed class MessagingTelemetry
         // Without a factory the meter lives as long as the process, like any static meter.
         var meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
         _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
+        _scheduled = meter.CreateCounter<long>("sinew.schedule.scheduled", "{message}", "Messages scheduled, per staging mode. Counted at staging, like sinew.outbox.publish.");
+        _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
@@ -42,6 +46,12 @@ internal sealed class MessagingTelemetry
 
     public void Staged(string staging) =>
         _staged.Add(1, new KeyValuePair<string, object?>("sinew.staging", staging));
+
+    public void Scheduled(string staging) =>
+        _scheduled.Add(1, new KeyValuePair<string, object?>("sinew.staging", staging));
+
+    public void ScheduleCancelled(string result) =>
+        _scheduleCancelled.Add(1, new KeyValuePair<string, object?>("sinew.result", result));
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));

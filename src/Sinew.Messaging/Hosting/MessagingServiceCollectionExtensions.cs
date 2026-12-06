@@ -58,7 +58,9 @@ public static class MessagingServiceCollectionExtensions
             sp.GetService<IMeterFactory>(),
             sp.GetService<ILogger<OutboxRelay>>()));
         services.AddScoped<StoreTransactionAccessor>();
+        services.AddScoped<ScopeTransactions>();
         services.AddScoped<IIntegrationEventPublisher, OutboxIntegrationEventPublisher>();
+        services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         return services;
     }
 
