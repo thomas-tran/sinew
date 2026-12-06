@@ -22,6 +22,11 @@ public static class MediatRCompatibilityExtensions
         var configuration = new MediatRServiceConfiguration();
         configure?.Invoke(configuration);
 
+        if (configuration.RequestedPublishStrategy is { } strategy)
+        {
+            options.DefaultPublishStrategy = strategy;
+        }
+
         options.ConfigureServices(services =>
         {
             services.TryAddScoped<IMediator, Mediator>();

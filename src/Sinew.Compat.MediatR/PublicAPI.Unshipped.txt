@@ -1,4 +1,6 @@
 #nullable enable
+MediatR.ForeachAwaitPublisher
+MediatR.ForeachAwaitPublisher.ForeachAwaitPublisher() -> void
 MediatR.IBaseRequest
 MediatR.IMediator
 MediatR.INotification
@@ -25,7 +27,11 @@ MediatR.MediatRServiceConfiguration.AddOpenBehavior(System.Type! openBehaviorTyp
 MediatR.MediatRServiceConfiguration.Lifetime.get -> Microsoft.Extensions.DependencyInjection.ServiceLifetime
 MediatR.MediatRServiceConfiguration.Lifetime.set -> void
 MediatR.MediatRServiceConfiguration.MediatRServiceConfiguration() -> void
+MediatR.MediatRServiceConfiguration.NotificationPublisherType.get -> System.Type!
+MediatR.MediatRServiceConfiguration.NotificationPublisherType.set -> void
 MediatR.RequestHandlerDelegate<TResponse>
+MediatR.TaskWhenAllPublisher
+MediatR.TaskWhenAllPublisher.TaskWhenAllPublisher() -> void
 MediatR.Unit
 MediatR.Unit.Equals(MediatR.Unit other) -> bool
 MediatR.Unit.Unit() -> void

@@ -239,3 +239,29 @@ public sealed class ReplaceTokenBehavior(TokenBox box) : IPipelineBehavior<Which
     public Task<CancellationToken> Handle(WhichToken request, RequestHandlerDelegate<CancellationToken> next, CancellationToken cancellationToken) =>
         next(box.Value);
 }
+
+/// <summary>Identifies the DI scope a handler runs in, so a test can tell whether handlers shared one.</summary>
+public sealed class ScopeMarker
+{
+    public Guid Id { get; } = Guid.NewGuid();
+}
+
+public sealed record StockLevelChanged(string Sku) : INotification;
+
+public sealed class UpdateStorefrontOnStockLevelChanged(ShopLog log, ScopeMarker scope) : INotificationHandler<StockLevelChanged>
+{
+    public Task Handle(StockLevelChanged notification, CancellationToken cancellationToken)
+    {
+        log.Add($"scope:{scope.Id}");
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class UpdateWarehouseOnStockLevelChanged(ShopLog log, ScopeMarker scope) : INotificationHandler<StockLevelChanged>
+{
+    public Task Handle(StockLevelChanged notification, CancellationToken cancellationToken)
+    {
+        log.Add($"scope:{scope.Id}");
+        return Task.CompletedTask;
+    }
+}
