@@ -14,12 +14,14 @@ Concretely, 1.0 contains:
 | Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
 | Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
 | Transport | In-memory, **Azure Service Bus** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
-| Store | In-memory, **PostgreSQL**, **SQL Server** | Cosmos DB, DynamoDB, EF Core |
+| Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB, DynamoDB, a dedicated ADO.NET SQL Server store |
 | Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
 | Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |
-| Docs | Rewritten, plain-language guides, migration guides, decision pages | Ebook and Aspire sample (follow 1.0) |
+| Docs and samples | Rewritten, plain-language guides, migration guides, decision pages, **end-to-end e-commerce sample on .NET Aspire** | Ebook (follows 1.0) |
 
-Why one broker and two stores: "production ready" needs a real broker and a store that the Microsoft-centred users the delivery order targets already run. Azure Service Bus and SQL Server follow the delivery order set on 2026-12-06. PostgreSQL is already built and tested. Everything else in the matrix is decided after 1.0 so that 1.0 is small enough to verify properly.
+Why EF Core is in 1.0: most .NET teams write their data access with EF Core, and the outbox only works if the message is saved in the same transaction as the business change. Without an EF Core integration those teams would have to leave their `DbContext` to use Sinew. It is Microsoft first-party and MIT, and one store covers SQL Server and PostgreSQL. Decision for you to confirm: the EF Core store is the SQL Server route in 1.0, so a dedicated ADO.NET SQL Server store moves after 1.0 unless benchmarks show EF Core's overhead matters on the relay path.
+
+Why one broker and the stores above: "production ready" needs a real broker and stores that the Microsoft-centred users the delivery order targets already run. Azure Service Bus and Azure SQL (through EF Core) follow the delivery order set on 2026-12-06. PostgreSQL is already built and tested. Everything else in the matrix is decided after 1.0 so that 1.0 is small enough to verify properly.
 
 ## What is built first, and why
 
@@ -34,7 +36,7 @@ Handler lifetimes and open-generic handlers touch the generator and the dispatch
 **C. Outbox ordering fix (roadmap 0.6).**
 A known defect: two transactions staging one ordering key can invert. It is small, it sits in the store layer, and the partitioning guarantee in 2.2 is false without it. Doing it before more code depends on the current behaviour is cheaper than after.
 
-After A, B and C: consumer host (0.2), then error policies and quarantine (0.3), then scheduling and idempotency (0.4, 0.5), then observability (0.7). Then batching, partitioning, encryption in that order, as the roadmap explains. Azure Service Bus and SQL Server come once the transport and store interfaces have survived the Tier 0 work, so the conformance kits are written against interfaces that have stopped moving.
+The EF Core store is built right after A, because its design question (join the application's `DbContext` transaction, or own the connection) shapes the same public API as A. After A, B and C: consumer host (0.2), then error policies and quarantine (0.3), then scheduling and idempotency (0.4, 0.5), then observability (0.7). Then batching, partitioning, encryption in that order, as the roadmap explains. Azure Service Bus comes once the transport and store interfaces have survived the Tier 0 work, so the conformance kits are written against interfaces that have stopped moving.
 
 ## Milestones
 
@@ -45,12 +47,13 @@ Each milestone ends in a tagged preview and a verification record in `stages.md`
 | M1 preview.1 | A, B, C | Sample publishes in a PostgreSQL transaction, relay sends, consumer handles; crash between commit and send loses nothing and duplicates nothing observable; ordering test passes |
 | M2 preview.2 | Consumer host, quarantine and replay, scheduling, idempotency, traces, health checks | Kill-and-restart test: a host dies mid-batch, another takes over, no message is lost; operator replays a quarantined message from the CLI |
 | M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness |
-| M4 rc.1 | Azure Service Bus transport, SQL Server store, Key Vault provider | Both pass the conformance kits; soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
-| M5 1.0 | Docs rewrite, migration guides, release gates below | Every gate below is recorded as passed |
+| M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it |
+| M4 rc.1 | Azure Service Bus transport, Key Vault provider | Transport and key provider pass their kits; soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
+| M5 1.0 | Docs rewrite, migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed |
 
 ## Release gates for 1.0
 
-A 1.0 tag requires every line below. A line that cannot be verified here is reported as unverified, and the owner decides whether to ship.
+A 1.0 tag requires every line below. The Aspire sample is part of gate 8: it builds in CI, uses only released packages, and shows each 1.0 feature (outbox, consumer, quarantine and replay, scheduling, batching, partitioning, encryption, saga, traces in the Aspire dashboard). A line that cannot be verified here is reported as unverified, and the owner decides whether to ship.
 
 1. **Public API frozen.** `PublicAPI.Unshipped.txt` moved to `Shipped` after review; package validation enabled against rc.1. Review looks for members that are more visible than intended.
 2. **Failure behaviour tested.** Crash, restart, duplicate delivery, lease loss, poison message, broker outage and store outage each have an automated test with a stated expected outcome. Where the guarantee is "at least once", the docs say so.
@@ -75,4 +78,4 @@ A 1.0 tag requires every line below. A line that cannot be verified here is repo
 
 ## What I cannot verify here
 
-Real Azure Service Bus and SQL Server behaviour needs an Azure subscription or the emulators, and a 24-hour soak needs a machine that stays on. An independent security review needs a person. Benchmarks need a quiet machine and no agents running. Each is a gate above, and each will be reported as unverified until it has been run.
+The Aspire sample runs PostgreSQL and the Service Bus emulator in containers, so it needs Docker; its end-to-end test runs in CI only if the runner supports it. Real Azure Service Bus and Azure SQL behaviour needs an Azure subscription or the emulators, and a 24-hour soak needs a machine that stays on. An independent security review needs a person. Benchmarks need a quiet machine and no agents running. Each is a gate above, and each will be reported as unverified until it has been run.
