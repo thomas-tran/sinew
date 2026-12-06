@@ -12,9 +12,11 @@ jobs:
   full-suite:
     name: Full suite on the latest SDKs
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: dotnet build Sinew.slnx -c Release

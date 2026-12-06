@@ -343,3 +343,45 @@ What the run does not show:
 - `net11.0`: the sample builds `net10.0` only. No Native AOT run on .NET 11.
 - Linux and macOS: the publish ran on win-x64 locally. The Linux run is the CI job.
 - `Sinew.Store.EntityFrameworkCore` does not claim AOT or trimming (EF Core does not support them); `Sinew.Compat.MediatR`, `Sinew.Testing` and `Sinew.Testing.Conformance` do not claim it either.
+
+### Package metadata and release readiness
+
+`Sinew.Repository.Tests` reads the project files always and the packed packages when `SINEW_PACKAGES_DIR` names a folder from `dotnet pack` (the CI `pack` job and the release `test` job set it). It publishes nothing and creates no tag.
+
+| Check | How |
+|---|---|
+| Description, licence expression `Apache-2.0`, README, icon, authors, project and repository URL on every package | `PackageMetadataTests` (project files) and `PackageContentTests` (the nuspec of each of the 13 packages) |
+| One package per packable project, one shared version, `Sinew.*` dependencies at that version | `PackageContentTests` |
+| Assembly and XML documentation for every target framework (`net10.0`, `net11.0`); `Sinew.Tool` has its tool layout | `PackageContentTests` |
+| Symbol package: a `.snupkg` next to every `.nupkg` with a portable PDB for every assembly (the PDBs are not embedded in the assemblies; `EmbedUntrackedSources` embeds generated sources). No SourceLink: the owner decided to ship 1.0 without it and keep the SHA-256 repository | `PackageContentTests`, `PackageMetadataTests` |
+| Deterministic build: `Deterministic`, and `ContinuousIntegrationBuild` in CI. The CI job packs twice, the second time after `git clean`, and compares the SHA-256 of every assembly in every package | `Packing_the_same_commit_twice_gives_identical_assemblies` |
+| Package validation on, with no baseline version until 1.0 | `Package_validation_has_no_baseline_before_1_0`; delete it when the 1.0 baseline is set |
+| Public API files (`PublicAPI.Shipped.txt`, `PublicAPI.Unshipped.txt`) in every package project; only `Sinew.Tool` opts out | `PackageMetadataTests` |
+| The `aot` tag only on packages that set `IsAotCompatible` | `PackageMetadataTests`, `PackageContentTests` (the shared tag list used to put `aot` on all 13) |
+| The `Sinew` package carries the generator, analyzers, code fixes and `buildTransitive` props; no package depends on a build or test package | `PackageContentTests` |
+| A program built from the packed packages (not project references) dispatches through the packaged generator and resolves messaging, on `net10.0` and `net11.0`, with a private package cache | `ConsumerSmokeTests` |
+
+Result (2026-12-06, Windows 11, SDK 11.0.100, 13 packages from `dotnet pack` at version `0.0.0-preview.0.52`): all pass, including the double pack with `GITHUB_ACTIONS=true` and the consumer smoke on both target frameworks. An earlier double pack differed in `Sinew.Analyzers.CodeFixes.dll` only because the first pack reused a stale non-CI build; after removing every `bin` and `obj` the packs were identical, which is why CI cleans between them.
+
+Not verified: the CI job itself (it has not run); that nuget.org accepts the 64-character commit in the `repository` element (SHA-256 repository, nothing was pushed); that `dotnet nuget push *.nupkg` also pushes the matching `.snupkg` (documented NuGet behaviour, never run here); package signing, an SBOM and a real release run.
+
+Known gaps:
+
+- Every package ships the same repository `README.md`, written for the whole project. A package README of its own (what this package is, one example, its limits) would serve nuget.org better. Not written.
+- `Sinew.Validation` sets `IsAotCompatible` and the `aot` tag, but no sample publishes it with Native AOT; the flag means the analyzers ran clean, not that a run passed. `Sinew.Abstractions` is covered by the other samples.
+- Nothing builds the packages on a machine without the repository (for example on Linux); the Linux `pack` job is the first such run.
+
+### CI workflow review
+
+| Finding | Action |
+|---|---|
+| Every external action is pinned to a full commit SHA with a version comment (10 distinct action references used 25 times, including `codeql-action` and the composite action) | Kept; `WorkflowTests` fails on a tag or branch reference. **Not verified:** that each SHA is the commit of the tag in its comment (the GitHub API rate limit stopped the check) |
+| Container images pulled by the new AOT smoke are pinned by digest | Added |
+| All workflows declare `permissions: contents: read` at the top; `security-events: write`, `pages: write`, `id-token: write` and `contents: write` are per job and each has a reason (CodeQL upload, Pages deploy, the GitHub release) | Kept; `WorkflowTests` fails on a missing top-level block or a write permission at the top |
+| `actions/checkout` kept the token in `.git/config` for later steps, including the `publish` job that holds `contents: write` | `persist-credentials: false` on all 13 checkouts |
+| No job had a timeout (six hours by default) | `timeout-minutes` on every job that runs on a runner |
+| The composite action `.github/actions/setup` was not covered by Dependabot, so its `setup-dotnet` pin would never be updated | Added to `directories` in `dependabot.yml` |
+| `dependency-review.yml` only checked severity, while `CLAUDE.md` says it fails on a disallowed licence | `deny-licenses` for the licences the project forbids. A package with no licence data (`NOASSERTION`) is still not caught, and an allow-list was not used because the npm packages of the docs site would need the full list. **Not verified:** the action ran with this input |
+| `release.yml` pushed packages without checking them | The `test` job now runs the package checks; `publish` needs it. The `nuget` environment still requires a reviewer; whether it also restricts tags to a protected pattern is a repository setting that is not in the files |
+| `pull_request_target` and `workflow_run` are not used; `ci.yml` triggers on `pull_request`, so fork code gets no secrets | Kept; guarded by `WorkflowTests` |
+| Not done: an egress-restricting runner hardening step, SBOM generation, package signing, build provenance attestation | Open, gate 9 of the 1.0 plan |
