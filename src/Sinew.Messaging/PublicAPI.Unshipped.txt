@@ -1272,3 +1272,22 @@ static Sinew.Messaging.OutboxBacklog.operator !=(Sinew.Messaging.OutboxBacklog l
 static Sinew.Messaging.OutboxBacklog.operator ==(Sinew.Messaging.OutboxBacklog left, Sinew.Messaging.OutboxBacklog right) -> bool
 ~override Sinew.Messaging.OutboxBacklog.Equals(object obj) -> bool
 ~override Sinew.Messaging.OutboxBacklog.ToString() -> string
+
+Sinew.Messaging.RetentionOptions
+Sinew.Messaging.RetentionOptions.BatchSize.get -> int
+Sinew.Messaging.RetentionOptions.BatchSize.set -> void
+Sinew.Messaging.RetentionOptions.ExpiredReceipts.get -> bool
+Sinew.Messaging.RetentionOptions.ExpiredReceipts.set -> void
+Sinew.Messaging.RetentionOptions.Inbox.get -> System.TimeSpan?
+Sinew.Messaging.RetentionOptions.Inbox.set -> void
+Sinew.Messaging.RetentionOptions.Interval.get -> System.TimeSpan
+Sinew.Messaging.RetentionOptions.Interval.set -> void
+Sinew.Messaging.RetentionOptions.MaxBatchesPerCycle.get -> int
+Sinew.Messaging.RetentionOptions.MaxBatchesPerCycle.set -> void
+Sinew.Messaging.RetentionOptions.ResolvedQuarantine.get -> System.TimeSpan?
+Sinew.Messaging.RetentionOptions.ResolvedQuarantine.set -> void
+Sinew.Messaging.RetentionOptions.RetentionOptions() -> void
+Sinew.Messaging.RetentionOptions.SentOutbox.get -> System.TimeSpan?
+Sinew.Messaging.RetentionOptions.SentOutbox.set -> void
+Sinew.Messaging.SinewMessagingBuilder.UseRetention(System.Action<Sinew.Messaging.RetentionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Messaging.RetentionOptions.MinimumInboxWindow.get -> System.TimeSpan

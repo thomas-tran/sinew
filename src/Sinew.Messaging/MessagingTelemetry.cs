@@ -31,6 +31,8 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _sagaLate;
     private readonly Counter<long> _sagaNotFound;
     private readonly Counter<long> _relayResent;
+    private readonly Counter<long> _retentionDeleted;
+    private readonly Counter<long> _retentionFailures;
     private readonly Histogram<long> _relayBatchSize;
     private readonly Histogram<double> _relaySendDuration;
     private readonly Histogram<double> _relayLatency;
@@ -61,6 +63,8 @@ internal sealed class MessagingTelemetry
         _sagaLate = meter.CreateCounter<long>("sinew.saga.late_messages", "{message}", "Messages handled on a completed saga's tombstone.");
         _sagaNotFound = meter.CreateCounter<long>("sinew.saga.not_found", "{message}", "Messages that found no saga instance, per result.");
         _relayResent = meter.CreateCounter<long>("sinew.relay.resent", "{message}", "Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted: the store does not record it.");
+        _retentionDeleted = meter.CreateCounter<long>("sinew.retention.deleted", "{row}", "Rows the retention loop deleted, per kind: outbox (sent rows), inbox, quarantine (resolved records) or receipt (expired).");
+        _retentionFailures = meter.CreateCounter<long>("sinew.retention.failures", "{failure}", "Retention runs of one kind that threw (store outage, deadlock). The next interval tries again.");
         _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
@@ -129,6 +133,12 @@ internal sealed class MessagingTelemetry
 
     public void RelayResent(long count, int shard) =>
         _relayResent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void RetentionDeleted(string kind, long rows) =>
+        _retentionDeleted.Add(rows, new KeyValuePair<string, object?>("sinew.kind", kind));
+
+    public void RetentionFailed(string kind) =>
+        _retentionFailures.Add(1, new KeyValuePair<string, object?>("sinew.kind", kind));
 
     public void RelayBatchSent(string destination, int size, double seconds)
     {

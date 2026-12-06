@@ -40,6 +40,12 @@ public static class MessagingServiceCollectionExtensions
 
         var hostOptions = builder.BuildHostOptions();
         var subscriptions = builder.Subscriptions;
+        var retention = builder.BuildRetentionOptions();
+        if (retention is not null && hostOptions is null)
+        {
+            throw new InvalidOperationException("UseRetention() needs UseHost(): the retention loop runs as a hosted service.");
+        }
+
         if (hostOptions is null && subscriptions.Count > 0)
         {
             throw new InvalidOperationException("Subscribe(...) needs UseHost(): only the consumer host starts receivers.");
@@ -126,7 +132,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {
-            AddHost(services, hostOptions, subscriptions);
+            AddHost(services, hostOptions, subscriptions, retention);
         }
 
         return services;
@@ -134,12 +140,17 @@ public static class MessagingServiceCollectionExtensions
 
     // Registration order is start order and the reverse is stop order: maintenance, relay, then receivers. On stop the receivers
     // drain first, so the follow-up messages their handlers staged are still sent by the relay's final cycle.
-    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions)
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention)
     {
         services.AddSingleton(options);
         if (options.RunMaintenance)
         {
             services.AddSingleton<IHostedService, MaintenanceHostedService>();
+            if (retention is not null)
+            {
+                services.AddSingleton(retention);
+                services.AddSingleton<IHostedService, RetentionHostedService>();
+            }
         }
 
         if (options.RunRelay)

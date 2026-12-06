@@ -19,6 +19,7 @@ public sealed class SinewMessagingBuilder
     private readonly List<Action<RelayOptions>> _relay = [];
     private readonly List<SubscriptionRegistration> _subscriptions = [];
     private MessagingHostOptions? _host;
+    private RetentionOptions? _retention;
     private readonly List<RecurringDefinition> _recurring = [];
     private readonly List<Action<IdempotencyOptions>> _idempotency = [];
     private readonly List<Action<RecurringOptions>> _recurringOptions = [];
@@ -242,6 +243,28 @@ public sealed class SinewMessagingBuilder
         _host ??= new MessagingHostOptions();
         configure?.Invoke(_host);
         return this;
+    }
+
+    /// <summary>
+    /// Deletes rows the store keeps only for a while, in the maintenance loop of the host: outbox rows already sent, inbox records
+    /// past the dedupe window, resolved quarantine records and expired idempotency receipts. Off unless called, and then only the
+    /// kinds set in <paramref name="configure"/> (expired receipts, which changes no behaviour, are on by default). Needs
+    /// <see cref="UseHost"/> and a store that implements <see cref="IRetentionStore"/>. See <see cref="RetentionOptions"/> for what each
+    /// setting risks, in particular the inbox window.
+    /// </summary>
+    /// <param name="configure">Sets which kinds are deleted, how old they must be, and the batch size and interval.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder UseRetention(Action<RetentionOptions>? configure = null)
+    {
+        _retention ??= new RetentionOptions();
+        configure?.Invoke(_retention);
+        return this;
+    }
+
+    internal RetentionOptions? BuildRetentionOptions()
+    {
+        _retention?.Validate();
+        return _retention;
     }
 
     internal ContractRegistry BuildContracts() => _contracts.Build();
