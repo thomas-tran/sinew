@@ -1,5 +1,10 @@
 # PostgreSQL store
 
+::: info Status
+Built today: the PostgreSQL message store with outbox, inbox, saga state and relay leases, polling relay only. Read [PostgreSQL message store](/guide/stores/postgresql-message-store) for what exists. The rest of this page, including `UsePostgreSql`, `IPostgreSqlUnitOfWork`, the CDC relay and row-level security, is the planned design and is not available yet.
+:::
+
+
 The PostgreSQL store keeps the outbox, inbox, receipts, saga state and quarantine in your service's PostgreSQL database and commits them in your database transaction. It is a core store: it supports both relay modes (signal + sweeper, and CDC through logical decoding), row-level security for shared tenancy, and every managed offering the architecture targets: Azure Database for PostgreSQL, Amazon RDS and Aurora PostgreSQL, Cloud SQL for PostgreSQL and AlloyDB.
 
 In the e-commerce scenario, Orders (sharded by customer), Inventory (sharded by SKU) and Catalog use it.

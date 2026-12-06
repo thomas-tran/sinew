@@ -187,6 +187,19 @@ These finer-grained instruments are emitted by individual components and are des
 | `sinew.tenancy.sources` | Gauge | Relay sources by state | [multi tenancy](/design/multi-tenancy) |
 | `sinew.uow.commit.duration` | Histogram (s) | `store` | [dispatcher and pipeline](/design/dispatcher-and-pipeline) |
 
+## Emitted by the messaging core
+
+The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` meter, created from `IMeterFactory` when one is passed to the relay, consumer or saga host. Everything else in the tables above is designed and not emitted yet. Attribute names differ from the designed tables in two places, recorded in the stage 3 assumptions: the `sinew.consumer` and `sinew.saga` tags are used where the design says `route` and `saga`.
+
+| Metric | Type | Unit | Attributes | Emitted by |
+|---|---|---|---|---|
+| `sinew.relay.sent` | Counter | {message} | `sinew.shard` | [Outbox relay](/guide/messaging/outbox-and-relay) |
+| `sinew.relay.lease.lost` | Counter | {lease} | `sinew.shard` | Outbox relay |
+| `sinew.duplicates` | Counter | {message} | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | [Consumer](/guide/messaging/consumer-and-inbox), saga runtime |
+| `sinew.consumer.handled` | Counter | {message} | `sinew.consumer`, `sinew.outcome` (`success`, `duplicate`, `retry`, `rejected`) | Consumer |
+| `sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` | Counter | {saga}, {timeout}, {conflict}, {message} | `sinew.saga` | [Sagas](/guide/messaging/lightweight-sagas) |
+| `sinew.saga.not_found` | Counter | {message} | `sinew.saga`, `result` (`retried`, `ignored`, `quarantined`) | Sagas |
+
 ## Related
 
 - [Observability](/guide/observability)
