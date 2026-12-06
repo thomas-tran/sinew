@@ -27,7 +27,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          dotnet test --solution Sinew.slnx -c Release --no-build --coverage --coverage-output-format cobertura --results-directory artifacts/test-results 2>&1 | tee test-output.log
+          # Windows runners cannot run the Linux containers (PostgreSQL, Azurite) the integration tests start, so they run on Ubuntu only.
+          # The SQL Server tests run in sqlserver.yml against the runner's SQL Server Express.
+          filter=""
+          if [ "$RUNNER_OS" = "Windows" ]; then filter='--filter-not-trait Category=Integration'; fi
+          dotnet test --solution Sinew.slnx -c Release --no-build $filter --coverage --coverage-output-format cobertura --results-directory artifacts/test-results 2>&1 | tee test-output.log
       # Job logs need a sign-in to read; annotations do not, so the first failing lines are repeated as annotations.
       - name: Report failures
         if: failure()
