@@ -73,6 +73,11 @@ function guideSidebar() {
       collapsed: false,
       items: [
         { text: 'Overview', link: '/guide/messaging/' },
+        { text: 'Envelope and contracts', link: '/guide/messaging/envelope-and-contracts' },
+        { text: 'Transports and conformance', link: '/guide/messaging/transports-and-conformance' },
+        { text: 'Outbox and relay', link: '/guide/messaging/outbox-and-relay' },
+        { text: 'Consumer and inbox', link: '/guide/messaging/consumer-and-inbox' },
+        { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
         { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },
         { text: 'Routing', link: '/guide/messaging/routing' },
         { text: 'Topics and broadcast', link: '/guide/messaging/topics-and-broadcast' },
@@ -100,6 +105,8 @@ function guideSidebar() {
       collapsed: true,
       items: [
         { text: 'Choosing a store', link: '/guide/stores/' },
+        { text: 'Store contract and in-memory', link: '/guide/stores/message-store' },
+        { text: 'PostgreSQL message store', link: '/guide/stores/postgresql-message-store' },
         { text: 'PostgreSQL', link: '/guide/stores/postgresql' },
         { text: 'SQL Server', link: '/guide/stores/sql-server' },
         { text: 'Entity Framework Core', link: '/guide/stores/entity-framework-core' },

@@ -1,5 +1,10 @@
 # Messaging
 
+::: info Status
+Built today, in the `Sinew.Messaging` package: [envelope and contracts](/guide/messaging/envelope-and-contracts), [transports and the conformance kit](/guide/messaging/transports-and-conformance) (in-memory transport only), [outbox and relay](/guide/messaging/outbox-and-relay), [consumer and inbox](/guide/messaging/consumer-and-inbox) and [lightweight sagas](/guide/messaging/lightweight-sagas). Dispatcher integration (`PublishAsync` writing to the outbox, `[Message]` routes and the other pages in this section) is the planned design and is not available yet.
+:::
+
+
 Messaging is how a service tells other services that something happened, or asks one other service to do something, without calling it directly. In Sinew you use the same `IDispatcher` and the same handler interfaces for in-process calls and for messages that cross a broker. What changes is the message type you declare and the delivery mode the framework picks for it.
 
 This page explains the three delivery modes, what `PublishAsync` and `SendAsync` do for each kind of message, and how to choose. The pages below it cover each feature in depth.

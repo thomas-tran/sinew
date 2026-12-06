@@ -51,17 +51,14 @@ internal sealed partial class CheckoutJsonContext : JsonSerializerContext
 {
 }
 
-/// <summary>
-/// The checkout saga of architecture section 7.8. Handlers guard on <see cref="CheckoutState.Stage"/> because replies from
-/// different services can arrive in any order: a payment that is authorized after the order was cancelled is voided, a timeout
-/// after confirmation is ignored, and compensation starts only once.
-/// </summary>
-public sealed class CheckoutSaga : Saga<CheckoutState>
+/// <summary>The saga definition: name, state codec, correlation, handlers, timeout and retention.</summary>
+public sealed partial class CheckoutSaga
 {
     public const string Name = "checkout";
 
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(15);
 
+    #region checkout-definition
     public static SagaDefinition<CheckoutSaga, CheckoutState> Definition() =>
         new SagaDefinition<CheckoutSaga, CheckoutState>(Name, static () => new CheckoutSaga(), CheckoutJsonContext.Default.CheckoutState)
         {
@@ -77,7 +74,17 @@ public sealed class CheckoutSaga : Saga<CheckoutState>
         .Handles<OrderShipped>(static m => m.OrderId.ToString("D"), static (saga, m) => saga.Handle(m))
         .OnTimeout(static saga => saga.OnTimeout())
         .NotFound<PaymentAuthorized>(static (m, ctx) => ctx.Send(new VoidPayment(m.OrderId)));
+    #endregion
+}
 
+/// <summary>
+/// The checkout saga of architecture section 7.8. Handlers guard on <see cref="CheckoutState.Stage"/> because replies from
+/// different services can arrive in any order: a payment that is authorized after the order was cancelled is voided, a timeout
+/// after confirmation is ignored, and compensation starts only once.
+/// </summary>
+#region checkout-saga
+public sealed partial class CheckoutSaga : Saga<CheckoutState>
+{
     public void Handle(OrderPlaced m)
     {
         if (State.Stage.Length > 0)
@@ -174,3 +181,4 @@ public sealed class CheckoutSaga : Saga<CheckoutState>
         Complete(new OrderCancelled(State.OrderId, reason));
     }
 }
+#endregion
