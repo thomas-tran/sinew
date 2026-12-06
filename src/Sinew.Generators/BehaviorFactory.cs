@@ -41,7 +41,7 @@ internal static class BehaviorFactory
     private static INamedTypeSymbol? ContractOf(INamedTypeSymbol definition) =>
         definition.AllInterfaces.FirstOrDefault(i => SymbolMatching.IsSinew(i, "IBehavior", 2) || SymbolMatching.IsSinew(i, "IStreamBehavior", 2));
 
-    private static ConstraintFact Constraint(ITypeParameterSymbol parameter, IReadOnlyList<ITypeParameterSymbol> parameters) =>
+    internal static ConstraintFact Constraint(ITypeParameterSymbol parameter, IReadOnlyList<ITypeParameterSymbol> parameters) =>
         new(
             parameter.HasReferenceTypeConstraint,
             parameter.HasValueTypeConstraint,
@@ -50,7 +50,7 @@ internal static class BehaviorFactory
 
     // Renders a constraint with {0} and {1} where the behavior's own type parameters appear, so it can be
     // compared as text against the interfaces and base types of a concrete message.
-    private static string Template(ITypeSymbol type, IReadOnlyList<ITypeParameterSymbol> parameters)
+    internal static string Template(ITypeSymbol type, IReadOnlyList<ITypeParameterSymbol> parameters)
     {
         if (type is ITypeParameterSymbol parameter)
         {

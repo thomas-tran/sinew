@@ -98,3 +98,10 @@ Sinew.MessageAttribute.MessageAttribute(string! name) -> void
 Sinew.MessageAttribute.Name.get -> string!
 Sinew.MessageAttribute.Version.get -> int
 Sinew.MessageAttribute.Version.set -> void
+Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Scoped = 0 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Singleton = 1 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Transient = 2 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetimeAttribute
+Sinew.HandlerLifetimeAttribute.HandlerLifetimeAttribute(Sinew.HandlerLifetime lifetime) -> void
+Sinew.HandlerLifetimeAttribute.Lifetime.get -> Sinew.HandlerLifetime

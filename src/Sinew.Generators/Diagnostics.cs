@@ -26,7 +26,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor UnreachableType = new(
         "SNW0003",
         "Type cannot be used by generated code",
-        "'{0}' implements a Sinew contract but is private, protected or generic, so generated code cannot create it and it is ignored. Make it public or internal and non-generic.",
+        "'{0}' implements a Sinew contract but generated code cannot use it, so it is ignored. It is private or protected, nested in a generic type, or a generic validator, authorizer or hook. Only handlers may be generic; the others must be public or internal and non-generic.",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -53,5 +53,47 @@ internal static class Diagnostics
         "Behavior '{0}' named by [Use] on '{1}' has constraints that '{1}' does not satisfy",
         Category,
         DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor SingletonWithScopedDependency = new(
+        "SNW0005",
+        "Singleton handler depends on a scoped service",
+        "'{0}' is registered as a singleton but its constructor takes '{1}', which is scoped. A singleton cannot hold a scoped service. Make '{0}' scoped or transient, or inject IServiceScopeFactory and create a scope for each call.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Only dependencies the generator can see are checked: Sinew's own scoped services and types this module registers as scoped. Other registrations are checked by the container when scope validation is on.");
+
+    public static readonly DiagnosticDescriptor LifetimeOnNonHandler = new(
+        "SNW0006",
+        "HandlerLifetime has no effect on this type",
+        "'{0}' has [HandlerLifetime] but implements no handler contract, so the attribute is ignored. Validators, authorizers, hooks and behaviors are always scoped.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor TransientDisposable = new(
+        "SNW0009",
+        "Transient handler is disposable",
+        "'{0}' is a transient handler that is disposable. The container keeps every instance until its scope ends, so a long-lived scope collects one per dispatch. Make it scoped, or move the disposable resource into a scoped or singleton service.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnsupportedOpenHandler = new(
+        "SNW0007",
+        "Generic handler cannot be closed",
+        "Generic handler '{0}' cannot be used: {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A generic handler is closed by the generator over the closed message types written in this project. See the handlers guide for what is supported.");
+
+    public static readonly DiagnosticDescriptor OpenHandlerNeverClosed = new(
+        "SNW0008",
+        "Generic handler is never used",
+        "Generic handler '{0}' is never registered: no closed message type that it can handle is written in this project. Generated code closes a generic handler over closed message types that appear in this project's source, for example Create<Product>, and the type arguments must satisfy the handler's constraints.",
+        Category,
+        DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 }

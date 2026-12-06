@@ -3,7 +3,7 @@
 Sinew's analyzers ship in the `Sinew` package and run in the IDE and in every build, on both `net10.0` and `net11.0`. They are produced by the same generator that wires dispatch, so they see exactly what the generated code will do. This page lists every rule.
 
 ::: warning Status
-Stage 1 ships three things from this page: SNW0001 and SNW0002 (reported by the generator), the SNW0001 code fix (generate a handler stub), and SNW0201 with its code fix. SNW0002 has no fix. The code uses the ID SNW0003 for a different rule (a type that implements a Sinew contract but cannot be used by generated code), so the broadcast rule below is planned. SNW0101 and SNW0102 need `[Message]` and the HTTP, transport and MCP bindings, which do not exist yet. Every other rule is planned.
+Stage 1 ships three things from this page: SNW0001 and SNW0002 (reported by the generator), the SNW0001 code fix (generate a handler stub), and SNW0201 with its code fix. SNW0002 has no fix. The code uses the ID SNW0003 for a different rule (a type that implements a Sinew contract but cannot be used by generated code), so the broadcast rule below is planned. The generator also reports SNW0004 to SNW0009, SNW0011 and SNW0012, listed under [Generator diagnostics](#generator-diagnostics-built). SNW0101 and SNW0102 need `[Message]` and the HTTP, transport and MCP bindings, which do not exist yet. Every other rule is planned.
 :::
 
 ## Summary
@@ -40,7 +40,7 @@ dotnet_diagnostic.SNW0202.severity = warning     # make the info visible in the 
 dotnet_diagnostic.SNW0601.severity = error       # require encryption for personal data
 ```
 
-SNW0101 is marked not configurable: a bound route without an access level never builds. Suppress any other rule for one location with `#pragma warning disable SNWnnnn` and a comment explaining why; suppressions are visible in code review.
+SNW0101 is marked not configurable: a bound route without an access level never builds. Suppress any other rule for one location with `#pragma warning disable SNWnnnn` and a comment explaining why; suppressions are visible in code review. This does not work for the warnings the generator reports (SNW0006, SNW0008, SNW0009): they carry a file position, not a syntax tree, so use `dotnet_diagnostic.SNWnnnn.severity` or `NoWarn`.
 
 ## Handlers
 
@@ -284,3 +284,23 @@ public sealed record PointsAwarded(Guid CustomerId, [property: PersonalData] str
 - [Diagnostics](/guide/diagnostics)
 - [Manifest and CI gate](/guide/security/manifest)
 - [Source generator design](/design/source-generator)
+
+## Generator diagnostics (built)
+
+These are reported by the source generator today, with the IDs the code uses. They are not all the IDs the analyzer catalog above reserves: SNW0003 is used here for a different rule. See [handlers](/guide/handlers/) for the rules in context.
+
+| ID | Severity | Rule |
+|---|---|---|
+| SNW0001 | Error | A command, query or stream query, including a closed generic message written in the project, has no handler |
+| SNW0002 | Error | A command, query or stream query has more than one handler |
+| SNW0003 | Error | A type that implements a Sinew contract is private or protected, nested in a generic type, or a generic validator, authorizer or hook |
+| SNW0004 | Error | A handler is for an abstract or interface message type that is never dispatched |
+| SNW0005 | Error | A singleton handler takes `IDispatcher`, `ICallerContext`, `ICallerContextAccessor`, a MediatR compatibility service, or a type this module registers as scoped |
+| SNW0006 | Warning | `[HandlerLifetime]` on a class that implements no handler interface |
+| SNW0007 | Error | A generic handler cannot be closed: bare type parameter as a command or query message, a type parameter the message does not determine, an `unmanaged` constraint, a type argument generated code cannot name, or a type parameter inside an array or tuple |
+| SNW0008 | Warning | A generic handler is never registered because no closed message it can handle is written in the project |
+| SNW0009 | Warning | A transient handler is disposable |
+| SNW0011 | Error | `[Use]` or `[assembly: ApplyBehavior]` names a type that is not an open generic behavior with two type parameters |
+| SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
+
+SNW0005, SNW0007 and SNW0008 have no code fix. The handlers guide explains [lifetime checks](/guide/handlers/#choosing-a-handler-lifetime) and [generic handlers](/guide/handlers/#generic-handlers).

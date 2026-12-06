@@ -113,7 +113,7 @@ internal static class MessageFactory
                 LocationInfo.From(a.ApplicationSyntaxReference?.GetSyntax().GetLocation())))
             .ToEquatableArray();
 
-    private static EquatableArray<string> Ancestors(INamedTypeSymbol type)
+    internal static EquatableArray<string> Ancestors(INamedTypeSymbol type)
     {
         var names = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var i in type.AllInterfaces)

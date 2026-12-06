@@ -51,10 +51,10 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Before / after / finally hooks, short-circuit | **Built**: `IBeforeHandler`, `IAfterHandler`, `IFinallyHandler`, `HookResult` (`Sinew/Behaviors.cs`) | Y (`Before`/`After`/`Finally`) | Y | - | Y (pre/post processors) | Y | |
 | After-commit hook | **Designed** (`guide/handlers/middleware.md`; no `IAfterCommit` in src) | Y | - | - | - | - | |
 | Exception handler / action in pipeline | **Designed** (error policies) | Y (failure rules) | Y (`OnException`) | - | Y | Y | |
-| Open-generic handlers | **Gap by choice**: build error SNW0003 (`Sinew.Compat.MediatR/README.md`). The migration doc says "supported"; code says otherwise: doc conflict | not supported (per `from-wolverine.md`) | - | Y (notifications) | ? | Y | |
-| Handler lifetimes configurable (singleton/scoped/transient) | **Gap**: generated module uses `TryAddScoped` only (`Sinew.Generators/EventAndModuleEmitter.cs`) | scoped per message; static handlers | - | scoped cache | Y (singleton default, transient, scoped) | transient | |
+| Open-generic handlers | **Built** for closed generic messages written in the project (`Sinew.Generators/OpenGenerics.cs`); inferred-only types and types written in another project get no route; SNW0007 and SNW0008 report the rest. Migration pages state the limits | not supported (per `from-wolverine.md`) | - | Y (notifications) | ? | Y | |
+| Handler lifetimes configurable (singleton/scoped/transient) | **Built**: `[HandlerLifetime]` per handler class; the module registers `TryAddScoped`, `TryAddSingleton` or `TryAddTransient` (`Sinew.Generators/EventAndModuleEmitter.cs`). No assembly-wide default | scoped per message; static handlers | - | scoped cache | Y (singleton default, transient, scoped) | transient | |
 | Compile-time handler discovery / source generator | **Built**: `SinewGenerator` | N: runtime codegen (Roslyn), `codegen write` for pre-gen | N | ? | Y | N | |
-| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001, SNW0002, SNW0003, SNW0004, SNW0011, SNW0012 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
+| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
 | Convention-based handlers (no interface) | **Gap by choice** (explicit interfaces) | Y | - | - | - | - | |
 | Method injection into handlers | **Gap by choice** (constructor injection) | Y | - | - | - | - | |
 | Cascading messages from return values | **Designed** (pure handler `Handled<T>`, `from-wolverine.md`) | Y | - | - | - | - | |
@@ -199,7 +199,7 @@ Ordered by importance for a decision maker.
 
 1. **Native transports for Redis, NATS, Pulsar.** Wolverine and CAP cover them. Sinew reaches NATS and Redis only through Dapr. Confidence high (grep of design docs).
 2. **MySQL, Oracle and RavenDB stores.** Wolverine lists them. SQLite, SQL Server, EF Core are designed, so the common SQL cases are covered by design.
-3. **Handler lifetime configuration** (singleton for low allocation, transient). Sinew is scoped only; Mediator offers all three. Low effort, affects the performance claim and the "per-scope cache" idea in `stages.md`.
+3. ~~**Handler lifetime configuration**~~ Built (roadmap 1.2): `[HandlerLifetime]`. Not built: an assembly-wide default, which the other libraries offer.
 4. **Custom notification publisher** and other extension points that MediatR and Mediator have. The shim rejects them.
 5. **Custom routing conventions and route sources** (Wolverine `IMessageRoutingConvention`, passthrough sources). Sinew routing is pattern-based only.
 6. **Message type forwarding / contract rename aliases.** Wire versions are designed; aliasing an old wire name to a new type was not found.

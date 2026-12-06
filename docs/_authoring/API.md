@@ -33,6 +33,7 @@ Message attributes:
 | `[RateLimit("per-user", PermitsPerSecond = 5)]` | Admission rate limit |
 | `[Timeout(Seconds = 30)]` | Handler timeout |
 | `[PublishStrategy(PublishStrategy.Sequential \| Parallel)]` | Local event publish strategy |
+| `[HandlerLifetime(HandlerLifetime.Singleton \| Scoped \| Transient)]` | Lifetime the generated module registers a handler class with; default `Scoped` |
 
 ## Handlers
 

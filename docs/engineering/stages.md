@@ -22,18 +22,18 @@ Nothing in rows 2 and 3 is built. Transports and stores are separate packages, s
 
 | Area | What exists |
 |---|---|
-| Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]` |
+| Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]`, `[HandlerLifetime]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
-| Source generator | Handler discovery, one generated route per message, module registration, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001`, `SNW0002`, `SNW0003`, `SNW0004`, `SNW0011`, `SNW0012` |
+| Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
-| Sample | `samples/GettingStarted`, published with Native AOT |
+| Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
 | Repository | CI, CodeQL, dependency review, release workflow (never run), docs site build |
 
 ### Not built in stage 1
 
 - `StreamAsync` and stream behaviors.
-- Analyzers `SNW0101`, `SNW0102`, `SNW0201` and the code fixes. Only the six generator diagnostics above exist.
+- Analyzers `SNW0101`, `SNW0102`, `SNW0201` and the code fixes. Only the eleven generator diagnostics above exist.
 - MediatR compatibility shims (`IRequest<T>`, `ISender`, `IPipelineBehavior<,>`).
 - The validation adapter over `Microsoft.Extensions.Validation`. Validation uses Sinew's own `IValidator<T>`.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.

@@ -265,3 +265,31 @@ public sealed class UpdateWarehouseOnStockLevelChanged(ShopLog log, ScopeMarker 
         return Task.CompletedTask;
     }
 }
+
+// The MediatR generic-request shape: one handler class for a family of requests. Sinew closes it over the closed request
+// types written in this project (here, in EntityRequests), so no run-time type construction is needed.
+public interface IShopEntity
+{
+    string Id { get; }
+}
+
+public sealed record Warehouse(string Id) : IShopEntity;
+
+public sealed record Supplier(string Id) : IShopEntity;
+
+public sealed record DescribeEntity<T>(string Id) : IRequest<string>
+    where T : IShopEntity;
+
+public sealed class DescribeEntityHandler<T> : IRequestHandler<DescribeEntity<T>, string>
+    where T : IShopEntity
+{
+    public Task<string> Handle(DescribeEntity<T> request, CancellationToken cancellationToken) =>
+        Task.FromResult($"{typeof(T).Name}:{request.Id}");
+}
+
+public static class EntityRequests
+{
+    public static DescribeEntity<Warehouse> ForWarehouse(string id) => new(id);
+
+    public static DescribeEntity<Supplier> ForSupplier(string id) => new(id);
+}
