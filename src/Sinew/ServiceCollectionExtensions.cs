@@ -32,6 +32,8 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<ICallerContext, CallerContextView>();
         services.TryAddScoped<NestingDepthSeed>();
         services.TryAddScoped<IDispatcher, Dispatcher>();
+        services.TryAddScoped<ILocalEventDelivery>(static sp => sp.GetRequiredService<IDispatcher>() as ILocalEventDelivery
+            ?? throw new InvalidOperationException("The registered IDispatcher cannot deliver received events to local handlers. The consumer host needs the dispatcher that AddSinew() registers."));
         return services;
     }
 

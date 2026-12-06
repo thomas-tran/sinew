@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew.Messaging</RootNamespace>
-    <Description>Durable messaging for Sinew: message envelope and serializer, transport SPI, transactional outbox and relay, idempotent consumer, store SPI with an in-memory store, lightweight sagas and scheduled messages.</Description>
+    <Description>Durable messaging for Sinew: message envelope and serializer, transport SPI, transactional outbox and relay, idempotent consumer, hosted relay and consumer services, health checks, store SPI with an in-memory store, lightweight sagas and scheduled messages.</Description>
     <IsAotCompatible>true</IsAotCompatible>
     <!-- RS0026: overloads differ by their first parameter type; an optional CancellationToken cannot make a call ambiguous. -->
     <NoWarn>$(NoWarn);RS0026</NoWarn>
@@ -18,6 +18,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" />
     <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
 
