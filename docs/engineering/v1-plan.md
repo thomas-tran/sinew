@@ -13,7 +13,7 @@ Concretely, 1.0 contains:
 | Dispatch | Everything built today, plus handler lifetimes and open-generic handlers | MediatR features outside the compatibility list in the docs |
 | Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
 | Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
-| Transport | In-memory, **Azure Service Bus**, **Azure Storage Queues** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
+| Transport | In-memory, **Azure Service Bus** (with existing-topology mode), **Azure Storage Queues**, **Azure Functions trigger adapter** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
 | Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB, DynamoDB, a dedicated ADO.NET SQL Server store |
 | Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
 | Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |
@@ -22,6 +22,16 @@ Concretely, 1.0 contains:
 Why EF Core is in 1.0: most .NET teams write their data access with EF Core, and the outbox only works if the message is saved in the same transaction as the business change. Without an EF Core integration those teams would have to leave their `DbContext` to use Sinew. It is Microsoft first-party and MIT, and one store covers SQL Server and PostgreSQL. Decision for you to confirm: the EF Core store is the SQL Server route in 1.0, so a dedicated ADO.NET SQL Server store moves after 1.0 unless benchmarks show EF Core's overhead matters on the relay path.
 
 Why one broker and the stores above: "production ready" needs a real broker and stores that the Microsoft-centred users the delivery order targets already run. Azure Service Bus and Azure SQL (through EF Core) follow the delivery order set on 2026-12-06. PostgreSQL is already built and tested. Everything else in the matrix is decided after 1.0 so that 1.0 is small enough to verify properly.
+
+## Adoption beside an existing messaging system
+
+Requirements brief SG-01 to SG-16, decided 2026-12-06: see [interop-adoption.md](interop-adoption.md) for the per-gap verdicts. Summary of what it adds to 1.0, in build order, placed before batching and partitioning because it changes public types that freeze at 1.0:
+
+1. String message ID, opaque correlation ID, business key, wire profiles (CloudEvents default, configurable plain-properties profile in a new `Sinew.Interop` package), contract key from properties, body rules (SG-01 to SG-05).
+2. Consumer lifecycle: store-less consumer, `OnSucceeded` and `OnFailed` hooks before settlement, pluggable failure policy (exponential, broker-managed, custom), settlement with description and properties (SG-08 to SG-11, merged with roadmap 0.2 and 0.3).
+3. Service Bus existing-topology mode and the Azure Functions isolated-worker trigger adapter (SG-06, SG-07), then direct publish, telemetry tags and the Entra app-only option (SG-12 to SG-14).
+
+After 1.0: blob claim-check store and `[PersonalData]` marking. Cut order if the schedule slips: Storage Queues, Aspire sample polish, direct publish.
 
 ## Why Azure Storage Queues is in 1.0
 
