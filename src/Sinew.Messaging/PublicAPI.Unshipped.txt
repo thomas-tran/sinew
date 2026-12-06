@@ -723,3 +723,21 @@ Sinew.Messaging.StoreTransactionAccessor
 Sinew.Messaging.StoreTransactionAccessor.Current.get -> Sinew.Messaging.IStoreTransaction?
 Sinew.Messaging.StoreTransactionAccessor.StoreTransactionAccessor() -> void
 Sinew.Messaging.StoreTransactionAccessor.Use(Sinew.Messaging.IStoreTransaction! transaction) -> System.IDisposable!
+Sinew.Messaging.IMessageScheduler
+Sinew.Messaging.IMessageScheduler.CancelScheduledAsync(Sinew.Messaging.ScheduledMessageId id, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IMessageScheduler.ScheduleAsync<T>(T message, System.DateTimeOffset at, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ScheduledMessageId>
+Sinew.Messaging.IMessageScheduler.ScheduleAsync<T>(T message, System.TimeSpan delay, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ScheduledMessageId>
+Sinew.Messaging.ScheduledMessageId
+Sinew.Messaging.ScheduledMessageId.ScheduledMessageId() -> void
+Sinew.Messaging.ScheduledMessageId.ScheduledMessageId(System.Guid Value) -> void
+Sinew.Messaging.ScheduledMessageId.Value.get -> System.Guid
+Sinew.Messaging.ScheduledMessageId.Value.init -> void
+static Sinew.Messaging.ScheduledMessageId.Parse(string! text) -> Sinew.Messaging.ScheduledMessageId
+static Sinew.Messaging.ScheduledMessageId.TryParse(string? text, out Sinew.Messaging.ScheduledMessageId id) -> bool
+override Sinew.Messaging.ScheduledMessageId.ToString() -> string!
+Sinew.Messaging.ScheduledMessageId.Deconstruct(out System.Guid Value) -> void
+Sinew.Messaging.ScheduledMessageId.Equals(Sinew.Messaging.ScheduledMessageId other) -> bool
+override Sinew.Messaging.ScheduledMessageId.GetHashCode() -> int
+static Sinew.Messaging.ScheduledMessageId.operator !=(Sinew.Messaging.ScheduledMessageId left, Sinew.Messaging.ScheduledMessageId right) -> bool
+static Sinew.Messaging.ScheduledMessageId.operator ==(Sinew.Messaging.ScheduledMessageId left, Sinew.Messaging.ScheduledMessageId right) -> bool
+~override Sinew.Messaging.ScheduledMessageId.Equals(object obj) -> bool
