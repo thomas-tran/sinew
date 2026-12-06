@@ -36,6 +36,41 @@ internal sealed class PostgreSqlDialect : StoreDialect
             DELETE FROM {S}.saga WHERE (tenant, saga_type, correlation_id) IN (
                 SELECT tenant, saga_type, correlation_id FROM {S}.saga WHERE status = 1 AND purge_after <= @now LIMIT @max)
             """;
+        AddQuarantine = $"""
+            INSERT INTO {S}.quarantine (quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status)
+            VALUES (@id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0)
+            ON CONFLICT (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL DO NOTHING
+            """;
+        OutboxBacklog = $"SELECT count(*), min(due_at) FROM {S}.outbox WHERE status = 0 AND due_at <= @now";
+        ListQuarantine = $"""
+            SELECT {QuarantineColumns} FROM {S}.quarantine
+            WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@status::smallint IS NULL OR status = @status)
+            ORDER BY quarantined_at, quarantine_id LIMIT @max
+            """;
+        DeleteSentOutbox = $"""
+            WITH doomed AS (
+                SELECT tenant, message_id FROM {S}.outbox
+                WHERE status = 1 AND COALESCE(sent_at, due_at) < @cutoff
+                ORDER BY COALESCE(sent_at, due_at) LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {S}.outbox o USING doomed d WHERE o.tenant = d.tenant AND o.message_id = d.message_id
+            """;
+        DeleteInbox = $"""
+            WITH doomed AS (
+                SELECT tenant, consumer, message_id FROM {S}.inbox
+                WHERE handled_at < @cutoff
+                ORDER BY handled_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {S}.inbox i USING doomed d WHERE i.tenant = d.tenant AND i.consumer = d.consumer AND i.message_id = d.message_id
+            """;
+        DeleteResolvedQuarantine = $"""
+            WITH doomed AS (
+                SELECT quarantine_id FROM {S}.quarantine
+                WHERE status <> 0 AND resolved_at < @cutoff
+                ORDER BY resolved_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {S}.quarantine q USING doomed d WHERE q.quarantine_id = d.quarantine_id
+            """;
         Claim = $"""
             WITH due AS (
                 SELECT tenant, message_id FROM {S}.outbox
@@ -62,6 +97,18 @@ internal sealed class PostgreSqlDialect : StoreDialect
     public override string AcquireLease { get; }
 
     public override string PurgeSagas { get; }
+
+    public override string AddQuarantine { get; }
+
+    public override string ListQuarantine { get; }
+
+    public override string OutboxBacklog { get; }
+
+    public override string DeleteSentOutbox { get; }
+
+    public override string DeleteInbox { get; }
+
+    public override string DeleteResolvedQuarantine { get; }
 
     public override string StampVersion { get; }
 
@@ -125,12 +172,25 @@ internal sealed class PostgreSqlDialect : StoreDialect
             claim_until      timestamptz NULL,
             attempts         integer     NOT NULL DEFAULT 0,
             last_error       text        NULL,
+            sent_at          timestamptz NULL,
             stage_ordinal    bigint      NOT NULL DEFAULT 0,
             CONSTRAINT outbox_message_unique UNIQUE (tenant, message_id),
             CONSTRAINT outbox_sequence_unique UNIQUE (sequence)
         );
         CREATE INDEX IF NOT EXISTS outbox_ready ON {{S}}.outbox (shard, sequence) WHERE status = 0;
         CREATE INDEX IF NOT EXISTS outbox_message_id ON {{S}}.outbox (message_id);
+
+        -- Added after the first layout of this schema version. A database created earlier gets the column here; the ALTER is guarded
+        -- because it takes an exclusive lock even when the column exists, and this script runs on every start.
+        DO $do$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{{Schema}}' AND table_name = 'outbox' AND column_name = 'sent_at') THEN
+                ALTER TABLE {{S}}.outbox ADD COLUMN sent_at timestamptz NULL;
+            END IF;
+        END
+        $do$;
+        -- Lets retention find the oldest sent rows. Rows sent before sent_at existed count from due_at.
+        CREATE INDEX IF NOT EXISTS outbox_sent ON {{S}}.outbox ((COALESCE(sent_at, due_at))) WHERE status = 1;
         -- Lets the trigger find the rows still waiting for a sequence without scanning the table.
         CREATE INDEX IF NOT EXISTS outbox_unsequenced ON {{S}}.outbox (stage_ordinal) WHERE sequence IS NULL;
 
@@ -179,6 +239,30 @@ internal sealed class PostgreSqlDialect : StoreDialect
             handled_at   timestamptz NOT NULL,
             PRIMARY KEY (tenant, consumer, message_id)
         );
+        -- Lets retention find records past the dedupe window.
+        CREATE INDEX IF NOT EXISTS inbox_handled ON {{S}}.inbox (handled_at);
+
+        -- Messages a consumer refused, parked until an operator replays or discards them (see the PostgreSQL store). status: 0 active,
+        -- 1 replayed, 2 discarded. The partial unique index stops a message redelivered before its settlement from being parked twice.
+        CREATE TABLE IF NOT EXISTS {{S}}.quarantine (
+            quarantine_id   text        PRIMARY KEY,
+            tenant          text        NOT NULL DEFAULT '',
+            consumer        text        NOT NULL,
+            message_id      text        NULL,
+            reason          text        NOT NULL,
+            description     text        NULL,
+            delivery_count  integer     NOT NULL,
+            envelope        bytea       NOT NULL,
+            payload         bytea       NOT NULL,
+            quarantined_at  timestamptz NOT NULL,
+            status          smallint    NOT NULL DEFAULT 0,
+            resolved_at     timestamptz NULL,
+            resolved_by     text        NULL,
+            resolution_note text        NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS quarantine_active_message ON {{S}}.quarantine (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS quarantine_listing ON {{S}}.quarantine (quarantined_at, quarantine_id);
+        CREATE INDEX IF NOT EXISTS quarantine_resolved ON {{S}}.quarantine (resolved_at) WHERE status <> 0;
 
         -- recent_message_ids is a JSON array of message IDs.
         CREATE TABLE IF NOT EXISTS {{S}}.saga (

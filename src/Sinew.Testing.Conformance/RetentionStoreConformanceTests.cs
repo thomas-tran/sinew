@@ -189,16 +189,20 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
         Assert.Equal(1, await Retention.DeleteInboxAsync(Hour, 10, guard.Token));
     }
 
-    /// <summary>A record whose transaction has not committed is not deleted and does not block a delete of the others.</summary>
+    /// <summary>
+    /// A record whose transaction has not committed is not deleted and does not block a delete of the others. The open record's key sorts
+    /// after the old one's: SQL Server holds a key-range lock for the dedupe check, which makes a delete of the key just above an open
+    /// insert wait for that transaction, and the kit does not ask a store to avoid that.
+    /// </summary>
     /// <returns>A task.</returns>
     [Fact]
     public async Task Retention_inbox_delete_skips_a_record_an_open_transaction_is_still_writing()
     {
         using var guard = new CancellationTokenSource(Guard);
-        await RecordAndCommit(Inbox("old"), guard.Token);
+        await RecordAndCommit(Inbox("a-old"), guard.Token);
         Time.Advance(TimeSpan.FromDays(1));
         await using var open = await Store.BeginTransactionAsync(guard.Token);
-        await open.RecordInboxAsync(Inbox("new"), guard.Token);
+        await open.RecordInboxAsync(Inbox("z-new"), guard.Token);
 
         var deleted = await Retention.DeleteInboxAsync(Hour, 10, guard.Token);
 

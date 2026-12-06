@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using System.Linq;
@@ -26,7 +27,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// form they need a database transaction that the application has already begun.
 /// </summary>
 /// <typeparam name="TContext">The application's context type.</typeparam>
-public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
+public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuarantineTransaction
     where TContext : DbContext
 {
     private readonly StoreDialect _dialect;
@@ -251,6 +252,128 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
                     $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
             }
         }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AddQuarantineAsync(QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+
+        // The statement inserts nothing instead of raising a unique violation when an active record exists for the message, which keeps
+        // the transaction usable. The unique index is the guard against two transactions adding the same message at once.
+        var command = Db.Command(connection, transaction, _dialect.AddQuarantine)
+            .With("id", DbType.String, entry.QuarantineId)
+            .With("tenant", DbType.String, entry.Tenant ?? string.Empty)
+            .With("consumer", DbType.String, entry.Consumer)
+            .With("message_id", DbType.String, entry.MessageId)
+            .With("reason", DbType.String, entry.Reason)
+            .With("description", DbType.String, entry.Description)
+            .With("delivery_count", DbType.Int32, entry.DeliveryCount)
+            .With("envelope", DbType.Binary, entry.Envelope)
+            .With("payload", DbType.Binary, entry.Payload)
+            .WithTime("now", _time.GetUtcNow());
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<QuarantineRecord>> ListQuarantineAsync(QuarantineQuery query, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        EnsureOpen();
+        ArgumentOutOfRangeException.ThrowIfLessThan(query.MaxRecords, 1, nameof(query));
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.ListQuarantine)
+            .With("consumer", DbType.String, query.Consumer)
+            .With("reason", DbType.String, query.Reason)
+            .With("status", DbType.Int16, query.Status is { } status ? (short)status : null)
+            .With("max", DbType.Int32, query.MaxRecords);
+        await using (command.ConfigureAwait(false))
+        {
+            var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                var records = new List<QuarantineRecord>();
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    records.Add(ReadQuarantine(reader));
+                }
+
+                return records;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<QuarantineRecord?> GetQuarantineAsync(string quarantineId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.GetQuarantine).With("id", DbType.String, quarantineId);
+        await using (command.ConfigureAwait(false))
+        {
+            var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                return await reader.ReadAsync(ct).ConfigureAwait(false) ? ReadQuarantine(reader) : null;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, string resolvedBy, string? note, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+        ArgumentException.ThrowIfNullOrEmpty(resolvedBy);
+        if (status == QuarantineStatus.Active)
+        {
+            throw new ArgumentException("A quarantine record is resolved as Replayed or Discarded, never back to Active.", nameof(status));
+        }
+
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+
+        // A concurrent resolve holds the row lock; this statement waits, then finds the status changed and updates nothing.
+        var command = Db.Command(connection, transaction, _dialect.ResolveQuarantine)
+            .With("id", DbType.String, quarantineId)
+            .With("status", DbType.Int16, (short)status)
+            .WithTime("now", _time.GetUtcNow())
+            .With("by", DbType.String, resolvedBy)
+            .With("note", DbType.String, note);
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+        }
+    }
+
+    // The column order is StoreDialect.QuarantineColumns.
+    private static QuarantineRecord ReadQuarantine(DbDataReader reader)
+    {
+        var tenant = reader.GetString(1);
+        var entry = new QuarantineEntry
+        {
+            QuarantineId = reader.GetString(0),
+            Tenant = tenant.Length == 0 ? null : tenant,
+            Consumer = reader.GetString(2),
+            MessageId = reader.IsDBNull(3) ? null : reader.GetString(3),
+            Reason = reader.GetString(4),
+            Description = reader.IsDBNull(5) ? null : reader.GetString(5),
+            DeliveryCount = reader.GetInt32(6),
+            Envelope = reader.GetFieldValue<byte[]>(7),
+            Payload = reader.GetFieldValue<byte[]>(8),
+        };
+        return new QuarantineRecord(
+            entry,
+            reader.GetFieldValue<DateTimeOffset>(9),
+            (QuarantineStatus)reader.GetInt16(10),
+            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12),
+            reader.IsDBNull(13) ? null : reader.GetString(13));
     }
 
     /// <inheritdoc />

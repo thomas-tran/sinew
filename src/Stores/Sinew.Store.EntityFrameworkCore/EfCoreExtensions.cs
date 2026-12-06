@@ -9,7 +9,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 public static class SinewModelBuilderExtensions
 {
     /// <summary>
-    /// Maps the outbox, inbox, saga and lease tables into the model, so the application's own <see cref="DbContext"/> can save
+    /// Maps the outbox, inbox, quarantine, saga and lease tables into the model, so the application's own <see cref="DbContext"/> can save
     /// staged messages in the same <c>SaveChanges</c> as its business changes. Call it from <c>OnModelCreating</c>.
     /// </summary>
     /// <remarks>
@@ -50,6 +50,7 @@ public static class SinewModelBuilderExtensions
             e.Property(x => x.ClaimUntil).HasColumnName("claim_until");
             e.Property(x => x.Attempts).HasColumnName("attempts");
             e.Property(x => x.LastError).HasColumnName("last_error");
+            e.Property(x => x.SentAt).HasColumnName("sent_at");
             e.Property(x => x.StageOrdinal).HasColumnName("stage_ordinal");
         });
 
@@ -62,6 +63,27 @@ public static class SinewModelBuilderExtensions
             e.Property(x => x.MessageId).HasColumnName("message_id");
             e.Property(x => x.PayloadHash).HasColumnName("payload_hash");
             e.Property(x => x.HandledAt).HasColumnName("handled_at");
+        });
+
+        modelBuilder.Entity<QuarantineRow>(e =>
+        {
+            Table(e, "quarantine", schema);
+            e.HasKey(x => x.QuarantineId);
+            e.Property(x => x.QuarantineId).HasColumnName("quarantine_id");
+            ExactKey(e.Property(x => x.QuarantineId));
+            e.Property(x => x.Tenant).HasColumnName("tenant");
+            e.Property(x => x.Consumer).HasColumnName("consumer");
+            e.Property(x => x.MessageId).HasColumnName("message_id");
+            e.Property(x => x.Reason).HasColumnName("reason");
+            e.Property(x => x.Description).HasColumnName("description");
+            e.Property(x => x.DeliveryCount).HasColumnName("delivery_count");
+            e.Property(x => x.Envelope).HasColumnName("envelope");
+            e.Property(x => x.Payload).HasColumnName("payload");
+            e.Property(x => x.QuarantinedAt).HasColumnName("quarantined_at");
+            e.Property(x => x.Status).HasColumnName("status");
+            e.Property(x => x.ResolvedAt).HasColumnName("resolved_at");
+            e.Property(x => x.ResolvedBy).HasColumnName("resolved_by");
+            e.Property(x => x.ResolutionNote).HasColumnName("resolution_note");
         });
 
         modelBuilder.Entity<SagaRow>(e =>

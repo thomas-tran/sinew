@@ -44,6 +44,8 @@ internal abstract partial class StoreDialect
                 timeout_id = @timeout_id, timeout_generation = @timeout_generation, completed_at = @completed_at, purge_after = @purge_after
             WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id AND version = @expected
             """;
+        GetQuarantine = $"SELECT {QuarantineColumns} FROM {S}.quarantine WHERE quarantine_id = @id";
+        ResolveQuarantine = $"UPDATE {S}.quarantine SET status = @status, resolved_at = @now, resolved_by = @by, resolution_note = @note WHERE quarantine_id = @id AND status = 0";
         RenewLease = $"UPDATE {S}.lease SET expires_at = @expires WHERE resource = @resource AND owner = @owner AND fence = @fence AND expires_at > @now";
         ReleaseLease = $"UPDATE {S}.lease SET expires_at = @now WHERE resource = @resource AND owner = @owner AND fence = @fence";
     }
@@ -71,6 +73,12 @@ internal abstract partial class StoreDialect
 
     public string UpdateSaga { get; }
 
+    public string GetQuarantine { get; }
+
+    public string ResolveQuarantine { get; }
+
+    public const string QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at, resolved_by, resolution_note";
+
     public string RenewLease { get; }
 
     public string ReleaseLease { get; }
@@ -82,6 +90,22 @@ internal abstract partial class StoreDialect
     public abstract string AcquireLease { get; }
 
     public abstract string PurgeSagas { get; }
+
+    public abstract string AddQuarantine { get; }
+
+    /// <summary>Counts the unsent due rows and finds the earliest due time, ignoring rows an open transaction is still writing. Parameter: now.</summary>
+    public abstract string OutboxBacklog { get; }
+
+    /// <summary>Lists quarantine records, oldest first. Parameters: consumer, reason, status (each may be null) and max.</summary>
+    public abstract string ListQuarantine { get; }
+
+    // Retention. Each statement deletes at most @max rows older than @cutoff and skips rows another statement has locked, so two
+    // instances take different rows instead of waiting for each other or counting a row twice.
+    public abstract string DeleteSentOutbox { get; }
+
+    public abstract string DeleteInbox { get; }
+
+    public abstract string DeleteResolvedQuarantine { get; }
 
     /// <summary>Records the schema version when none is recorded yet.</summary>
     public abstract string StampVersion { get; }
@@ -125,7 +149,7 @@ internal abstract partial class StoreDialect
 
     /// <summary>The statement that marks rows sent, for <paramref name="count"/> ids.</summary>
     public string MarkSent(int count) =>
-        $"UPDATE {S}.outbox SET status = 1, claim_until = NULL WHERE message_id IN ({IdList(count)}) AND claim_fence = @fence AND status = 0";
+        $"UPDATE {S}.outbox SET status = 1, claim_until = NULL, sent_at = @sent WHERE message_id IN ({IdList(count)}) AND claim_fence = @fence AND status = 0";
 
     /// <summary>The statement that releases claimed rows and counts the failed attempt, for <paramref name="count"/> ids.</summary>
     public string Release(int count) =>

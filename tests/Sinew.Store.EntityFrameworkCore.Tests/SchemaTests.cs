@@ -56,6 +56,7 @@ public abstract class SchemaTests(ITestDatabase database)
         // A column that the script lacks or names differently makes the SELECT fail, so the model cannot drift from the DDL unnoticed.
         Assert.Empty(await db.Set<OutboxRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<InboxRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
+        Assert.Empty(await db.Set<QuarantineRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<SagaRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<LeaseRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
     }
