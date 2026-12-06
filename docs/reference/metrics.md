@@ -83,6 +83,8 @@ Histogram buckets: 0.00001, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1
 | `sinew.consumer.lag.age` | Gauge | s | `messaging.system`, `messaging.destination.name`, `messaging.consumer.group.name` | Age of the oldest unprocessed message (where the broker exposes enqueue time) |
 | `sinew.consumer.retries` | Counter | {attempt} | `route`, `sinew.error_action` (`retry_inline`, `retry_with_cooldown`, `schedule`) | Retries by error action |
 | `sinew.consumer.lease.lost` | Counter | {lease} | `route`, `messaging.system` | Message locks or partition assignments lost mid-handler |
+
+The Azure Storage Queues adapter emits `sinew.consumer.lease.lost` itself, with `messaging.system` = `azure_storage_queues` and `messaging.destination.name` (the queue), when a message lease cannot be renewed. It does not set `route`.
 | `sinew.listener.state` | Gauge | 1 | `sinew.listener` | 0 running, 1 paused, 2 circuit open, 3 stopped |
 | `sinew.tenant.throttled` | Counter | {message} | `tenant`, `reason` (`quota`, `fairness`) | Messages delayed by tenant quotas or fair queueing |
 

@@ -217,3 +217,21 @@ The reasoning and the options are in [ADR M4](../adr/M4-efcore-store.md). Where 
 - **Package versions.** `Microsoft.EntityFrameworkCore.*` 10.0.15 (net10.0) and 11.0.0 (net11.0), `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 and 11.0.0, `Testcontainers.MsSql` 4.17.0 (test only), all MIT, Apache-2.0 or PostgreSQL licence. The 11.0 packages are the versions available for the net11.0 target at the time of writing.
 - **SQL Server tests need a source.** `SINEW_TEST_SQLSERVER` (a server you run) or `SINEW_ACCEPT_MSSQL_EULA=Y` (container; accepts the licence terms for the person who sets it). Otherwise they skip with a message. Verified on LocalDB only; the container path was not run.
 - **Not verified:** the SQL Server container image, editions other than LocalDB, Azure SQL, availability groups and standbys, throughput on either provider, `TransactionScope` and raw `DbTransaction` commits on SQL Server, PostgreSQL other than 17.6.
+
+## Implementation, Azure Storage Queues transport (decisions taken while building; review against the design)
+
+The reasoning and the options are in [ADR M7](../adr/M7-azure-storage-queues.md). The decisions that differ from the design text or that the design left open:
+
+- **One binary frame, Base64 by the client.** The largest message is 49152 bytes of headers and payload, which is what `Capabilities.MaxMessageBytes` declares. The design's size row says 64 KB; that is the Base64 text. The claim-check threshold must leave room for headers.
+- **Reject deletes.** Storage Queues has no dead-letter queue and no poison queue was invented. Until the quarantine store (0.3) exists, a rejected message's content is gone from the broker. The design says the framework records the rejection; today that is a log line and a counter.
+- **Messages never expire in the queue.** The service default of 7 days is switched off. The envelope's own expiry is enforced by the consumer.
+- **A message that is not a Sinew frame is hidden for an hour, not deleted.** A new option, `UndecodableMessageDelay`.
+- **Ordering keys are carried, not enforced.** Only descriptors with `Ordered` set are refused. The relay never sets `Ordered`, and the contract registration sets keys on messages, so a keyed contract is not refused today. The consumer host must mark such routes ordered.
+- **`RouteDescriptor.Shards` above 1 is accepted** because the relay sets it to the outbox shard count on every route.
+- **A too-distant delivery time fails at send, not at startup**, because it is data. The adapter declares `MaxDelay` for the host to check.
+- **Queue names are validated, never rewritten**, with an optional prefix and an explicit map.
+- **The public constructor takes a client factory**, not a `QueueServiceClient`, because the adapter must set Base64 message encoding on the client options and cannot inspect a finished client.
+- **The adapter emits `sinew.consumer.lease.lost` itself**, without the `route` tag, because it is the only place that knows the lease was lost. The consumer host may add the tag later.
+- **A send is one request per message.** Throughput not measured.
+- **Test image flags.** Azurite runs with `--skipApiVersionCheck` because the SDK's service version is newer than the emulator's.
+- **Not verified:** any real storage account (limits, throttling, error codes), Entra ID, throughput, cost, Native AOT and trimming of `Azure.Storage.Queues`.
