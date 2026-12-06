@@ -29,6 +29,9 @@ internal sealed class FakeVault
     /// <summary>When set, a wrap or unwrap waits for it, so a test can hold calls open.</summary>
     public Task? Gate { get; set; }
 
+    /// <summary>When set, a wrap reports the key without a version, as a misbehaving service or proxy might.</summary>
+    public bool OmitVersionInWrapResult { get; set; }
+
     public int WrapCalls { get; private set; }
 
     public int UnwrapCalls { get; private set; }
@@ -79,7 +82,7 @@ internal sealed class FakeVault
         var version = pinned ?? _latest;
         RequireUsable(version);
         LastPlaintext = (byte[])key.Clone();
-        return CryptographyModelFactory.WrapResult($"{KekUri}/{version}", Seal(_versions[version], key), algorithm);
+        return CryptographyModelFactory.WrapResult(OmitVersionInWrapResult ? KekUri.ToString() : $"{KekUri}/{version}", Seal(_versions[version], key), algorithm);
     }
 
     private async Task<UnwrapResult> UnwrapAsync(string? pinned, KeyWrapAlgorithm algorithm, byte[] wrapped, CancellationToken ct)
