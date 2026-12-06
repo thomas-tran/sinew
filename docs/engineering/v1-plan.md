@@ -49,7 +49,7 @@ Each milestone ends in a tagged preview and a verification record in `stages.md`
 | M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness |
 | M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it |
 | M4 rc.1 | Azure Service Bus transport, Key Vault provider | Transport and key provider pass their kits; soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
-| M5 1.0 | Docs rewrite, migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed |
+| M5 1.0 | Docs rewrite and cleanup (run once the feature set is stable, so they are not redone), migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed |
 
 ## Release gates for 1.0
 
