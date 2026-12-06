@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Sinew.Messaging.Tests;
+
+public class OutboxRelayTests
+{
+    private static OrderPlaced Order(Guid? id = null) => new(id ?? Guid.NewGuid(), "SKU-1", 1);
+
+    [Fact]
+    public async Task RunOnce_sends_committed_rows_with_the_stored_bytes_and_headers()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var staged = Shop(shop, out var serialized);
+        var id = await shop.StageAsync(staged);
+
+        var result = await shop.CreateRelay().RunOnceAsync(TestContext.Current.CancellationToken);
+
+        var delivered = await sink.NextAsync();
+        Assert.Equal(1, result.Sent);
+        Assert.Equal(id, CollectingSink.IdOf(delivered));
+        Assert.True(CloudEventsHeaders.TryRead(delivered.Headers, out var header, out var error), error);
+        Assert.Equal(id, header.Id);
+        Assert.Equal(Contracts.OrderPlacedName, header.Contract.Name);
+        Assert.Equal(serialized.Payload.Length, delivered.Payload.Length);
+        Assert.Equal(1, shop.Measure.Sum("sinew.relay.sent"));
+    }
+
+    [Fact]
+    public async Task RunOnce_sends_a_sent_row_only_once()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        await shop.StageAsync(Order());
+        var relay = shop.CreateRelay();
+
+        await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var second = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        Assert.Equal(0, second.Sent);
+        Assert.Single(sink.Deliveries);
+    }
+
+    [Fact]
+    public async Task RunOnce_does_not_send_rows_of_a_rolled_back_transaction()
+    {
+        await using var shop = new ShopHarness();
+        await using (var tx = await shop.Store.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await shop.Stager.StageAsync(tx, Order(), null, TestContext.Current.CancellationToken);
+        }
+
+        var result = await shop.CreateRelay().RunOnceAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, result.Sent);
+    }
+
+    [Fact]
+    public async Task RunOnce_does_not_send_a_row_before_it_is_due()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var id = await shop.StageAsync(Order(), new StageOptions { DeliverAt = shop.Time.GetUtcNow().AddMinutes(5) });
+        var relay = shop.CreateRelay();
+
+        var early = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromMinutes(5));
+        var due = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var delivered = await sink.NextAsync();
+
+        Assert.Equal(0, early.Sent);
+        Assert.Equal(1, due.Sent);
+        Assert.Equal(id, CollectingSink.IdOf(delivered));
+    }
+
+    [Fact]
+    public async Task RunOnce_when_the_transport_throws_releases_the_rows_and_backs_off_then_resends_the_same_id()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var id = await shop.StageAsync(Order());
+        var failures = 2;
+        shop.Transport.BeforeSend = _ => failures-- > 0 ? new InvalidOperationException("broker unavailable") : null;
+        var relay = shop.CreateRelay(configure: o =>
+        {
+            o.BackoffInitial = TimeSpan.FromSeconds(1);
+            o.BackoffMax = TimeSpan.FromSeconds(8);
+            o.Jitter = () => 1.0;
+        });
+
+        var first = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var gated = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromSeconds(1));
+        var second = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var stillGated = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromSeconds(2));
+        var third = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var delivered = await sink.NextAsync();
+
+        Assert.Equal(1, first.Released);
+        Assert.Equal(0, gated.Released + gated.Sent);
+        Assert.Equal(1, second.Released);
+        Assert.Equal(0, stillGated.Released + stillGated.Sent);
+        Assert.Equal(1, third.Sent);
+        Assert.Equal(id, CollectingSink.IdOf(delivered));
+        Assert.Single(sink.Deliveries);
+    }
+
+    [Fact]
+    public async Task RunOnce_after_a_successful_send_resets_the_backoff()
+    {
+        await using var shop = new ShopHarness();
+        await shop.ListenAsync("orders");
+        await shop.StageAsync(Order());
+        var fail = true;
+        shop.Transport.BeforeSend = _ => fail ? new InvalidOperationException("down") : null;
+        var relay = shop.CreateRelay(configure: o =>
+        {
+            o.BackoffInitial = TimeSpan.FromSeconds(1);
+            o.Jitter = () => 1.0;
+        });
+        await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        fail = false;
+        shop.Time.Advance(TimeSpan.FromSeconds(1));
+        await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await shop.StageAsync(Order());
+        fail = true;
+
+        var failedAgain = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromSeconds(1));
+        fail = false;
+        var resumed = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, failedAgain.Released);
+        Assert.Equal(1, resumed.Sent);
+    }
+
+    [Fact]
+    public async Task RunOnce_on_a_partial_batch_failure_marks_accepted_rows_and_keeps_per_key_order()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var keyA1 = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "A" });
+        var keyB = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "B" });
+        var keyA2 = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "A" });
+        var rejectFirst = true;
+        shop.Transport.BeforeSend = batch =>
+        {
+            if (!rejectFirst)
+            {
+                return null;
+            }
+
+            rejectFirst = false;
+            return new SendBatchException([0], new InvalidOperationException("partition unavailable"));
+        };
+        var relay = shop.CreateRelay(configure: o => o.Jitter = () => 0.0);
+
+        var first = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        var delivered = await sink.NextAsync();
+        await sink.NextAsync();
+
+        Assert.Equal(0, first.Sent);
+        Assert.Equal(3, second.Sent);
+        Assert.Equal(3, sink.Ids.Count);
+        Assert.Equal(new[] { keyA1, keyB, keyA2 }.Order(), sink.Ids.Order());
+        Assert.True(sink.Ids.ToList().IndexOf(keyA1) < sink.Ids.ToList().IndexOf(keyA2));
+        Assert.NotEqual(Guid.Empty, CollectingSink.IdOf(delivered));
+    }
+
+    [Fact]
+    public async Task RunOnce_when_the_relay_crashes_after_sending_a_new_owner_resends_the_same_message_id_after_the_lease_expires()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var id = await shop.StageAsync(Order());
+        var crashing = shop.CreateRelay("relay-a", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        shop.Store.CrashOnNextMark = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await crashing.RunOnceAsync(TestContext.Current.CancellationToken));
+        await sink.NextAsync();
+        var survivor = shop.CreateRelay("relay-b", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        var whileLeased = await survivor.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromSeconds(31));
+        var afterExpiry = await survivor.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        Assert.Equal(0, whileLeased.Sent);
+        Assert.Equal(1, afterExpiry.Sent);
+        Assert.Equal(new[] { id, id }, sink.Ids);
+    }
+
+    [Fact]
+    public async Task RunOnce_by_two_relays_at_once_sends_each_message_exactly_once()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var ids = new List<Guid>();
+        for (var i = 0; i < 60; i++)
+        {
+            ids.Add(await shop.StageAsync(Order()));
+        }
+
+        var relays = new[] { shop.CreateRelay("relay-a", o => o.BatchSize = 7), shop.CreateRelay("relay-b", o => o.BatchSize = 7) };
+        var sent = 0;
+        await Task.WhenAll(relays.Select(relay => Task.Run(async () =>
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                var result = await relay.RunOnceAsync(CancellationToken.None);
+                Interlocked.Add(ref sent, result.Sent);
+            }
+        }, TestContext.Current.CancellationToken)));
+        await sink.NextAsync(60);
+
+        Assert.Equal(60, sent);
+        Assert.Equal(ids.Order(), sink.Ids.Order());
+        Assert.Equal(60, sink.Ids.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task RunOnce_when_the_lease_is_lost_between_send_and_mark_counts_it_and_the_new_owner_wins()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var id = await shop.StageAsync(Order());
+        var slow = shop.CreateRelay("relay-a", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        var takeover = shop.CreateRelay("relay-b", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        var injected = false;
+        shop.Transport.AfterSend = async _ =>
+        {
+            if (injected)
+            {
+                return;
+            }
+
+            injected = true;
+            shop.Time.Advance(TimeSpan.FromSeconds(31));
+            await takeover.RunOnceAsync(CancellationToken.None);
+        };
+
+        var result = await slow.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync(2);
+
+        Assert.Equal(1, result.LeasesLost);
+        Assert.Equal(0, result.Sent);
+        Assert.Equal(new[] { id, id }, sink.Ids);
+        Assert.Equal(1, shop.Measure.Sum("sinew.relay.lease.lost"));
+    }
+
+    [Fact]
+    public async Task RunOnce_sends_every_shard_and_keeps_per_key_order()
+    {
+        await using var shop = new ShopHarness(shards: 4);
+        var sink = await shop.ListenAsync("orders");
+        var expected = new List<Guid>();
+        for (var i = 0; i < 40; i++)
+        {
+            expected.Add(await shop.StageAsync(Order(), new StageOptions { OrderingKey = "key-" + (i % 5) }));
+        }
+
+        var result = await shop.CreateRelay().RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync(40);
+
+        Assert.Equal(40, result.Sent);
+        for (var key = 0; key < 5; key++)
+        {
+            var staged = expected.Where((_, i) => i % 5 == key).ToList();
+            var received = sink.Ids.Where(staged.Contains).ToList();
+            Assert.Equal(staged, received);
+        }
+    }
+
+    [Fact]
+    public async Task RunOnce_when_already_cancelled_throws_and_claims_nothing()
+    {
+        await using var shop = new ShopHarness();
+        await shop.StageAsync(Order());
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await shop.CreateRelay().RunOnceAsync(cancelled.Token));
+
+        var later = await shop.CreateRelay("relay-b").RunOnceAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, later.Sent);
+    }
+
+    [Fact]
+    public async Task RunOnce_when_cancelled_during_the_send_releases_the_claimed_rows()
+    {
+        await using var shop = new ShopHarness();
+        await shop.StageAsync(Order());
+        using var cancel = new CancellationTokenSource();
+        shop.Transport.BeforeSend = _ =>
+        {
+            cancel.Cancel();
+            return new OperationCanceledException(cancel.Token);
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await shop.CreateRelay().RunOnceAsync(cancel.Token));
+
+        shop.Transport.BeforeSend = null;
+        var next = await shop.CreateRelay("relay-a").RunOnceAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, next.Sent);
+    }
+
+    [Fact]
+    public async Task RunAsync_polls_until_cancelled_and_sends_rows_staged_while_running()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        using var stop = new CancellationTokenSource();
+        var relay = shop.CreateRelay(configure: o =>
+        {
+            o.ActivePollInterval = TimeSpan.FromMilliseconds(50);
+            o.IdlePollInterval = TimeSpan.FromSeconds(1);
+        });
+        var running = relay.RunAsync(stop.Token);
+
+        await shop.StageAsync(Order());
+        var next = sink.NextAsync();
+        while (!next.IsCompleted)
+        {
+            // The loop waits on the fake clock, so keep moving it until the row arrives; NextAsync fails after 30 real seconds.
+            shop.Time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
+        await next;
+        await stop.CancelAsync();
+        await running;
+        Assert.Single(sink.Deliveries);
+    }
+
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(2, 200)]
+    [InlineData(3, 400)]
+    [InlineData(10, 30000)]
+    public void BackoffPolicy_doubles_up_to_the_maximum(int failures, int expectedMilliseconds)
+    {
+        var policy = new BackoffPolicy(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(30), () => 1.0);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMilliseconds), policy.DelayAfter(failures));
+    }
+
+    [Fact]
+    public void BackoffPolicy_jitter_spreads_the_delay_between_half_and_the_full_value()
+    {
+        var low = new BackoffPolicy(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), () => 0.0).DelayAfter(1);
+        var high = new BackoffPolicy(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), () => 1.0).DelayAfter(1);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(500), low);
+        Assert.Equal(TimeSpan.FromSeconds(1), high);
+    }
+
+    private static OrderPlaced Shop(ShopHarness shop, out SerializedMessage serialized)
+    {
+        var message = Order();
+        serialized = shop.Serializer.Serialize(message);
+        return message;
+    }
+}

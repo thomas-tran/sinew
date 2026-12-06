@@ -1,4 +1,7 @@
 #nullable enable
+Sinew.Messaging.BackoffPolicy
+Sinew.Messaging.BackoffPolicy.BackoffPolicy(System.TimeSpan initial, System.TimeSpan max, System.Func<double>? jitter = null) -> void
+Sinew.Messaging.BackoffPolicy.DelayAfter(int failures) -> System.TimeSpan
 Sinew.Messaging.ClaimedOutboxMessage
 Sinew.Messaging.ClaimedOutboxMessage.<Clone>$() -> Sinew.Messaging.ClaimedOutboxMessage!
 Sinew.Messaging.ClaimedOutboxMessage.Attempts.get -> int
@@ -18,6 +21,12 @@ static Sinew.Messaging.ClaimedOutboxMessage.operator ==(Sinew.Messaging.ClaimedO
 Sinew.Messaging.CloudEventsHeaders
 static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
 static Sinew.Messaging.CloudEventsHeaders.Write(Sinew.Messaging.EnvelopeHeader! header) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.ConsumeContext
+Sinew.Messaging.ConsumeContext.DeliveryCount.get -> int
+Sinew.Messaging.ConsumeContext.Header.get -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.ConsumeContext.IdempotencyKey.get -> string!
+Sinew.Messaging.ConsumeContext.StageAsync<T>(T message, Sinew.Messaging.StageOptions? options = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Guid>
+Sinew.Messaging.ConsumeContext.Transaction.get -> Sinew.Messaging.IStoreTransaction!
 Sinew.Messaging.ConsumerMode
 Sinew.Messaging.ConsumerMode.Broadcast = 3 -> Sinew.Messaging.ConsumerMode
 Sinew.Messaging.ConsumerMode.Competing = 0 -> Sinew.Messaging.ConsumerMode
@@ -52,6 +61,13 @@ Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, Si
 Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.ContractRegistryBuilder!
 Sinew.Messaging.ContractRegistryBuilder.Build() -> Sinew.Messaging.ContractRegistry!
 Sinew.Messaging.ContractRegistryBuilder.ContractRegistryBuilder() -> void
+Sinew.Messaging.DedupeDecision
+Sinew.Messaging.DedupeDecision.Duplicate = 1 -> Sinew.Messaging.DedupeDecision
+Sinew.Messaging.DedupeDecision.IdConflict = 2 -> Sinew.Messaging.DedupeDecision
+Sinew.Messaging.DedupeDecision.Proceed = 0 -> Sinew.Messaging.DedupeDecision
+Sinew.Messaging.DedupeStrategies
+static Sinew.Messaging.DedupeStrategies.HandlerIsIdempotent.get -> Sinew.Messaging.IDedupeStrategy!
+static Sinew.Messaging.DedupeStrategies.Inbox.get -> Sinew.Messaging.IDedupeStrategy!
 Sinew.Messaging.DeserializeResult
 Sinew.Messaging.DeserializeResult.DeserializeResult() -> void
 Sinew.Messaging.DeserializeResult.Detail.get -> string?
@@ -121,6 +137,8 @@ Sinew.Messaging.IContractCodec<T>
 Sinew.Messaging.IContractCodec<T>.ContentType.get -> string!
 Sinew.Messaging.IContractCodec<T>.Decode(System.Buffers.ReadOnlySequence<byte> payload) -> T
 Sinew.Messaging.IContractCodec<T>.Encode(T message, System.Buffers.IBufferWriter<byte>! output) -> void
+Sinew.Messaging.IDedupeStrategy
+Sinew.Messaging.IDedupeStrategy.BeginAsync(Sinew.Messaging.IStoreTransaction! transaction, string! consumer, Sinew.Messaging.EnvelopeHeader! header, byte[]! payloadHash, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.DedupeDecision>
 Sinew.Messaging.ILeaseStore
 Sinew.Messaging.ILeaseStore.ReleaseAsync(Sinew.Messaging.Lease! lease, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Messaging.ILeaseStore.RenewAsync(Sinew.Messaging.Lease! lease, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
@@ -229,6 +247,22 @@ Sinew.Messaging.Lease.Resource.init -> void
 override Sinew.Messaging.Lease.ToString() -> string!
 static Sinew.Messaging.Lease.operator !=(Sinew.Messaging.Lease? left, Sinew.Messaging.Lease? right) -> bool
 static Sinew.Messaging.Lease.operator ==(Sinew.Messaging.Lease? left, Sinew.Messaging.Lease? right) -> bool
+Sinew.Messaging.MessageConsumer
+Sinew.Messaging.MessageConsumer.Handle<T>(System.Func<T, Sinew.Messaging.ConsumeContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! handler) -> Sinew.Messaging.MessageConsumer!
+Sinew.Messaging.MessageConsumer.MessageConsumer(Sinew.Messaging.IMessageStore! store, Sinew.Messaging.MessageSerializer! serializer, Sinew.Messaging.MessageStager! stager, System.TimeProvider! time, Sinew.Messaging.MessageConsumerOptions! options, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.MessageConsumer!>? logger = null) -> void
+Sinew.Messaging.MessageConsumer.OnMessageAsync(Sinew.Messaging.IncomingEnvelope! envelope, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.SettlementDecision>
+Sinew.Messaging.MessageConsumerOptions
+Sinew.Messaging.MessageConsumerOptions.Dedupe.get -> Sinew.Messaging.IDedupeStrategy!
+Sinew.Messaging.MessageConsumerOptions.Dedupe.set -> void
+Sinew.Messaging.MessageConsumerOptions.MaxDeliveryAttempts.get -> int
+Sinew.Messaging.MessageConsumerOptions.MaxDeliveryAttempts.set -> void
+Sinew.Messaging.MessageConsumerOptions.MessageConsumerOptions() -> void
+Sinew.Messaging.MessageConsumerOptions.Name.get -> string!
+Sinew.Messaging.MessageConsumerOptions.Name.set -> void
+Sinew.Messaging.MessageConsumerOptions.RetryBaseDelay.get -> System.TimeSpan
+Sinew.Messaging.MessageConsumerOptions.RetryBaseDelay.set -> void
+Sinew.Messaging.MessageConsumerOptions.RetryMaxDelay.get -> System.TimeSpan
+Sinew.Messaging.MessageConsumerOptions.RetryMaxDelay.set -> void
 Sinew.Messaging.MessageSerializer
 Sinew.Messaging.MessageSerializer.Deserialize(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> Sinew.Messaging.DeserializeResult
 Sinew.Messaging.MessageSerializer.MessageSerializer(Sinew.Messaging.ContractRegistry! contracts, System.TimeProvider! time, Sinew.Messaging.MessageSerializerOptions? options = null) -> void
@@ -239,6 +273,15 @@ Sinew.Messaging.MessageSerializerOptions.MaxPayloadBytes.set -> void
 Sinew.Messaging.MessageSerializerOptions.MessageSerializerOptions() -> void
 Sinew.Messaging.MessageSerializerOptions.ServiceName.get -> string!
 Sinew.Messaging.MessageSerializerOptions.ServiceName.set -> void
+Sinew.Messaging.MessageStager
+Sinew.Messaging.MessageStager.MessageStager(Sinew.Messaging.MessageSerializer! serializer, Sinew.Messaging.MessageStagerOptions? options = null) -> void
+static Sinew.Messaging.MessageStager.ShardOf(string? tenant, string! key, int shards) -> int
+Sinew.Messaging.MessageStager.Shards.get -> int
+Sinew.Messaging.MessageStager.StageAsync<T>(Sinew.Messaging.IStoreTransaction! transaction, T message, Sinew.Messaging.StageOptions? options = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Guid>
+Sinew.Messaging.MessageStagerOptions
+Sinew.Messaging.MessageStagerOptions.MessageStagerOptions() -> void
+Sinew.Messaging.MessageStagerOptions.Shards.get -> int
+Sinew.Messaging.MessageStagerOptions.Shards.set -> void
 Sinew.Messaging.OrderingModel
 Sinew.Messaging.OrderingModel.MessageGroup = 2 -> Sinew.Messaging.OrderingModel
 Sinew.Messaging.OrderingModel.None = 0 -> Sinew.Messaging.OrderingModel
@@ -297,6 +340,11 @@ Sinew.Messaging.OutboxMessage.Topic.get -> string?
 Sinew.Messaging.OutboxMessage.Topic.init -> void
 static Sinew.Messaging.OutboxMessage.operator !=(Sinew.Messaging.OutboxMessage? left, Sinew.Messaging.OutboxMessage? right) -> bool
 static Sinew.Messaging.OutboxMessage.operator ==(Sinew.Messaging.OutboxMessage? left, Sinew.Messaging.OutboxMessage? right) -> bool
+Sinew.Messaging.OutboxRelay
+Sinew.Messaging.OutboxRelay.Dispose() -> void
+Sinew.Messaging.OutboxRelay.OutboxRelay(Sinew.Messaging.IMessageStore! store, Sinew.Messaging.ITransport! transport, System.TimeProvider! time, Sinew.Messaging.RelayOptions! options, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.OutboxRelay!>? logger = null) -> void
+Sinew.Messaging.OutboxRelay.RunAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Sinew.Messaging.OutboxRelay.RunOnceAsync(System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Sinew.Messaging.RelayCycleResult>!
 Sinew.Messaging.OutgoingEnvelope
 Sinew.Messaging.OutgoingEnvelope.ContentType.get -> string!
 Sinew.Messaging.OutgoingEnvelope.ContentType.init -> void
@@ -337,10 +385,47 @@ const Sinew.Messaging.RejectReason.DecodeFailed = "DecodeFailed" -> string!
 const Sinew.Messaging.RejectReason.Expired = "Expired" -> string!
 const Sinew.Messaging.RejectReason.IdConflict = "IdConflict" -> string!
 const Sinew.Messaging.RejectReason.InvalidEnvelope = "InvalidEnvelope" -> string!
+const Sinew.Messaging.RejectReason.NoHandler = "NoHandler" -> string!
 const Sinew.Messaging.RejectReason.Oversize = "Oversize" -> string!
 const Sinew.Messaging.RejectReason.RetriesExhausted = "RetriesExhausted" -> string!
 const Sinew.Messaging.RejectReason.UnknownContract = "UnknownContract" -> string!
 const Sinew.Messaging.RejectReason.UnsupportedContentType = "UnsupportedContentType" -> string!
+Sinew.Messaging.RelayCycleResult
+Sinew.Messaging.RelayCycleResult.Deconstruct(out int Sent, out int Released, out int LeasesLost) -> void
+Sinew.Messaging.RelayCycleResult.Equals(Sinew.Messaging.RelayCycleResult other) -> bool
+~override Sinew.Messaging.RelayCycleResult.Equals(object obj) -> bool
+override Sinew.Messaging.RelayCycleResult.GetHashCode() -> int
+Sinew.Messaging.RelayCycleResult.LeasesLost.get -> int
+Sinew.Messaging.RelayCycleResult.LeasesLost.init -> void
+Sinew.Messaging.RelayCycleResult.RelayCycleResult() -> void
+Sinew.Messaging.RelayCycleResult.RelayCycleResult(int Sent, int Released, int LeasesLost) -> void
+Sinew.Messaging.RelayCycleResult.Released.get -> int
+Sinew.Messaging.RelayCycleResult.Released.init -> void
+Sinew.Messaging.RelayCycleResult.Sent.get -> int
+Sinew.Messaging.RelayCycleResult.Sent.init -> void
+~override Sinew.Messaging.RelayCycleResult.ToString() -> string
+static Sinew.Messaging.RelayCycleResult.operator !=(Sinew.Messaging.RelayCycleResult left, Sinew.Messaging.RelayCycleResult right) -> bool
+static Sinew.Messaging.RelayCycleResult.operator ==(Sinew.Messaging.RelayCycleResult left, Sinew.Messaging.RelayCycleResult right) -> bool
+Sinew.Messaging.RelayOptions
+Sinew.Messaging.RelayOptions.ActivePollInterval.get -> System.TimeSpan
+Sinew.Messaging.RelayOptions.ActivePollInterval.set -> void
+Sinew.Messaging.RelayOptions.BackoffInitial.get -> System.TimeSpan
+Sinew.Messaging.RelayOptions.BackoffInitial.set -> void
+Sinew.Messaging.RelayOptions.BackoffMax.get -> System.TimeSpan
+Sinew.Messaging.RelayOptions.BackoffMax.set -> void
+Sinew.Messaging.RelayOptions.BatchSize.get -> int
+Sinew.Messaging.RelayOptions.BatchSize.set -> void
+Sinew.Messaging.RelayOptions.IdlePollInterval.get -> System.TimeSpan
+Sinew.Messaging.RelayOptions.IdlePollInterval.set -> void
+Sinew.Messaging.RelayOptions.Instance.get -> string!
+Sinew.Messaging.RelayOptions.Instance.set -> void
+Sinew.Messaging.RelayOptions.Jitter.get -> System.Func<double>?
+Sinew.Messaging.RelayOptions.Jitter.set -> void
+Sinew.Messaging.RelayOptions.LeaseTtl.get -> System.TimeSpan
+Sinew.Messaging.RelayOptions.LeaseTtl.set -> void
+Sinew.Messaging.RelayOptions.RelayOptions() -> void
+Sinew.Messaging.RelayOptions.Shards.get -> int
+Sinew.Messaging.RelayOptions.Shards.set -> void
 Sinew.Messaging.RouteDescriptor
 Sinew.Messaging.RouteDescriptor.<Clone>$() -> Sinew.Messaging.RouteDescriptor!
 Sinew.Messaging.RouteDescriptor.Destination.get -> string!

@@ -26,4 +26,7 @@ public static class RejectReason
 
     /// <summary>The handler failed on every allowed delivery attempt.</summary>
     public const string RetriesExhausted = "RetriesExhausted";
+
+    /// <summary>The consumer has no handler for the decoded message type.</summary>
+    public const string NoHandler = "NoHandler";
 }
