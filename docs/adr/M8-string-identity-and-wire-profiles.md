@@ -1,6 +1,6 @@
 # M8: String identity and wire profiles
 
-**Status:** Proposed, implemented on `wt/interop-1-6`, not yet reviewed · **Roadmap:** item 1.6 in `docs/engineering/roadmap.md` (SG-01 to SG-05 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (envelope, serializer, stager, relay, consumer, in-memory store and transport), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, the conformance kit, the new `Sinew.Interop` package, `tests/Sinew.Interop.Tests`
+**Status:** Accepted by the product owner on 2026-12-07; implemented · **Roadmap:** item 1.6 in `docs/engineering/roadmap.md` (SG-01 to SG-05 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (envelope, serializer, stager, relay, consumer, in-memory store and transport), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, the conformance kit, the new `Sinew.Interop` package, `tests/Sinew.Interop.Tests`
 
 ## Context
 
