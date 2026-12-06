@@ -2,6 +2,10 @@
 
 The consumer host is a set of hosted services. Together they run the outbox relay, the receivers of your subscriptions and a maintenance loop, and they stop them in order when the application stops. They use only `Microsoft.Extensions.Hosting` abstractions, so they run under the generic host, ASP.NET Core or a worker service. Without `UseHost()` nothing runs in the background and you drive `OutboxRelay` yourself.
 
+::: tip Hooks, failure policies, store-less consumers and quarantine
+They are on their own page: [consumer lifecycle](/guide/messaging/consumer-lifecycle).
+:::
+
 ::: info Status
 Built and tested on the in-memory and PostgreSQL stores, with the in-process transport. Sagas are not subscribed through the host yet, and no real broker transport exists. The decisions are in [ADR M3](/adr/M3-consumer-host).
 :::

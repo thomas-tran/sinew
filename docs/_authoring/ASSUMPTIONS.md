@@ -324,3 +324,22 @@ Full reasoning and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles
 - **The Azure Storage Queues transport ignores the native subject, correlation ID and message ID** a profile sets. Its frame carries headers and payload only.
 - **Acceptance fixtures are synthetic.** They are invented from the brief's description. No real recording was tested, and no broker-side filter ran.
 - **Not verified:** Service Bus, Native AOT and trimming of `Sinew.Interop`, any benchmark of the reflection per message, `text` against `uuid` index behaviour at volume.
+
+## Implementation, roadmap 1.7 and 0.3 consumer lifecycle, failure policies and quarantine (decisions taken while building; review against the design)
+
+Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-policies.md). The design pages [consumer-host](../design/consumer-host.md) and [transport-spi](../design/transport-spi.md) describe parking, a quarantine table with other columns, and `IQuarantineOperations`; only a note was added to each.
+
+- **`OnSucceeded` also runs for an inbox duplicate.** Skipping it would lose the hook for good when a delivery committed and then failed in the hook. The hook is at least once; `IsDuplicate` and `IdempotencyKey` are given for that.
+- **A failing `OnFailed` does not change the decision.** A failing quarantine write does: it propagates and the message is not rejected, because a reject can delete the message.
+- **`SettlementDecision` gained two optional constructor parameters.** Source-compatible, binary-incompatible; nothing has shipped.
+- **The legacy retry settings build the default policy without the factory's argument validation**, so a configuration that worked before still does.
+- **Only the exception type name goes into settlement properties.** Exception messages can quote payload content.
+- **Replay restarts the delivery count at 1** and runs the subscription's own consumer, including its hooks. It does not re-quarantine a message that still fails, because the active record makes the add a no-op.
+- **Quarantine is opt-in, default off.** There is no retention, so a default-on table would grow in every deployment.
+- **The quarantine record holds the payload as received.** Plaintext on the wire is plaintext in the table. The envelope blob is versioned JSON; a reader refuses a version it does not know (`Unreadable`).
+- **The PostgreSQL schema version was not bumped.** The table is added by `CREATE TABLE IF NOT EXISTS`; a database created before gets it the next time the schema script runs. No upgrade or downgrade script was written or run.
+- **The EF Core store has no quarantine**, because adding a table to the application's own schema is the adopter's migration to make. Enabling the setting there fails at host start.
+- **The quarantine unique key is (tenant, consumer, message ID) among active rows.** An unreadable envelope has no ID and is always added.
+- **Roadmap 0.3 is only partly met.** Met: a rejected message is parked and other messages continue; replay exists as a service. Not met: the CLI replay command, the circuit breaker, per-exception rules beyond a custom policy, and parking a key.
+- **The Storage Queues lost-lock test was green when first written.** It characterises behaviour the transport already had, so it did not drive any change.
+- **Not verified:** Service Bus, Native AOT and trimming of the new code, any benchmark, behaviour of the PostgreSQL partial unique index under heavy concurrent rejection beyond the conformance cases.
