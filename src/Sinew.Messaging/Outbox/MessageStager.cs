@@ -46,7 +46,7 @@ public sealed class MessageStager
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(transaction);
-        var serialized = _serializer.Serialize(message, options);
+        var serialized = await _serializer.SerializeAsync(message, options, ct).ConfigureAwait(false);
         var header = serialized.Header;
         var row = new OutboxMessage
         {

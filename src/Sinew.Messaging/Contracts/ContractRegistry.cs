@@ -14,12 +14,13 @@ namespace Sinew.Messaging;
 /// </summary>
 public abstract class ContractEntry
 {
-    internal ContractEntry(ContractKey key, Type clrType, string destination, string contentType)
+    internal ContractEntry(ContractKey key, Type clrType, string destination, string contentType, bool encrypted)
     {
         Key = key;
         ClrType = clrType;
         Destination = destination;
         ContentType = contentType;
+        Encrypted = encrypted;
     }
 
     /// <summary>The wire name and version.</summary>
@@ -34,6 +35,9 @@ public abstract class ContractEntry
     /// <summary>The codec's media type.</summary>
     public string ContentType { get; }
 
+    /// <summary>Whether payloads of this contract are encrypted when sent and must be encrypted when received.</summary>
+    public bool Encrypted { get; }
+
     internal abstract byte[] Encode(object message);
 
     internal abstract object Decode(ReadOnlyMemory<byte> payload);
@@ -45,7 +49,8 @@ internal sealed class ContractEntry<T>(
     ContractKey key,
     IContractCodec<T> codec,
     string destination,
-    Func<T, string?>? orderingKey) : ContractEntry(key, typeof(T), destination, codec.ContentType)
+    Func<T, string?>? orderingKey,
+    bool encrypted) : ContractEntry(key, typeof(T), destination, codec.ContentType, encrypted)
     where T : notnull
 {
     internal override byte[] Encode(object message)
@@ -69,10 +74,14 @@ public sealed class ContractRegistry
 
     internal ContractRegistry(IReadOnlyCollection<ContractEntry> entries)
     {
+        FirstEncryptedContract = entries.FirstOrDefault(e => e.Encrypted)?.Key;
         _byKey = entries.ToFrozenDictionary(e => e.Key);
         _byType = entries.ToFrozenDictionary(e => e.ClrType);
         _byName = entries.GroupBy(e => e.Key.Name, StringComparer.Ordinal).ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
     }
+
+    /// <summary>A contract that needs a key provider, for the startup check; <see langword="null"/> when no contract is encrypted.</summary>
+    internal ContractKey? FirstEncryptedContract { get; }
 
     /// <summary>Finds the contract registered for a CLR type.</summary>
     /// <param name="type">The message type.</param>
@@ -121,10 +130,11 @@ public sealed class ContractRegistryBuilder
     /// <param name="typeInfo">Generated JSON metadata for <typeparamref name="T"/>.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
+    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
     /// <returns>The same builder.</returns>
-    public ContractRegistryBuilder Add<T>(string wireName, int version, JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null)
+    public ContractRegistryBuilder Add<T>(string wireName, int version, JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
         where T : notnull =>
-        Add(wireName, version, new JsonContractCodec<T>(typeInfo), destination, orderingKey);
+        Add(wireName, version, new JsonContractCodec<T>(typeInfo), destination, orderingKey, encrypt);
 
     /// <summary>Registers a contract with a custom codec.</summary>
     /// <typeparam name="T">The message type.</typeparam>
@@ -133,8 +143,9 @@ public sealed class ContractRegistryBuilder
     /// <param name="codec">The payload codec.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
+    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
     /// <returns>The same builder.</returns>
-    public ContractRegistryBuilder Add<T>(string wireName, int version, IContractCodec<T> codec, string destination, Func<T, string?>? orderingKey = null)
+    public ContractRegistryBuilder Add<T>(string wireName, int version, IContractCodec<T> codec, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
         where T : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(wireName);
@@ -155,7 +166,7 @@ public sealed class ContractRegistryBuilder
                 $"{typeof(T).FullName} is already registered under another wire name. A CLR type has one contract; register a separate type per wire name.");
         }
 
-        _entries.Add(new ContractEntry<T>(key, codec, destination, orderingKey));
+        _entries.Add(new ContractEntry<T>(key, codec, destination, orderingKey, encrypt));
         return this;
     }
 
