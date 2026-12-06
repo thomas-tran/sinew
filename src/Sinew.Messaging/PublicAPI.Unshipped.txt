@@ -989,3 +989,58 @@ static Sinew.Messaging.BusinessKey.operator ==(Sinew.Messaging.BusinessKey left,
 static Sinew.Messaging.RecurringScheduler.OccurrenceId(string! name, System.DateTimeOffset due) -> string!
 ~override Sinew.Messaging.BusinessKey.Equals(object obj) -> bool
 ~override Sinew.Messaging.BusinessKey.ToString() -> string
+Sinew.Messaging.CloudEventsWireProfile
+Sinew.Messaging.CloudEventsWireProfile.Name.get -> string!
+Sinew.Messaging.CloudEventsWireProfile.TryRead(Sinew.Messaging.IncomingEnvelope! envelope, out Sinew.Messaging.ReceivedWire? received, out string? failure) -> bool
+Sinew.Messaging.CloudEventsWireProfile.Validate(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> string?
+Sinew.Messaging.CloudEventsWireProfile.Write(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> Sinew.Messaging.WireOutput!
+Sinew.Messaging.IWireProfile
+Sinew.Messaging.IWireProfile.Name.get -> string!
+Sinew.Messaging.IWireProfile.TryRead(Sinew.Messaging.IncomingEnvelope! envelope, out Sinew.Messaging.ReceivedWire? received, out string? failure) -> bool
+Sinew.Messaging.IWireProfile.Validate(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> string?
+Sinew.Messaging.IWireProfile.Write(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> Sinew.Messaging.WireOutput!
+Sinew.Messaging.MessageConsumerOptions.WireProfile.get -> Sinew.Messaging.IWireProfile!
+Sinew.Messaging.MessageConsumerOptions.WireProfile.set -> void
+Sinew.Messaging.MessageStagerOptions.WireProfiles.get -> Sinew.Messaging.WireProfiles?
+Sinew.Messaging.MessageStagerOptions.WireProfiles.set -> void
+Sinew.Messaging.ReceivedWire
+Sinew.Messaging.ReceivedWire.<Clone>$() -> Sinew.Messaging.ReceivedWire!
+Sinew.Messaging.ReceivedWire.Deconstruct(out Sinew.Messaging.EnvelopeHeader! Header, out System.ReadOnlyMemory<byte> Payload) -> void
+Sinew.Messaging.ReceivedWire.Equals(Sinew.Messaging.ReceivedWire? other) -> bool
+Sinew.Messaging.ReceivedWire.Header.get -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.ReceivedWire.Header.init -> void
+Sinew.Messaging.ReceivedWire.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.ReceivedWire.Payload.init -> void
+Sinew.Messaging.ReceivedWire.ReceivedWire(Sinew.Messaging.EnvelopeHeader! Header, System.ReadOnlyMemory<byte> Payload) -> void
+Sinew.Messaging.RelayOptions.WireProfiles.get -> Sinew.Messaging.WireProfiles?
+Sinew.Messaging.RelayOptions.WireProfiles.set -> void
+Sinew.Messaging.SinewMessagingBuilder.UseWireProfile(Sinew.Messaging.IWireProfile! profile) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.UseWireProfile(string! destination, Sinew.Messaging.IWireProfile! profile) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.WireOutput
+Sinew.Messaging.WireOutput.<Clone>$() -> Sinew.Messaging.WireOutput!
+Sinew.Messaging.WireOutput.CorrelationId.get -> string?
+Sinew.Messaging.WireOutput.CorrelationId.init -> void
+Sinew.Messaging.WireOutput.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, out System.ReadOnlyMemory<byte> Payload, out string? Subject, out string? CorrelationId) -> void
+Sinew.Messaging.WireOutput.Equals(Sinew.Messaging.WireOutput? other) -> bool
+Sinew.Messaging.WireOutput.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.WireOutput.Headers.init -> void
+Sinew.Messaging.WireOutput.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.WireOutput.Payload.init -> void
+Sinew.Messaging.WireOutput.Subject.get -> string?
+Sinew.Messaging.WireOutput.Subject.init -> void
+Sinew.Messaging.WireOutput.WireOutput(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, System.ReadOnlyMemory<byte> Payload, string? Subject = null, string? CorrelationId = null) -> void
+Sinew.Messaging.WireProfiles
+Sinew.Messaging.WireProfiles.Default.get -> Sinew.Messaging.IWireProfile!
+Sinew.Messaging.WireProfiles.For(string! destination) -> Sinew.Messaging.IWireProfile!
+Sinew.Messaging.WireProfiles.WireProfiles(Sinew.Messaging.IWireProfile? defaultProfile = null, System.Collections.Generic.IReadOnlyDictionary<string!, Sinew.Messaging.IWireProfile!>? byDestination = null) -> void
+override Sinew.Messaging.ReceivedWire.Equals(object? obj) -> bool
+override Sinew.Messaging.ReceivedWire.GetHashCode() -> int
+override Sinew.Messaging.ReceivedWire.ToString() -> string!
+override Sinew.Messaging.WireOutput.Equals(object? obj) -> bool
+override Sinew.Messaging.WireOutput.GetHashCode() -> int
+override Sinew.Messaging.WireOutput.ToString() -> string!
+static Sinew.Messaging.CloudEventsWireProfile.Instance.get -> Sinew.Messaging.CloudEventsWireProfile!
+static Sinew.Messaging.ReceivedWire.operator !=(Sinew.Messaging.ReceivedWire? left, Sinew.Messaging.ReceivedWire? right) -> bool
+static Sinew.Messaging.ReceivedWire.operator ==(Sinew.Messaging.ReceivedWire? left, Sinew.Messaging.ReceivedWire? right) -> bool
+static Sinew.Messaging.WireOutput.operator !=(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
+static Sinew.Messaging.WireOutput.operator ==(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
