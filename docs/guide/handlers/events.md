@@ -1,290 +1,147 @@
 # Events
 
-An event records that something happened. Sinew has two kinds: **local events** (`IEvent`), which stay inside the process and run their handlers in the publisher's call, and **integration events** (`IIntegrationEvent`), which go through the outbox to other services and run each handler as an independent consumer. Both use `IEventHandler<TEvent>` and `dispatcher.PublishAsync`, so moving an event from one kind to the other does not change handler code.
+An event records that something happened. Today Sinew has one kind: the **local event** (`IEvent`), which stays inside the process and runs its handlers in the publisher's call. Integration events (`IIntegrationEvent`), which go through an outbox to other services and run each handler as an independent consumer, are designed but not built; they are described under [Planned, not yet available](#planned-not-yet-available).
+
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).
 
 ## Quick start
 
-```csharp
-// Local: other parts of the Cart service react in the same call
-public sealed record CartAbandoned(Guid CartId, Guid CustomerId) : IEvent;
+A command handler publishes an event, and other parts of the service react in the same call:
 
-public sealed class ScheduleCartReminder(IDispatcher dispatcher, CartDb db) : IEventHandler<CartAbandoned>
-{
-    public async ValueTask HandleAsync(CartAbandoned evt, CancellationToken ct)
-    {
-        var id = await dispatcher.ScheduleAsync(new SendCartReminder(evt.CartId), TimeSpan.FromHours(1), ct);
-        (await db.Carts.FindAsync([evt.CartId], ct))!.ReminderId = id;
-    }
-}
+<<< @/../samples/DocSamples/Events.cs#quick-start{csharp}
 
-// Integration: other services react after the order commits
+`PublishAsync` returns after every handler has run. The publisher does not need to know who listens.
+
+## What happens on `PublishAsync`
+
+1. The dispatcher checks that the scope has a caller and that the caller may publish the event (see [restricting who may publish](#restricting-who-may-publish)).
+2. It looks up the handler list the generator built at compile time. The list includes handlers of a base type or interface of the event.
+3. It runs the handlers with the event's publish strategy, by default one after another.
+4. `PublishAsync` returns when all handlers have finished, or throws if a handler failed.
+
+Local events have no outbox, no retries and no dedupe. If the process crashes halfway, nothing remembers to run the rest. Publishing a local event does not need a `[Message]` name.
+
+### Zero handlers
+
+Publishing a local event with no handlers is valid and does nothing, as long as a caller is set. A publish with no caller fails with `no-caller-context` whether or not anything listens.
+
+<<< @/../samples/DocSamples/Events.cs#no-handlers{csharp}
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-no-handlers{csharp}
+
+### Restricting who may publish
+
+`[Access]` on an event type applies to its route in the same way as on a command: callers whose kind is not allowed, or that the policy refuses, get a `Denied` failure and no handler runs. An event with no `[Access]` is internal and needs only a caller.
+
+<<< @/../samples/DocSamples/Events.cs#restricted{csharp}
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-restricted{csharp}
+
+### Nested events
+
+A handler may publish further events or send commands. They run in the same scope, with the same caller. Each level counts towards `SinewOptions.MaxNestingDepth` (default 16), which stops a handler that publishes its own event. Keep chains short: an event that triggers an event that triggers a command is hard to follow in a stack trace.
+
+## Publish strategies
+
+The publish strategy decides how a local event's handlers run. Set it per event with `[PublishStrategy]`, or for every event without the attribute with `SinewOptions.DefaultPublishStrategy`:
+
+```text
+services.AddSinew(o => o.DefaultPublishStrategy = PublishStrategy.Parallel);   // default: Sequential
+```
+
+| Strategy | Runs handlers | On failure | DI scope | MediatR equivalent |
+|---|---|---|---|---|
+| `Sequential` (default) | One at a time, in full type name order | Stops at the first exception and rethrows it as it is | The publisher's scope | `ForeachAwaitPublisher` |
+| `Parallel` | All at once | Waits for all, then throws an `AggregateException` of every failure | A child scope per handler, with the caller copied | `TaskWhenAllPublisher` |
+
+A custom publisher (`IEventPublisher`) is designed and not built.
+
+### Sequential
+
+Sequential is the default because it is the safest: handlers share the publisher's DI scope, so a scoped `DbContext` is the same instance for all of them. The order is deterministic: handlers are ordered by the full name of the handler type. Here `RecalculateCartTotals` runs before `RecordCartActivity`, and `RecalculateCartTotals` publishes a further event:
+
+<<< @/../samples/DocSamples/Events.cs#sequential{csharp}
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-sequential{csharp}
+
+There is no `[Order]` attribute. To control the order, name the types accordingly, or better, do not depend on the order: if handler B needs handler A's result, merge them, or have A publish a second event that B handles.
+
+### Parallel
+
+Parallel runs handlers concurrently, so total time is the slowest handler instead of the sum. Each handler gets its own DI scope, because scoped services such as `DbContext` are not thread-safe. Everything the handlers share (here the cache and the store) must be thread-safe.
+
+<<< @/../samples/DocSamples/Events.cs#parallel{csharp}
+
+Use parallel for independent, read-mostly or cache-warming work.
+
+## Failure behaviour
+
+| Strategy | Failure | Result |
+|---|---|---|
+| Sequential | A handler throws | Remaining handlers are skipped; the original exception reaches the publisher |
+| Parallel | One or more handlers throw | All handlers finish; an `AggregateException` with every failure reaches the publisher |
+| Either | The caller's token is cancelled | `OperationCanceledException` |
+
+Catch both exception types when the strategy can change. The shapes:
+
+<<< @/../samples/DocSamples/Events.cs#sequential-failure{csharp}
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-sequential-failure{csharp}
+
+<<< @/../samples/DocSamples/Events.cs#parallel-failure{csharp}
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-parallel-failure{csharp}
+
+Without a unit of work there is nothing to roll back: a handler that already wrote data keeps what it wrote.
+
+## Testing
+
+The test host runs the real pipeline and records every published event in `host.Messages`. A handler on its own can be tested with a `FakeDispatcher`:
+
+<<< @/../tests/DocSamples.Tests/EventsTests.cs#test-handler-unit{csharp}
+
+## Planned, not yet available
+
+::: warning Planned, not yet available
+Nothing in this section exists in the code. It is the intended design, fenced as `text`.
+:::
+
+**Integration events** (`IIntegrationEvent`) go through the outbox to other services. Both kinds would use `IEventHandler<TEvent>` and `dispatcher.PublishAsync`, so moving an event from one kind to the other would not change handler code:
+
+```text
 [Message("orders.order-placed", Version = 1)]
 public sealed record OrderPlaced(
     [property: OrderingKey] Guid OrderId,
     Guid CustomerId,
     IReadOnlyList<OrderLine> Lines,
     decimal Total) : IIntegrationEvent;
-
-// Publishing is the same call for both
-await dispatcher.PublishAsync(new CartAbandoned(cart.Id, cart.CustomerId), ct);
-await dispatcher.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, order.Lines, order.Total), ct);
 ```
 
-## Local events and integration events
-
-| | Local event (`IEvent`) | Integration event (`IIntegrationEvent`) |
+| | Local event (`IEvent`), built | Integration event (`IIntegrationEvent`), planned |
 |---|---|---|
 | Reaches | Handlers in this process | Handlers in any service, including this one |
 | `[Message]` name | Not needed | Required (SNW0102) |
 | When handlers run | Inside `PublishAsync`, before it returns | After the publisher's transaction commits |
-| Transaction | Sequential handlers join the publisher's unit of work | Each handler has its own transaction with its own dedupe record |
-| A handler fails | The exception reaches the publisher; the unit of work rolls back | Only that handler retries; others are unaffected |
+| A handler fails | The exception reaches the publisher | Only that handler retries; others are unaffected |
 | Delivery | In-process call | At least once, effects deduplicated |
-| Handler order | Deterministic (sequential) or none (parallel) | None between handlers; per key within one handler |
-| Typical use | Keep a read model in step, schedule follow-up work, split a large handler | Tell Inventory, Payments, Shipping and Loyalty about an order |
 
-### Choosing
+Each integration handler would be an independent consumer with its own subscription, dedupe record, transaction, retries and quarantine entry. If the email provider is down, the email handler retries on its own schedule and the shipment handler is not re-run. A handler in the publishing service would still run after commit, never inline.
 
-Use a **local event** when the reaction must succeed or fail with the publishing command, and lives in the same service and database. A `CartItemAdded` event that updates the cart's cached totals in the same transaction is a good fit.
+**Custom publishers** would implement `IEventPublisher` and receive the handlers as `EventHandlerExecutor` values:
 
-Use an **integration event** when the reaction belongs to another service, or when it should not be able to fail the publisher. Sending the order confirmation email is a good example even inside the Orders service: if the email provider is down, the order must still be placed.
-
-If you are unsure, prefer the integration event. A local event that calls an external system turns that system's outage into your outage.
-
-::: tip
-An integration event whose handlers are all in the publishing service does not need a broker. With no matching route, it is delivered through the durable-local transport: it still goes through the outbox, survives restarts, and gets per-handler retries.
-:::
-
-## Local events
-
-### What happens on `PublishAsync`
-
-1. The dispatcher looks up the generated handler list for the event type (built at compile time, including polymorphic and open-generic handlers).
-2. It runs the handlers with the event's publish strategy, by default one after another.
-3. `PublishAsync` returns when all handlers have finished, or throws if a handler failed.
-
-Local events have no outbox, no retries and no dedupe. If the process crashes halfway, the handlers that already ran are rolled back with the publisher's transaction (when they wrote through it); nothing remembers to run the rest.
-
-### Zero handlers
-
-Publishing a local event with no handlers is valid and does nothing, as long as a caller is set. This lets one module publish `CartAbandoned` before any other module reacts to it. A publish with no caller fails with `no-caller-context` whether or not anything listens.
-
-### Restricting who may publish
-
-`[Access]` on an event type applies to its route in the same way as on a command: callers whose kind is not allowed, or that the policy refuses, get a `Denied` failure and no handler runs. An event with no `[Access]` is internal and needs only a caller.
-
-### Nested events
-
-A local event handler may publish further events or send commands. They run in the same scope, with the same caller and the same unit of work. Keep chains short: an event that triggers an event that triggers a command is hard to follow in a stack trace. `dotnet sinew explain CartAbandoned` lists the handlers that each event reaches.
-
-## Publish strategies
-
-The publish strategy decides how a local event's handlers run. Set it per event with `[PublishStrategy]`:
-
-```csharp
-[PublishStrategy(PublishStrategy.Parallel)]
-public sealed record OrderReceiptViewed(Guid OrderId, Guid CustomerId) : IEvent;
-```
-
-| Strategy | Runs handlers | On failure | DI scope and unit of work | MediatR equivalent |
-|---|---|---|---|---|
-| `Sequential` (default) | One at a time, in a deterministic order | Stops at the first exception and rethrows it | The publisher's scope and unit of work | `ForeachAwaitPublisher` |
-| `Parallel` | All at once | Waits for all, then throws an `AggregateException` if any failed | A child scope per handler; does not join the unit of work | `TaskWhenAllPublisher` |
-| Custom `IEventPublisher` | However you decide | However you decide | As for `Parallel` unless you run handlers in order | Custom `INotificationPublisher` |
-
-Change the default for the whole service in code:
-
-```csharp
-builder.Services.AddSinew(o => o.Events.DefaultPublishStrategy = PublishStrategy.Sequential);
-```
-
-### Sequential
-
-Sequential is the default because it is the safest: handlers share the publisher's `DbContext` and transaction, so their writes commit or roll back together with the command.
-
-```csharp
-public sealed record CartItemAdded(Guid CartId, string Sku, int Quantity) : IEvent;
-
-public sealed class RecalculateCartTotals(CartDb db, IPriceCache prices) : IEventHandler<CartItemAdded>
+```text
+public interface IEventPublisher
 {
-    public async ValueTask HandleAsync(CartItemAdded evt, CancellationToken ct)
-    {
-        var cart = await db.Carts.Include(c => c.Lines).SingleAsync(c => c.Id == evt.CartId, ct);
-        cart.Total = cart.Lines.Sum(l => prices.Get(l.Sku) * l.Quantity);
-        // No SaveChangesAsync: the AddToCart unit of work commits this
-    }
+    ValueTask PublishAsync(IReadOnlyList<EventHandlerExecutor> handlers, IEvent evt, CancellationToken ct);
 }
-```
-
-### Parallel
-
-Parallel runs handlers concurrently, so total time is the slowest handler instead of the sum. Each handler gets its own DI scope, because scoped services such as `DbContext` are not thread-safe. As a result, parallel handlers **do not** join the publisher's transaction.
-
-```csharp
-[PublishStrategy(PublishStrategy.Parallel)]
-public sealed record ProductPageRendered(string Sku, Guid? UserId) : IEvent;
-
-public sealed class WarmRecommendations(IRecommendationCache cache) : IEventHandler<ProductPageRendered>
-{
-    public ValueTask HandleAsync(ProductPageRendered evt, CancellationToken ct) => cache.WarmAsync(evt.Sku, ct);
-}
-
-public sealed class TrackRecentlyViewed(IRecentlyViewedStore store) : IEventHandler<ProductPageRendered>
-{
-    public ValueTask HandleAsync(ProductPageRendered evt, CancellationToken ct) =>
-        evt.UserId is { } user ? store.AddAsync(user, evt.Sku, ct) : ValueTask.CompletedTask;
-}
-```
-
-Use parallel for independent, read-mostly or cache-warming work. If a parallel handler needs to write durably, it is usually an integration event in disguise.
-
-### Custom publishers
-
-Implement `IEventPublisher` to control execution yourself. It receives the handlers as `EventHandlerExecutor` values, already resolved for this event type, in their deterministic order.
-
-```csharp
-// Run every handler even if one fails; log failures instead of throwing.
-public sealed class ContinueOnErrorPublisher(ILogger<ContinueOnErrorPublisher> log) : IEventPublisher
-{
-    public async ValueTask PublishAsync(IReadOnlyList<EventHandlerExecutor> handlers, IEvent evt, CancellationToken ct)
-    {
-        foreach (var handler in handlers)
-        {
-            try
-            {
-                await handler.InvokeAsync(evt, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning(ex, "Handler {Handler} failed for {Event}", handler.HandlerType.Name, evt.GetType().Name);
-            }
-        }
-    }
-}
-```
-
-Apply it to one event or to the whole service:
-
-```csharp
 [PublishStrategy(Publisher = typeof(ContinueOnErrorPublisher))]
-public sealed record SearchQueryLogged(string Query, int ResultCount) : IEvent;
-
-builder.Services.AddSinew(o => o.Events.UsePublisher<ContinueOnErrorPublisher>());
 ```
 
-A custom publisher that runs handlers one at a time on the calling thread keeps the publisher's scope and unit of work. One that runs them concurrently must not share scoped services; call `EventHandlerExecutor.InvokeInNewScopeAsync(evt, ct)`, which runs the handler in a child scope.
+**Ordering attribute and local queues**: `[Order(n)]` on handler classes and `[LocalQueue]` are designed, not built. See [local queues](/guide/messaging/local-queues).
 
-::: warning
-Swallowing exceptions in a publisher hides failures from the caller and from retries. Only do it for events whose handlers are truly optional, and always log.
-:::
+**Scheduling** (`dispatcher.ScheduleAsync`) and publish options (`PublishAsync(evt, o => o.OrderingKey = ...)`) belong to the messaging package.
 
-Publish strategies apply only to local events. Integration event handlers are always independent consumers.
-
-## Integration events
-
-### Publishing
-
-`PublishAsync` with an integration event stages an outbox row. On a `[Transactional]` route, that row commits with your business data, so `OrderPlaced` exists if and only if the order exists. Outside a transactional route the row is written in its own transaction: durable, but not atomic with your writes. Analyzer SNW0202 flags this case.
-
-After commit, the relay moves the row to the transport chosen by [routing](/guide/messaging/routing). Publish options such as an explicit ordering key, a topic or a delivery time are covered in [sending and publishing](/guide/messaging/sending-and-publishing).
-
-### Handler isolation
-
-When an integration event has several handlers, each handler is an independent consumer with its own:
-
-- subscription (consumer group, Service Bus subscription or queue binding, depending on the transport);
-- dedupe record, keyed by tenant, handler and message ID;
-- transaction;
-- attempt count, retries and error policy;
-- quarantine entry if it fails for good.
-
-```csharp
-// Shipping service: two handlers for the same event
-public sealed class CreateShipment(ShippingDb db) : IEventHandler<OrderConfirmed>
-{
-    public async ValueTask HandleAsync(OrderConfirmed evt, CancellationToken ct) =>
-        await db.Shipments.AddAsync(Shipment.For(evt.OrderId), ct);
-}
-
-public sealed class SendConfirmationEmail(IEmailSender email, IMessageContext message) : IEventHandler<OrderConfirmed>
-{
-    public ValueTask HandleAsync(OrderConfirmed evt, CancellationToken ct) =>
-        email.SendOrderConfirmedAsync(evt.OrderId, idempotencyKey: message.IdempotencyKey, ct);
-}
-```
-
-If the email provider is down, `SendConfirmationEmail` retries on its own schedule. `CreateShipment` has already committed and is never re-run. This is the difference from MediatR, where all notification handlers run in one call and one failure fails them all. Wolverine reaches the same behaviour with its `Separated` mode.
-
-### Handlers in the publishing service
-
-An integration event handler in the same service as the publisher is still a consumer. It runs after the publisher commits, through the event's route or, if no route matches, through the durable-local transport. It never runs inline inside `PublishAsync`. The checkout saga in the Orders service receives `OrderPlaced` this way.
-
-### Local handling first, integration later
-
-A common evolution: `LoyaltyPointsEarned` starts as a local event in a modular monolith, then the Loyalty module moves to its own service. Because both kinds use `IEventHandler<T>`:
-
-1. Change `IEvent` to `IIntegrationEvent` and add `[Message("loyalty.points-earned", Version = 1)]`.
-2. Add a route if the handler moves out of the process.
-3. The handler class does not change.
-
-The behaviour does change (after-commit, retries, at-least-once), so review handlers for idempotency when you make the switch.
-
-## Ordering of handlers
-
-| Situation | Order |
-|---|---|
-| Local, sequential | Deterministic: ascending `[Order(n)]` on the handler class (default 0), then by full type name. Shown by `explain` and in the manifest |
-| Local, parallel | None |
-| Integration, between handlers | None. Each handler consumes independently and may run at a different time |
-| Integration, within one handler | Per ordering key when the event has one. See [partitioning](/guide/messaging/partitioning) |
-
-```csharp
-[Order(-10)]   // runs before handlers with the default order
-public sealed class ValidateCartStillOpen(CartDb db) : IEventHandler<CartItemAdded> { /* ... */ }
-```
-
-Relying on order between handlers is a design smell. If handler B needs handler A's result, either merge them, or have A publish a second event that B handles. For integration events there is no order to rely on: the shipment may be created before or after the email is sent.
-
-## Failure behaviour
-
-| Event kind | Failure | Result |
-|---|---|---|
-| Local, sequential | Handler throws | Remaining handlers skipped; exception reaches the publisher; publisher's transaction rolls back |
-| Local, parallel | One or more handlers throw | All handlers finish; `AggregateException` reaches the publisher; parallel handlers' own writes are not rolled back |
-| Integration | Handler throws | That handler's transaction and dedupe record roll back; its error policy retries or quarantines it; other handlers are unaffected |
-| Integration | Publisher's transaction rolls back | The outbox row rolls back too; no handler ever sees the event |
-| Integration | Event has no subscriber | Nothing happens; the event is still delivered to the transport for future subscribers (unless `BestEffort`) |
-
-## Testing
-
-```csharp
-[Fact]
-public async Task Abandoned_cart_schedules_a_reminder()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddCartModule());
-
-    await host.ExecuteAndWaitAsync(() => host.PublishAsync(new CartAbandoned(cartId, customerId)));
-
-    host.Scheduled<SendCartReminder>().Should().ContainSingle(m => m.CartId == cartId);
-}
-
-[Fact]
-public async Task Email_failure_does_not_rerun_shipment_creation()
-{
-    await using var host = await TestHost.StartAsync(s =>
-    {
-        s.AddShippingModule();
-        s.AddSingleton<IEmailSender>(new FailingEmailSender());
-    });
-
-    await host.DeliverAsync(new OrderConfirmed(orderId));
-
-    host.Services.GetRequiredService<ShippingDb>().Shipments.Should().ContainSingle();
-    host.Quarantined().Should().BeEmpty();   // email handler is retrying, not quarantined yet
-}
-```
-
-`ExecuteAndWaitAsync` returns once every local and in-memory message triggered by the action has been handled, so assertions do not race with background consumers.
+**Test host additions** (`DeliverAsync`, `ExecuteAndWaitAsync`, `Scheduled<T>()`, `Quarantined()`) would arrive with the outbox.
 
 ## Related
 
