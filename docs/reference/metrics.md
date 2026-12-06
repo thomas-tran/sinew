@@ -216,6 +216,9 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 | `sinew.consumer.duration` | Histogram | s | `sinew.consumer`, `sinew.outcome` | Consumer. Envelope checks, handler and commit, for every settled delivery |
 | `sinew.duplicates` | Counter | {message} | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | [Consumer](/guide/messaging/consumer-and-inbox), saga runtime |
 | `sinew.consumer.handled` | Counter | {message} | `sinew.consumer`, `sinew.outcome` (`success`, `duplicate`, `retry`, `rejected`) | Consumer |
+| `sinew.consumer.hook.failures` | Counter | {failure} | `sinew.hook` (`on-succeeded`, `on-failed`) | [Consumer lifecycle](/guide/messaging/consumer-lifecycle). A hook threw. After `on-succeeded` the message is not completed; after `on-failed` the consumer's decision stands |
+| `sinew.quarantine.added` | Counter | {message} | `sinew.reason` (the reject reason code) | Consumer lifecycle. A rejected message was written to the quarantine; a redelivery of one already active is not counted. Not the designed `route` tag. `sinew.quarantine.size` and `sinew.quarantine.replayed` are not emitted |
+| `sinew.quarantine.resolved` | Counter | {message} | `sinew.resolution` (`replayed`, `discarded`) | Consumer lifecycle, `QuarantineService`. Counted when a record is resolved. Replaces the designed `sinew.quarantine.replayed` for now |
 | `sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` | Counter | {saga}, {timeout}, {conflict}, {message} | `sinew.saga` | [Sagas](/guide/messaging/lightweight-sagas) |
 | `sinew.saga.not_found` | Counter | {message} | `sinew.saga`, `result` (`retried`, `ignored`, `quarantined`) | Sagas |
 

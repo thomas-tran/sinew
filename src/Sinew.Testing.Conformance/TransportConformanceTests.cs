@@ -208,6 +208,76 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         Assert.Equal(2, inbox.Deliveries.Length);
     }
 
+    /// <summary>
+    /// CK-T04: a decision that carries a description and properties settles exactly as the same decision without them. An adapter that cannot
+    /// carry the details drops them; it never fails, redelivers a completed or rejected message, or delivers a retry early.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_T04_settlement_details_do_not_change_the_outcome()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var details = new Dictionary<string, string> { ["case"] = "ck" };
+        var completed = NewId();
+        var rejected = NewId();
+        var retried = NewId();
+        var sentinel = NewId();
+        var inbox = await StartAsync(env =>
+        {
+            var id = IdOf(env);
+            if (id == completed)
+            {
+                return SettlementDecision.Complete.WithDetails("done", details);
+            }
+
+            if (id == rejected)
+            {
+                return SettlementDecision.Reject("UnknownContract", "no handler", details);
+            }
+
+            return id == retried && env.DeliveryCount == 1
+                ? SettlementDecision.RetryLater(RetryDelay, "try again", details)
+                : SettlementDecision.Complete;
+        });
+
+        await inbox.Sender.SendBatchAsync(
+            new[] { Outgoing(FullHeader(completed), [1]), Outgoing(FullHeader(rejected), [2]), Outgoing(FullHeader(retried), [3]), Outgoing(FullHeader(sentinel), [4]) }, guard.Token);
+        for (var i = 0; i < 4; i++)
+        {
+            await inbox.NextAsync(guard.Token);
+        }
+
+        await WaitAsync(RetryDelay * 2, guard.Token);
+        var again = await inbox.NextAsync(guard.Token);
+
+        Assert.Equal(retried, IdOf(again));
+        Assert.Equal(2, again.DeliveryCount);
+        Assert.Equal(1, inbox.Deliveries.Count(d => IdOf(d) == completed));
+        Assert.Equal(1, inbox.Deliveries.Count(d => IdOf(d) == rejected));
+    }
+
+    /// <summary>CK-T04: a deferred message can be settled by the host with a decision that carries details.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_T04_host_settlement_with_details_settles_the_message()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var inbox = await StartAsync(_ => SettlementDecision.Deferred);
+        var first = NewId();
+        var sentinel = NewId();
+
+        await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(first), [1]), Outgoing(FullHeader(sentinel), [2]) }, guard.Token);
+        var held = await inbox.NextAsync(guard.Token);
+        await held.Received.SettleAsync(SettlementDecision.Reject("Late", "settled by the host", new Dictionary<string, string> { ["k"] = "v" }), guard.Token);
+        var next = await inbox.NextAsync(guard.Token);
+        await next.Received.CompleteAsync(guard.Token);
+        await WaitAsync(RetryDelay, guard.Token);
+
+        Assert.Equal(first, IdOf(held));
+        Assert.Equal(sentinel, IdOf(next));
+        Assert.Equal(2, inbox.Deliveries.Length);
+    }
+
     /// <summary>CK-T05: a consumer that fails before settling gets the same message again with a higher delivery count.</summary>
     /// <returns>A task.</returns>
     [Fact]

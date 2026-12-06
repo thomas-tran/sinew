@@ -379,6 +379,39 @@ Decisions and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemet
 | Locked restore (`GITHUB_ACTIONS=true dotnet restore Sinew.slnx`) and `node docs/scripts/check-samples.mjs` | Pass. The docs site build (`npm --prefix docs run build`, dead-link check) was not run: `docs/node_modules` is not installed |
 | Not verified | **A real broker** (including Service Bus reading `Diagnostic-Id`); **a real Entra token or tenant** (claims were simulated by a test authentication handler); Native AOT and trimming of the new code; any measurement of cost |
 
+## Consumer lifecycle (roadmap 1.7 and 0.3)
+
+Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-policies.md), **Proposed**. User page: [consumer lifecycle](../guide/messaging/consumer-lifecycle.md). 
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Lifecycle (SG-11) | Validate, dedupe, handler, commit, `OnSucceeded`, settle, in that order; the consumer returns the decision and the transport settles, so no user code runs after settlement. `OnSucceeded` runs after the transaction is closed, also for an inbox duplicate (`IsDuplicate`). `OnFailed` runs before an abandon or a reject and cannot change it; its failure is logged and counted |
+| Settlement details (SG-08) | `SettlementDecision.Description` and `Properties`, additive overloads, `IReceivedMessage.SettleAsync` as a default interface member. The in-memory transport records them (`Settlements`, `Rejected`); Storage Queues documents that it cannot. A lost lock at settlement is counted and logged. Kit cases `CK_T04_settlement_details_do_not_change_the_outcome` and `CK_T04_host_settlement_with_details_settles_the_message` |
+| Lease renewal | `HookLeaseRenewInterval` (10 s): one renewal when a hook starts, then on a `PeriodicTimer`; a failed renewal is logged. The ceiling is the transport's |
+| Failure policy (SG-10) | `IFailurePolicy`, `FailurePolicies.ExponentialRetry`, `BrokerManaged`, `Custom`; the legacy `MaxDeliveryAttempts` and delay settings build the default |
+| Store-less (SG-09) | `UseMessageStore = false` on `MessageConsumerOptions` and `SubscriptionOptions`; no transaction or inbox; staging and scoped store work fail with a named error; store-needing dedupe refused at configuration |
+| Quarantine store | `IQuarantineTransaction` (add, list, get, resolve) and `QuarantineStoreConformanceTests` (13 cases, opt-in like receipts); implemented by the in-memory and PostgreSQL stores (new `quarantine` table, partial unique index on active rows) |
+| Quarantine in the consumer | `QuarantineRejected`: a reject is written after `OnFailed`, in its own transaction; a write failure propagates and the message is not rejected; checked at host start |
+| Replay | `QuarantineService` (`ListAsync`, `GetAsync`, `ReplayAsync`, `DiscardAsync`) registered in DI; replay runs the stored message through the subscription's consumer |
+| Metrics | `sinew.consumer.hook.failures`, `sinew.quarantine.added`, `sinew.quarantine.resolved` |
+| Tests | `Lifecycle` tests in `Sinew.Messaging.Tests` (settlement, hooks, policies, store-less, quarantine consumer and service, host), quarantine conformance for both stores, a Storage Queues lost-lock test, and `DocSamples.Tests` for the policy sample |
+
+### Not built
+
+- A CLI command for list, replay and discard.
+- Deleting or ageing out resolved quarantine records.
+- A circuit breaker.
+- An audit record of who replayed or discarded.
+- Quarantine in the EF Core store.
+- Parking an ordering key behind a retried message.
+- A transport that records settlement details (Service Bus is not built).
+
+### Verification status
+
+See the report of the build that produced this section; the commands are `dotnet build Sinew.slnx -c Release`, `dotnet test --solution Sinew.slnx -c Release`, `node docs/scripts/check-samples.mjs` and `GITHUB_ACTIONS=true dotnet restore Sinew.slnx`. The Storage Queues lost-lock test describes behaviour that already existed and was not written red first. **Not verified:** any real broker, Native AOT of the new code, any benchmark.
+
 ## Production hardening
 
 Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.
