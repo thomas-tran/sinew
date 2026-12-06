@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Sinew.Messaging;
 
@@ -14,6 +18,12 @@ public sealed class MessageSerializerOptions
 
     /// <summary>The largest payload a receiver accepts, in bytes. Larger payloads are rejected as <see cref="RejectReason.Oversize"/> before decoding.</summary>
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
+
+    /// <summary>
+    /// Supplies the keys for contracts registered with encryption. Required when any contract is encrypted. A service that only
+    /// receives may also set it to read encrypted messages of contracts it did not mark encrypted.
+    /// </summary>
+    public IMessageKeyProvider? KeyProvider { get; set; }
 }
 
 /// <summary>Per-message context applied when a message is staged.</summary>
@@ -97,6 +107,7 @@ public sealed class MessageSerializer
     private readonly TimeProvider _time;
     private readonly string _source;
     private readonly int _maxPayloadBytes;
+    private readonly IMessageKeyProvider? _keys;
 
     /// <summary>Creates a serializer.</summary>
     /// <param name="contracts">The contract allowlist.</param>
@@ -111,6 +122,13 @@ public sealed class MessageSerializer
         _time = time;
         _source = "/services/" + options.ServiceName;
         _maxPayloadBytes = options.MaxPayloadBytes;
+        _keys = options.KeyProvider;
+
+        if (contracts.FirstEncryptedContract is { } encrypted && _keys is null)
+        {
+            throw new InvalidOperationException(
+                $"Contract '{encrypted}' is registered with encryption but there is no key provider. Set MessageSerializerOptions.KeyProvider (for example a StaticMessageKeyProvider in tests) or register the contract without encrypt.");
+        }
     }
 
     /// <summary>Encodes a message once and builds its envelope.</summary>
@@ -118,8 +136,43 @@ public sealed class MessageSerializer
     /// <param name="message">The message.</param>
     /// <param name="options">Per-message context.</param>
     /// <returns>The envelope, payload bytes and payload hash.</returns>
-    /// <exception cref="InvalidOperationException">The message type has no registered contract.</exception>
+    /// <exception cref="InvalidOperationException">The message type has no registered contract, or its contract is encrypted (use <see cref="SerializeAsync{T}"/>, because the key provider is asynchronous).</exception>
     public SerializedMessage Serialize<T>(T message, StageOptions? options = null)
+        where T : notnull
+    {
+        var (entry, header, payload, due) = Prepare(message, options);
+        if (entry.Encrypted)
+        {
+            throw new InvalidOperationException(
+                $"Contract '{entry.Key}' is encrypted, and encryption calls the asynchronous key provider. Call SerializeAsync instead of Serialize.");
+        }
+
+        return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
+    }
+
+    /// <summary>
+    /// Encodes a message once, encrypts the payload when its contract is encrypted, and builds the envelope. For a plaintext
+    /// contract the result is the same as <see cref="Serialize{T}"/> and no provider is called.
+    /// </summary>
+    /// <typeparam name="T">The message type.</typeparam>
+    /// <param name="message">The message.</param>
+    /// <param name="options">Per-message context.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>The envelope, the payload bytes as they are stored and sent, and their hash. The hash covers the ciphertext of an encrypted message.</returns>
+    /// <exception cref="InvalidOperationException">The message type has no registered contract, or the key provider named a current key it cannot resolve.</exception>
+    public async ValueTask<SerializedMessage> SerializeAsync<T>(T message, StageOptions? options = null, CancellationToken ct = default)
+        where T : notnull
+    {
+        var (entry, header, payload, due) = Prepare(message, options);
+        if (entry.Encrypted)
+        {
+            (header, payload) = await EncryptAsync(entry, header, payload, ct).ConfigureAwait(false);
+        }
+
+        return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
+    }
+
+    private (ContractEntry Entry, EnvelopeHeader Header, byte[] Payload, DateTimeOffset Due) Prepare<T>(T message, StageOptions? options)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -153,40 +206,168 @@ public sealed class MessageSerializer
             Headers = options?.Headers is { Count: > 0 } headers ? new Dictionary<string, string>(headers) : new Dictionary<string, string>(),
         };
 
-        return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
+        return (entry, header, payload, due);
     }
 
-    /// <summary>Checks and decodes a received payload. Expected failures are returned with a reason code, never thrown.</summary>
+    private async ValueTask<(EnvelopeHeader Header, byte[] Payload)> EncryptAsync(ContractEntry entry, EnvelopeHeader header, byte[] plaintext, CancellationToken ct)
+    {
+        // The constructor guarantees a provider whenever a contract is encrypted.
+        var provider = _keys ?? throw new InvalidOperationException("No key provider is configured.");
+        var keyId = await provider.GetCurrentKeyIdAsync(entry.Key, header.Tenant, ct).ConfigureAwait(false);
+        var key = MessageKey.IsValidId(keyId) ? await provider.GetKeyAsync(keyId, ct).ConfigureAwait(false) : null;
+        if (key is null || key.Id != keyId)
+        {
+            throw new InvalidOperationException(
+                $"The key provider returned the current key ID '{(MessageKey.IsValidId(keyId) ? keyId : "(invalid)")}' for contract '{entry.Key}' but cannot resolve a key with that ID. The message was not staged. Fix the provider: the current key must resolve.");
+        }
+
+        var encryption = new PayloadEncryption(keyId, PayloadEncryption.AesGcm256, PayloadEncryption.CurrentVersion);
+        var encrypted = header with { Encryption = encryption };
+        var aad = PayloadAad.Build(IdText(encrypted), entry.Key, encrypted.Tenant, encryption);
+        var sealedPayload = PayloadCipher.Encrypt(key.Material.Span, plaintext, aad);
+        CryptographicOperations.ZeroMemory(plaintext);
+        return (encrypted, sealedPayload);
+    }
+
+    // The canonical text form of the id. The encryption layer binds the id as text, so it does not depend on the id being a Guid.
+    private static string IdText(EnvelopeHeader header) => header.Id.ToString("D", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Checks and decodes a received payload that is not encrypted. It cannot call the asynchronous key provider, so an
+    /// encrypted message is refused with <see cref="RejectReason.DecryptFailed"/>; use <see cref="DeserializeAsync"/> to read
+    /// both. Expected failures are returned with a reason code, never thrown.
+    /// </summary>
     /// <param name="header">The parsed envelope.</param>
     /// <param name="payload">The payload bytes exactly as received.</param>
     /// <returns>The message, or the reason it was refused.</returns>
     public DeserializeResult Deserialize(EnvelopeHeader header, ReadOnlyMemory<byte> payload)
     {
+        if (!TryCheck(header, payload, out var entry, out var refusal))
+        {
+            return refusal;
+        }
+
+        if (header.Encryption is not null)
+        {
+            return new DeserializeResult(RejectReason.DecryptFailed,
+                "The payload is encrypted and this overload does not decrypt. Call DeserializeAsync.");
+        }
+
+        return DecodePlaintext(header, entry, payload);
+    }
+
+    /// <summary>
+    /// Checks, decrypts when the envelope says the payload is encrypted, and decodes a received payload. The checks run in the
+    /// order size, contract allowlist, content type, expiry, then key and decryption, then decode, so a key is never requested
+    /// for a message that would be refused anyway and nothing is parsed before it authenticates. Expected failures are returned
+    /// with a reason code, never thrown; an exception from the key provider is not an expected failure and propagates, so the
+    /// message is redelivered.
+    /// </summary>
+    /// <param name="header">The parsed envelope.</param>
+    /// <param name="payload">The payload bytes exactly as received.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>The message, or the reason it was refused. A refusal never contains payload content or key material.</returns>
+    public async ValueTask<DeserializeResult> DeserializeAsync(EnvelopeHeader header, ReadOnlyMemory<byte> payload, CancellationToken ct = default)
+    {
+        if (!TryCheck(header, payload, out var entry, out var refusal))
+        {
+            return refusal;
+        }
+
+        if (header.Encryption is not { } encryption)
+        {
+            return DecodePlaintext(header, entry, payload);
+        }
+
+        return await DecryptAndDecodeAsync(header, encryption, entry, payload, ct).ConfigureAwait(false);
+    }
+
+    private bool TryCheck(EnvelopeHeader header, ReadOnlyMemory<byte> payload, [NotNullWhen(true)] out ContractEntry? entry, out DeserializeResult refusal)
+    {
         ArgumentNullException.ThrowIfNull(header);
+        refusal = default;
 
         if (payload.Length > _maxPayloadBytes)
         {
-            return new DeserializeResult(RejectReason.Oversize,
+            entry = null;
+            refusal = new DeserializeResult(RejectReason.Oversize,
                 $"The payload is {payload.Length} bytes; the receive limit is {_maxPayloadBytes}.");
+            return false;
         }
 
-        if (!_contracts.TryResolve(header.Contract, out var entry))
+        if (!_contracts.TryResolve(header.Contract, out entry))
         {
-            return new DeserializeResult(RejectReason.UnknownContract,
+            refusal = new DeserializeResult(RejectReason.UnknownContract,
                 $"Contract '{header.Contract}' is not in the allowlist of this service.");
+            return false;
         }
 
         if (!string.Equals(entry.ContentType, header.ContentType, StringComparison.OrdinalIgnoreCase))
         {
-            return new DeserializeResult(RejectReason.UnsupportedContentType,
+            refusal = new DeserializeResult(RejectReason.UnsupportedContentType,
                 $"Contract '{entry.Key}' is read as '{entry.ContentType}', not '{header.ContentType}'.");
+            return false;
         }
 
         if (header.ExpiresAt is { } expiresAt && expiresAt <= _time.GetUtcNow())
         {
-            return new DeserializeResult(RejectReason.Expired, $"The message expired at {EnvelopeFormat.FormatTime(expiresAt)}.");
+            refusal = new DeserializeResult(RejectReason.Expired, $"The message expired at {EnvelopeFormat.FormatTime(expiresAt)}.");
+            return false;
         }
 
+        return true;
+    }
+
+    private static DeserializeResult DecodePlaintext(EnvelopeHeader header, ContractEntry entry, ReadOnlyMemory<byte> payload)
+    {
+        // The receiver's contract decides, not the sender's envelope: a plaintext message for a contract that promises
+        // encryption is refused, so removing the encryption attributes cannot downgrade a message.
+        if (entry.Encrypted)
+        {
+            return new DeserializeResult(RejectReason.EncryptionRequired,
+                $"Contract '{entry.Key}' requires an encrypted payload and message {header.Id} is not encrypted.");
+        }
+
+        return Decode(entry, payload);
+    }
+
+    private async ValueTask<DeserializeResult> DecryptAndDecodeAsync(
+        EnvelopeHeader header, PayloadEncryption encryption, ContractEntry entry, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        // The envelope reader enforces these, but a header can also be built in code, and ciphertext must never reach the decoder.
+        if (encryption.Algorithm != PayloadEncryption.AesGcm256 || encryption.Version != PayloadEncryption.CurrentVersion || !MessageKey.IsValidId(encryption.KeyId))
+        {
+            return new DeserializeResult(RejectReason.InvalidEnvelope, "The envelope encryption attributes are not supported by this build.");
+        }
+
+        var key = _keys is null ? null : await _keys.GetKeyAsync(encryption.KeyId, ct).ConfigureAwait(false);
+        if (key is null || key.Id != encryption.KeyId)
+        {
+            return new DeserializeResult(RejectReason.UnknownKey,
+                _keys is null
+                    ? $"Message {header.Id} is encrypted with key '{encryption.KeyId}' and this service has no key provider."
+                    : $"Message {header.Id} is encrypted with key '{encryption.KeyId}', which the key provider does not know.");
+        }
+
+        var aad = PayloadAad.Build(IdText(header), header.Contract, header.Tenant, encryption);
+        if (!PayloadCipher.TryDecrypt(key.Material.Span, payload.Span, aad, out var plaintext))
+        {
+            return new DeserializeResult(RejectReason.DecryptFailed,
+                $"The payload of message {header.Id} failed authentication: it was altered, encrypted with another key, or belongs to a different message.");
+        }
+
+        try
+        {
+            return Decode(entry, plaintext);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+        }
+    }
+
+    private static DeserializeResult Decode(ContractEntry entry, ReadOnlyMemory<byte> payload)
+    {
         try
         {
             return new DeserializeResult(entry.Decode(payload));

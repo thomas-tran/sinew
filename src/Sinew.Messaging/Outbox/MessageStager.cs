@@ -46,7 +46,7 @@ public sealed class MessageStager
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(transaction);
-        var serialized = _serializer.Serialize(message, options);
+        var serialized = await _serializer.SerializeAsync(message, options, ct).ConfigureAwait(false);
 
         // The span covers encoding and the store write. The envelope carries its context, so the relay and the consumer continue the trace.
         using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header.Id.ToString("D", System.Globalization.CultureInfo.InvariantCulture));

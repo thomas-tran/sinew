@@ -23,7 +23,7 @@ Message attributes:
 | `[Topic("pricing.{Region}.{Category}")]` | Topic template |
 | `[Delivery(DeliveryMode.Durable \| DeliveryMode.BestEffort)]` | Delivery mode; integration events default to `Durable` |
 | `[Expires(Seconds = 300)]` | Message expiry; expired → quarantine |
-| `[Encrypted]` | Payload envelope encryption |
+| `[Encrypted]` | Payload envelope encryption (planned; the built way to encrypt is `encrypt: true` on `AddContract`, see [ADR M6](../adr/M6-message-encryption.md)) |
 | `[PersonalData]` (on a property) | Data classification; drives redaction and SNW0601 |
 | `[Access(Policy = "Orders.Place", Callers = CallerKinds.User \| CallerKinds.Agent)]` | Access policy; `Callers` default `User \| Service \| Workload` (Agent, Device and System opt in; transport-consumed routes need `Workload`) |
 | `[Transactional]` | Run in a unit of work |
