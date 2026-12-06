@@ -86,3 +86,5 @@ Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_string_message_ids_round_
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S21_a_message_id_is_unique_within_its_tenant() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S22_an_entry_may_replace_the_stored_hash_of_a_reused_id() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S23_a_rolled_back_replacement_keeps_the_old_hash() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_settlement_details_do_not_change_the_outcome() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_host_settlement_with_details_settles_the_message() -> System.Threading.Tasks.Task!

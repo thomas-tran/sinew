@@ -621,7 +621,6 @@ static Sinew.Messaging.SerializedMessage.operator !=(Sinew.Messaging.SerializedM
 static Sinew.Messaging.SerializedMessage.operator ==(Sinew.Messaging.SerializedMessage? left, Sinew.Messaging.SerializedMessage? right) -> bool
 Sinew.Messaging.SettlementDecision
 static Sinew.Messaging.SettlementDecision.Complete.get -> Sinew.Messaging.SettlementDecision
-Sinew.Messaging.SettlementDecision.Deconstruct(out Sinew.Messaging.SettlementKind Kind, out System.TimeSpan? Delay, out string? Reason) -> void
 static Sinew.Messaging.SettlementDecision.Deferred.get -> Sinew.Messaging.SettlementDecision
 Sinew.Messaging.SettlementDecision.Delay.get -> System.TimeSpan?
 Sinew.Messaging.SettlementDecision.Delay.init -> void
@@ -632,10 +631,7 @@ Sinew.Messaging.SettlementDecision.Kind.get -> Sinew.Messaging.SettlementKind
 Sinew.Messaging.SettlementDecision.Kind.init -> void
 Sinew.Messaging.SettlementDecision.Reason.get -> string?
 Sinew.Messaging.SettlementDecision.Reason.init -> void
-static Sinew.Messaging.SettlementDecision.Reject(string! reason) -> Sinew.Messaging.SettlementDecision
-static Sinew.Messaging.SettlementDecision.RetryLater(System.TimeSpan? delay) -> Sinew.Messaging.SettlementDecision
 Sinew.Messaging.SettlementDecision.SettlementDecision() -> void
-Sinew.Messaging.SettlementDecision.SettlementDecision(Sinew.Messaging.SettlementKind Kind, System.TimeSpan? Delay = null, string? Reason = null) -> void
 ~override Sinew.Messaging.SettlementDecision.ToString() -> string
 static Sinew.Messaging.SettlementDecision.operator !=(Sinew.Messaging.SettlementDecision left, Sinew.Messaging.SettlementDecision right) -> bool
 static Sinew.Messaging.SettlementDecision.operator ==(Sinew.Messaging.SettlementDecision left, Sinew.Messaging.SettlementDecision right) -> bool
@@ -1049,3 +1045,13 @@ Sinew.Messaging.InboxEntry.ReplaceOnConflict.get -> bool
 Sinew.Messaging.InboxEntry.ReplaceOnConflict.init -> void
 Sinew.Messaging.InboxOutcome.Replaced = 3 -> Sinew.Messaging.InboxOutcome
 static Sinew.Messaging.DedupeStrategies.InboxAcceptingChangedPayload.get -> Sinew.Messaging.IDedupeStrategy!
+Sinew.Messaging.SettlementDecision.Description.get -> string?
+Sinew.Messaging.SettlementDecision.Deconstruct(out Sinew.Messaging.SettlementKind Kind, out System.TimeSpan? Delay, out string? Reason, out string? Description, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties) -> void
+Sinew.Messaging.SettlementDecision.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Sinew.Messaging.SettlementDecision.Description.init -> void
+Sinew.Messaging.SettlementDecision.Properties.init -> void
+Sinew.Messaging.SettlementDecision.SettlementDecision(Sinew.Messaging.SettlementKind Kind, System.TimeSpan? Delay = null, string? Reason = null, string? Description = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties = null) -> void
+static Sinew.Messaging.SettlementDecision.RetryLater(System.TimeSpan? delay, string? description = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> Sinew.Messaging.SettlementDecision
+static Sinew.Messaging.SettlementDecision.Reject(string! reason, string? description = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> Sinew.Messaging.SettlementDecision
+Sinew.Messaging.SettlementDecision.WithDetails(string? description, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? properties = null) -> Sinew.Messaging.SettlementDecision
+Sinew.Messaging.IReceivedMessage.SettleAsync(Sinew.Messaging.SettlementDecision decision, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask

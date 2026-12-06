@@ -17,8 +17,15 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// for more (ordered routes, topics, consumer groups) is refused when the sender or receiver is created, never degraded silently.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Each destination is a queue. Receivers of one queue compete. The delivery count of a message is the service's dequeue count.
 /// Use Azure Service Bus when topics, ordering or dead-lettering matter.
+/// </para>
+/// <para>
+/// A settlement's <see cref="SettlementDecision.Description"/> and <see cref="SettlementDecision.Properties"/> are accepted and dropped:
+/// a queue message has nowhere to keep them, and a rejected message is deleted. A lock (pop receipt) that is lost when a settlement is
+/// attempted is counted in <c>sinew.consumer.lease.lost</c> and logged, and the settlement call returns normally; the service redelivers the message.
+/// </para>
 /// </remarks>
 public sealed class AzureStorageQueuesTransport : ITransport
 {
