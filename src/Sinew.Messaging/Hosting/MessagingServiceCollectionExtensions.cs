@@ -61,6 +61,7 @@ public static class MessagingServiceCollectionExtensions
         }
 
         var wireProfiles = builder.BuildWireProfiles(contracts.Entries.Select(e => e.Destination));
+        var directDestinations = builder.BuildDirectDestinations(contracts.Entries.Select(e => e.Destination));
         var relayOptions = builder.BuildRelayOptions();
         relayOptions.WireProfiles = wireProfiles;
         var serviceName = builder.ServiceName;
@@ -84,6 +85,13 @@ public static class MessagingServiceCollectionExtensions
         });
         services.AddSingleton(sp => new MessageStager(sp.GetRequiredService<MessageSerializer>(), stagerOptions));
         services.AddSingleton(sp => new MessagingTelemetry(sp.GetService<IMeterFactory>()));
+        services.AddSingleton(sp => new DirectSender(
+            sp.GetRequiredService<MessageSerializer>(),
+            sp.GetRequiredService<ITransport>(),
+            wireProfiles,
+            builder.Shards,
+            sp.GetRequiredService<MessagingTelemetry>()));
+        services.AddSingleton(sp => new DirectRoutes(sp.GetRequiredService<ContractRegistry>(), directDestinations));
         services.AddSingleton(sp => new OutboxRelay(
             sp.GetRequiredService<IMessageStore>(),
             sp.GetRequiredService<ITransport>(),
@@ -112,6 +120,7 @@ public static class MessagingServiceCollectionExtensions
             sp.GetRequiredService<MessagingTelemetry>()));
         services.AddScoped<ScopeTransactions>();
         services.AddScoped<IIntegrationEventPublisher, OutboxIntegrationEventPublisher>();
+        services.AddScoped<IDirectPublisher, DirectPublisher>();
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {

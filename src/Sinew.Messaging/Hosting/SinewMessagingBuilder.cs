@@ -25,6 +25,7 @@ public sealed class SinewMessagingBuilder
     private int _shards = 1;
     private IWireProfile? _defaultProfile;
     private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _directDestinations = new(StringComparer.Ordinal);
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -278,6 +279,35 @@ public sealed class SinewMessagingBuilder
         }
 
         return this;
+    }
+
+    /// <summary>
+    /// Makes <c>PublishAsync</c> send the events of a destination straight to the transport and return when the broker accepts them,
+    /// instead of staging them in the outbox. There is no atomicity with a database write and a failed send is thrown from
+    /// <c>PublishAsync</c>; see <see cref="IDirectPublisher"/>. The events of other destinations still use the outbox.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder PublishDirect(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        _directDestinations.Add(destination);
+        return this;
+    }
+
+    internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
+    {
+        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
+        foreach (var destination in _directDestinations)
+        {
+            if (!known.Contains(destination))
+            {
+                throw new InvalidOperationException(
+                    $"PublishDirect was called for destination '{destination}', but no registered contract uses it. Check the spelling, or register the contract first.");
+            }
+        }
+
+        return _directDestinations;
     }
 
     internal WireProfiles BuildWireProfiles(IEnumerable<string> knownDestinations)

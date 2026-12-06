@@ -38,6 +38,25 @@ internal static class MessagingActivities
         return activity;
     }
 
+    /// <summary>Starts the span of a direct publish: encoding, the wire profile and the send in one span. <see langword="null"/> without a listener.</summary>
+    public static Activity? StartPublish(string destination, string messageId)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        var activity = Source.StartActivity("publish " + destination, ActivityKind.Producer);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "publish");
+            activity.SetTag("messaging.destination.name", destination);
+            activity.SetTag("messaging.message.id", messageId);
+        }
+
+        return activity;
+    }
+
     /// <summary>
     /// Returns the header with the trace context of <paramref name="create"/>, or of the current activity when Sinew has no span, added
     /// to its propagated headers. A <c>traceparent</c> the caller set is kept.

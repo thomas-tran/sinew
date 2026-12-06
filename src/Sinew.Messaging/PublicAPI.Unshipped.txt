@@ -1049,3 +1049,6 @@ Sinew.Messaging.InboxEntry.ReplaceOnConflict.get -> bool
 Sinew.Messaging.InboxEntry.ReplaceOnConflict.init -> void
 Sinew.Messaging.InboxOutcome.Replaced = 3 -> Sinew.Messaging.InboxOutcome
 static Sinew.Messaging.DedupeStrategies.InboxAcceptingChangedPayload.get -> Sinew.Messaging.IDedupeStrategy!
+Sinew.Messaging.IDirectPublisher
+Sinew.Messaging.IDirectPublisher.PublishAsync<T>(T message, Sinew.Messaging.StageOptions? options = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.SinewMessagingBuilder.PublishDirect(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!

@@ -15,6 +15,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _recurringRuns;
     private readonly Counter<long> _idempotency;
     private readonly Counter<long> _relaySent;
+    private readonly Counter<long> _directPublish;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
@@ -40,6 +41,7 @@ internal sealed class MessagingTelemetry
         _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");
         _recurringRuns = meter.CreateCounter<long>("sinew.recurring.runs", "{run}", "Recurring occurrences handled, per outcome: run (on time), missed (late catch-up staged), skipped (late, not staged).");
         _idempotency = meter.CreateCounter<long>("sinew.idempotency.requests", "{request}", "Keyed requests handled by the idempotent executor, per outcome: executed, replayed, mismatch, in-progress, declined.");
+        _directPublish = meter.CreateCounter<long>("sinew.direct.publish", "{message}", "Messages sent by a direct publish (no outbox), per destination and outcome: sent (the broker accepted) or failed (the send threw). A cancelled call is not counted: the outcome is unknown.");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
@@ -72,6 +74,9 @@ internal sealed class MessagingTelemetry
 
     public void IdempotentRequest(string outcome) =>
         _idempotency.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void DirectPublished(string destination, string outcome) =>
+        _directPublish.Add(1, new KeyValuePair<string, object?>("messaging.destination.name", destination), new KeyValuePair<string, object?>("sinew.outcome", outcome));
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));

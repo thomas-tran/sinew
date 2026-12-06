@@ -461,21 +461,7 @@ public sealed class OutboxRelay : IDisposable
             throw new InvalidOperationException($"Outbox row {message.MessageId} has an unreadable envelope: {error}");
         }
 
-        var wire = profiles.For(message.Destination).Write(header, message.Payload);
-        var envelope = new OutgoingEnvelope(
-            header.Id,
-            header.Contract.Name,
-            header.Source,
-            header.Tenant,
-            header.OrderingKey,
-            header.Subject,
-            DeliverAt: null,
-            header.ExpiresAt,
-            header.ContentType,
-            wire.Headers,
-            wire.Payload,
-            wire.Subject,
-            wire.CorrelationId);
+        var envelope = OutgoingEnvelopes.From(header, profiles.For(message.Destination).Write(header, message.Payload));
         return new Prepared(row, envelope, header.Time);
     }
 
