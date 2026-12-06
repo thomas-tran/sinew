@@ -12,6 +12,7 @@
     -->
     <NoWarn>$(NoWarn);CA1510;CA1711;RS0026</NoWarn>
     <IsAotCompatible Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">

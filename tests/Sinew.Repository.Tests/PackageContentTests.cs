@@ -1,0 +1,217 @@
+using System.IO.Compression;
+
+namespace Sinew.Repository.Tests;
+
+// Dry run of a release: reads the packages `dotnet pack` wrote and publishes nothing. CI runs it after packing with
+// SINEW_PACKAGES_DIR set; see PackedPackages.
+public class PackageContentTests
+{
+    private static IReadOnlyList<string> Nupkgs => PackedPackages.PackageFiles(PackedPackages.Directory, ".nupkg");
+
+    // One placeholder row when no package folder is set, so the theories skip instead of failing for lack of data.
+    public static TheoryData<string> PackageFiles() => PackedPackages.Directory is null ? ["(no package folder)"] : new(Nupkgs.Select(Path.GetFileName)!);
+
+    private static string FileOf(string name) => Path.Combine(PackedPackages.Directory!, name);
+
+    private static PackableProject ProjectOf(PackedPackages.Package package) => PackableProject.All.Single(p => p.Id == package.Id);
+
+    [Fact]
+    public void Pack_wrote_one_package_for_every_packable_project()
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var packed = Nupkgs.Select(PackedPackages.IdOf).Order(StringComparer.Ordinal).ToList();
+        var expected = PackableProject.All.Select(p => p.Id).Order(StringComparer.Ordinal).ToList();
+
+        Assert.Equal(expected, packed);
+    }
+
+    [Fact]
+    public void Every_package_has_the_same_version_and_depends_on_its_siblings_at_that_version()
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var packages = Nupkgs.Select(PackedPackages.Open).ToList();
+        var versions = packages.Select(p => p.Metadata("version")).Distinct().ToList();
+
+        Assert.Single(versions);
+        foreach (var package in packages)
+        {
+            foreach (var (id, version) in package.Dependencies().Where(d => d.Id.StartsWith("Sinew.", StringComparison.Ordinal) || d.Id == "Sinew"))
+            {
+                Assert.True(version == versions[0], $"{package.Id} depends on {id} {version}, not {versions[0]}.");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(PackageFiles))]
+    public void Package_metadata_is_complete(string name)
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var package = PackedPackages.Open(FileOf(name));
+        var project = ProjectOf(package);
+
+        Assert.Equal("Apache-2.0", package.MetadataElement("license").Value);
+        Assert.Equal("expression", package.MetadataElement("license").Attribute("type")?.Value);
+        Assert.Equal("README.md", package.Metadata("readme"));
+        Assert.Equal("icon.png", package.Metadata("icon"));
+        Assert.True(package.Has("README.md"), $"{package.Id} does not contain README.md.");
+        Assert.True(package.Has("icon.png"), $"{package.Id} does not contain icon.png.");
+        Assert.Equal(project.Property("Description"), package.Metadata("description"));
+        Assert.False(string.IsNullOrWhiteSpace(package.Metadata("authors")));
+        Assert.False(string.IsNullOrWhiteSpace(package.Metadata("projectUrl")));
+        Assert.Equal("git", package.MetadataElement("repository").Attribute("type")?.Value);
+        Assert.False(string.IsNullOrWhiteSpace(package.MetadataElement("repository").Attribute("url")?.Value));
+        Assert.Equal(project.IsAotCompatible, (package.Metadata("tags") ?? string.Empty).Split(' ').Contains("aot"));
+    }
+
+    [Theory]
+    [MemberData(nameof(PackageFiles))]
+    public void Package_carries_an_assembly_and_documentation_for_every_target_framework(string name)
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var package = PackedPackages.Open(FileOf(name));
+        var project = ProjectOf(package);
+        if (project.Id == "Sinew.Tool")
+        {
+            Assert.True(package.Has("tools/net10.0/any/DotnetToolSettings.xml"));
+            Assert.True(package.Has("tools/net10.0/any/Sinew.Tool.dll"));
+            return;
+        }
+
+        var frameworks = project.IsMultiTargeted ? new[] { "net10.0", "net11.0" } : ["net10.0"];
+        foreach (var framework in frameworks)
+        {
+            Assert.True(package.Has($"lib/{framework}/{package.Id}.dll"), $"{package.Id} has no lib/{framework}/{package.Id}.dll.");
+            Assert.True(package.Has($"lib/{framework}/{package.Id}.xml"), $"{package.Id} has no XML documentation for {framework}.");
+        }
+
+        Assert.DoesNotContain(package.Under("lib/"), entry => entry.EndsWith(".pdb", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(PackageFiles))]
+    public void Package_has_a_symbol_package_with_a_portable_pdb_for_every_assembly(string name)
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var package = PackedPackages.Open(FileOf(name));
+        var symbols = Path.ChangeExtension(FileOf(name), ".snupkg");
+        Assert.True(File.Exists(symbols), $"{package.Id} has no .snupkg next to the .nupkg.");
+
+        using var snupkg = ZipFile.OpenRead(symbols);
+        var pdbs = snupkg.Entries.Select(e => e.FullName).Where(e => e.EndsWith(".pdb", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        var assemblies = package.Under("lib/").Where(e => e.EndsWith($"/{package.Id}.dll", StringComparison.Ordinal)).ToList();
+        if (assemblies.Count == 0)
+        {
+            Assert.NotEmpty(pdbs);
+            return;
+        }
+
+        foreach (var assembly in assemblies)
+        {
+            Assert.Contains(Path.ChangeExtension(assembly, ".pdb").Replace((char)92, '/'), pdbs);
+        }
+
+        foreach (var entry in snupkg.Entries.Where(e => e.FullName.EndsWith(".pdb", StringComparison.Ordinal)))
+        {
+            using var stream = entry.Open();
+            var magic = new byte[4];
+            stream.ReadExactly(magic);
+            Assert.True(magic.SequenceEqual("BSJB"u8.ToArray()), $"{entry.FullName} is not a portable PDB (a portable PDB starts with BSJB).");
+        }
+    }
+
+    [Fact]
+    public void Sinew_package_carries_the_generator_the_analyzers_and_the_build_props()
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var package = Nupkgs.Select(PackedPackages.Open).Single(p => p.Id == "Sinew");
+
+        foreach (var entry in new[]
+        {
+            "analyzers/dotnet/cs/Sinew.Generators.dll",
+            "analyzers/dotnet/cs/Sinew.Analyzers.dll",
+            "analyzers/dotnet/cs/Sinew.Analyzers.CodeFixes.dll",
+            "buildTransitive/Sinew.props",
+        })
+        {
+            Assert.True(package.Has(entry), $"The Sinew package has no {entry}.");
+        }
+    }
+
+    [Fact]
+    public void No_package_depends_on_a_build_or_test_only_package()
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var forbidden = new[] { "MinVer", "Microsoft.CodeAnalysis.PublicApiAnalyzers", "Microsoft.CodeAnalysis.Analyzers", "BenchmarkDotNet", "Testcontainers" };
+        foreach (var package in Nupkgs.Select(PackedPackages.Open))
+        {
+            foreach (var (id, _) in package.Dependencies())
+            {
+                Assert.DoesNotContain(id, forbidden);
+            }
+        }
+    }
+
+    // Two packs of the same commit, with bin and obj removed in between, must give byte-identical assemblies. The nupkg files themselves
+    // differ (zip timestamps), so the assemblies are compared.
+    [Fact]
+    public void Packing_the_same_commit_twice_gives_identical_assemblies()
+    {
+        if (!RequirePackages() || PackedPackages.SecondDirectory is not { } second)
+        {
+            return;
+        }
+
+        var first = Nupkgs.ToDictionary(PackedPackages.IdOf, PackedPackages.AssemblyHashes);
+        var again = PackedPackages.PackageFiles(second, ".nupkg").ToDictionary(PackedPackages.IdOf, PackedPackages.AssemblyHashes);
+
+        Assert.Equal(first.Keys.Order(StringComparer.Ordinal), again.Keys.Order(StringComparer.Ordinal));
+        foreach (var (id, hashes) in first)
+        {
+            foreach (var (entry, hash) in hashes)
+            {
+                Assert.True(again[id].TryGetValue(entry, out var other) && other == hash, $"{id}: {entry} differs between two builds. The build is not deterministic.");
+            }
+        }
+    }
+
+    private static bool RequirePackages()
+    {
+        if (PackedPackages.Directory is null)
+        {
+            Assert.Skip($"Set {PackedPackages.DirectoryVariable} to a folder of packages from 'dotnet pack' to run the package tests.");
+            return false;
+        }
+
+        Assert.NotEmpty(Nupkgs);
+        return true;
+    }
+}
