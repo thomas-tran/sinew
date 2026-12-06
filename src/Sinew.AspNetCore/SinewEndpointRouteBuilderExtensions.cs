@@ -68,17 +68,48 @@ public static class SinewEndpointRouteBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
         ArgumentException.ThrowIfNullOrWhiteSpace(method);
 
+        var verb = NormalizeMethod(method);
         var services = endpoints.ServiceProvider;
         var descriptor = RouteChecks.RequireBindable(services, typeof(TMessage), pattern);
         var json = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
         var endpoint = new MessageEndpoint<TMessage, TResult>(
             descriptor.Id,
-            MessageBinder<TMessage>.Create(json, fromBody: HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method)),
+            MessageBinder<TMessage>.Create(json, pattern, fromBody: ReadsBody(verb)),
             typeof(TResult) == typeof(Unit) ? null : JsonMetadata.For<TResult>(json),
             dispatch,
             services.GetService<IHostEnvironment>()?.IsDevelopment() ?? false);
 
         RequestDelegate handler = endpoint.HandleAsync;
-        return new RouteHandlerBuilder([endpoints.MapMethods(pattern, [method], handler)]);
+        var builder = new RouteHandlerBuilder([endpoints.MapMethods(pattern, [verb], handler)]);
+        return DocumentResponses<TResult>(builder);
     }
+
+    // The statuses of the table in docs/guide/http.md that every route can produce. 429 is left out until a rate limit stage exists.
+    private static RouteHandlerBuilder DocumentResponses<TResult>(RouteHandlerBuilder builder)
+    {
+        _ = typeof(TResult) == typeof(Unit)
+            ? builder.Produces(StatusCodes.Status204NoContent)
+            : builder.Produces<TResult>(StatusCodes.Status200OK);
+
+        return builder
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .ProducesProblem(StatusCodes.Status504GatewayTimeout);
+    }
+
+    // The binding rules are fixed per method (docs/guide/http.md): GET and DELETE read the query string, POST, PUT and PATCH the body.
+    private static string NormalizeMethod(string method)
+    {
+        var verb = method.ToUpperInvariant();
+        return verb is "GET" or "DELETE" or "POST" or "PUT" or "PATCH"
+            ? verb
+            : throw new ArgumentException($"{method} has no binding rule. Use GET, DELETE, POST, PUT or PATCH.", nameof(method));
+    }
+
+    private static bool ReadsBody(string verb) => verb is "POST" or "PUT" or "PATCH";
 }

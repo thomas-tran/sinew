@@ -1,11 +1,13 @@
 using System;
 using System.Buffers;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 
 namespace Sinew.AspNetCore;
 
@@ -51,7 +53,8 @@ internal sealed class MessageBinder<TMessage>
         _maxDepth = maxDepth;
     }
 
-    public static MessageBinder<TMessage> Create(JsonSerializerOptions options, bool fromBody)
+    /// <exception cref="InvalidOperationException">The message is not a JSON object, or the pattern names a parameter it has no property for.</exception>
+    public static MessageBinder<TMessage> Create(JsonSerializerOptions options, string pattern, bool fromBody)
     {
         var typeInfo = JsonMetadata.For<TMessage>(options);
         if (typeInfo.Kind != JsonTypeInfoKind.Object)
@@ -59,7 +62,21 @@ internal sealed class MessageBinder<TMessage>
             throw new InvalidOperationException($"{typeof(TMessage)} must serialize as a JSON object to be bound from a request.");
         }
 
+        RequireProperties(typeInfo, pattern);
         return new MessageBinder<TMessage>(typeInfo, fromBody, options.MaxDepth == 0 ? 64 : options.MaxDepth);
+    }
+
+    // A parameter nothing binds to would silently be ignored. Parameters of a route group's prefix are not visible here and are bound at runtime.
+    private static void RequireProperties(JsonTypeInfo<TMessage> typeInfo, string pattern)
+    {
+        foreach (var parameter in RoutePatternFactory.Parse(pattern).Parameters)
+        {
+            if (!typeInfo.Properties.Any(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    $"Cannot map {typeof(TMessage)} at '{pattern}': route parameter {{{parameter.Name}}} has no property of that name. Properties: {string.Join(", ", typeInfo.Properties.Select(p => p.Name))}.");
+            }
+        }
     }
 
     public async ValueTask<BindResult<TMessage>> BindAsync(HttpContext context, CancellationToken ct)
