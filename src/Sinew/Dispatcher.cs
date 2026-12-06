@@ -11,7 +11,7 @@ using Sinew.Infrastructure;
 namespace Sinew;
 
 /// <summary>Finds the generated route for a message and runs it. One per DI scope.</summary>
-internal sealed class Dispatcher : IDispatcher
+internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery
 {
     private readonly RouteTable _routes;
     private readonly DispatchScope _scope;
@@ -88,6 +88,20 @@ internal sealed class Dispatcher : IDispatcher
             return PublishIntegrationEventAsync(integrationEvent, ct);
         }
 
+        return PublishLocalAsync(evt, ct);
+    }
+
+    // The message already came through the transport; only its in-process handlers are left to run. The event is boxed, so each route
+    // takes the boxed path; the type of every event the consumer host delivers is fixed by the contract registry, not read from the wire.
+    ValueTask ILocalEventDelivery.DeliverAsync(IEvent evt, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return PublishLocalAsync(evt, ct);
+    }
+
+    private ValueTask PublishLocalAsync<TEvent>(TEvent evt, CancellationToken ct)
+        where TEvent : IEvent
+    {
         var routes = _routes.FindEventRoutes(evt.GetType());
         return routes.Length switch
         {

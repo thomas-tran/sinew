@@ -74,6 +74,9 @@ public sealed class ContractRegistry
         _byName = entries.GroupBy(e => e.Key.Name, StringComparer.Ordinal).ToFrozenDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
     }
 
+    /// <summary>Every registered contract. The consumer host walks it once at start to attach a handler to each contract of a subscription.</summary>
+    internal IEnumerable<ContractEntry> Entries => _byKey.Values;
+
     /// <summary>Finds the contract registered for a CLR type.</summary>
     /// <param name="type">The message type.</param>
     /// <param name="entry">The contract.</param>

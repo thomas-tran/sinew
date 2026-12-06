@@ -19,6 +19,11 @@
     <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Abstractions" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="$(MsExtVersion)" />
+    <!-- Hosted services and health checks: abstractions in the library; the full packages only in the sample and the tests that build a host. All MIT, Microsoft. -->
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="$(MsExtVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="$(MsExtVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="$(MsExtVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="$(MsExtVersion)" />

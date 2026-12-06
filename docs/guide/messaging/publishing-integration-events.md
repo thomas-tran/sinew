@@ -3,7 +3,7 @@
 An integration event tells other services that something happened. `PublishAsync` does not call anyone: it writes the event to the outbox table, in the same database transaction as the change that caused it. A relay sends committed rows to the transport, and a consumer handles them. If the transaction rolls back, nothing is sent.
 
 ::: info Status
-Built and tested, on PostgreSQL and in memory. The only transport is the in-process one, so a sender and a receiver must run in the same process; a broker transport is not built. Nothing starts the relay for you yet: run `OutboxRelay.RunAsync` yourself, as the sample does. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
+Built and tested, on PostgreSQL and in memory. The only transport is the in-process one, so a sender and a receiver must run in the same process; a broker transport is not built. The [consumer host](/guide/messaging/consumer-host) runs the relay and the receivers. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
 :::
 
 The sample is `samples/OutboxShop`. A test runs it against PostgreSQL, so the code below is code that works.
@@ -38,7 +38,7 @@ If no transaction is in use, `PublishAsync` stages the event in a short transact
 
 ## Send and consume
 
-The relay claims committed rows and sends them ([outbox and relay](/guide/messaging/outbox-and-relay)). A consumer handles them in one transaction with its inbox record ([consumer and inbox](/guide/messaging/consumer-and-inbox)). With the PostgreSQL store, the handler gets the connection and transaction through `context.Transaction`, so its own writes commit with the inbox record.
+The relay claims committed rows and sends them ([outbox and relay](/guide/messaging/outbox-and-relay)). A subscription of the [consumer host](/guide/messaging/consumer-host) hands each message to your `IEventHandler<T>`, in one transaction with its inbox record ([consumer and inbox](/guide/messaging/consumer-and-inbox)). With the PostgreSQL store, the handler gets the connection and transaction through `StoreTransactionAccessor.Current`, so its own writes commit with the inbox record.
 
 <<< @/../samples/OutboxShop/Inventory.cs#inventory-consumer{csharp}
 
@@ -58,8 +58,7 @@ Delivery is at least once. A resend is a real duplicate on the wire; only a cons
 ## Limits
 
 - Only the in-process transport exists, so there is no cross-process delivery yet.
-- Nothing runs the relay for you. A hosted service and graceful shutdown belong to the consumer host, which is planned.
-- A handler written as `IEventHandler<T>` for an integration event is not called by `PublishAsync`, and nothing calls it yet. Register consumer handlers with `MessageConsumer.Handle<T>`.
+- `PublishAsync` itself never calls an `IEventHandler<T>` for an integration event. The consumer host calls it, after the message went through the outbox, the relay and a subscription.
 - Events published from a child scope, such as parallel event handlers, do not see the parent transaction and are staged in their own.
 - `PublishAsync` copies the caller's tenant into the envelope. It does not set correlation or causation, and it does not copy the user identity. Inside a consumer handler use `ConsumeContext.StageAsync`.
 - With no messaging configured, publishing an integration event throws `InvalidOperationException`. It never falls back to local handlers.
@@ -75,4 +74,4 @@ Start PostgreSQL, pass its connection string, and run:
 dotnet run -c Release --project samples/OutboxShop -- "<connection string>"
 ```
 
-The program places one order, waits for the inventory consumer, and prints the order and reservation counts.
+The program starts the host, places one order, waits for the reservation and prints the order and reservation counts.

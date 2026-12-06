@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,8 @@ public sealed class SinewMessagingBuilder
 {
     private readonly ContractRegistryBuilder _contracts = new();
     private readonly List<Action<RelayOptions>> _relay = [];
+    private readonly List<SubscriptionRegistration> _subscriptions = [];
+    private MessagingHostOptions? _host;
     private int _shards = 1;
 
     internal SinewMessagingBuilder(IServiceCollection services)
@@ -82,7 +85,61 @@ public sealed class SinewMessagingBuilder
         return this;
     }
 
+    /// <summary>
+    /// Receives the messages sent to a destination and delivers each one to the handlers of this service. A message whose type has an
+    /// <c>IEventHandler&lt;T&gt;</c> is handled by it, in one store transaction with the inbox record. Needs <see cref="UseHost"/>.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <param name="consumer">The consumer name. The inbox keeps one record per message and consumer name, so every subscription of a service needs its own, and the name must not change while messages are in flight.</param>
+    /// <param name="configure">Changes the subscription settings.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder Subscribe(string destination, string consumer, Action<SubscriptionOptions>? configure = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
+        if (_subscriptions.Any(s => string.Equals(s.Consumer, consumer, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                $"Consumer name '{consumer}' is used by two subscriptions. The inbox records a message once per consumer name, so two subscriptions with one name would drop each other's messages as duplicates. Give each subscription its own name.");
+        }
+
+        var options = new SubscriptionOptions();
+        configure?.Invoke(options);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxInFlight, 1, nameof(configure));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDeliveryAttempts, 1, nameof(configure));
+        ArgumentNullException.ThrowIfNull(options.Dedupe, nameof(configure));
+        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options));
+        return this;
+    }
+
+    /// <summary>
+    /// Runs the relay, a receiver for every subscription and the maintenance loop as hosted services, so they start and stop with the
+    /// host. Without it nothing runs them.
+    /// </summary>
+    /// <param name="configure">Chooses which parts run in this process and how a stop behaves.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder UseHost(Action<MessagingHostOptions>? configure = null)
+    {
+        _host ??= new MessagingHostOptions();
+        configure?.Invoke(_host);
+        return this;
+    }
+
     internal ContractRegistry BuildContracts() => _contracts.Build();
+
+    internal MessagingHostOptions? BuildHostOptions()
+    {
+        if (_host is { } host)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ShutdownTimeout, TimeSpan.Zero, nameof(MessagingHostOptions.ShutdownTimeout));
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.MaintenanceInterval, TimeSpan.Zero, nameof(MessagingHostOptions.MaintenanceInterval));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.SagaPurgeBatchSize, 1, nameof(MessagingHostOptions.SagaPurgeBatchSize));
+        }
+
+        return _host;
+    }
+
+    internal IReadOnlyList<SubscriptionRegistration> Subscriptions => _subscriptions;
 
     internal RelayOptions BuildRelayOptions()
     {

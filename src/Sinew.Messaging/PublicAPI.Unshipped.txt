@@ -723,3 +723,37 @@ Sinew.Messaging.StoreTransactionAccessor
 Sinew.Messaging.StoreTransactionAccessor.Current.get -> Sinew.Messaging.IStoreTransaction?
 Sinew.Messaging.StoreTransactionAccessor.StoreTransactionAccessor() -> void
 Sinew.Messaging.StoreTransactionAccessor.Use(Sinew.Messaging.IStoreTransaction! transaction) -> System.IDisposable!
+Sinew.Messaging.MessageStoreHealthCheck
+Sinew.Messaging.MessageStoreHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
+Sinew.Messaging.MessageStoreHealthCheck.MessageStoreHealthCheck(Sinew.Messaging.IMessageStore! store) -> void
+Sinew.Messaging.MessagingHostOptions
+Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.set -> void
+Sinew.Messaging.MessagingHostOptions.MessagingHostOptions() -> void
+Sinew.Messaging.MessagingHostOptions.RunMaintenance.get -> bool
+Sinew.Messaging.MessagingHostOptions.RunMaintenance.set -> void
+Sinew.Messaging.MessagingHostOptions.RunReceivers.get -> bool
+Sinew.Messaging.MessagingHostOptions.RunReceivers.set -> void
+Sinew.Messaging.MessagingHostOptions.RunRelay.get -> bool
+Sinew.Messaging.MessagingHostOptions.RunRelay.set -> void
+Sinew.Messaging.MessagingHostOptions.SagaPurgeBatchSize.get -> int
+Sinew.Messaging.MessagingHostOptions.SagaPurgeBatchSize.set -> void
+Sinew.Messaging.MessagingHostOptions.ShutdownTimeout.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ShutdownTimeout.set -> void
+Sinew.Messaging.OutboxRelayHealthCheck
+Sinew.Messaging.OutboxRelayHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
+Sinew.Messaging.OutboxRelayHealthCheck.OutboxRelayHealthCheck(Sinew.Messaging.OutboxRelay! relay) -> void
+Sinew.Messaging.SinewMessagingBuilder.Subscribe(string! destination, string! consumer, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.UseHost(System.Action<Sinew.Messaging.MessagingHostOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SubscriptionOptions
+Sinew.Messaging.SubscriptionOptions.Dedupe.get -> Sinew.Messaging.IDedupeStrategy!
+Sinew.Messaging.SubscriptionOptions.Dedupe.set -> void
+Sinew.Messaging.SubscriptionOptions.MaxDeliveryAttempts.get -> int
+Sinew.Messaging.SubscriptionOptions.MaxDeliveryAttempts.set -> void
+Sinew.Messaging.SubscriptionOptions.MaxInFlight.get -> int
+Sinew.Messaging.SubscriptionOptions.MaxInFlight.set -> void
+Sinew.Messaging.SubscriptionOptions.RetryBaseDelay.get -> System.TimeSpan
+Sinew.Messaging.SubscriptionOptions.RetryBaseDelay.set -> void
+Sinew.Messaging.SubscriptionOptions.RetryMaxDelay.get -> System.TimeSpan
+Sinew.Messaging.SubscriptionOptions.RetryMaxDelay.set -> void
+Sinew.Messaging.SubscriptionOptions.SubscriptionOptions() -> void

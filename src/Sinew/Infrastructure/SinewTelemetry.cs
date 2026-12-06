@@ -17,6 +17,9 @@ internal sealed class SinewTelemetry : IDisposable
 
     private static readonly ActivitySource Source = new(Name);
 
+    /// <summary>The one <c>Sinew</c> activity source. The messaging package starts its spans on it, so a listener subscribes once.</summary>
+    internal static ActivitySource ActivitySource => Source;
+
     private readonly Meter _meter;
     private readonly bool _ownsMeter;
     private readonly Histogram<double> _duration;
