@@ -1,0 +1,56 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Sinew;
+using Sinew.Messaging;
+using Sinew.Store.PostgreSql;
+using Sinew.Transport.InMemory;
+
+namespace OutboxShop;
+
+public static class ShopDatabase
+{
+    /// <summary>One schema holds the sample business tables and the Sinew tables. A real service keeps its own tables in its own schema.</summary>
+    public const string Schema = "outbox_shop";
+
+    public static async Task EnsureAsync(NpgsqlDataSource database, TimeProvider time, CancellationToken ct)
+    {
+        await PostgreSqlSchema.EnsureAsync(database, Schema, time, ct);
+        await using var command = database.CreateCommand($"""
+            CREATE TABLE IF NOT EXISTS {Schema}.orders (id uuid PRIMARY KEY, sku text NOT NULL, quantity int NOT NULL);
+            CREATE TABLE IF NOT EXISTS {Schema}.reservations (order_id uuid PRIMARY KEY, sku text NOT NULL, quantity int NOT NULL);
+            """);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public static async Task<long> CountAsync(NpgsqlDataSource database, string table, CancellationToken ct)
+    {
+        await using var command = database.CreateCommand($"SELECT count(*) FROM {Schema}.{table}");
+        return (long)(await command.ExecuteScalarAsync(ct))!;
+    }
+}
+
+public static class ShopServices
+{
+    #region register-shop
+    public static IServiceCollection AddShop(this IServiceCollection services, NpgsqlDataSource database)
+    {
+        services.AddSingleton(database);
+        services.AddSingleton<InventoryProgress>();
+
+        // AddOutboxShopModule() is generated from the handlers in this project.
+        services.AddSinew().AddOutboxShopModule();
+
+        services.AddSinewMessaging(messaging =>
+        {
+            messaging.ServiceName = "shop";
+            messaging.UsePostgreSql(database, store => store.Schema = ShopDatabase.Schema);
+            messaging.UseInMemoryTransport();
+            messaging.AddContract(ShopJson.Default.OrderPlaced, destination: "orders", orderingKey: order => order.OrderId.ToString());
+        });
+        return services;
+    }
+    #endregion
+}
