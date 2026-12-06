@@ -79,7 +79,7 @@ public class StreamingTests
 
         Assert.Equal(["Quick Boil kettle", "Glass kettle"], names);
     }
-    // #endregion
+    // #endregion test-quick-start
 
     [Fact]
     public async Task The_caller_helper_works_against_a_FakeDispatcher_with_streamed_items()
@@ -113,7 +113,7 @@ public class StreamingTests
 
         Assert.Equal(["watch-ended:LAMP-01:none"], log.Entries);
     }
-    // #endregion
+    // #endregion test-lazy
 
     [Fact]
     public async Task The_export_reads_one_page_at_a_time_and_filters_rows()
@@ -156,7 +156,7 @@ public class StreamingTests
 
         Assert.Equal([9, 8], levels);
     }
-    // #endregion
+    // #endregion test-live-feed
 
     [Fact]
     public async Task A_bounded_feed_drops_the_oldest_level_when_the_reader_is_slow()
@@ -187,7 +187,7 @@ public class StreamingTests
         Assert.Equal(FailureKind.NotFound, failure.Kind);
         Assert.Equal(["watch-ended:NOPE:DispatchFailedException"], host.Services.GetRequiredService<StreamLog>().Entries);
     }
-    // #endregion
+    // #endregion test-before-hook
 
     [Fact]
     public async Task A_failed_validation_surfaces_on_the_first_item_and_no_hook_runs()
@@ -241,7 +241,7 @@ public class StreamingTests
         Assert.Equal(800, answer.Count);
         Assert.True(model.Disposed);
     }
-    // #endregion
+    // #endregion test-assistant
 
     [Fact]
     public async Task Access_is_checked_once_before_the_first_item_and_fails_closed()

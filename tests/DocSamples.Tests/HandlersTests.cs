@@ -32,7 +32,7 @@ public class HandlersTests
 
         Assert.Equal("Desk lamp", product!.Name);
     }
-    // #endregion
+    // #endregion test-query
 
     [Fact]
     public async Task Placing_an_order_publishes_OrderPlaced_with_the_caller_and_reserves_stock()
@@ -50,6 +50,7 @@ public class HandlersTests
         Assert.Equal(8, host.Services.GetRequiredService<Inventory>().Available("LAMP-01"));
     }
 
+    // #region test-polymorphic
     [Fact]
     public async Task One_handler_of_IOrderEvent_receives_every_event_that_implements_it()
     {
@@ -61,6 +62,7 @@ public class HandlersTests
         var entries = host.Services.GetRequiredService<OrderTimeline>().Entries;
         Assert.Equal(["OrderCancelled", "OrderShipped"], entries.Select(e => e.Event).ToArray());
     }
+    // #endregion test-polymorphic
 
     [Fact]
     public async Task A_reservation_that_cannot_be_met_publishes_StockReservationFailed()
@@ -98,7 +100,7 @@ public class HandlersTests
 
         Assert.Single(dispatcher.Published.OfType<StockReserved>());
     }
-    // #endregion
+    // #endregion test-fake-dispatcher
 
     [Fact]
     public async Task The_nightly_job_runs_in_its_own_scope_as_a_system_caller()
@@ -122,6 +124,7 @@ public class HandlersTests
         Assert.Equal("no-caller-context", result.Problem!.Code);
     }
 
+    // #region test-lifetimes
     [Fact]
     public void Generated_registration_makes_every_handler_scoped_even_without_constructor_parameters()
     {
@@ -131,4 +134,5 @@ public class HandlersTests
 
         Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
     }
+    // #endregion test-lifetimes
 }

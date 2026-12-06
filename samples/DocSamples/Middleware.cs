@@ -10,7 +10,7 @@ using Sinew;
 // Every route whose message is in DocSamples.Middleware gets timing and tenant auditing
 [assembly: ApplyBehavior(typeof(Timing<,>), Order = 100, Namespace = "DocSamples.Middleware")]
 [assembly: ApplyBehavior(typeof(TenantAudit<,>), Order = 200, Namespace = "DocSamples.Middleware")]
-// #endregion
+// #endregion apply-behavior
 
 namespace DocSamples.Middleware;
 
@@ -99,7 +99,7 @@ public sealed class Timing<TMessage, TResult>(TimeProvider clock, TimingLog log,
         }
     }
 }
-// #endregion
+// #endregion timing
 
 public sealed class TenantAudit<TMessage, TResult>(ICallerContext caller, PipelineTrace trace)
     : IBehavior<TMessage, TResult>
@@ -171,7 +171,7 @@ public sealed class GetProductHandler(Catalogue catalogue) : IQueryHandler<GetPr
 {
     public ValueTask<Product?> HandleAsync(GetProduct query, CancellationToken ct) => new(catalogue.Find(query.Sku));
 }
-// #endregion
+// #endregion response-cache
 
 // #region fraud-check
 public interface IHasOrderTotal : IMessage
@@ -216,7 +216,7 @@ public sealed class FraudCheck<TMessage, TResult>(FraudRules rules, PipelineTrac
         return next.InvokeAsync(message, ct);
     }
 }
-// #endregion
+// #endregion fraud-check
 
 // #region cancel-hooks
 public sealed record CancelOrder(Guid OrderId) : ICommand;
@@ -249,7 +249,7 @@ public sealed class SkipAlreadyCancelled(OrderBook orders) : IBeforeHandler<Canc
             ? HookResult.Stop(null)        // already done: succeed without running the handler
             : HookResult.Continue);
 }
-// #endregion
+// #endregion cancel-hooks
 
 // #region after-hook
 public sealed record AuditEntry(string Message, Guid OrderId, string? UserId);
@@ -271,7 +271,7 @@ public sealed class WriteAuditRecord(AuditLog audit, ICallerContext caller) : IA
         return default;
     }
 }
-// #endregion
+// #endregion after-hook
 
 // #region finally-hook
 public sealed record BookCourier(Guid OrderId, string Carrier) : ICommand;
@@ -301,4 +301,4 @@ public sealed class RecordCourierOutcome(CourierOutcomes outcomes) : IFinallyHan
         return default;
     }
 }
-// #endregion
+// #endregion finally-hook

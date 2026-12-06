@@ -47,7 +47,7 @@ public class EventsTests
         Assert.Equal(["RecalculateCartTotals", "RecordCartActivity"], host.Services.GetRequiredService<HandlerLog>().Entries);
         Assert.Equal(20m, Assert.Single(host.Messages.PublishedOf<CartTotalsChanged>()).Total);
     }
-    // #endregion
+    // #endregion test-sequential
 
     [Fact]
     public async Task Parallel_handlers_all_run()
@@ -72,7 +72,7 @@ public class EventsTests
         Assert.Equal("The marketplace API is down.", Assert.Single(failure.InnerExceptions).Message);
         Assert.Equal(["RefreshPriceLabels"], host.Services.GetRequiredService<HandlerLog>().Entries);
     }
-    // #endregion
+    // #endregion test-parallel-failure
 
     // #region test-sequential-failure
     [Fact]
@@ -86,7 +86,7 @@ public class EventsTests
         Assert.Equal("The warehouse system rejected the adjustment.", failure.Message);
         Assert.Empty(host.Services.GetRequiredService<HandlerLog>().Entries);
     }
-    // #endregion
+    // #endregion test-sequential-failure
 
     [Fact]
     public async Task The_default_strategy_can_be_changed_for_events_without_the_attribute()
@@ -113,7 +113,7 @@ public class EventsTests
         await host.PublishAsync(new RefundIssued(Guid.NewGuid(), 20m), TestCaller.Service("payments"), Ct);
         Assert.Equal(["NotifyCustomerOfRefund"], host.Services.GetRequiredService<HandlerLog>().Entries);
     }
-    // #endregion
+    // #endregion test-restricted
 
     // #region test-no-handlers
     [Fact]
@@ -130,7 +130,7 @@ public class EventsTests
             async () => await dispatcher.PublishAsync(new ProductViewed("LAMP-01"), Ct));
         Assert.Equal("no-caller-context", failure.Problem.Code);
     }
-    // #endregion
+    // #endregion test-no-handlers
 
     // #region test-handler-unit
     [Fact]
@@ -143,5 +143,5 @@ public class EventsTests
 
         Assert.Equal(30m, dispatcher.Published.OfType<CartTotalsChanged>().Single().Total);
     }
-    // #endregion
+    // #endregion test-handler-unit
 }

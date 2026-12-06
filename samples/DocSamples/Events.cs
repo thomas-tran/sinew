@@ -63,7 +63,7 @@ public sealed class AbandonCartHandler(IDispatcher dispatcher) : ICommandHandler
         await dispatcher.PublishAsync(new CartAbandoned(command.CartId, command.CustomerId), ct);
 }
 
-// #endregion
+// #endregion quick-start
 
 // #region sequential
 public sealed record CartItemAdded(Guid CartId, string Sku, int Quantity) : IEvent;
@@ -102,7 +102,7 @@ public sealed class RecordCartActivity(HandlerLog log) : IEventHandler<CartItemA
         return default;
     }
 }
-// #endregion
+// #endregion sequential
 
 // #region parallel
 [PublishStrategy(PublishStrategy.Parallel)]
@@ -144,7 +144,7 @@ public sealed class TrackRecentlyViewed(RecentlyViewedStore store) : IEventHandl
     public ValueTask HandleAsync(ProductPageRendered evt, CancellationToken ct) =>
         evt.UserId is { } user ? store.AddAsync(user, evt.Sku, ct) : ValueTask.CompletedTask;
 }
-// #endregion
+// #endregion parallel
 
 // #region parallel-failure
 [PublishStrategy(PublishStrategy.Parallel)]
@@ -164,7 +164,7 @@ public sealed class RefreshPriceLabels(HandlerLog log) : IEventHandler<PriceChan
         return default;
     }
 }
-// #endregion
+// #endregion parallel-failure
 
 // #region sequential-failure
 public sealed record StockAdjusted(string Sku, int Delta) : IEvent;
@@ -183,7 +183,7 @@ public sealed class UpdateStockDashboard(HandlerLog log) : IEventHandler<StockAd
         return default;
     }
 }
-// #endregion
+// #endregion sequential-failure
 
 // #region restricted
 [Access(Callers = CallerKinds.Service)]
@@ -197,9 +197,9 @@ public sealed class NotifyCustomerOfRefund(HandlerLog log) : IEventHandler<Refun
         return default;
     }
 }
-// #endregion
+// #endregion restricted
 
 // #region no-handlers
 /// <summary>Nothing handles this yet; publishing it is still valid.</summary>
 public sealed record ProductViewed(string Sku) : IEvent;
-// #endregion
+// #endregion no-handlers

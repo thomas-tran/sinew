@@ -62,7 +62,7 @@ public class ErrorHandlingTests
         Assert.Equal("unhandled-exception", result.Problem!.Code);
         Assert.DoesNotContain("connection reset", result.Problem.Detail, StringComparison.Ordinal);
     }
-    // #endregion
+    // #endregion test-outage
 
     // #region test-declined
     [Fact]
@@ -79,7 +79,7 @@ public class ErrorHandlingTests
         Assert.Equal("card-declined", value.Problem!.Code);
         Assert.Equal(409, value.Problem.Status);
     }
-    // #endregion
+    // #endregion test-declined
 
     [Fact]
     public async Task The_caller_helper_describes_each_outcome()
@@ -126,7 +126,7 @@ public class ErrorHandlingTests
             async () => await InScopeAsync(failingHost, d => Payments.AuthorizeWithRetryAsync(d, command, 2, TimeSpan.Zero, clock, Ct)));
         Assert.Equal(2, failing.Calls);
     }
-    // #endregion
+    // #endregion test-retry
 
     [Fact]
     public async Task Caller_cancellation_is_never_mapped_to_a_failure()
