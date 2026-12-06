@@ -46,6 +46,19 @@ public class EndpointFailureTests
     }
 
     [Fact]
+    public async Task Problem_is_still_written_when_the_application_did_not_call_AddProblemDetails()
+    {
+        await using var app = await ShopApp.StartAsync(web => web.MapCommand<PlaceOrder, OrderReceipt>("/orders"), addProblemDetails: false);
+
+        var response = await app.PostAsync("/orders", new { CartId = Cart, City = " " }, ShopApp.Shopper);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await ReadProblemAsync(response);
+        Assert.Equal("City is required.", problem.GetProperty("errors").GetProperty("City")[0].GetString());
+        Assert.Equal("Invalid", problem.GetProperty("failure").GetString());
+    }
+
+    [Fact]
     public async Task Failure_raised_by_a_handler_as_Invalid_answers_400()
     {
         await using var app = await StartAsync();

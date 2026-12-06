@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -162,6 +163,23 @@ public class EndpointBindingTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Invalid", JsonElement.Parse(await TextAsync(response)).GetProperty("failure").GetString());
+    }
+
+    [Fact]
+    public async Task Body_sent_without_a_content_length_is_still_read()
+    {
+        await using var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/cart/items")
+        {
+            Content = new StreamContent(new MemoryStream(Encoding.UTF8.GetBytes($$"""{"cartId":"{{Order}}","sku":"SKU-1"}"""))),
+        };
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+        request.Headers.TransferEncodingChunked = true;
+        request.Headers.Add(TestAuthHandler.Header, ShopApp.Shopper);
+
+        var response = await app.Client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     [Fact]
