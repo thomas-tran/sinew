@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Sinew.Messaging;
+
+/// <summary>A subscription as configured on the builder.</summary>
+internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options);
+
+/// <summary>
+/// Runs the outbox relay for the life of the host. A stop first lets the cycle in progress finish (and sends what committed in the
+/// meantime), and cancels it only when <see cref="MessagingHostOptions.ShutdownTimeout"/> or the host's own stop token runs out.
+/// </summary>
+internal sealed class RelayHostedService(OutboxRelay relay, MessagingHostOptions options, TimeProvider time) : IHostedService, IDisposable
+{
+    private CancellationTokenSource? _stop;
+    private CancellationTokenSource? _abort;
+    private Task? _loop;
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _stop = new CancellationTokenSource();
+        _abort = new CancellationTokenSource();
+        var stop = _stop.Token;
+        var abort = _abort.Token;
+        _loop = Task.Run(() => relay.RunLoopAsync(stop, abort), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (_loop is null || _stop is null || _abort is null)
+        {
+            return;
+        }
+
+        await _stop.CancelAsync().ConfigureAwait(false);
+        using var timeout = new CancellationTokenSource(options.ShutdownTimeout, time);
+        var abort = _abort;
+        using var onTimeout = timeout.Token.Register(static state => ((CancellationTokenSource)state!).Cancel(), abort);
+        using var onHostStop = cancellationToken.Register(static state => ((CancellationTokenSource)state!).Cancel(), abort);
+        await _loop.ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        _stop?.Dispose();
+        _abort?.Dispose();
+    }
+}
+
+/// <summary>
+/// Starts a receiver for every subscription and stops them together. A stop waits for handlers in flight up to the shutdown timeout,
+/// then cancels them; their transactions roll back and the broker redelivers those messages.
+/// </summary>
+internal sealed class ReceiverHostedService(
+    IServiceProvider services,
+    ITransport transport,
+    IReadOnlyList<SubscriptionRegistration> subscriptions,
+    MessagingHostOptions options) : IHostedService
+{
+    private readonly List<IReceiver> _receivers = [];
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var subscription in subscriptions)
+            {
+                var sink = SubscriptionConsumers.Create(services, subscription);
+                var receiver = await transport.CreateReceiverAsync(
+                    new SubscriptionDescriptor
+                    {
+                        Subscription = subscription.Consumer,
+                        Source = subscription.Destination,
+                        MaxInFlight = subscription.Options.MaxInFlight,
+                    },
+                    sink,
+                    cancellationToken).ConfigureAwait(false);
+                _receivers.Add(receiver);
+                await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // A host that fails to start does not call StopAsync, so the receivers that did start are stopped here.
+            await StopReceiversAsync(TimeSpan.Zero, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await StopReceiversAsync(options.ShutdownTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The host ran out of time. Stopping again with no wait cancels the handlers still running.
+            await StopReceiversAsync(TimeSpan.Zero, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async Task StopReceiversAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        var receivers = _receivers.ToArray();
+        _receivers.Clear();
+        await Task.WhenAll(receivers.Select(async receiver =>
+        {
+            await receiver.StopAsync(new DrainOptions(timeout, RetryUnfinished: true), ct).ConfigureAwait(false);
+            await receiver.DisposeAsync().ConfigureAwait(false);
+        })).ConfigureAwait(false);
+    }
+}
+
+/// <summary>Deletes what the store keeps only for a while. Today that is completed saga tombstones past their purge time.</summary>
+internal sealed class MaintenanceHostedService(
+    IMessageStore store,
+    MessagingHostOptions options,
+    TimeProvider time,
+    ILogger<MaintenanceHostedService>? logger = null) : IHostedService, IDisposable
+{
+    private CancellationTokenSource? _stop;
+    private Task? _loop;
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _stop = new CancellationTokenSource();
+        var stop = _stop.Token;
+        _loop = Task.Run(() => RunAsync(stop), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (_loop is null || _stop is null)
+        {
+            return;
+        }
+
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _loop.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Dispose() => _stop?.Dispose();
+
+    private async Task RunAsync(CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await PurgeAsync(stop).ConfigureAwait(false);
+                await Task.Delay(options.MaintenanceInterval, time, stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopping is the normal end of the loop.
+        }
+    }
+
+    private async Task PurgeAsync(CancellationToken stop)
+    {
+        try
+        {
+            int purged;
+            do
+            {
+                purged = await store.PurgeSagasAsync(options.SagaPurgeBatchSize, stop).ConfigureAwait(false);
+            }
+            while (purged >= options.SagaPurgeBatchSize);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Maintenance must outlive a store outage; the next run tries again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (logger is not null)
+            {
+                HostLog.MaintenanceFailed(logger, ex);
+            }
+        }
+    }
+}
+
+internal static partial class HostLog
+{
+    [LoggerMessage(EventId = 300, Level = LogLevel.Warning, Message = "Messaging maintenance failed; it runs again at the next interval.")]
+    public static partial void MaintenanceFailed(ILogger logger, Exception exception);
+}
+
+/// <summary>Builds the consumer of a subscription: one handler per contract of its destination that has local event handlers.</summary>
+internal static class SubscriptionConsumers
+{
+    public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription)
+    {
+        var options = subscription.Options;
+        var consumer = new MessageConsumer(
+            services.GetRequiredService<IMessageStore>(),
+            services.GetRequiredService<MessageSerializer>(),
+            services.GetRequiredService<MessageStager>(),
+            services.GetRequiredService<TimeProvider>(),
+            new MessageConsumerOptions
+            {
+                Name = subscription.Consumer,
+                Dedupe = options.Dedupe,
+                MaxDeliveryAttempts = options.MaxDeliveryAttempts,
+                RetryBaseDelay = options.RetryBaseDelay,
+                RetryMaxDelay = options.RetryMaxDelay,
+            },
+            services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
+            services.GetService<ILogger<MessageConsumer>>());
+
+        var routes = services.GetRequiredService<Sinew.Infrastructure.RouteTable>();
+        var delivery = new EventDelivery(services.GetRequiredService<IServiceScopeFactory>(), subscription.Consumer);
+        foreach (var entry in services.GetRequiredService<ContractRegistry>().Entries)
+        {
+            if (string.Equals(entry.Destination, subscription.Destination, StringComparison.Ordinal)
+                && routes.FindEventRoutes(entry.ClrType).Length > 0)
+            {
+                consumer.Handle(entry.ClrType, delivery.HandleAsync);
+            }
+        }
+
+        return consumer;
+    }
+}
