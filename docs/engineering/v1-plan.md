@@ -1,0 +1,78 @@
+# Version 1.0 plan
+
+Proposal, not yet approved. This page defines what "production ready" means for Sinew 1.0, what is built first and why, and the gates that must pass before a 1.0 tag. It refines the [roadmap](roadmap.md) and uses the [feature-parity matrix](feature-parity.md) for the adoption argument.
+
+## What 1.0 promises
+
+A team can run Sinew in production for in-process dispatch and for durable messaging on one cloud, with a public API that will not break until 2.0, and with the failure behaviour documented and tested.
+
+Concretely, 1.0 contains:
+
+| Area | In 1.0 | Not in 1.0 |
+|---|---|---|
+| Dispatch | Everything built today, plus handler lifetimes and open-generic handlers | MediatR features outside the compatibility list in the docs |
+| Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
+| Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
+| Transport | In-memory, **Azure Service Bus** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
+| Store | In-memory, **PostgreSQL**, **SQL Server** | Cosmos DB, DynamoDB, EF Core |
+| Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
+| Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |
+| Docs | Rewritten, plain-language guides, migration guides, decision pages | Ebook and Aspire sample (follow 1.0) |
+
+Why one broker and two stores: "production ready" needs a real broker and a store that the Microsoft-centred users the delivery order targets already run. Azure Service Bus and SQL Server follow the delivery order set on 2026-12-06. PostgreSQL is already built and tested. Everything else in the matrix is decided after 1.0 so that 1.0 is small enough to verify properly.
+
+## What is built first, and why
+
+Three work streams start immediately because they do not wait for each other.
+
+**A. Dispatcher to outbox (roadmap 0.1). First, and on the critical path.**
+Every later messaging item (consumer host, quarantine, scheduling, idempotency, batching, partitioning, encryption) needs events to flow from `PublishAsync` through the outbox to a consumer. Today they do not. It also decides the public shape of `[Message]`, `AddSinew()` and `UsePostgreSql()`, and public API mistakes are the only kind that cannot be fixed after 1.0. Starting here retires the largest design risk soonest.
+
+**B. Independent core items, in parallel with A (roadmap 1.2, 1.4).**
+Handler lifetimes and open-generic handlers touch the generator and the dispatcher, not messaging. They are cheap, they block migration claims, and they change the generated code that A will build on, so landing them early avoids rebasing the generator twice.
+
+**C. Outbox ordering fix (roadmap 0.6).**
+A known defect: two transactions staging one ordering key can invert. It is small, it sits in the store layer, and the partitioning guarantee in 2.2 is false without it. Doing it before more code depends on the current behaviour is cheaper than after.
+
+After A, B and C: consumer host (0.2), then error policies and quarantine (0.3), then scheduling and idempotency (0.4, 0.5), then observability (0.7). Then batching, partitioning, encryption in that order, as the roadmap explains. Azure Service Bus and SQL Server come once the transport and store interfaces have survived the Tier 0 work, so the conformance kits are written against interfaces that have stopped moving.
+
+## Milestones
+
+Each milestone ends in a tagged preview and a verification record in `stages.md`. Tags stay local until the owner decides to publish.
+
+| Milestone | Contents | Exit check |
+|---|---|---|
+| M1 preview.1 | A, B, C | Sample publishes in a PostgreSQL transaction, relay sends, consumer handles; crash between commit and send loses nothing and duplicates nothing observable; ordering test passes |
+| M2 preview.2 | Consumer host, quarantine and replay, scheduling, idempotency, traces, health checks | Kill-and-restart test: a host dies mid-batch, another takes over, no message is lost; operator replays a quarantined message from the CLI |
+| M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness |
+| M4 rc.1 | Azure Service Bus transport, SQL Server store, Key Vault provider | Both pass the conformance kits; soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service |
+| M5 1.0 | Docs rewrite, migration guides, release gates below | Every gate below is recorded as passed |
+
+## Release gates for 1.0
+
+A 1.0 tag requires every line below. A line that cannot be verified here is reported as unverified, and the owner decides whether to ship.
+
+1. **Public API frozen.** `PublicAPI.Unshipped.txt` moved to `Shipped` after review; package validation enabled against rc.1. Review looks for members that are more visible than intended.
+2. **Failure behaviour tested.** Crash, restart, duplicate delivery, lease loss, poison message, broker outage and store outage each have an automated test with a stated expected outcome. Where the guarantee is "at least once", the docs say so.
+3. **Security review.** Threat model for the envelope, contract allowlist, access guard, encryption and the CLI; findings fixed or recorded. No secrets in logs, traces or quarantine listings (tested). Dependencies checked for licences (MIT, Apache-2.0, BSD, MPL-2.0 only) and known vulnerabilities.
+4. **Performance recorded.** Benchmarks on a quiet machine against MediatR, Mediator and DispatchR, plus relay and consumer throughput and latency for PostgreSQL and Service Bus. The numbers and the machine go in the docs. No claim without a recorded number.
+5. **Native AOT and trimming.** AOT publish of each runtime package, including the messaging packages and Npgsql, with zero warnings or each warning documented.
+6. **Soak and chaos.** At least a 24-hour run with injected faults; memory, handle and connection counts flat.
+7. **Compatibility.** net10.0 and net11.0 test matrix green; documented upgrade path for the envelope wire format (version 1 frozen, with a golden-file test).
+8. **Docs.** Every page rewritten in plain language and checked by someone who has not read the design; every code sample compiled in CI; `stages.md`, README and guides match the code; no "planned" page is linked from a getting-started path.
+9. **Supply chain.** Locked-mode restore, SBOM, signed packages, pinned action SHAs, reproducible build check, `SECURITY.md` with a reporting address.
+10. **Support policy.** Semantic versioning, which versions get fixes, deprecation rules, and a changelog.
+
+## Risks
+
+| Risk | Effect | Response |
+|---|---|---|
+| A public API shape is wrong | Breaking change after 1.0 | Ship three previews; sample and docs written against each before freeze |
+| Service Bus behaviour differs from the emulator | A bug found only in production | Run the soak against the real service if a subscription is available; otherwise say in the 1.0 notes that only the emulator was used |
+| Encryption design flaw | Data exposure | Use `AesGcm` from the platform, no custom primitives; independent review of the design before M3 closes |
+| Scope growth | 1.0 never ships | Anything not in the table above waits for 1.x; items are added only by replacing another |
+| Parallel work conflicts in the generator and the store interface | Rework | One writer per file set; merge before the next stream starts; interfaces frozen at the M2 exit |
+
+## What I cannot verify here
+
+Real Azure Service Bus and SQL Server behaviour needs an Azure subscription or the emulators, and a 24-hour soak needs a machine that stays on. An independent security review needs a person. Benchmarks need a quiet machine and no agents running. Each is a gate above, and each will be reported as unverified until it has been run.
