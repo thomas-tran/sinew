@@ -1052,3 +1052,10 @@ static Sinew.Messaging.DedupeStrategies.InboxAcceptingChangedPayload.get -> Sine
 Sinew.Messaging.IDirectPublisher
 Sinew.Messaging.IDirectPublisher.PublishAsync<T>(T message, Sinew.Messaging.StageOptions? options = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string!>
 Sinew.Messaging.SinewMessagingBuilder.PublishDirect(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.TraceContextOptions
+Sinew.Messaging.TraceContextOptions.TraceContextOptions() -> void
+Sinew.Messaging.TraceContextOptions.TraceParentProperty.get -> string!
+Sinew.Messaging.TraceContextOptions.TraceParentProperty.set -> void
+Sinew.Messaging.TraceContextOptions.TraceStateProperty.get -> string?
+Sinew.Messaging.TraceContextOptions.TraceStateProperty.set -> void
+Sinew.Messaging.SinewMessagingBuilder.ConfigureTraceContext(System.Action<Sinew.Messaging.TraceContextOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!

@@ -26,6 +26,7 @@ public sealed class SinewMessagingBuilder
     private IWireProfile? _defaultProfile;
     private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _directDestinations = new(StringComparer.Ordinal);
+    private readonly List<Action<TraceContextOptions>> _traceContext = [];
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -295,6 +296,19 @@ public sealed class SinewMessagingBuilder
         return this;
     }
 
+    /// <summary>
+    /// Changes the names of the broker properties that carry the trace context, for every route and wire profile. Calls accumulate and
+    /// run in order. See <see cref="TraceContextOptions"/>.
+    /// </summary>
+    /// <param name="configure">Changes the options.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder ConfigureTraceContext(Action<TraceContextOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        _traceContext.Add(configure);
+        return this;
+    }
+
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
     {
         var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
@@ -322,7 +336,21 @@ public sealed class SinewMessagingBuilder
             }
         }
 
-        return new WireProfiles(_defaultProfile, _routeProfiles);
+        var traceContext = new TraceContextOptions();
+        foreach (var configure in _traceContext)
+        {
+            configure(traceContext);
+        }
+
+        traceContext.Validate();
+        if (traceContext.IsDefault)
+        {
+            return new WireProfiles(_defaultProfile, _routeProfiles);
+        }
+
+        // Wrapping every profile, including the default one, makes the property name a service-wide choice that a route's profile cannot undo.
+        var wrapped = _routeProfiles.ToDictionary(p => p.Key, p => (IWireProfile)new TraceContextProfile(p.Value, traceContext), StringComparer.Ordinal);
+        return new WireProfiles(new TraceContextProfile(_defaultProfile ?? CloudEventsWireProfile.Instance, traceContext), wrapped);
     }
 
     internal IReadOnlyList<SubscriptionRegistration> Subscriptions => _subscriptions;
