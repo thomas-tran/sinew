@@ -30,12 +30,16 @@ jobs:
         run: |
           $service = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
           if (-not $service) {
-            Write-Error "SQL Server Express is not installed on this runner image. Available SQL services: $((Get-Service -Name 'MSSQL*' | Select-Object -ExpandProperty Name) -join ', ')"
+            # An ::error:: line becomes an annotation, readable without signing in to read the job log.
+            $names = (Get-Service | Where-Object { $_.Name -like '*SQL*' } | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ', '
+            Write-Host "::error title=No SQL Server Express::MSSQL`$SQLEXPRESS not found on this runner image. SQL services: $names"
             exit 1
           }
           if ($service.StartType -eq 'Disabled') { Set-Service -Name 'MSSQL$SQLEXPRESS' -StartupType Manual }
           if ($service.Status -ne 'Running') { Start-Service -Name 'MSSQL$SQLEXPRESS' }
           $conn = 'Server=localhost\SQLEXPRESS;Integrated Security=true;TrustServerCertificate=true;Encrypt=false'
+          $sqlcmd = (Get-Command sqlcmd -ErrorAction SilentlyContinue)
+          if (-not $sqlcmd) { Write-Host "::error title=No sqlcmd::sqlcmd is not on PATH"; exit 1 }
           $version = sqlcmd -S 'localhost\SQLEXPRESS' -E -C -h -1 -W -Q "SET NOCOUNT ON; SELECT @@VERSION"
           Write-Host $version
           "SINEW_TEST_SQLSERVER=$conn" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

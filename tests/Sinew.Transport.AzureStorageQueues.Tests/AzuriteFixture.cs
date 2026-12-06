@@ -24,10 +24,26 @@ public sealed class AzuriteFixture : IAsyncLifetime
         .Build();
 
     /// <summary>The connection string of the container's storage account.</summary>
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _startFailure is null
+        ? _container.GetConnectionString()
+        : throw new InvalidOperationException("The Azurite container did not start, so this integration test cannot run. Start Docker, or run without these tests using --filter-not-trait \"Category=Integration\".", _startFailure);
+
+    private Exception? _startFailure;
 
     /// <inheritdoc />
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public async ValueTask InitializeAsync()
+    {
+        // A failed start must not fail the whole assembly: the tests that need no container (frames, configuration) still run where
+        // Docker cannot run Linux containers, such as the Windows CI runner. Tests that do need it fail with the cause.
+        try
+        {
+            await _container.StartAsync();
+        }
+        catch (Exception e)
+        {
+            _startFailure = e;
+        }
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
