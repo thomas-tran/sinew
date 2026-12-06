@@ -72,20 +72,20 @@ internal sealed class FakeVault
         return [.. nonce, .. cipher, .. tag];
     }
 
-    private async Task<WrapResult> WrapAsync(string? pinned, KeyWrapAlgorithm algorithm, byte[] key)
+    private async Task<WrapResult> WrapAsync(string? pinned, KeyWrapAlgorithm algorithm, byte[] key, CancellationToken ct)
     {
         WrapCalls++;
-        await EnterAsync();
+        await EnterAsync(ct);
         var version = pinned ?? _latest;
         RequireUsable(version);
         LastPlaintext = (byte[])key.Clone();
         return CryptographyModelFactory.WrapResult($"{KekUri}/{version}", Seal(_versions[version], key), algorithm);
     }
 
-    private async Task<UnwrapResult> UnwrapAsync(string? pinned, KeyWrapAlgorithm algorithm, byte[] wrapped)
+    private async Task<UnwrapResult> UnwrapAsync(string? pinned, KeyWrapAlgorithm algorithm, byte[] wrapped, CancellationToken ct)
     {
         UnwrapCalls++;
-        await EnterAsync();
+        await EnterAsync(ct);
         var version = pinned ?? _latest;
         UnwrapVersions.Add(version);
         RequireUsable(version);
@@ -107,7 +107,7 @@ internal sealed class FakeVault
         }
     }
 
-    private async Task EnterAsync()
+    private async Task EnterAsync(CancellationToken ct)
     {
         if (Outage is not null)
         {
@@ -116,7 +116,7 @@ internal sealed class FakeVault
 
         if (Gate is not null)
         {
-            await Gate;
+            await Gate.WaitAsync(ct);
         }
     }
 
@@ -145,9 +145,9 @@ internal sealed class FakeVault
         }
 
         public override Task<WrapResult> WrapKeyAsync(KeyWrapAlgorithm algorithm, byte[] key, CancellationToken cancellationToken = default) =>
-            _vault.WrapAsync(_pinned, algorithm, key);
+            _vault.WrapAsync(_pinned, algorithm, key, cancellationToken);
 
         public override Task<UnwrapResult> UnwrapKeyAsync(KeyWrapAlgorithm algorithm, byte[] encryptedKey, CancellationToken cancellationToken = default) =>
-            _vault.UnwrapAsync(_pinned, algorithm, encryptedKey);
+            _vault.UnwrapAsync(_pinned, algorithm, encryptedKey, cancellationToken);
     }
 }
