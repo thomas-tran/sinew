@@ -106,7 +106,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
     {
         var schema = PostgresFixture.NewSchema();
         var time = Clock();
-        Guid scheduled;
+        string? scheduled;
         await using (var first = await Process.StartAsync(postgres.ConnectionString, schema, time))
         {
             scheduled = (await first.Scheduler.ScheduleAsync(Order(), TimeSpan.FromHours(1), Ct)).Value;
@@ -123,7 +123,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         Assert.Equal(0, early.Sent);
         Assert.Equal(1, due.Sent);
         Assert.Equal(0, again.Sent);
-        Assert.Equal(scheduled, Assert.Single(delivered));
+        Assert.Equal(scheduled, Assert.Single(delivered).ToString("D"));
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         var cancelled = await process.Scheduler.CancelScheduledAsync(id, Ct);
 
         Assert.False(cancelled);
-        Assert.Equal(id.Value, Assert.Single(delivered));
+        Assert.Equal(id.Value, Assert.Single(delivered).ToString("D"));
     }
 
     [Fact]
