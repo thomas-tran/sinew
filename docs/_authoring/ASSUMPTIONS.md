@@ -186,3 +186,19 @@ The reasoning and the options are in [ADR M1](../adr/M1-dispatcher-to-outbox.md)
 - **Route IDs.** A closed route is identified by the closed name (`Shop.Catalog.Create<Shop.Catalog.Product>`); the pipeline stage lists the open handler name. The `sinew.route` tag stays low cardinality because the set of closed types is fixed at build time.
 - **Cost of discovery.** The generator examines every generic name in the source of the project with a semantic query, skipping method names and unbound names syntactically. No build-time measurement was taken.
 - **Native AOT.** `samples/GenericHandlers` has a generic command family and a singleton generic handler and is published and run by the `native-aot` CI job. It was published and run on Windows (`win-x64`) here; the Linux job was not run.
+
+## Consumer host and messaging observability (roadmap 0.2 and 0.7; decisions taken while building, review against the design)
+
+The reasoning is in [ADR M3](../adr/M3-consumer-host.md). Where the design text differs or was silent:
+
+- **`UseHost()` is opt-in and `Subscribe` takes no handler.** The design registers handlers per route. The built host delivers to the `IEventHandler<T>` types the generator found, through the generated route.
+- **The process span is `process {contract name}`, not `process {destination}`.** One destination can carry several contracts. The `messaging.destination.partition.id` and `sinew.dedupe.result` attributes of the design are not set; `sinew.outcome` is.
+- **The `send` span links to each `create` span instead of having a parent.** One batch holds messages of many traces.
+- **Trace context uses the envelope's propagated headers.** No envelope field was added. Without a Sinew listener the caller's current activity is carried.
+- **The envelope user is not the handler's caller.** The caller is a `Workload` named `consumer:{name}`.
+- **The consumer name is the inbox key; a repeated name throws at configuration time.**
+- **Stopping lets the relay finish its cycle and run one more.** That sends what handlers staged during the drain. A hard kill does not do this, and leases are not released then.
+- **Maintenance purges only saga tombstones.** The store SPI has no retention for inbox or outbox rows. Adding it is a store SPI change, left to the store streams.
+- **Health:** the relay check treats "no completed cycle within the lease lifetime" as stalled. A relay whose idle poll is longer than the lease lifetime reports stalled when idle. Backlog age is not part of it because no gauge exists.
+- **Message and correlation IDs are strings in new telemetry.** The span tag `messaging.message.id` is formatted from the current GUID header; no new public member or stored column fixes the type.
+- **Not verified:** a receiver that fails after start; real process kill; any broker; Native AOT of the messaging packages and the sample.

@@ -33,7 +33,7 @@ app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("r
 | `dispatch {route}` | Internal | Each in-process dispatch (sampled per route) | `sinew.route`, `sinew.message.kind`, `sinew.caller.kind`, `sinew.outcome` |
 | `create {destination}` | Producer | A message is staged in the outbox | `messaging.system`, `messaging.destination.name`, `messaging.message.id`, `messaging.operation.type = create` |
 | `send {destination}` | Producer | The relay sends a batch; links to each `create` span | `messaging.batch.message_count`, `messaging.operation.type = send` |
-| `process {destination}` | Consumer | A consumer handles a message; parent from `traceparent` | `messaging.consumer.group.name`, `messaging.destination.partition.id`, `sinew.attempt`, `sinew.dedupe.result` |
+| `process {contract}` | Consumer | A consumer handles a message; parent from `traceparent`. Emitted by the consumer host. The name is the contract name, not the destination | `messaging.consumer.group.name`, `messaging.message.id`, `sinew.attempt`, `sinew.outcome` |
 | `settle {destination}` | Client | Complete, retry-later or reject with the broker | `messaging.operation.type = settle` |
 | `saga {saga}` | Internal | A saga handles a message | `sinew.saga`, `sinew.saga.transition` |
 
@@ -117,6 +117,8 @@ Audit records are separate from diagnostic logs. They are written for `AsSystem`
 | `sinew.relay` | `ready` | — | `sinew.outbox.oldest_age` above `Health:OutboxAgeDegraded` (60 s) |
 | `sinew.consumers` | `ready` | — | A key is parked or a listener is stopped |
 | `sinew.startup` | `live`, `ready` | Startup validation failed | — |
+
+Built today: `AddCheck<OutboxRelayHealthCheck>` and `AddCheck<MessageStoreHealthCheck>`, registered by hand ([consumer host](/guide/messaging/consumer-host#health-checks)). The relay check is unhealthy before the first cycle, after failed cycles and when stalled, and degraded while a shard backs off. It does not read `sinew.outbox.oldest_age`, which is not built. `AddSinew()` for health checks and the other checks above are not built.
 
 Only `sinew.startup` carries the `live` tag. A broker outage should take the instance out of the load balancer (readiness), not restart it in a loop (liveness): restarting does not fix the broker, and committed messages wait safely in the outbox.
 

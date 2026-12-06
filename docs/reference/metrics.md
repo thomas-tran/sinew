@@ -196,6 +196,11 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 | `sinew.outbox.publish` | Counter | {message} | `sinew.staging` (`transaction`, `own-transaction`) | [Publishing integration events](/guide/messaging/publishing-integration-events). Counted when `PublishAsync` stages the event, so a transaction that later rolls back still counted its events. The designed `sinew.outbox.staged` (committed rows, tag `route`) is not emitted |
 | `sinew.relay.sent` | Counter | {message} | `sinew.shard` | [Outbox relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | {lease} | `sinew.shard` | Outbox relay |
+| `sinew.relay.resent` | Counter | {message} | `sinew.shard` | Outbox relay. Rows sent after an earlier attempt failed. A send whose acknowledgement a crash lost is not counted, because the store does not record it |
+| `sinew.relay.batch.size` | Histogram | {message} | `messaging.destination.name` | Outbox relay. Messages per batch |
+| `sinew.relay.send.duration` | Histogram | s | `messaging.destination.name` | Outbox relay. Time the broker took to accept a batch |
+| `sinew.relay.latency` | Histogram | s | `messaging.destination.name` | Outbox relay. Staging to broker acceptance, measured from the envelope time set at staging, not at commit |
+| `sinew.consumer.duration` | Histogram | s | `sinew.consumer`, `sinew.outcome` | Consumer. Envelope checks, handler and commit, for every settled delivery |
 | `sinew.duplicates` | Counter | {message} | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | [Consumer](/guide/messaging/consumer-and-inbox), saga runtime |
 | `sinew.consumer.handled` | Counter | {message} | `sinew.consumer`, `sinew.outcome` (`success`, `duplicate`, `retry`, `rejected`) | Consumer |
 | `sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` | Counter | {saga}, {timeout}, {conflict}, {message} | `sinew.saga` | [Sagas](/guide/messaging/lightweight-sagas) |

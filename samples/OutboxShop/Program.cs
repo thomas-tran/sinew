@@ -20,11 +20,13 @@ if (string.IsNullOrWhiteSpace(connectionString))
 await using var database = NpgsqlDataSource.Create(connectionString);
 
 // The host runs the outbox relay and the inventory receiver. Stopping it (Ctrl+C in a real service) drains deliveries in flight.
+// #region run-host
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddShop(database);
 using var host = builder.Build();
 await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimeProvider>(), CancellationToken.None);
 await host.StartAsync();
+// #endregion run-host
 
 await using (var scope = host.Services.CreateAsyncScope())
 {
@@ -41,5 +43,7 @@ while (await ShopDatabase.CountAsync(database, "reservations", deadline.Token) <
 }
 
 Console.WriteLine($"Orders: {await ShopDatabase.CountAsync(database, "orders", CancellationToken.None)}, reservations: {await ShopDatabase.CountAsync(database, "reservations", CancellationToken.None)}.");
+// #region stop-host
 await host.StopAsync();
+// #endregion stop-host
 return 0;

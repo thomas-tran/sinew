@@ -1,0 +1,70 @@
+# Consumer host
+
+The consumer host is a set of hosted services. Together they run the outbox relay, the receivers of your subscriptions and a maintenance loop, and they stop them in order when the application stops. They use only `Microsoft.Extensions.Hosting` abstractions, so they run under the generic host, ASP.NET Core or a worker service. Without `UseHost()` nothing runs in the background and you drive `OutboxRelay` yourself.
+
+::: info Status
+Built and tested on the in-memory and PostgreSQL stores, with the in-process transport. Sagas are not subscribed through the host yet, and no real broker transport exists. The decisions are in [ADR M3](/adr/M3-consumer-host).
+:::
+
+The sample is `samples/OutboxShop`; `OutboxShopSampleTests` runs it against PostgreSQL.
+
+## Configure it
+
+Configuration goes through the same builder as the rest of messaging. `Subscribe` names a destination and a consumer; `UseHost` turns the hosted services on.
+
+<<< @/../samples/OutboxShop/ShopDatabase.cs#register-shop{csharp}
+
+- The consumer name keys the inbox. A message is recorded once per consumer name, so two subscriptions with one name would drop each other's messages as duplicates. `Subscribe` throws on a repeated name.
+- `Subscribe` needs `UseHost()`, and the destination must belong to a registered contract. Both are checked when the services are registered, not at the first message.
+- `SubscriptionOptions` sets `MaxInFlight`, `Dedupe`, `MaxDeliveryAttempts` and the retry delays.
+- `MessagingHostOptions` sets `RunRelay`, `RunReceivers` and `RunMaintenance` (all on by default), `ShutdownTimeout` (25 s), `MaintenanceInterval` (1 minute) and `SagaPurgeBatchSize`. Switch the relay off on a process that should only consume, and the receivers off on one that should only send.
+
+## Handle integration events
+
+For every contract of a subscription's destination that has an `IEventHandler<T>` in this service, the host calls the handler. Each delivery runs in its own DI scope with a `Workload` caller named after the consumer. The user on the envelope is not used as the caller. The scope's `StoreTransactionAccessor` holds the consumer's store transaction, so a handler's own writes, and anything it publishes, commit together with the inbox record.
+
+<<< @/../samples/OutboxShop/Inventory.cs#inventory-consumer{csharp}
+
+The call goes through the route the source generator emitted for the event, so handling a message does not look handlers up by reflection. A contract with no `IEventHandler<T>` in the service is not handled by that subscription: its messages are rejected as having no handler, and the rejection is counted. Handlers registered by hand with `MessageConsumer.Handle<T>` still work when you create the consumer yourself.
+
+## Start and stop
+
+<<< @/../samples/OutboxShop/Program.cs#run-host{csharp}
+
+The services start in the order maintenance, relay, receivers, and stop in the reverse order:
+
+1. The receivers stop first. They accept nothing new and wait for deliveries in flight, up to `ShutdownTimeout`. A handler still running after that is cancelled. Its transaction rolls back and the broker redelivers the message.
+2. The relay stops next. It finishes the cycle in progress and runs one more, so a message that a handler staged during the drain is still sent. Its leases are released, so another instance takes the shards over at once instead of after the lease time.
+3. Maintenance stops last.
+
+<<< @/../samples/OutboxShop/Program.cs#stop-host{csharp}
+
+The host's own stop token also ends the wait: when the host gives up, the relay and the handlers are cancelled.
+
+### When a process dies
+
+A process that is killed does not drain. Its claimed rows stay claimed and its leases stay held until they expire (30 seconds by default for the relay lease). Another instance then takes over the shard and sends those rows again, with the same message ID, and the consumer's inbox runs the handler once. A test kills a host in the middle of processing and checks that no message is lost and that the handler runs once.
+
+## Health checks
+
+`OutboxRelayHealthCheck` and `MessageStoreHealthCheck` are ordinary `IHealthCheck` types. Register them with `AddCheck<T>`, as the sample does.
+
+| Check | Unhealthy | Degraded | Healthy |
+|---|---|---|---|
+| Relay | No cycle has completed yet; the last cycles failed; no cycle in the last lease lifetime (stalled) | A shard backs off after a failed send | Otherwise. Holding no lease because another instance holds them is reported as standby |
+| Store | A transaction cannot be opened | Not used | A transaction opened and rolled back |
+
+The relay check reports `shards`, `leases_held` and `shards_backing_off` in its data. It does not measure how many messages wait in the outbox or how old the oldest is; the gauge `sinew.outbox.oldest_age` is not built. A relay whose idle poll interval is longer than the lease lifetime is reported as stalled while it is idle.
+
+## Traces and metrics
+
+A message carries the W3C `traceparent` and `tracestate` of the span that staged it in its envelope headers, so one trace follows it from `PublishAsync` to the handler. See [observability](/guide/observability#traces) for the spans and [metrics](/reference/metrics#emitted-by-the-messaging-core) for the instruments.
+
+## Limits
+
+- Sagas are not subscribed through the host. Maintenance purges saga tombstones only: the store has no retention operation for the inbox or the outbox, so those rows are not deleted yet.
+- Only the in-process transport exists. The host was not run against a real broker.
+- The host starts one receiver per subscription and does not restart one that fails after start.
+- `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
+- Access denial and quarantine of messages the caller may not receive are not built (roadmap 0.3).
+- Native AOT of the messaging packages was not checked.

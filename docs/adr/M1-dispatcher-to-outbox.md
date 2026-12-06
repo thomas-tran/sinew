@@ -72,7 +72,7 @@ Public API added: `IIntegrationEvent`, `MessageAttribute` (Abstractions); `AddSi
 
 - The application writes one line, `transactions.Use(store.Join(connection, transaction))`, where it opens its transaction. A framework unit of work (`[Transactional]`) will make that line unnecessary for handlers; it will call `Use` for them, which is why the accessor is the right thing to build now.
 - Events published from a child scope (parallel event handlers) go to the own-transaction path, not the caller's transaction, because the child scope has its own accessor. The design downgrades `Parallel` to `Sequential` inside a unit of work for this reason; that downgrade is not built.
-- Handlers for an integration event declared with `IEventHandler<T>` in the same service are not invoked in this release. The consumer host (0.2) will deliver the event to them. Until then a consumer registers handlers with `MessageConsumer.Handle<T>`.
+- Handlers for an integration event declared with `IEventHandler<T>` in the same service are not invoked by `PublishAsync`. The consumer host delivers the event to them, see [ADR M3](M3-consumer-host.md). Before it, a consumer registers handlers with `MessageConsumer.Handle<T>`.
 - Correlation and causation are not set by `PublishAsync` (a publish inside a consumer handler should use `ConsumeContext.StageAsync`). The caller's tenant is copied; the user identity is not, because the design leaves open whether it may travel in clear.
 - Nothing starts the relay. A hosted service that runs `OutboxRelay.RunAsync` is part of the consumer host (0.2).
 - `Sinew.Messaging` now references `Sinew`. Both are versioned together.
