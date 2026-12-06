@@ -1,6 +1,6 @@
 # M2: The outbox sequence is assigned at commit, not at insert
 
-**Status:** Proposed, implemented on branch `wt/outbox-order` (2026-12-06) · **Roadmap:** 0.6 · **Scope:** the store layer (PostgreSQL schema script, in-memory store, conformance kit)
+**Status:** Accepted by the product owner on 2026-12-06, implemented and merged · **Roadmap:** 0.6 · **Scope:** the store layer (PostgreSQL schema script, in-memory store, conformance kit)
 
 ## Context
 
