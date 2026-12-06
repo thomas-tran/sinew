@@ -32,6 +32,27 @@ Every growing service runs into the same three questions. Sinew answers them in 
 - **Did that event actually go out?** Events are saved in the same database transaction as your data and sent afterwards. A crash in between loses nothing, and the receiver records what it handled, so a resend runs the handler once.
 - **Why did this only break in production?** A source generator writes the wiring at build time. A missing or duplicate handler is a compile error, startup does no scanning, and the same code publishes with Native AOT.
 
+## How it works
+
+<p align="center"><img src="https://raw.githubusercontent.com/thomas-tran/sinew/develop/docs/public/diagrams/sinew-architecture.svg" alt="Sinew architecture: build-time source generator and route manifest; run-time callers through a generated dispatch pipeline; handler saves data and events in one transaction; a fenced relay delivers them to a consumer with an inbox." width="900"></p>
+
+1. **At build time**, a source generator writes the routes, the DI registration and a manifest of who can call what. CI compares the manifest with the committed copy.
+2. **At run time**, every call goes through the same generated pipeline, whether it comes from HTTP, your own code or a queue. Access is checked before validation, and the handler runs last.
+3. **For messaging**, the handler saves its data and the outgoing event in one transaction. A relay sends the event, and the receiver's inbox makes sure it is handled once.
+
+## Advantages you get only with Sinew
+
+None of the most used .NET dispatch and messaging libraries documents these ([comparison](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)). Each one exists in Sinew's code today.
+
+| Advantage | What it means for you |
+|---|---|
+| Access rule on every route, with caller kinds for users, services and AI agents | Security is enforced where the work happens, whatever the call came through. |
+| Route manifest checked in CI | Nobody widens access to a sensitive operation without it showing up in review. |
+| Fenced outbox relay | A paused relay cannot mark messages as sent after another has taken over. |
+| Content check on received messages | A reused message ID with different content is rejected, not dropped as a duplicate. |
+| Conformance test kits for stores and transports | Your own adapters are held to the same tests as the built-in ones. |
+| Expected failures as values | Denials and validation errors are normal results that map to HTTP problem responses. |
+
 ## A quick look
 
 ```csharp
