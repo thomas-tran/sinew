@@ -13,11 +13,13 @@
     <Project Path="tests/Sinew.Analyzers.Tests/Sinew.Analyzers.Tests.csproj" />
     <Project Path="tests/Sinew.Compat.MediatR.Tests/Sinew.Compat.MediatR.Tests.csproj" />
     <Project Path="tests/Sinew.AspNetCore.Tests/Sinew.AspNetCore.Tests.csproj" />
+    <Project Path="tests/DocSamples.Tests/DocSamples.Tests.csproj" />
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/DocSamples/DocSamples.csproj" />
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
     <Project Path="samples/ShopApi/ShopApi.csproj" />
