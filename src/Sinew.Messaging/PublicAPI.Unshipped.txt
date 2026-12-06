@@ -1144,3 +1144,74 @@ Sinew.Messaging.SubscriptionOptions.OnSucceeded.get -> System.Func<Sinew.Messagi
 Sinew.Messaging.SubscriptionOptions.OnFailed.set -> void
 Sinew.Messaging.SubscriptionOptions.HookLeaseRenewInterval.get -> System.TimeSpan
 Sinew.Messaging.SubscriptionOptions.HookLeaseRenewInterval.set -> void
+Sinew.Messaging.QuarantineRecord.Status.get -> Sinew.Messaging.QuarantineStatus
+Sinew.Messaging.QuarantineRecord.ResolvedAt.get -> System.DateTimeOffset?
+Sinew.Messaging.QuarantineRecord.Status.init -> void
+Sinew.Messaging.QuarantineRecord.ResolvedAt.init -> void
+Sinew.Messaging.QuarantineRecord.Entry.get -> Sinew.Messaging.QuarantineEntry!
+Sinew.Messaging.QuarantineRecord.Entry.init -> void
+Sinew.Messaging.QuarantineRecord.QuarantinedAt.get -> System.DateTimeOffset
+Sinew.Messaging.QuarantineRecord.QuarantinedAt.init -> void
+Sinew.Messaging.QuarantineRecord
+override Sinew.Messaging.QuarantineRecord.ToString() -> string!
+static Sinew.Messaging.QuarantineRecord.operator !=(Sinew.Messaging.QuarantineRecord? left, Sinew.Messaging.QuarantineRecord? right) -> bool
+static Sinew.Messaging.QuarantineRecord.operator ==(Sinew.Messaging.QuarantineRecord? left, Sinew.Messaging.QuarantineRecord? right) -> bool
+override Sinew.Messaging.QuarantineRecord.GetHashCode() -> int
+override Sinew.Messaging.QuarantineRecord.Equals(object? obj) -> bool
+Sinew.Messaging.QuarantineRecord.Equals(Sinew.Messaging.QuarantineRecord? other) -> bool
+Sinew.Messaging.QuarantineRecord.<Clone>$() -> Sinew.Messaging.QuarantineRecord!
+Sinew.Messaging.QuarantineRecord.Deconstruct(out Sinew.Messaging.QuarantineEntry! Entry, out System.DateTimeOffset QuarantinedAt, out Sinew.Messaging.QuarantineStatus Status, out System.DateTimeOffset? ResolvedAt) -> void
+Sinew.Messaging.IQuarantineTransaction
+Sinew.Messaging.QuarantineQuery
+override Sinew.Messaging.QuarantineQuery.ToString() -> string!
+static Sinew.Messaging.QuarantineQuery.operator !=(Sinew.Messaging.QuarantineQuery? left, Sinew.Messaging.QuarantineQuery? right) -> bool
+static Sinew.Messaging.QuarantineQuery.operator ==(Sinew.Messaging.QuarantineQuery? left, Sinew.Messaging.QuarantineQuery? right) -> bool
+override Sinew.Messaging.QuarantineQuery.GetHashCode() -> int
+override Sinew.Messaging.QuarantineQuery.Equals(object? obj) -> bool
+Sinew.Messaging.QuarantineQuery.Equals(Sinew.Messaging.QuarantineQuery? other) -> bool
+Sinew.Messaging.QuarantineQuery.<Clone>$() -> Sinew.Messaging.QuarantineQuery!
+Sinew.Messaging.QuarantineQuery.QuarantineQuery() -> void
+Sinew.Messaging.QuarantineEntry
+override Sinew.Messaging.QuarantineEntry.ToString() -> string!
+static Sinew.Messaging.QuarantineEntry.operator !=(Sinew.Messaging.QuarantineEntry? left, Sinew.Messaging.QuarantineEntry? right) -> bool
+static Sinew.Messaging.QuarantineEntry.operator ==(Sinew.Messaging.QuarantineEntry? left, Sinew.Messaging.QuarantineEntry? right) -> bool
+override Sinew.Messaging.QuarantineEntry.GetHashCode() -> int
+override Sinew.Messaging.QuarantineEntry.Equals(object? obj) -> bool
+Sinew.Messaging.QuarantineEntry.Equals(Sinew.Messaging.QuarantineEntry? other) -> bool
+Sinew.Messaging.QuarantineEntry.<Clone>$() -> Sinew.Messaging.QuarantineEntry!
+Sinew.Messaging.QuarantineEntry.QuarantineEntry() -> void
+Sinew.Messaging.QuarantineStatus.Active = 0 -> Sinew.Messaging.QuarantineStatus
+Sinew.Messaging.QuarantineStatus.Replayed = 1 -> Sinew.Messaging.QuarantineStatus
+Sinew.Messaging.QuarantineStatus
+Sinew.Messaging.QuarantineStatus.Discarded = 2 -> Sinew.Messaging.QuarantineStatus
+Sinew.Messaging.IQuarantineTransaction.AddQuarantineAsync(Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IQuarantineTransaction.ListQuarantineAsync(Sinew.Messaging.QuarantineQuery! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
+Sinew.Messaging.IQuarantineTransaction.GetQuarantineAsync(string! quarantineId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
+Sinew.Messaging.IQuarantineTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.QuarantineQuery.Consumer.get -> string?
+Sinew.Messaging.QuarantineQuery.Consumer.init -> void
+Sinew.Messaging.QuarantineQuery.Reason.get -> string?
+Sinew.Messaging.QuarantineQuery.Reason.init -> void
+Sinew.Messaging.QuarantineQuery.Status.get -> Sinew.Messaging.QuarantineStatus?
+Sinew.Messaging.QuarantineQuery.MaxRecords.get -> int
+Sinew.Messaging.QuarantineQuery.Status.init -> void
+Sinew.Messaging.QuarantineQuery.MaxRecords.init -> void
+Sinew.Messaging.QuarantineRecord.QuarantineRecord(Sinew.Messaging.QuarantineEntry! Entry, System.DateTimeOffset QuarantinedAt, Sinew.Messaging.QuarantineStatus Status, System.DateTimeOffset? ResolvedAt) -> void
+Sinew.Messaging.QuarantineEntry.QuarantineId.get -> string!
+Sinew.Messaging.QuarantineEntry.QuarantineId.init -> void
+Sinew.Messaging.QuarantineEntry.Tenant.get -> string?
+Sinew.Messaging.QuarantineEntry.Consumer.get -> string!
+Sinew.Messaging.QuarantineEntry.Tenant.init -> void
+Sinew.Messaging.QuarantineEntry.Consumer.init -> void
+Sinew.Messaging.QuarantineEntry.MessageId.init -> void
+Sinew.Messaging.QuarantineEntry.MessageId.get -> string?
+Sinew.Messaging.QuarantineEntry.Reason.get -> string!
+Sinew.Messaging.QuarantineEntry.Reason.init -> void
+Sinew.Messaging.QuarantineEntry.Description.init -> void
+Sinew.Messaging.QuarantineEntry.DeliveryCount.get -> int
+Sinew.Messaging.QuarantineEntry.DeliveryCount.init -> void
+Sinew.Messaging.QuarantineEntry.Envelope.get -> byte[]!
+Sinew.Messaging.QuarantineEntry.Envelope.init -> void
+Sinew.Messaging.QuarantineEntry.Payload.get -> byte[]!
+Sinew.Messaging.QuarantineEntry.Payload.init -> void
+Sinew.Messaging.QuarantineEntry.Description.get -> string?
