@@ -38,7 +38,11 @@ Nothing in rows 2 and 3 is built. Transports and stores are separate packages, s
 - An entry adapter that creates user callers (`Sinew.AspNetCore`). Outside tests, applications can only use `CallerContext.System(reason)`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1).
 - Compile-checking every code sample on the getting-started and handler pages in CI.
-- Everything in stages 2 to 5: outbox, inbox, idempotency, sagas, transports, stores, scheduling, multi-tenancy, HTTP.
+- Three features that are designed, documented as planned, and not built. Each is a named work item, not part of an unnamed later stage:
+  - **Message-body encryption** for compliance regimes (PCI-DSS, HIPAA, GDPR) that require encryption at rest above what the broker provides: envelope-level encryption with a key-provider abstraction (guide: `guide/security/encryption.md`). Depends on the envelope and codecs from stage 3.
+  - **Partitioned sequential messaging**: per-key ordering with parallelism across partitions (guide: `guide/messaging/partitioning.md`). Depends on the consumer host from stage 3.
+  - **Batch message processing**: `IBatchHandler<T>`, `[Batch]`, `[Dedupe]` (guide: `guide/handlers/batching.md`). Depends on the consumer host from stage 3.
+- Everything else in stages 2 to 5: outbox, inbox, idempotency, sagas, transports, stores, scheduling, multi-tenancy, HTTP.
 
 ### Where code and design differ
 
