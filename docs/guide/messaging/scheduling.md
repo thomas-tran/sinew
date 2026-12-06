@@ -1,292 +1,120 @@
 # Scheduling
 
-Scheduling sends a message later: a cart reminder in one hour, a payment retry in five minutes, a best-seller rebuild every 15 minutes. Scheduled messages are outbox rows with a due time, so scheduling and cancelling commit atomically with your business data. This page also covers recurring (cron) messages and message expiry.
+Scheduling sends a message later: a payment reminder in 24 hours, a report every morning. A scheduled message is an outbox row with a due time, so it is stored with your business data when a transaction is current, survives a restart, and is sent by the relay once it is due. Recurring schedules are stored in the message store and staged once per due time, however many instances run.
 
-## Quick start
-
-```csharp
-// When the shopper adds the first item: remind them in one hour
-public sealed class AddToCartHandler(CartDb db, IDispatcher dispatcher) : ICommandHandler<AddToCart>
-{
-    public async ValueTask HandleAsync(AddToCart cmd, CancellationToken ct)
-    {
-        var cart = await db.Carts.FindAsync([cmd.CartId], ct) ?? Cart.Create(cmd.CartId, cmd.CustomerId);
-        cart.Add(cmd.Sku, cmd.Quantity);
-
-        if (cart.ReminderId is null)
-            cart.ReminderId = await dispatcher.ScheduleAsync(new SendCartReminder(cart.Id), TimeSpan.FromHours(1), ct);
-    }
-}
-
-// When the order is placed: cancel the reminder, in the same transaction as the order
-public sealed class PlaceOrderHandler(OrdersDb db, ICartReader carts, ICallerContext caller, IDispatcher dispatcher)
-    : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask<OrderReceipt> HandleAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        var cart  = await carts.GetAsync(cmd.CartId, ct);
-        var order = Order.Create(caller.UserId, cart.Lines, cmd.ShipTo);
-        db.Orders.Add(order);
-
-        if (cart.ReminderId is { } reminder)
-            await dispatcher.CancelScheduledAsync(reminder, ct);
-
-        await dispatcher.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, order.Lines, order.Total), ct);
-        return new OrderReceipt(order.Id);
-    }
-}
-
-// Recurring, once per due time across the cluster
-builder.Services.AddSinew(o =>
-{
-    o.Recurring<RebuildBestSellers>("0 */15 * * * *", overlap: Overlap.Skip, missed: Missed.RunOnce);
-});
-```
-
-If the order transaction rolls back, the cancellation rolls back with it and the shopper still gets the reminder. If it commits, the reminder never fires. There is no window where one happened without the other.
-
-::: warning Same store
-`CancelScheduledAsync` is atomic only with the transaction of the store that holds the scheduled row. In this example the cart and orders modules share one message store (a modular monolith). If Cart and Orders are separate services with separate stores, cancel from a Cart handler that consumes `OrderPlaced` (or a `CartCheckedOut` event) instead, and accept that the reminder can fire in the short gap before that handler runs. Make `SendCartReminder`'s handler check the cart's state before it sends anything.
+::: info Status
+Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. Nothing starts the recurring scheduler or the relay for you yet; run `RecurringScheduler.RunAsync` and `OutboxRelay.RunAsync` yourself, as the sample does. Message expiry, native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
-## How it works
+The sample is `samples/OutboxShop`, and tests run it against PostgreSQL.
 
-1. `ScheduleAsync` writes an outbox row with a `due_at` time and returns its `ScheduledMessageId`. Inside a unit of work it commits with your data; outside one it commits immediately in its own transaction.
-2. The relay ignores the row until it is due. Due rows are grouped in time buckets, so the relay does not scan every future row.
-3. When the row is due (or, on transports with native scheduling, shortly before), the relay sends it.
-4. The receiving handler runs like any other durable message: dedupe record, retries, quarantine.
+## Schedule a message
 
-`CancelScheduledAsync` deletes the row if it has not been sent. If it has already been handed to the broker's native scheduler, the framework cancels it there when the broker supports cancellation, and always records a cancellation marker that the consumer checks, so a cancelled message is dropped even if the broker delivers it.
+Inject `IMessageScheduler`. It is registered by `AddSinewMessaging` and has the same transaction rule as `PublishAsync`: it stages into the transaction made current with `StoreTransactionAccessor.Use`, and when there is none it commits in a short transaction of its own.
 
-Scheduled local messages (a local command such as `SendCartReminder` handled in the same service) are delivered through the durable-local transport, so they survive restarts too.
+<<< @/../samples/OutboxShop/Scheduling.cs#schedule-reminder{csharp}
 
-## Scheduling a message
-
-```csharp
-// After a delay
-ScheduledMessageId id = await dispatcher.ScheduleAsync(new SendCartReminder(cartId), TimeSpan.FromHours(1), ct);
-
-// At a point in time
-ScheduledMessageId id = await dispatcher.ScheduleAsync(
-    new ReleaseStock(orderId), DateTimeOffset.UtcNow.Date.AddDays(1).AddHours(2), ct);
-```
+`ScheduleAsync` takes a `TimeSpan` from now or an absolute `DateTimeOffset`, and returns a `ScheduledMessageId`. The message needs a `[Message]` contract registered with `AddContract`, like any message that leaves the process.
 
 | Behaviour | Detail |
 |---|---|
-| Message kinds | Any `IMessage`: local commands, remote commands, integration events |
-| Due time in the past | Delivered as soon as possible |
-| Maximum delay | Unbounded in the store; the broker's own limit only affects when the native hand-off happens |
-| Precision | Seconds, not milliseconds. The relay polls due buckets; a message can arrive up to a few seconds after its due time |
-| Caller when it runs | `Workload` (the consumer host), with the original caller kept for audit, like any durable message |
-| Tenant | Captured when scheduled and carried in the envelope |
-| Ordering key | Applied when the message is delivered; it waits behind earlier messages for its key |
-| Message ID | Assigned at scheduling time; stable across retries |
+| Due time in the past | Sent as soon as the relay runs |
+| Negative delay | Throws `ArgumentOutOfRangeException` |
+| Clock | The `TimeProvider` in the container. A test passes a `FakeTimeProvider` and advances it |
+| Tenant | The caller's tenant is stored with the message. The user identity is not |
+| Precision | One relay cycle: a message can arrive late by the relay's poll delay, never early |
+| No transaction current | Durable when the call returns, but not atomic with your other writes. The counter `sinew.schedule.scheduled` with tag `sinew.staging` = `own-transaction` shows it |
 
-`PublishOptions.DeliverAt` also delays a publish, but returns no ID, so the message cannot be cancelled. Use `ScheduleAsync` whenever you might need to cancel.
+## Cancel
 
-### Storing the ID
-
-`ScheduledMessageId` is a small value type that serializes to a string. Store it with the entity it belongs to (`cart.ReminderId` above) so the code that cancels it can find it. Operators can also list and cancel scheduled messages:
-
-```bash
-dotnet sinew schedule list --message SendCartReminder --due-before 2026-12-06T00:00:00Z
-dotnet sinew schedule cancel 01937a2e-5b1c-7c2a-9f4e-3d2a1b0c9e8f
-```
-
-## Cancelling
-
-```csharp
-await dispatcher.CancelScheduledAsync(cart.ReminderId, ct);
-```
+<<< @/../samples/OutboxShop/Scheduling.cs#cancel-reminder{csharp}
 
 | Situation | Result |
 |---|---|
-| Not yet due | Row deleted in the current transaction |
-| Handed to the broker's native scheduler | Cancelled at the broker if supported; a cancellation marker makes the consumer drop it otherwise |
-| Already delivered or already cancelled | No-op; no exception |
-| Transaction rolls back | The cancellation rolls back too |
+| Waiting, not yet claimed by a relay | `true`; the message is never sent |
+| Cancelled inside a transaction that has not committed | The relay already skips it. If the transaction rolls back, the message is sent as scheduled |
+| Already sent, claimed by a relay, or already cancelled | `false`; nothing changes |
+| Unknown ID, an ID of another tenant, or text that is not an ID | `false` |
 
-Because cancelling a delivered message is a no-op, the receiving handler must still make sense when it runs. A reminder handler should check that the cart is still open; a payment-timeout handler should check the order is still unpaid.
+There is no tombstone. A cancel that loses a race with the relay's claim returns `false` and the message is sent, so the receiving handler must check the state it acts on: a reminder handler checks that the order is still unpaid.
 
-## Native broker scheduling or the store
-
-The store is always the record of a scheduled message. Native broker scheduling is an optimisation for the last hop.
-
-| Transport | Native delayed delivery | How the framework uses it |
-|---|---|---|
-| Azure Service Bus | Scheduled messages | Hands off rows due within the hand-off window; cancels with the broker's sequence number |
-| RabbitMQ quorum queues (4.4+) | Native delayed messages | Hands off rows due within the hand-off window; no broker cancel, so the consumer drops cancelled IDs |
-| RabbitMQ classic queues | None (the delayed-message plugin is archived) | Store only |
-| Kafka | None | Store only |
-| Amazon SQS | Delay up to 15 minutes | Hands off rows due within the delay limit |
-| Database queues | Due time column | Store only (the queue is the store) |
-
-```csharp
-o.Scheduling.NativeHandoffWindow = TimeSpan.FromMinutes(5);   // default
-```
-
-Rows due further away than the window, or than the broker's maximum delay, stay in the store until they are within range. A long delay therefore never depends on the broker keeping a message for days. Setting the window to `TimeSpan.Zero` disables native hand-off and keeps everything in the store.
-
-Retries scheduled by error actions (`ThenSchedule`) use the same mechanism.
+`ScheduledMessageId` is a wrapper over text. Store it as a string next to the entity it belongs to.
 
 ## Recurring messages
 
-```csharp
-o.Recurring<RebuildBestSellers>("0 */15 * * * *", overlap: Overlap.Skip, missed: Missed.RunOnce);
-```
+Register a recurring message on the builder. The schedule is `RecurringSchedule.Every(interval)` or `RecurringSchedule.Cron(text)`.
 
-A recurring message is dispatched **once per due time across the whole cluster**, however many instances run. At each due time, instances compete for a lease on the schedule; the winner dispatches the message and records the run.
+<<< @/../samples/OutboxShop/Scheduling.cs#recurring-options{csharp}
 
-```csharp
-public sealed record RebuildBestSellers : ICommand;
+The same message instance is sent at every due time, so it carries only what is constant. A name is unique in a service, and renaming one creates a new schedule.
 
-public sealed class RebuildBestSellersHandler(CatalogDb db) : ICommandHandler<RebuildBestSellers>
-{
-    public async ValueTask HandleAsync(RebuildBestSellers cmd, CancellationToken ct)
-    {
-        // aggregate the last 24 hours of OrderConfirmed into the best-seller table
-    }
-}
-```
+### Run it
 
-The message runs as the `System` caller (`CallerContext.System("recurring:RebuildBestSellers")`), so the route must accept `System` callers. Internal routes do.
+<<< @/../samples/OutboxShop/Scheduling.cs#run-recurring{csharp}
 
-### Cron expressions
+`SyncAsync` writes the definitions to the store. It creates new schedules, gives a schedule whose expression changed a new next due time, and keeps the state of an unchanged one. It refuses, at start, a message with no registered contract and a schedule that can never fire. `RunAsync` then calls `TickAsync` every `TickInterval` and logs a failed tick (event 300) instead of stopping. Each tick stages every occurrence that is due.
 
-Expressions have six fields, seconds first: `second minute hour day-of-month month day-of-week`. They are evaluated in UTC.
+Run it in every instance. An occurrence is staged in the same transaction that advances the schedule, guarded by a version compare-and-set, so two instances staging the same due time end with one message. The message ID is derived from the schedule name and the due time (`RecurringScheduler.OccurrenceId`), so even a repeated staging has one ID.
+
+### Interval and cron
+
+`RecurringSchedule.Every(interval)` needs whole seconds, at least one. It is anchored to the Unix epoch, so the same interval fires at the same instants after a restart.
+
+`RecurringSchedule.Cron(text)` takes five fields (minute first) or six (second first), evaluated in UTC.
+
+| Syntax | Meaning |
+|---|---|
+| `*`, `5`, `1,15`, `10-20`, `*/15`, `10-50/10` | Any value, a value, a list, a range, a step |
+| `JAN`-`DEC`, `SUN`-`SAT` | Month and weekday names. Sunday is `0` or `7` |
+| `?` | Accepted in the day fields, same as `*` |
+| Day of month and day of week both restricted | Either matching is enough (the Vixie rule). A field that starts with `*` counts as unrestricted |
 
 | Expression | Runs |
 |---|---|
 | `0 */15 * * * *` | Every 15 minutes, on the minute |
-| `0 0 2 * * *` | Daily at 02:00 UTC |
+| `0 0 6 * * *` | Daily at 06:00 UTC |
 | `0 30 9 * * MON-FRI` | Weekdays at 09:30 UTC |
-| `0 0 0 1 * *` | Midnight UTC on the first of each month |
+| `0 0 0 30 FEB *` | Never; `SyncAsync` refuses it |
 
-### Overlap
-
-What happens when a run is still in progress at the next due time:
-
-| Value | Behaviour |
-|---|---|
-| `Overlap.Skip` (default) | The new run is skipped and recorded as skipped |
-| `Overlap.Allow` | The new run starts alongside the old one; use only for idempotent, independent work |
+No cron library is used. Not supported: time zones, `L`, `W` and `#`, and year fields.
 
 ### Missed runs
 
-What happens to due times that passed while no instance was running (a deployment, an outage):
+An occurrence is missed when the tick that finds it is later than `RecurringOptions.MissedThreshold` (one minute by default) after its due time: a deployment or an outage. A tick a few seconds late is not missed.
 
 | Value | Behaviour |
 |---|---|
-| `Missed.RunOnce` (default) | One catch-up run when the cluster comes back, however many due times were missed |
-| `Missed.Skip` | No catch-up; wait for the next due time |
+| `Missed.RunOnce` (default) | One catch-up occurrence, for the latest missed due time, however many were missed |
+| `Missed.Skip` | Nothing staged for the missed due times; the next due time runs |
 
-### Operator controls
+## Time in tests
 
-Operators can pause, resume or trigger a recurring message through an audited, access-controlled API. The CLI wraps it:
+Everything reads `TimeProvider`. Register a `FakeTimeProvider`, call `SyncAsync`, advance the clock, and call `TickAsync` or run the relay. Nothing waits for real time. The tests under `tests/Sinew.Messaging.Tests/Scheduling` do this, including a restart (a second scheduler over the same store) and two schedulers ticking at once.
 
-```bash
-dotnet sinew schedule pause RebuildBestSellers --reason "search reindex in progress"
-dotnet sinew schedule resume RebuildBestSellers
-dotnet sinew schedule trigger RebuildBestSellers --reason "verify after hotfix"
-```
+## What happens when something fails
 
-Every action records the operator, the reason and the time. Pausing survives restarts; due times that pass while paused are skipped, not caught up.
+Each row has an automated test, on the in-memory store, and on PostgreSQL where marked.
 
-## Expiry
-
-Some messages are worthless after a while: a flash-sale price hold, a "your cart is waiting" reminder two days late. Declare it, and the framework quarantines expired messages instead of handling them.
-
-```csharp
-[Expires(Seconds = 300)]                       // the hold is valid for five minutes
-public sealed record HoldFlashSalePrice(Guid CartId, string Sku, decimal Price) : ICommand;
-
-// Per publish
-await dispatcher.PublishAsync(priceChanged, o => o.ExpiresIn = TimeSpan.FromMinutes(30), ct);
-```
-
-| Rule | Detail |
+| Failure | Outcome |
 |---|---|
-| Clock starts | When the message is staged (or, for a scheduled message, at its due time) |
-| Envelope | An absolute expiry time travels as a CloudEvents extension |
-| Checked | By the relay before sending, and by the consumer host before running the handler |
-| Expired message | Quarantined with reason `Expired`, never discarded silently |
-| Retries | A message that expires while waiting for a retry is quarantined at its next attempt |
-| Precedence | `PublishOptions.ExpiresIn` overrides `[Expires]` |
-| Broker TTL | Not set by default, because a broker would drop or dead-letter the message outside the quarantine record |
+| The process restarts before a scheduled message is due | The row is in the store; any relay sends it when due (PostgreSQL) |
+| One process cancels what another scheduled | Works: the row is the record (PostgreSQL) |
+| A transaction that scheduled a message rolls back | Nothing is stored |
+| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it |
+| Two schedulers tick at one due time | One occurrence is staged (both stores) |
+| A schedule in the store that this service no longer defines | Not fired. It stays stored |
 
-Expiry is the only way a durable message stops being delivered because of time. Durable messages never inherit the request's deadline: dropping `OrderPlaced` because an HTTP request timed out would lose an order. See [messaging overview](/guide/messaging/#durable).
+## Limits
 
-::: tip
-Compare clocks: expiry uses the sender's and receiver's wall clocks. Keep hosts on NTP, and do not use expiry windows shorter than a few seconds.
-:::
-
-## Options
-
-| Option | Default | Effect |
-|---|---|---|
-| `o.Scheduling.NativeHandoffWindow` | 5 minutes | How long before its due time a message is handed to a broker's native scheduler |
-| `o.Recurring<T>(cron, overlap, missed)` | `Overlap.Skip`, `Missed.RunOnce` | Recurring message |
-| `[Expires(Seconds = n)]` | No expiry | Message expiry |
-| `PublishOptions.ExpiresIn` | From `[Expires]` | Per-publish expiry |
-| `PublishOptions.DeliverAt` | Now | Non-cancellable delayed publish |
-
-## Failure behaviour
-
-| Failure | Behaviour |
-|---|---|
-| Instance crashes with messages due | Another instance's relay sends them; due rows are not lost |
-| Broker down at due time | Rows stay Ready; sent late when the broker returns |
-| Relay behind | Messages arrive late, never early |
-| Two instances reach a recurring due time | One wins the lease; the other does nothing |
-| Recurring run fails | Normal error policy for the command; the next due time runs regardless |
-| Cancelled message delivered by a native scheduler | Dropped by the consumer using the cancellation marker |
-| Message expired | Quarantined with reason `Expired` |
-
-Delivery time is "no earlier than due". Plan for lateness during outages.
-
-## Testing
-
-The test host runs scheduled and recurring messages on a fake `TimeProvider`. Nothing waits for real time.
-
-```csharp
-[Fact]
-public async Task Shopper_is_reminded_after_one_hour_unless_they_check_out()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddShopModules());
-
-    await host.SendAsync(new AddToCart(cartId, customerId, "SKU-1", 1), caller: TestCaller.User(customerId));
-    host.Scheduled<SendCartReminder>().Should().ContainSingle(m => m.CartId == cartId);
-
-    host.Time.Advance(TimeSpan.FromMinutes(59));
-    emails.Sent.Should().BeEmpty();
-
-    host.Time.Advance(TimeSpan.FromMinutes(1));
-    await host.ExecuteAndWaitAsync(() => ValueTask.CompletedTask);
-    emails.Sent.Should().ContainSingle();
-}
-
-[Fact]
-public async Task Placing_the_order_cancels_the_reminder()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddShopModules());
-
-    await host.SendAsync(new AddToCart(cartId, customerId, "SKU-1", 1), caller: TestCaller.User(customerId));
-    await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-
-    host.Time.Advance(TimeSpan.FromHours(2));
-    await host.ExecuteAndWaitAsync(() => ValueTask.CompletedTask);
-
-    emails.Sent.Should().BeEmpty();
-}
-```
-
-In your own handler code, inject `TimeProvider` rather than calling `DateTimeOffset.UtcNow`, so the same fake clock drives both. `FakeDispatcher.Scheduled` records scheduled messages with their delay or due time for unit tests without a host.
+- Not built: message expiry (`[Expires]`), native broker scheduling and its hand-off window, `PublishOptions.DeliverAt`, `dotnet sinew schedule` commands, `Overlap`, pause and resume, time zones, and marking a removed schedule as orphaned.
+- Cancel after the relay claimed the row is a no-op ([above](#cancel)).
+- Nothing runs `SyncAsync`, the recurring loop or the relay for you. A hosted service belongs to the consumer host.
+- The page [Scheduling design](/design/scheduling) describes the full intended design; where it differs from this page, this page is what the code does. Differences: the entry point is `IMessageScheduler`, not `dispatcher.ScheduleAsync`; the recurring registration is `builder.Recurring(name, schedule, message, missed)`, not `o.Recurring<T>(cron, overlap, missed)`; a recurring row is advanced by a version compare-and-set, not a lease.
+- Schedule IDs are text. The store still keys outbox rows by GUID, so an ID that is not a GUID cancels nothing until message IDs become strings.
 
 ## Related
 
-- [Sending and publishing](/guide/messaging/sending-and-publishing)
-- [Error handling and scheduled retries](/guide/handlers/error-handling)
-- [Sagas: timeouts](/guide/sagas#timeouts)
-- [Durability](/guide/durability/)
+- [Publishing integration events](/guide/messaging/publishing-integration-events)
+- [Idempotency receipts](/guide/durability/idempotency-receipts)
 - [Scheduling design](/design/scheduling)
-- [Testing](/guide/testing)
+- [ADR M5](/adr/M5-scheduling-and-idempotency)

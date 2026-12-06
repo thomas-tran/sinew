@@ -10,9 +10,8 @@ namespace Sinew.Messaging;
 /// counted separately.
 /// </summary>
 internal sealed class OutboxIntegrationEventPublisher(
-    IMessageStore store,
+    ScopeTransactions scope,
     MessageStager stager,
-    StoreTransactionAccessor transactions,
     ICallerContextAccessor caller,
     MessagingTelemetry telemetry) : IIntegrationEventPublisher
 {
@@ -20,24 +19,8 @@ internal sealed class OutboxIntegrationEventPublisher(
     {
         // Tenant routes the message. The user identity is not copied: the design leaves open whether it may travel in clear.
         var options = new StageOptions { Tenant = caller.Current.Tenant };
-
-        if (transactions.Current is { } current)
-        {
-            await stager.StageAsync(current, evt, options, ct).ConfigureAwait(false);
-            telemetry.Staged("transaction");
-            return;
-        }
-
-        var own = await store.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await using (own.ConfigureAwait(false))
-        {
-            await stager.StageAsync(own, evt, options, ct).ConfigureAwait(false);
-
-            // Once the commit starts the caller can no longer take the event back, so it ignores the caller token and the
-            // result is never ambiguous.
-            await own.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-
-        telemetry.Staged("own-transaction");
+        var staging = await scope.RunAsync(
+            async transaction => await stager.StageAsync(transaction, evt, options, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+        telemetry.Staged(staging);
     }
 }

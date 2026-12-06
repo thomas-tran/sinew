@@ -184,4 +184,61 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
 
         Assert.Equal(HealthStatus.Healthy, report.Status);
     }
+
+    private static async Task<OrderReceipt> PlaceOnceAsync(IServiceProvider provider, string key, string sku, int quantity)
+    {
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-test"));
+        return await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new PlaceOrderOnce(key, sku, quantity), Ct);
+    }
+
+    [Fact]
+    public async Task Placing_an_order_twice_with_one_key_stores_one_order_one_event_and_one_reminder()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var shop = await StartShopAsync(database);
+
+        var first = await PlaceOnceAsync(shop.Host.Services, "client-key-1", "SKU-1", 2);
+        var retry = await PlaceOnceAsync(shop.Host.Services, "client-key-1", "SKU-1", 2);
+        await shop.Signal.WaitForAsync(1);
+
+        Assert.Equal(first, retry);
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "orders", Ct));
+
+        // One OrderPlaced event was delivered. The reminder is scheduled a day ahead, and the retry staged nothing more.
+        Assert.Equal(2, await ShopDatabase.CountAsync(database, "outbox", Ct));
+    }
+
+    [Fact]
+    public async Task Reusing_a_key_for_a_different_order_is_refused_and_stores_nothing_more()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
+        await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), Ct);
+        await PlaceOnceAsync(provider, "client-key-1", "SKU-1", 2);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await PlaceOnceAsync(provider, "client-key-1", "SKU-9", 5));
+
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "orders", Ct));
+    }
+
+    [Fact]
+    public async Task A_reminder_can_be_cancelled_before_it_is_due_and_then_is_never_sent()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
+        await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), Ct);
+        await using var scope = provider.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-test"));
+        var scheduler = scope.ServiceProvider.GetRequiredService<IMessageScheduler>();
+
+        var reminder = await Reminders.RemindInADayAsync(scheduler, Guid.NewGuid(), Ct);
+        var cancelled = await Reminders.PaidAsync(scheduler, reminder, Ct);
+        var cancelledAgain = await Reminders.PaidAsync(scheduler, reminder, Ct);
+        var relayed = await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+
+        Assert.True(cancelled);
+        Assert.False(cancelledAgain);
+        Assert.Equal(0, relayed.Sent);
+    }
 }

@@ -7,7 +7,7 @@ The bindings are thin by design. They do not replace minimal APIs or MVC: you ca
 ::: warning Stage 1 status
 Part of this page is built, in the `Sinew.AspNetCore` package, and the code differs from the examples below in the ways listed here. The rest of the page is the design target.
 
-**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429 and idempotency); the deadline from the endpoint's request timeout; produces metadata for success and problem statuses.
+**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429); `.WithIdempotency()` for the `Idempotency-Key` header ([receipts](/guide/durability/idempotency-receipts)); the deadline from the endpoint's request timeout; produces metadata for success and problem statuses.
 
 **Differences from the examples:**
 
@@ -20,7 +20,7 @@ Part of this page is built, in the `Sinew.AspNetCore` package, and the code diff
 - A client that disconnects gets the status 499 (the handler's token is cancelled); it is not a `FailureKind`.
 - A failure with kind `Shed` is 504 for an expired deadline and 503 otherwise, without `Retry-After`.
 
-**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, idempotency keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, the OpenAPI operation IDs and `x-sinew` extension, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
+**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, the `[Idempotent]` attribute (use `.WithIdempotency()`), `Idempotency:*` configuration keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, the OpenAPI operation IDs and `x-sinew` extension, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
 :::
 
 ## Quick start
@@ -153,11 +153,11 @@ Every failure is an RFC 9457 ProblemDetails response (`application/problem+json`
 |---|---|---|---|
 | Success | Handler | 200 / 201 / 202 / 204 | See above |
 | `HookResult.Invalid(...)`, validator errors | Before hook, validation stage | 400 | `HttpValidationProblemDetails` with an `errors` map |
-| Missing `Idempotency-Key` on an `[Idempotent]` route | Unit of work | 400 | Only when `Idempotency:RequireKey` is `true` (default `false`) |
+| Missing or malformed `Idempotency-Key` on a `.WithIdempotency()` route | The route | 400 | A missing key only when the route was mapped with `requireKey: true` (default `false`) |
 | Not authenticated | Access guard | 401 | `WWW-Authenticate` set by the authentication handler |
 | `HookResult.Forbidden(...)`, policy denied, `AuthorizationOutcome.Deny` | Access guard, hooks, resource authorizer | 403 | The detail never reveals the policy expression |
 | `HookResult.NotFound(...)`, `AuthorizationOutcome.NotFound`, unknown or suspended tenant | Hooks, resource authorizer, tenant resolver | 404 | |
-| `FailureKind.Conflict`, idempotency key reused with a different payload | Handler, unit of work | 409 | |
+| `FailureKind.Conflict`, idempotency key reused with a different request, or a duplicate still in flight past the wait | Handler, the route | 409 | The in-flight case sets `Retry-After: 1` |
 | Rate limit exceeded | Rate-limit stage | 429 | `Retry-After` set from the limiter |
 | `FailureKind.Shed` (overload) | Admission | 503 | `Retry-After` set; see [admission](/guide/hyperscale/admission) |
 | Deadline already expired | Admission | 504 | The request is dropped before the handler runs |
@@ -184,17 +184,17 @@ To customise the shape, use ASP.NET Core's `AddProblemDetails(o => o.CustomizePr
 
 ## Idempotency keys
 
-A route marked `[Idempotent]` stores a receipt for each (tenant, caller, route, key) with a hash of the request. The key comes from the `Idempotency-Key` request header.
+A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, caller, route, key) with a hash of the request. The key comes from the `Idempotency-Key` request header. The built behaviour, with its limits and tests, is on [idempotency receipts](/guide/durability/idempotency-receipts); in short:
 
 | Request | Response |
 |---|---|
-| First request with key K | Runs the handler; the receipt commits in the same transaction as the order and its outbox rows |
-| Retry with K and the same body | The stored response (same status and body), with `Idempotent-Replayed: true`. The handler does not run |
-| Retry with K while the first is still running | Waits for the first result, up to `Idempotency:ConcurrentWait` (10 s), then 409 with `Retry-After` |
-| K with a different body | 409 Conflict |
-| No key | Runs normally with no receipt; 400 when `Idempotency:RequireKey` is `true` |
+| First request with key K | Runs the handler. Only a success (200 with the JSON body, or 204) is stored |
+| Retry with K and the same request | The stored status, content type and body, with `Idempotent-Replayed: true`. The handler does not run |
+| Retry with K while the first is still running | Waits for the first result, up to `ConcurrentWait` (10 s by default), then 409 with `Retry-After: 1` |
+| K with a different request | 409 Conflict |
+| No key | Runs normally with no receipt; 400 when the route was mapped with `requireKey: true` |
 
-The receipt is returned only after the access check passes, so a stolen key cannot read another caller's receipt. The window is 24 hours by default; override it per route with `[Idempotent(Window = "72:00:00")]` or globally with `Idempotency:DefaultWindow`. See [end-to-end idempotency](/guide/durability/idempotency) for the other six layers.
+A receipt belongs to one route and one caller, so another caller who sends the same key gets an execution of its own and cannot read the stored response. The access check runs inside the dispatch, which a replay does not enter: a caller who lost access since the first request can still replay a success inside the window. The window is 24 hours by default; override it per route with `window:` or for all routes with `ConfigureIdempotency`. There is no `[Idempotent]` attribute and no `Idempotency:*` configuration section. See [end-to-end idempotency](/guide/durability/idempotency) for the other six layers.
 
 ## OpenAPI
 
@@ -205,7 +205,7 @@ builder.Services.AddOpenApi();
 app.MapOpenApi();
 ```
 
-For each binding the document contains the operation ID (the message type name), the request schema from the generated JSON context, every response type from the status table above with the matching ProblemDetails schema, the `Idempotency-Key` header parameter on `[Idempotent]` routes, and an `x-sinew` extension with the route ID and access policy. XML doc comments on the message record become the operation summary and property descriptions.
+For each binding the document contains the operation ID (the message type name), the request schema from the generated JSON context, every response type from the status table above with the matching ProblemDetails schema, the `Idempotency-Key` header parameter on idempotent routes (not built), and an `x-sinew` extension with the route ID and access policy. XML doc comments on the message record become the operation summary and property descriptions.
 
 ## Authorization integration
 
@@ -262,7 +262,7 @@ After-commit failures are logged and never roll back. Do not write through the u
 
 ## Testing
 
-Test the pipeline without HTTP using the test host, which applies the same access checks, validation and idempotency:
+Test the pipeline without HTTP using the test host, which applies the same access checks and validation (it does not apply HTTP idempotency receipts):
 
 ```csharp
 await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());

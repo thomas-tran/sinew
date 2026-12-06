@@ -360,6 +360,69 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Assert.False(unknownCancel);
     }
 
+    /// <summary>
+    /// CK-S11: a cancel that returned <see langword="true"/> is exact. While the cancelling transaction is open, no claim can take the
+    /// row, so the message cannot be sent after the caller was told it was cancelled.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S11_a_row_cancelled_by_an_open_transaction_cannot_be_claimed()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var message = Message(0);
+        await Commit(tx => tx.StageAsync(message, guard.Token), guard.Token);
+
+        await using var cancelling = await Store.BeginTransactionAsync(guard.Token);
+        var cancelled = await cancelling.CancelStagedAsync(message.MessageId, null, guard.Token);
+        var whileOpen = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        await cancelling.CommitAsync(guard.Token);
+        var afterCommit = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+
+        Assert.True(cancelled);
+        Assert.Empty(whileOpen);
+        Assert.Empty(afterCommit);
+    }
+
+    /// <summary>CK-S11: a cancel that is rolled back leaves the message claimable, so cancelling and then failing the business step loses nothing.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S11_a_rolled_back_cancel_leaves_the_row_claimable()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var message = Message(0);
+        await Commit(tx => tx.StageAsync(message, guard.Token), guard.Token);
+
+        await using (var cancelling = await Store.BeginTransactionAsync(guard.Token))
+        {
+            Assert.True(await cancelling.CancelStagedAsync(message.MessageId, null, guard.Token));
+        }
+
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+
+        Assert.Equal(message.MessageId, Assert.Single(claimed).Message.MessageId);
+    }
+
+    /// <summary>CK-S11: a cancel only matches rows of its own tenant.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S11_cancel_is_scoped_by_tenant()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var message = Message(0) with { Tenant = "seller-1" };
+        await Commit(tx => tx.StageAsync(message, guard.Token), guard.Token);
+        var otherTenant = true;
+        var ownTenant = false;
+
+        await Commit(async tx =>
+        {
+            otherTenant = await tx.CancelStagedAsync(message.MessageId, "seller-2", guard.Token);
+            ownTenant = await tx.CancelStagedAsync(message.MessageId, "seller-1", guard.Token);
+        }, guard.Token);
+
+        Assert.False(otherTenant);
+        Assert.True(ownTenant);
+    }
+
     /// <summary>CK-S05: concurrent duplicate deliveries yield exactly one first-time record.</summary>
     /// <returns>A task.</returns>
     [Fact]
