@@ -5,6 +5,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>GettingStarted</RootNamespace>
     <PublishAot>true</PublishAot>
+    <!-- The lock file records these runtime graphs, so the CI publish restores in locked mode on Linux and a Windows machine regenerates the same file. -->
+    <RuntimeIdentifiers>linux-x64;win-x64</RuntimeIdentifiers>
     <InvariantGlobalization>true</InvariantGlobalization>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
