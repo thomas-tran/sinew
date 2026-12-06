@@ -35,10 +35,9 @@ public static class ShopDatabase
 public static class ShopServices
 {
     // #region register-shop
-    public static IServiceCollection AddShop(this IServiceCollection services, NpgsqlDataSource database)
+    public static IServiceCollection AddShop(this IServiceCollection services, NpgsqlDataSource database, Action<SinewMessagingBuilder>? configure = null)
     {
         services.AddSingleton(database);
-        services.AddSingleton<InventoryProgress>();
 
         // AddOutboxShopModule() is generated from the handlers in this project.
         services.AddSinew().AddOutboxShopModule();
@@ -49,7 +48,16 @@ public static class ShopServices
             messaging.UsePostgreSql(database, store => store.Schema = ShopDatabase.Schema);
             messaging.UseInMemoryTransport();
             messaging.AddContract(ShopJson.Default.OrderPlaced, destination: "orders", orderingKey: order => order.OrderId.ToString());
+
+            // The inventory subscription delivers OrderPlaced to ReserveStockHandler, and UseHost() runs the relay, the receiver
+            // and maintenance as hosted services. The consumer name keys the inbox, so keep it stable.
+            messaging.Subscribe("orders", "inventory");
+            messaging.UseHost();
+            configure?.Invoke(messaging);
         });
+        services.AddHealthChecks()
+            .AddCheck<OutboxRelayHealthCheck>("outbox-relay")
+            .AddCheck<MessageStoreHealthCheck>("message-store");
         return services;
     }
     // #endregion register-shop

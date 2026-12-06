@@ -1,5 +1,9 @@
 # Consumer host design
 
+::: info Built so far
+The first slice is built: hosted relay, receivers and maintenance, delivery to `IEventHandler<T>`, graceful drain, lease takeover, spans and health checks. Keyed lanes, parking, offset tracking and quarantine below are not built. What was built and why is in [ADR M3](/adr/M3-consumer-host) and the [guide](/guide/messaging/consumer-host).
+:::
+
 The consumer host receives messages from transports, validates them before any deserialization, runs handlers with their duplicate-detection record in one transaction, keeps per-key order with a keyed scheduler, and settles with the broker only after commit. It is the receiving half of the effectively-once guarantee.
 
 ## Responsibilities

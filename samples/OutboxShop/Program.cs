@@ -1,10 +1,11 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using OutboxShop;
 using Sinew;
-using Sinew.Messaging;
 
 // Start a PostgreSQL first, for example:
 //   docker run --rm -d -p 5432:5432 -e POSTGRES_PASSWORD=<choose-a-password> postgres:17.6-alpine
@@ -17,26 +18,32 @@ if (string.IsNullOrWhiteSpace(connectionString))
 }
 
 await using var database = NpgsqlDataSource.Create(connectionString);
-await using var provider = new ServiceCollection().AddShop(database).BuildServiceProvider(validateScopes: true);
-await ShopDatabase.EnsureAsync(database, provider.GetRequiredService<TimeProvider>(), CancellationToken.None);
 
-using var stopping = new CancellationTokenSource();
-await using var receiver = await Inventory.SubscribeAsync(provider, stopping.Token);
+// The host runs the outbox relay and the inventory receiver. Stopping it (Ctrl+C in a real service) drains deliveries in flight.
+// #region run-host
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddShop(database);
+using var host = builder.Build();
+await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimeProvider>(), CancellationToken.None);
+await host.StartAsync();
+// #endregion run-host
 
-// The relay sends committed rows. A real service runs it from a hosted service; here it runs for the length of the demo.
-var relay = provider.GetRequiredService<OutboxRelay>();
-var relayLoop = relay.RunAsync(stopping.Token);
-
-await using (var scope = provider.CreateAsyncScope())
+await using (var scope = host.Services.CreateAsyncScope())
 {
     scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("outbox-shop-demo"));
     var receipt = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new PlaceOrder("SKU-1", 2));
     Console.WriteLine($"Order {receipt.OrderId} committed with its OrderPlaced event.");
 }
 
-await provider.GetRequiredService<InventoryProgress>().WaitForAsync(1, stopping.Token);
-Console.WriteLine($"Orders: {await ShopDatabase.CountAsync(database, "orders", stopping.Token)}, reservations: {await ShopDatabase.CountAsync(database, "reservations", stopping.Token)}.");
+// The demo waits for the reservation by reading the table; the handler's transaction commits it together with the inbox record.
+using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+while (await ShopDatabase.CountAsync(database, "reservations", deadline.Token) < 1)
+{
+    await Task.Delay(TimeSpan.FromMilliseconds(100), deadline.Token);
+}
 
-await stopping.CancelAsync();
-await relayLoop;
+Console.WriteLine($"Orders: {await ShopDatabase.CountAsync(database, "orders", CancellationToken.None)}, reservations: {await ShopDatabase.CountAsync(database, "reservations", CancellationToken.None)}.");
+// #region stop-host
+await host.StopAsync();
+// #endregion stop-host
 return 0;

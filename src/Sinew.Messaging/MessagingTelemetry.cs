@@ -21,6 +21,11 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _sagaConflicts;
     private readonly Counter<long> _sagaLate;
     private readonly Counter<long> _sagaNotFound;
+    private readonly Counter<long> _relayResent;
+    private readonly Histogram<long> _relayBatchSize;
+    private readonly Histogram<double> _relaySendDuration;
+    private readonly Histogram<double> _relayLatency;
+    private readonly Histogram<double> _consumerDuration;
 
     public MessagingTelemetry(IMeterFactory? meterFactory)
     {
@@ -38,6 +43,11 @@ internal sealed class MessagingTelemetry
         _sagaConflicts = meter.CreateCounter<long>("sinew.saga.conflicts", "{conflict}", "Optimistic-concurrency conflicts, retried.");
         _sagaLate = meter.CreateCounter<long>("sinew.saga.late_messages", "{message}", "Messages handled on a completed saga's tombstone.");
         _sagaNotFound = meter.CreateCounter<long>("sinew.saga.not_found", "{message}", "Messages that found no saga instance, per result.");
+        _relayResent = meter.CreateCounter<long>("sinew.relay.resent", "{message}", "Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted: the store does not record it.");
+        _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
+        _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
+        _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
+        _consumerDuration = meter.CreateHistogram<double>("sinew.consumer.duration", "s", "Time a consumer took for a delivery: envelope checks, handler and commit. Recorded for every delivery that was settled.");
     }
 
     public void Staged(string staging) =>
@@ -54,6 +64,24 @@ internal sealed class MessagingTelemetry
 
     public void ConsumerHandled(string consumer, string outcome) =>
         _consumerHandled.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public void RelayResent(long count, int shard) =>
+        _relayResent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void RelayBatchSent(string destination, int size, double seconds)
+    {
+        var tag = new KeyValuePair<string, object?>("messaging.destination.name", destination);
+        _relayBatchSize.Record(size, tag);
+        _relaySendDuration.Record(seconds, tag);
+    }
+
+    public void RelayLatency(string destination, double seconds) =>
+        _relayLatency.Record(seconds, new KeyValuePair<string, object?>("messaging.destination.name", destination));
+
+    public void ConsumerDuration(string consumer, string outcome, double seconds) =>
+        _consumerDuration.Record(seconds, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public bool RelayLatencyEnabled => _relayLatency.Enabled;
 
     public void SagaStarted(string saga) => _sagaStarted.Add(1, SagaTag(saga));
 

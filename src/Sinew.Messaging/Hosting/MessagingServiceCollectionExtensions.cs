@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sinew.Infrastructure;
 
@@ -13,8 +15,9 @@ public static class MessagingServiceCollectionExtensions
 {
     /// <summary>
     /// Makes <c>PublishAsync</c> stage integration events in the outbox and registers what moves them: the contract allowlist,
-    /// serializer, stager and relay. Call it once, after <c>AddSinew()</c>. It does not start the relay: run
-    /// <see cref="OutboxRelay.RunAsync"/> from a hosted service (a consumer host is planned).
+    /// serializer, stager and relay. Call it once, after <c>AddSinew()</c>. Nothing runs until the builder's
+    /// <c>UseHost()</c> is called: then hosted services run the relay, the receivers of <c>Subscribe(...)</c> and maintenance.
+    /// Without <c>UseHost()</c> the application runs <see cref="OutboxRelay.RunAsync"/> itself.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Chooses the store and transport and registers contracts.</param>
@@ -35,7 +38,23 @@ public static class MessagingServiceCollectionExtensions
         RequireRegistered<IMessageStore>(services, "a store: call UseInMemoryStore() or UsePostgreSql(...)");
         RequireRegistered<ITransport>(services, "a transport: call UseInMemoryTransport(). Without one, staged messages would never leave the outbox");
 
+        var hostOptions = builder.BuildHostOptions();
+        var subscriptions = builder.Subscriptions;
+        if (hostOptions is null && subscriptions.Count > 0)
+        {
+            throw new InvalidOperationException("Subscribe(...) needs UseHost(): only the consumer host starts receivers.");
+        }
+
         var contracts = builder.BuildContracts();
+        foreach (var subscription in subscriptions)
+        {
+            if (!contracts.Entries.Any(e => string.Equals(e.Destination, subscription.Destination, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"Subscription '{subscription.Consumer}' reads destination '{subscription.Destination}', but no registered contract uses it. Register the contract first.");
+            }
+        }
+
         var relayOptions = builder.BuildRelayOptions();
         var serializerOptions = new MessageSerializerOptions();
         if (builder.ServiceName is { } serviceName)
@@ -59,7 +78,34 @@ public static class MessagingServiceCollectionExtensions
             sp.GetService<ILogger<OutboxRelay>>()));
         services.AddScoped<StoreTransactionAccessor>();
         services.AddScoped<IIntegrationEventPublisher, OutboxIntegrationEventPublisher>();
+        if (hostOptions is not null)
+        {
+            AddHost(services, hostOptions, subscriptions);
+        }
+
         return services;
+    }
+
+    // Registration order is start order and the reverse is stop order: maintenance, relay, then receivers. On stop the receivers
+    // drain first, so the follow-up messages their handlers staged are still sent by the relay's final cycle.
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions)
+    {
+        services.AddSingleton(options);
+        if (options.RunMaintenance)
+        {
+            services.AddSingleton<IHostedService, MaintenanceHostedService>();
+        }
+
+        if (options.RunRelay)
+        {
+            services.AddSingleton<IHostedService, RelayHostedService>();
+        }
+
+        if (options.RunReceivers && subscriptions.Count > 0)
+        {
+            services.AddSingleton<IHostedService>(sp => new ReceiverHostedService(
+                sp, sp.GetRequiredService<ITransport>(), subscriptions, options));
+        }
     }
 
     private static void RequireRegistered<T>(IServiceCollection services, string what)

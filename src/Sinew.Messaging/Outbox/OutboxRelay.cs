@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
@@ -39,6 +40,25 @@ public sealed class RelayOptions
     public TimeSpan IdlePollInterval { get; set; } = TimeSpan.FromSeconds(1);
 }
 
+/// <summary>A snapshot of what a relay is doing, for health checks.</summary>
+/// <param name="Now">The time of the snapshot.</param>
+/// <param name="LastCycleCompletedAt">When the last cycle finished, or <see langword="null"/> before the first.</param>
+/// <param name="ConsecutiveCycleFailures">Cycles in a row that failed on the store, counted by the run loop.</param>
+/// <param name="LastCycleFailure">The exception type of the last failed cycle, or <see langword="null"/>.</param>
+/// <param name="Shards">The shard count.</param>
+/// <param name="LeasesHeld">Shards this relay holds the lease of.</param>
+/// <param name="ShardsBackingOff">Shards skipped until a backoff passes after a failed send.</param>
+/// <param name="LeaseTtl">The lease lifetime.</param>
+internal readonly record struct RelayStatus(
+    DateTimeOffset Now,
+    DateTimeOffset? LastCycleCompletedAt,
+    int ConsecutiveCycleFailures,
+    string? LastCycleFailure,
+    int Shards,
+    int LeasesHeld,
+    int ShardsBackingOff,
+    TimeSpan LeaseTtl);
+
 /// <summary>What one relay cycle did.</summary>
 /// <param name="Sent">Rows the broker accepted and the store marked sent.</param>
 /// <param name="Released">Rows given back for a later attempt after a send failure.</param>
@@ -61,9 +81,14 @@ public sealed class OutboxRelay : IDisposable
     private readonly BackoffPolicy _backoff;
     private readonly Lease?[] _leases;
     private readonly int[] _failures;
-    private readonly DateTimeOffset[] _notBefore;
+    private readonly long[] _notBeforeTicks;
     private readonly Dictionary<string, ISender> _senders = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    // The run loop writes these and a health check reads them from another thread, so every access is atomic.
+    private long _lastCycleTicks;
+    private int _consecutiveFailures;
+    private string? _lastFailure;
 
     /// <summary>Creates a relay.</summary>
     /// <param name="store">The message store.</param>
@@ -89,7 +114,7 @@ public sealed class OutboxRelay : IDisposable
         _backoff = new BackoffPolicy(options.BackoffInitial, options.BackoffMax, options.Jitter);
         _leases = new Lease?[options.Shards];
         _failures = new int[options.Shards];
-        _notBefore = new DateTimeOffset[options.Shards];
+        _notBeforeTicks = new long[options.Shards];
     }
 
     /// <summary>Runs one cycle over every shard this relay can lease. A shard that failed recently is skipped until its backoff has passed.</summary>
@@ -112,7 +137,19 @@ public sealed class OutboxRelay : IDisposable
                 lost += result.LeasesLost;
             }
 
+            RecordCycleCompleted();
             return new RelayCycleResult(sent, released, lost);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Recorded for the health check and rethrown: the caller still sees the failure.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            RecordCycleFailed(ex);
+            throw;
         }
         finally
         {
@@ -121,19 +158,26 @@ public sealed class OutboxRelay : IDisposable
     }
 
     /// <summary>Runs cycles until cancelled: a short wait after a cycle that found work, a longer one after an idle cycle, and a backoff after a store failure. Releases its leases when it stops.</summary>
-    /// <param name="ct">Stops the loop. Cancelling is the normal way to stop and does not throw.</param>
+    /// <param name="ct">Stops the loop. Cancelling is the normal way to stop and does not throw. The cycle in progress is cancelled and its rows are released.</param>
     /// <returns>A task that completes when the loop has stopped.</returns>
-    public async Task RunAsync(CancellationToken ct = default)
+    public Task RunAsync(CancellationToken ct = default) => RunLoopAsync(ct, ct);
+
+    /// <summary>
+    /// The run loop with a graceful stop. <paramref name="stop"/> ends the loop after the cycle in progress finishes and after one last
+    /// cycle that sends what committed meanwhile (a consumer that was draining may have staged follow-up messages).
+    /// <paramref name="abort"/> cancels the cycle in progress, releases its rows and skips the last cycle.
+    /// </summary>
+    internal async Task RunLoopAsync(CancellationToken stop, CancellationToken abort)
     {
         var storeFailures = 0;
         try
         {
-            while (!ct.IsCancellationRequested)
+            while (!stop.IsCancellationRequested && !abort.IsCancellationRequested)
             {
                 TimeSpan wait;
                 try
                 {
-                    var result = await RunOnceAsync(ct).ConfigureAwait(false);
+                    var result = await RunOnceAsync(abort).ConfigureAwait(false);
                     storeFailures = 0;
                     wait = result.Sent + result.Released > 0 ? _options.ActivePollInterval : _options.IdlePollInterval;
                     if (result.Sent >= _options.BatchSize)
@@ -141,9 +185,9 @@ public sealed class OutboxRelay : IDisposable
                         wait = TimeSpan.Zero;
                     }
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                catch (OperationCanceledException) when (abort.IsCancellationRequested)
                 {
-                    break;
+                    return;
                 }
 #pragma warning disable CA1031 // The loop must outlive a store outage; the failure is logged and retried with backoff.
                 catch (Exception ex)
@@ -157,15 +201,13 @@ public sealed class OutboxRelay : IDisposable
                     }
                 }
 
-                if (wait > TimeSpan.Zero)
+                if (wait > TimeSpan.Zero && !await WaitAsync(wait, stop, abort).ConfigureAwait(false))
                 {
-                    await Task.Delay(wait, _time, ct).ConfigureAwait(false);
+                    break;
                 }
             }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // Stopping is the normal end of the loop.
+
+            await FlushOnStopAsync(abort).ConfigureAwait(false);
         }
         finally
         {
@@ -173,9 +215,50 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
+    // False when the loop was asked to stop during the wait.
+    private async Task<bool> WaitAsync(TimeSpan wait, CancellationToken stop, CancellationToken abort)
+    {
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
+        try
+        {
+            await Task.Delay(wait, _time, either.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (either.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task FlushOnStopAsync(CancellationToken abort)
+    {
+        if (abort.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            await RunOnceAsync(abort).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (abort.IsCancellationRequested)
+        {
+            // The stop ran out of time: the rows were released and the next relay sends them.
+        }
+#pragma warning disable CA1031 // A failed last cycle must not keep the host from stopping; RunOnceAsync recorded it for the health check.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (_logger is not null)
+            {
+                Log.CycleFailed(_logger, ex, _options.Instance);
+            }
+        }
+    }
+
     private async Task<RelayCycleResult> RunShardAsync(int shard, CancellationToken ct)
     {
-        if (_time.GetUtcNow() < _notBefore[shard])
+        if (_time.GetUtcNow().UtcTicks < Interlocked.Read(ref _notBeforeTicks[shard]))
         {
             return default;
         }
@@ -233,7 +316,7 @@ public sealed class OutboxRelay : IDisposable
         if (failed)
         {
             _failures[shard]++;
-            _notBefore[shard] = _time.GetUtcNow() + _backoff.DelayAfter(_failures[shard]);
+            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
         }
         else if (lost == 0)
         {
@@ -243,15 +326,20 @@ public sealed class OutboxRelay : IDisposable
         return new RelayCycleResult(sent, released, lost);
     }
 
-    private async Task<GroupOutcome> SendGroupAsync(List<(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope)> group, long fence, int shard, HashSet<Guid> unsettled, CancellationToken ct)
+    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<Guid> unsettled, CancellationToken ct)
     {
+        var destination = group[0].Row.Message.Destination;
         var accepted = group.Count;
         string? failure = null;
+        var batch = group.Select(g => g.Envelope).ToArray();
+        using var activity = MessagingActivities.StartSend(destination, batch);
+        var started = _time.GetTimestamp();
+        var elapsed = TimeSpan.Zero;
         try
         {
-            var sender = await GetSenderAsync(group[0].Row.Message.Destination, ct).ConfigureAwait(false);
-            var batch = group.Select(g => g.Envelope).ToArray();
+            var sender = await GetSenderAsync(destination, ct).ConfigureAwait(false);
             await sender.SendBatchAsync(batch, ct).ConfigureAwait(false);
+            elapsed = _time.GetElapsedTime(started);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -259,9 +347,11 @@ public sealed class OutboxRelay : IDisposable
         }
         catch (SendBatchException ex)
         {
-            // Only the rows before the first failure count as accepted. Later ones are resent so a key's order never inverts.
+            // Only the rows before the first failure count as accepted. Later ones are resent so a key order never inverts.
+            elapsed = _time.GetElapsedTime(started);
             accepted = ex.FailedIndexes.Count == 0 ? group.Count : Math.Clamp(ex.FailedIndexes.Min(), 0, group.Count);
             failure = ex.InnerException?.GetType().Name ?? nameof(SendBatchException);
+            MarkFailed(activity, ex);
             LogFailure(ex);
         }
 #pragma warning disable CA1031 // Any transport failure means the outcome is unknown: release the rows and back off.
@@ -270,6 +360,7 @@ public sealed class OutboxRelay : IDisposable
         {
             accepted = 0;
             failure = ex.GetType().Name;
+            MarkFailed(activity, ex);
             LogFailure(ex);
         }
 
@@ -289,6 +380,7 @@ public sealed class OutboxRelay : IDisposable
             }
 
             sent = marked;
+            RecordAccepted(group, accepted, destination, shard, elapsed);
         }
 
         var released = 0;
@@ -305,10 +397,42 @@ public sealed class OutboxRelay : IDisposable
         return new GroupOutcome(sent, released, failure is not null, LeaseLost: false);
     }
 
-    private static List<List<(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope)>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
+    private static void MarkFailed(Activity? activity, Exception ex)
     {
-        var groups = new List<List<(ClaimedOutboxMessage, OutgoingEnvelope)>>();
-        var index = new Dictionary<string, List<(ClaimedOutboxMessage, OutgoingEnvelope)>>(StringComparer.Ordinal);
+        activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+        activity?.AddException(ex);
+    }
+
+    // Counted after the mark succeeded, so a lease lost between send and mark reports no sent rows and no latency for them.
+    private void RecordAccepted(List<Prepared> group, int accepted, string destination, int shard, TimeSpan elapsed)
+    {
+        _telemetry.RelayBatchSent(destination, accepted, elapsed.TotalSeconds);
+        var resent = 0;
+        var now = _time.GetUtcNow();
+        var measureLatency = _telemetry.RelayLatencyEnabled;
+        for (var i = 0; i < accepted; i++)
+        {
+            if (group[i].Row.Attempts > 0)
+            {
+                resent++;
+            }
+
+            if (measureLatency)
+            {
+                _telemetry.RelayLatency(destination, (now - group[i].StagedAt).TotalSeconds);
+            }
+        }
+
+        if (resent > 0)
+        {
+            _telemetry.RelayResent(resent, shard);
+        }
+    }
+
+    private static List<List<Prepared>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
+    {
+        var groups = new List<List<Prepared>>();
+        var index = new Dictionary<string, List<Prepared>>(StringComparer.Ordinal);
         foreach (var row in claimed)
         {
             if (!index.TryGetValue(row.Message.Destination, out var group))
@@ -318,20 +442,21 @@ public sealed class OutboxRelay : IDisposable
                 groups.Add(group);
             }
 
-            group.Add((row, ToEnvelope(row.Message)));
+            group.Add(ToPrepared(row));
         }
 
         return groups;
     }
 
-    private static OutgoingEnvelope ToEnvelope(OutboxMessage message)
+    private static Prepared ToPrepared(ClaimedOutboxMessage row)
     {
+        var message = row.Message;
         if (!EnvelopeFormat.TryRead(message.Envelope, out var header, out var error))
         {
             throw new InvalidOperationException($"Outbox row {message.MessageId} has an unreadable envelope: {error}");
         }
 
-        return new OutgoingEnvelope(
+        var envelope = new OutgoingEnvelope(
             header.Id,
             header.Contract.Name,
             header.Source,
@@ -343,6 +468,7 @@ public sealed class OutboxRelay : IDisposable
             header.ContentType,
             CloudEventsHeaders.Write(header),
             message.Payload);
+        return new Prepared(row, envelope, header.Time);
     }
 
     private async ValueTask<ISender> GetSenderAsync(string destination, CancellationToken ct)
@@ -401,8 +527,53 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
+    internal RelayStatus GetStatus()
+    {
+        var now = _time.GetUtcNow();
+        var lastTicks = Interlocked.Read(ref _lastCycleTicks);
+        var held = 0;
+        var backingOff = 0;
+        for (var shard = 0; shard < _leases.Length; shard++)
+        {
+            if (Volatile.Read(ref _leases[shard]) is not null)
+            {
+                held++;
+            }
+
+            if (Interlocked.Read(ref _notBeforeTicks[shard]) > now.UtcTicks)
+            {
+                backingOff++;
+            }
+        }
+
+        return new RelayStatus(
+            now,
+            lastTicks == 0 ? null : new DateTimeOffset(lastTicks, TimeSpan.Zero),
+            Volatile.Read(ref _consecutiveFailures),
+            Volatile.Read(ref _lastFailure),
+            _leases.Length,
+            held,
+            backingOff,
+            _options.LeaseTtl);
+    }
+
+    private void RecordCycleCompleted()
+    {
+        Interlocked.Exchange(ref _lastCycleTicks, _time.GetUtcNow().UtcTicks);
+        Volatile.Write(ref _consecutiveFailures, 0);
+        Volatile.Write(ref _lastFailure, null);
+    }
+
+    private void RecordCycleFailed(Exception ex)
+    {
+        Volatile.Write(ref _lastFailure, ex.GetType().Name);
+        Interlocked.Increment(ref _consecutiveFailures);
+    }
+
     /// <summary>Releases the cycle gate. Stop <see cref="RunAsync"/> first.</summary>
     public void Dispose() => _gate.Dispose();
+
+    private readonly record struct Prepared(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope, DateTimeOffset StagedAt);
 
     private readonly record struct GroupOutcome(int Sent, int Released, bool Failed, bool LeaseLost);
 
