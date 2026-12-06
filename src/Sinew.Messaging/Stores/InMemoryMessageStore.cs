@@ -36,6 +36,12 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
     // version cannot both return true.
     private readonly Dictionary<string, RecurringRecord> _recurring = new(StringComparer.Ordinal);
     private readonly Dictionary<string, object> _recurringHeldBy = new(StringComparer.Ordinal);
+
+    // Quarantine records by ID. Active keys and ids resolving in open transactions are held until those end, so two transactions
+    // cannot both add the same message or both resolve one record. A database waits on a unique index; this answers false at once.
+    private readonly Dictionary<string, QuarantineRecord> _quarantine = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Tenant, string Consumer, string MessageId), object> _quarantineKeysHeldBy = [];
+    private readonly Dictionary<string, object> _quarantineResolvingHeldBy = new(StringComparer.Ordinal);
     private long _sequence;
 
     /// <summary>Creates an empty store.</summary>
@@ -261,8 +267,13 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
     private sealed record LeaseRow(string Owner, long Token, DateTimeOffset ExpiresAt);
 
-    private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction, IReceiptTransaction, IRecurringTransaction
+    private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction, IReceiptTransaction, IRecurringTransaction, IQuarantineTransaction
     {
+        // This transaction's adds and resolves, by ID. They overlay the committed records for its own reads and are applied at commit.
+        private readonly Dictionary<string, QuarantineRecord> _pendingQuarantine = new(StringComparer.Ordinal);
+        private readonly List<(string Tenant, string Consumer, string MessageId)> _heldQuarantineKeys = [];
+        private readonly List<string> _heldQuarantineIds = [];
+
         private readonly Dictionary<ReceiptKey, PendingReceipt> _pendingReceipts = [];
         private readonly Dictionary<ReceiptKey, TaskCompletionSource> _receiptReservations = [];
         private readonly Dictionary<string, RecurringRecord> _pendingRecurring = new(StringComparer.Ordinal);
@@ -536,6 +547,107 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             }
         }
 
+        public ValueTask<bool> AddQuarantineAsync(QuarantineEntry entry, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            var stored = entry with
+            {
+                Tenant = string.IsNullOrEmpty(entry.Tenant) ? null : entry.Tenant,
+                Envelope = (byte[])entry.Envelope.Clone(),
+                Payload = (byte[])entry.Payload.Clone(),
+            };
+            lock (store._gate)
+            {
+                if (store._quarantine.ContainsKey(stored.QuarantineId) || _pendingQuarantine.ContainsKey(stored.QuarantineId))
+                {
+                    throw new InvalidOperationException($"Quarantine ID '{stored.QuarantineId}' already exists. An ID is unique in the store.");
+                }
+
+                if (stored.MessageId is { } messageId)
+                {
+                    var key = (Normalize(stored.Tenant), stored.Consumer, messageId);
+                    var active = VisibleQuarantine().Any(r => r.Status == QuarantineStatus.Active && SameMessage(r.Entry, key));
+                    if (active || store._quarantineKeysHeldBy.ContainsKey(key))
+                    {
+                        return new ValueTask<bool>(false);
+                    }
+
+                    store._quarantineKeysHeldBy[key] = this;
+                    _heldQuarantineKeys.Add(key);
+                }
+
+                _pendingQuarantine[stored.QuarantineId] = new QuarantineRecord(stored, store._time.GetUtcNow(), QuarantineStatus.Active, null);
+                return new ValueTask<bool>(true);
+            }
+        }
+
+        public ValueTask<IReadOnlyList<QuarantineRecord>> ListQuarantineAsync(QuarantineQuery query, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(query);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            ArgumentOutOfRangeException.ThrowIfLessThan(query.MaxRecords, 1, nameof(query));
+            lock (store._gate)
+            {
+                IReadOnlyList<QuarantineRecord> found = VisibleQuarantine()
+                    .Where(r => (query.Consumer is null || r.Entry.Consumer == query.Consumer)
+                        && (query.Reason is null || r.Entry.Reason == query.Reason)
+                        && (query.Status is null || r.Status == query.Status))
+                    .OrderBy(r => r.QuarantinedAt)
+                    .ThenBy(r => r.Entry.QuarantineId, StringComparer.Ordinal)
+                    .Take(query.MaxRecords)
+                    .ToList();
+                return new ValueTask<IReadOnlyList<QuarantineRecord>>(found);
+            }
+        }
+
+        public ValueTask<QuarantineRecord?> GetQuarantineAsync(string quarantineId, CancellationToken ct)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                return new ValueTask<QuarantineRecord?>(FindQuarantine(quarantineId));
+            }
+        }
+
+        public ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+            if (status == QuarantineStatus.Active)
+            {
+                throw new ArgumentException("A quarantine record is resolved as Replayed or Discarded, never back to Active.", nameof(status));
+            }
+
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                if (FindQuarantine(quarantineId) is not { Status: QuarantineStatus.Active } current
+                    || (store._quarantineResolvingHeldBy.TryGetValue(quarantineId, out var holder) && !ReferenceEquals(holder, this)))
+                {
+                    return new ValueTask<bool>(false);
+                }
+
+                store._quarantineResolvingHeldBy[quarantineId] = this;
+                _heldQuarantineIds.Add(quarantineId);
+                _pendingQuarantine[quarantineId] = current with { Status = status, ResolvedAt = store._time.GetUtcNow() };
+                return new ValueTask<bool>(true);
+            }
+        }
+
+        private QuarantineRecord? FindQuarantine(string id) =>
+            _pendingQuarantine.TryGetValue(id, out var own) ? own : store._quarantine.GetValueOrDefault(id);
+
+        private IEnumerable<QuarantineRecord> VisibleQuarantine() =>
+            _pendingQuarantine.Values.Concat(store._quarantine.Values.Where(r => !_pendingQuarantine.ContainsKey(r.Entry.QuarantineId)));
+
+        private static bool SameMessage(QuarantineEntry entry, (string Tenant, string Consumer, string MessageId) key) =>
+            entry.MessageId == key.MessageId && entry.Consumer == key.Consumer && Normalize(entry.Tenant) == key.Tenant;
+
         public ValueTask CommitAsync(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -597,6 +709,11 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                     foreach (var (key, pending) in _pendingReceipts)
                     {
                         store._receipts[key] = new StoredReceipt(pending.Hash, pending.Result, pending.ExpiresAt);
+                    }
+
+                    foreach (var (id, record) in _pendingQuarantine)
+                    {
+                        store._quarantine[id] = record;
                     }
 
                     foreach (var (name, row) in _pendingRecurring)
@@ -676,6 +793,16 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 foreach (var name in _heldRecurring)
                 {
                     store._recurringHeldBy.Remove(name);
+                }
+
+                foreach (var key in _heldQuarantineKeys)
+                {
+                    store._quarantineKeysHeldBy.Remove(key);
+                }
+
+                foreach (var id in _heldQuarantineIds)
+                {
+                    store._quarantineResolvingHeldBy.Remove(id);
                 }
             }
         }

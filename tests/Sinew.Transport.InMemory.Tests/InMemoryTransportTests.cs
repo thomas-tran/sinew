@@ -39,6 +39,65 @@ public class InMemoryTransportTests
     }
 
     [Fact]
+    public async Task Reject_keeps_the_description_and_properties_of_the_decision()
+    {
+        await using var transport = Create();
+        var properties = new Dictionary<string, string> { ["reason-code"] = "42" };
+        var sink = new ScriptedSink(_ => SettlementDecision.Reject("UnknownContract", "Nobody handles this.", properties));
+        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+
+        await sender.SendBatchAsync(new[] { Message("x") }, TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+        await receiver.StopAsync(new DrainOptions(TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+
+        var rejected = Assert.Single(transport.Rejected);
+        Assert.Equal("Nobody handles this.", rejected.Description);
+        Assert.Equal("42", rejected.Properties?["reason-code"]);
+    }
+
+    [Fact]
+    public async Task Settlements_records_every_decision_with_its_description_and_properties()
+    {
+        await using var transport = Create();
+        var properties = new Dictionary<string, string> { ["k"] = "v" };
+        var sink = new ScriptedSink(_ => SettlementDecision.Complete.WithDetails("done", properties));
+        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+
+        await sender.SendBatchAsync(new[] { Message("x") }, TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+        await receiver.StopAsync(new DrainOptions(TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+
+        var settled = Assert.Single(transport.Settlements);
+        Assert.Equal(SettlementKind.Complete, settled.Kind);
+        Assert.Equal("done", settled.Description);
+        Assert.Equal("v", settled.Properties?["k"]);
+        Assert.Equal("x", settled.Headers["ce_id"]);
+    }
+
+    [Fact]
+    public async Task A_host_settlement_through_the_received_message_records_the_details_too()
+    {
+        await using var transport = Create();
+        var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
+        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+        await sender.SendBatchAsync(new[] { Message("x") }, TestContext.Current.CancellationToken);
+        var delivered = await sink.NextAsync();
+
+        await delivered.Received.SettleAsync(SettlementDecision.Reject("Late", "Settled by the host."), TestContext.Current.CancellationToken);
+
+        var rejected = Assert.Single(transport.Rejected);
+        Assert.Equal("Late", rejected.Reason);
+        Assert.Equal("Settled by the host.", rejected.Description);
+        Assert.Equal(SettlementKind.Reject, Assert.Single(transport.Settlements).Kind);
+    }
+
+    [Fact]
     public async Task Competing_receivers_on_one_source_share_messages_and_each_message_goes_to_one()
     {
         await using var transport = Create();

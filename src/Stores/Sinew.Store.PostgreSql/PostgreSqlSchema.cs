@@ -158,6 +158,27 @@ public static partial class PostgreSqlSchema
             );
             CREATE INDEX IF NOT EXISTS receipt_expiry ON {{s}}.receipt (expires_at);
 
+            -- Messages a consumer refused, parked until an operator replays or discards them. "payload" is stored as received, so an
+            -- encrypted payload stays encrypted. The partial unique index is the duplicate check: a message redelivered after its
+            -- quarantine was written but not its settlement is not quarantined twice, while it is active. Rows with no message_id
+            -- (an unreadable envelope) are not constrained. Resolved rows stay: retention of them is not built. status: 0 active, 1 replayed, 2 discarded.
+            CREATE TABLE IF NOT EXISTS {{s}}.quarantine (
+                quarantine_id  text        PRIMARY KEY,
+                tenant         text        NOT NULL DEFAULT '',
+                consumer       text        NOT NULL,
+                message_id     text        NULL,
+                reason         text        NOT NULL,
+                description    text        NULL,
+                delivery_count integer     NOT NULL,
+                envelope       bytea       NOT NULL,
+                payload        bytea       NOT NULL,
+                quarantined_at timestamptz NOT NULL,
+                status         smallint    NOT NULL DEFAULT 0,
+                resolved_at    timestamptz NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS quarantine_active_message ON {{s}}.quarantine (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS quarantine_listing ON {{s}}.quarantine (quarantined_at, quarantine_id);
+
             -- Recurring schedule state, one row per schedule name. "version" is the compare-and-set token of an advance.
             CREATE TABLE IF NOT EXISTS {{s}}.recurring (
                 name           text        PRIMARY KEY,

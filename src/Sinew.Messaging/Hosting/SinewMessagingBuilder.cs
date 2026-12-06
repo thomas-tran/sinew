@@ -213,6 +213,20 @@ public sealed class SinewMessagingBuilder
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxInFlight, 1, nameof(configure));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDeliveryAttempts, 1, nameof(configure));
         ArgumentNullException.ThrowIfNull(options.Dedupe, nameof(configure));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.HookLeaseRenewInterval, TimeSpan.Zero, nameof(configure));
+        if (!options.UseMessageStore
+            && !ReferenceEquals(options.Dedupe, DedupeStrategies.Inbox)
+            && !ReferenceEquals(options.Dedupe, DedupeStrategies.HandlerIsIdempotent))
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' has no message store (UseMessageStore is false), so its Dedupe strategy cannot write a record. Leave Dedupe at its default or use DedupeStrategies.HandlerIsIdempotent, and make the handler idempotent.");
+        }
+        if (options.QuarantineRejected && !options.UseMessageStore)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' has no message store (UseMessageStore is false), so it cannot write quarantine records. Turn QuarantineRejected off or use a message store.");
+        }
+
         _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options));
         return this;
     }

@@ -86,3 +86,25 @@ Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_string_message_ids_round_
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S21_a_message_id_is_unique_within_its_tenant() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S22_an_entry_may_replace_the_stored_hash_of_a_reused_id() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S23_a_rolled_back_replacement_keeps_the_old_hash() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_settlement_details_do_not_change_the_outcome() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_host_settlement_with_details_settles_the_message() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+abstract Sinew.Testing.Conformance.QuarantineStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.QuarantineStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.QuarantineStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_committed_entry_reads_back_with_every_field() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entry_without_tenant_message_id_or_description_reads_back_as_null() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entry_added_in_a_rolled_back_transaction_leaves_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_transaction_reads_its_own_add() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_second_add_for_an_active_message_is_not_added() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_dedupe_is_per_consumer_and_per_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entries_without_a_message_id_are_all_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_moves_an_active_record_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_of_an_unknown_id_is_false_and_resolving_to_active_is_refused() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_in_a_rolled_back_transaction_leaves_the_record_active() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_message_can_be_quarantined_again_after_its_record_is_resolved() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_filters_orders_oldest_first_and_limits() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_get_of_an_unknown_id_is_null() -> System.Threading.Tasks.Task!

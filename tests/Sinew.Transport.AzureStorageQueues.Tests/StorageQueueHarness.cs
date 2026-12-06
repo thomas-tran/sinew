@@ -14,7 +14,7 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
 {
     private readonly List<IReceiver> _receivers = [];
 
-    public StorageQueueHarness(AzuriteFixture azurite, Action<AzureStorageQueuesOptions>? configure = null)
+    public StorageQueueHarness(AzuriteFixture azurite, Action<AzureStorageQueuesOptions>? configure = null, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null)
     {
         Azurite = azurite;
         var options = new AzureStorageQueuesOptions
@@ -27,7 +27,7 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
         };
         configure?.Invoke(options);
         Options = options;
-        Transport = new AzureStorageQueuesTransport("queues", o => new QueueServiceClient(azurite.ConnectionString, o), options);
+        Transport = new AzureStorageQueuesTransport("queues", o => new QueueServiceClient(azurite.ConnectionString, o), options, meterFactory: meterFactory);
     }
 
     public AzuriteFixture Azurite { get; }

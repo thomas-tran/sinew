@@ -217,12 +217,15 @@ public interface ITransport : IAsyncDisposable
 public interface ISender { ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct); }
 public interface IReceiver : IAsyncDisposable { ValueTask StartAsync(CancellationToken ct); ValueTask StopAsync(DrainOptions drain, CancellationToken ct); }
 public interface IMessageSink { ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct); }
-public interface IReceivedMessage { ValueTask CompleteAsync(CancellationToken ct); ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct); ValueTask RejectAsync(string reason, CancellationToken ct); ValueTask RenewLeaseAsync(CancellationToken ct); }
+public interface IReceivedMessage { ValueTask CompleteAsync(CancellationToken ct); ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct); ValueTask RejectAsync(string reason, CancellationToken ct); ValueTask RenewLeaseAsync(CancellationToken ct);
+    ValueTask SettleAsync(SettlementDecision decision, CancellationToken ct); /* default: maps to the three calls; override to record Description and Properties */ }
 public sealed record TransportCapabilities(
     SettlementModel Settlement, OrderingModel Ordering, bool NativeDeduplication, TimeSpan? DeduplicationWindow,
     bool NativeDelayedDelivery, TimeSpan? MaxDelay, bool NativeDeadLetter, bool LeaseRenewal,
     int MaxMessageBytes, bool BrokerSideFiltering, bool PerKeyOrderingAcrossConsumers);
 ```
+
+Optional store transaction interfaces, tested with `is`: `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve; in-memory and PostgreSQL).
 
 Store SPI: `IMessageStore`, `IDedupeStore`, `IIdempotencyStore`, `ISagaStore`, `IQuarantineStore`, `IUnitOfWork` (see architecture doc 7.6), `ITenantCatalog`, `ILeaseStore` (`TryAcquireAsync(resource, owner, ttl)` returning `Lease` with `FencingToken` long; `RenewAsync`, `ReleaseAsync`).
 

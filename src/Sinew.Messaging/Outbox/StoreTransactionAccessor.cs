@@ -16,6 +16,7 @@ namespace Sinew.Messaging;
 public sealed class StoreTransactionAccessor
 {
     private IStoreTransaction? _current;
+    private string? _noStore;
 
     /// <summary>The transaction events are staged into, or <see langword="null"/> when none is in use.</summary>
     public IStoreTransaction? Current => Volatile.Read(ref _current);
@@ -31,6 +32,30 @@ public sealed class StoreTransactionAccessor
         ArgumentNullException.ThrowIfNull(transaction);
         var previous = Interlocked.Exchange(ref _current, transaction);
         return new Binding(this, transaction, previous);
+    }
+
+    /// <summary>
+    /// Marks this scope as one that has no message store (a store-less consumer's delivery), so that work which needs one fails
+    /// with <paramref name="message"/> instead of quietly opening a transaction of its own.
+    /// </summary>
+    internal IDisposable UseNoStore(string message)
+    {
+        var previous = Interlocked.Exchange(ref _noStore, message);
+        return new NoStoreBinding(this, message, previous);
+    }
+
+    /// <summary>Throws when the scope was marked with <see cref="UseNoStore"/>.</summary>
+    internal void ThrowIfNoStore()
+    {
+        if (Volatile.Read(ref _noStore) is { } message)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+
+    private sealed class NoStoreBinding(StoreTransactionAccessor owner, string message, string? previous) : IDisposable
+    {
+        public void Dispose() => Interlocked.CompareExchange(ref owner._noStore, previous, message);
     }
 
     private sealed class Binding(StoreTransactionAccessor owner, IStoreTransaction transaction, IStoreTransaction? previous) : IDisposable
