@@ -1,0 +1,17 @@
+#nullable enable
+Sinew.Testing.Conformance.TransportConformanceTests
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T01_envelope_round_trip_keeps_attributes_and_payload_bytes() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T02_batch_send_delivers_every_message_in_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T03_message_at_the_declared_size_limit_is_delivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_complete_is_not_redelivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_deferred_message_is_settled_by_the_host_later() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_reject_is_not_redelivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_retry_later_is_not_redelivered_before_the_delay() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T05_failure_before_settlement_redelivers_with_a_higher_delivery_count() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.TransportConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.TransportConformanceTests.Transport.get -> Sinew.Messaging.ITransport!
+Sinew.Testing.Conformance.TransportConformanceTests.TransportConformanceTests() -> void
+abstract Sinew.Testing.Conformance.TransportConformanceTests.CreateTransportAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransport!>
+virtual Sinew.Testing.Conformance.TransportConformanceTests.RetryDelay.get -> System.TimeSpan
+virtual Sinew.Testing.Conformance.TransportConformanceTests.WaitAsync(System.TimeSpan delay, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
