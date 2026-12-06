@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\Stores\Sinew.Store.EntityFrameworkCore\Sinew.Store.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+    <ProjectReference Include="..\..\samples\EfCoreShop\EfCoreShop.csproj" />
   </ItemGroup>
 
   <ItemGroup>
