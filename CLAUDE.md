@@ -47,6 +47,18 @@ Work like the owner of a library thousands of services will depend on.
 10. **Security.** No secrets or personal data in logs, exceptions or metrics. Validate at boundaries. No new dependency without checking its licence, maintenance and AOT story.
 11. **Small, reviewable changes.** One concern per pull request. Do not refactor unrelated code. Update the docs page that describes the behaviour in the same change.
 
+## Documentation stays in step with the code
+
+Documentation that disagrees with the code misleads people and AI coding agents alike: an agent trusts a page that names an API, a package or a behavior, and builds on something that is not there. Microsoft describes this failure in [Do inconsistent docs hurt AI coding agents?](https://developer.microsoft.com/blog/do-inconsistent-docs-hurt-ai-coding-agents/). These rules prevent it.
+
+1. **Same change.** A change that adds, removes or alters public behavior updates every page that describes it in the same commit: the guide page, `docs/reference/*`, `docs/_authoring/API.md`, `docs/engineering/stages.md` (built or not built), `README.md` if it lists features, and `CHANGELOG.md`. A pull request that changes behavior and no documentation is incomplete.
+2. **Say what exists.** A page describes only what is built. A planned feature is labeled "Planned, not yet available" and is not written as a ```csharp sample that looks usable. Never document a type, package, option or diagnostic ID that is not in `src/` or `PublicAPI.*.txt`.
+3. **Compiled samples.** C# samples on guide pages come from compiled files (snippet includes from `samples/`), so a rename breaks the build, not a reader. An inline C# fence on those pages is a defect.
+4. **Check before trusting.** Before relying on a doc claim (yours or a previous session's), confirm it in the code or a test. When doc and code disagree, stop, decide which is right, and fix the other; record the decision in `docs/_authoring/ASSUMPTIONS.md`. Never leave both in place.
+5. **One source per fact.** State a number, version, package list or diagnostic table in one page and link to it. Duplicated facts drift; when you must repeat one, search for every copy (`grep -rn`) and update them all.
+6. **Verify the docs build.** Before finishing a change that touches docs, run `npm --prefix docs run build` (it fails on dead links) and, where it exists, the sample check in `docs/scripts`.
+7. **Date the evidence.** Measured figures name the machine, runtime and date, and are replaced, not appended, when re-measured.
+
 ## Development workflow: test-driven
 
 Every behaviour change, new feature and bug fix is built test-first. No production code is written without a failing test that demands it.
