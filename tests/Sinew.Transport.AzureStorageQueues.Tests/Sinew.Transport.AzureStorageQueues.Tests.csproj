@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureStorageQueues\Sinew.Transport.AzureStorageQueues.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
+    <ProjectReference Include="..\..\samples\StorageQueuesShop\StorageQueuesShop.csproj" />
   </ItemGroup>
 
   <ItemGroup>
