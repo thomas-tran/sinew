@@ -57,7 +57,7 @@ Added at the product owner's request on 2026-12-06. All three run on the consume
 |---|---|---|
 | 3.1 | Saga extras: `Reply`, resequencer, scatter-gather; state machines and routing slips decided in the saga design | Candidates, not commitments |
 | 3.2 | Stream ingestion: Kafka or Event Hubs into handlers; no stream-processing engine of our own | Windowing and stateful stream operators belong to an existing runtime (same reasoning as ADR A1). Depends on a Kafka or Event Hubs transport |
-| 3.3 | Other stores: SQL Server, EF Core | SQL Server moves to the Azure tier |
+| 3.3 | **EF Core store** (joins the application's `DbContext` transaction; SQL Server and PostgreSQL providers). **In version 1.0**, ordered right after 0.1 | Dedicated ADO.NET SQL Server store only after 1.0 |
 | 3.4 | CLI beyond manifest and explain: topology, environment check, quarantine commands | Quarantine commands ship with 0.3 |
 | 3.5 | Native AOT publish of the messaging packages, with Npgsql; benchmarks on a quiet machine; `packages.lock.json` and locked-mode restore; coverage for new assemblies | Claims in the docs stay unmade until measured |
 | 3.6 | Decisions to record, not assumed builds: monitoring UI, kill switch, gRPC binding, other DI containers, type-forwarding aliases, Redis, NATS and Pulsar transports (accept the gap or route through Dapr), MySQL, Oracle and RavenDB stores | Each gets an ADR with an answer |
@@ -81,7 +81,7 @@ Kafka and RabbitMQ are cloud-neutral and may come earlier if a user needs them. 
 | D2 | Commercial-grade structure for solution architects, CTOs and developers, with diagrams embedded, not linked | Decision pages come first: when to choose Sinew, when not to, comparison against the alternatives in the parity matrix |
 | D3 | Migration guides: from MediatR, Wolverine, Mediator.Net, MassTransit | Only claim what compiles; the compat page is corrected with 1.4 and 1.5 |
 | D4 | eBay-style bidding ebook | After Tier 2, because it needs batching, ordering and sagas |
-| D5 | End-to-end e-commerce sample with Aspire | When the framework reaches a stable stage |
+| D5 | **End-to-end e-commerce sample with .NET Aspire. In version 1.0** | Built once Tier 0 to 2 and the EF Core store are stable; part of the 1.0 docs gate |
 | D6 | Keep `stages.md`, README and the guides in step with the code in every change | Rule is in CLAUDE.md |
 | D7 | `CHANGELOG.md` and a local `v0.1.0-preview.1` tag, never pushed | After Tier 0 |
 
