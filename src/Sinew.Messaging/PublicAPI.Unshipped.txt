@@ -1170,7 +1170,6 @@ override Sinew.Messaging.QuarantineRecord.GetHashCode() -> int
 override Sinew.Messaging.QuarantineRecord.Equals(object? obj) -> bool
 Sinew.Messaging.QuarantineRecord.Equals(Sinew.Messaging.QuarantineRecord? other) -> bool
 Sinew.Messaging.QuarantineRecord.<Clone>$() -> Sinew.Messaging.QuarantineRecord!
-Sinew.Messaging.QuarantineRecord.Deconstruct(out Sinew.Messaging.QuarantineEntry! Entry, out System.DateTimeOffset QuarantinedAt, out Sinew.Messaging.QuarantineStatus Status, out System.DateTimeOffset? ResolvedAt) -> void
 Sinew.Messaging.IQuarantineTransaction
 Sinew.Messaging.QuarantineQuery
 override Sinew.Messaging.QuarantineQuery.ToString() -> string!
@@ -1197,7 +1196,6 @@ Sinew.Messaging.QuarantineStatus.Discarded = 2 -> Sinew.Messaging.QuarantineStat
 Sinew.Messaging.IQuarantineTransaction.AddQuarantineAsync(Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.IQuarantineTransaction.ListQuarantineAsync(Sinew.Messaging.QuarantineQuery! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
 Sinew.Messaging.IQuarantineTransaction.GetQuarantineAsync(string! quarantineId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
-Sinew.Messaging.IQuarantineTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.QuarantineQuery.Consumer.get -> string?
 Sinew.Messaging.QuarantineQuery.Consumer.init -> void
 Sinew.Messaging.QuarantineQuery.Reason.get -> string?
@@ -1206,7 +1204,6 @@ Sinew.Messaging.QuarantineQuery.Status.get -> Sinew.Messaging.QuarantineStatus?
 Sinew.Messaging.QuarantineQuery.MaxRecords.get -> int
 Sinew.Messaging.QuarantineQuery.Status.init -> void
 Sinew.Messaging.QuarantineQuery.MaxRecords.init -> void
-Sinew.Messaging.QuarantineRecord.QuarantineRecord(Sinew.Messaging.QuarantineEntry! Entry, System.DateTimeOffset QuarantinedAt, Sinew.Messaging.QuarantineStatus Status, System.DateTimeOffset? ResolvedAt) -> void
 Sinew.Messaging.QuarantineEntry.QuarantineId.get -> string!
 Sinew.Messaging.QuarantineEntry.QuarantineId.init -> void
 Sinew.Messaging.QuarantineEntry.Tenant.get -> string?
@@ -1237,7 +1234,41 @@ Sinew.Messaging.MessageConsumerOptions.QuarantineRejected.get -> bool
 Sinew.Messaging.MessageConsumerOptions.QuarantineRejected.set -> void
 Sinew.Messaging.QuarantineService.ListAsync(Sinew.Messaging.QuarantineQuery? query = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
 Sinew.Messaging.QuarantineService.GetAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
-Sinew.Messaging.QuarantineService.ReplayAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReplayOutcome>
-Sinew.Messaging.QuarantineService.DiscardAsync(string! quarantineId, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.get -> bool
 Sinew.Messaging.SubscriptionOptions.QuarantineRejected.set -> void
+
+Sinew.Messaging.IOutboxBacklogStore
+Sinew.Messaging.IOutboxBacklogStore.GetOutboxBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxBacklog>
+Sinew.Messaging.IQuarantineTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, string! resolvedBy, string? note, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IRetentionStore
+Sinew.Messaging.IRetentionStore.DeleteExpiredReceiptsAsync(int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IRetentionStore.DeleteInboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IRetentionStore.DeleteResolvedQuarantineAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IRetentionStore.DeleteSentOutboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.DeleteExpiredReceiptsAsync(int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.DeleteInboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.DeleteResolvedQuarantineAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.DeleteSentOutboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.GetOutboxBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxBacklog>
+Sinew.Messaging.OutboxBacklog
+Sinew.Messaging.OutboxBacklog.Deconstruct(out long Pending, out System.DateTimeOffset? OldestDueAt) -> void
+Sinew.Messaging.OutboxBacklog.Equals(Sinew.Messaging.OutboxBacklog other) -> bool
+Sinew.Messaging.OutboxBacklog.OldestDueAt.get -> System.DateTimeOffset?
+Sinew.Messaging.OutboxBacklog.OldestDueAt.init -> void
+Sinew.Messaging.OutboxBacklog.OutboxBacklog() -> void
+Sinew.Messaging.OutboxBacklog.OutboxBacklog(long Pending, System.DateTimeOffset? OldestDueAt) -> void
+Sinew.Messaging.OutboxBacklog.Pending.get -> long
+Sinew.Messaging.OutboxBacklog.Pending.init -> void
+Sinew.Messaging.QuarantineRecord.Deconstruct(out Sinew.Messaging.QuarantineEntry! Entry, out System.DateTimeOffset QuarantinedAt, out Sinew.Messaging.QuarantineStatus Status, out System.DateTimeOffset? ResolvedAt, out string? ResolvedBy, out string? ResolutionNote) -> void
+Sinew.Messaging.QuarantineRecord.QuarantineRecord(Sinew.Messaging.QuarantineEntry! Entry, System.DateTimeOffset QuarantinedAt, Sinew.Messaging.QuarantineStatus Status, System.DateTimeOffset? ResolvedAt, string? ResolvedBy = null, string? ResolutionNote = null) -> void
+Sinew.Messaging.QuarantineRecord.ResolutionNote.get -> string?
+Sinew.Messaging.QuarantineRecord.ResolutionNote.init -> void
+Sinew.Messaging.QuarantineRecord.ResolvedBy.get -> string?
+Sinew.Messaging.QuarantineRecord.ResolvedBy.init -> void
+Sinew.Messaging.QuarantineService.DiscardAsync(string! quarantineId, string! actor, string? note = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.QuarantineService.ReplayAsync(string! quarantineId, string! actor, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReplayOutcome>
+override Sinew.Messaging.OutboxBacklog.GetHashCode() -> int
+static Sinew.Messaging.OutboxBacklog.operator !=(Sinew.Messaging.OutboxBacklog left, Sinew.Messaging.OutboxBacklog right) -> bool
+static Sinew.Messaging.OutboxBacklog.operator ==(Sinew.Messaging.OutboxBacklog left, Sinew.Messaging.OutboxBacklog right) -> bool
+~override Sinew.Messaging.OutboxBacklog.Equals(object obj) -> bool
+~override Sinew.Messaging.OutboxBacklog.ToString() -> string

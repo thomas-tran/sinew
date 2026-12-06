@@ -202,8 +202,8 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         bool second;
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
-            first = await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, guard.Token);
-            second = await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, guard.Token);
+            first = await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, "operator", null, guard.Token);
+            second = await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "operator", null, guard.Token);
             await tx.CommitAsync(guard.Token);
         }
 
@@ -214,6 +214,68 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         Assert.Equal(Time.GetUtcNow(), record?.ResolvedAt);
     }
 
+    /// <summary>A resolved record keeps who resolved it, how and when, and the note the caller gave: the audit trail.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_resolve_records_who_how_and_when()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await AddAndCommit(Entry(id: "q-1", messageId: "m-1"), guard.Token);
+        await AddAndCommit(Entry(id: "q-2", messageId: "m-2"), guard.Token);
+        Time.Advance(TimeSpan.FromMinutes(5));
+
+        await using (var tx = await Store.BeginTransactionAsync(guard.Token))
+        {
+            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "alice@ops", "duplicate of the March import", guard.Token);
+            await Quarantine(tx).ResolveQuarantineAsync("q-2", QuarantineStatus.Replayed, "bob@ops", null, guard.Token);
+            await tx.CommitAsync(guard.Token);
+        }
+
+        var discarded = await Read("q-1", guard.Token);
+        var replayed = await Read("q-2", guard.Token);
+        Assert.Equal((QuarantineStatus.Discarded, Time.GetUtcNow(), "alice@ops", "duplicate of the March import"), (discarded?.Status, discarded?.ResolvedAt, discarded?.ResolvedBy, discarded?.ResolutionNote));
+        Assert.Equal((QuarantineStatus.Replayed, "bob@ops", (string?)null), (replayed?.Status, replayed?.ResolvedBy, replayed?.ResolutionNote));
+    }
+
+    /// <summary>A second resolve does not overwrite who resolved the record first.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_second_resolve_keeps_the_first_actor()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await AddAndCommit(Entry(), guard.Token);
+        await using (var tx = await Store.BeginTransactionAsync(guard.Token))
+        {
+            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, "alice", null, guard.Token);
+            await tx.CommitAsync(guard.Token);
+        }
+
+        await using (var tx = await Store.BeginTransactionAsync(guard.Token))
+        {
+            Assert.False(await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "mallory", "late", guard.Token));
+            await tx.CommitAsync(guard.Token);
+        }
+
+        var record = await Read("q-1", guard.Token);
+        Assert.Equal(("alice", QuarantineStatus.Replayed), (record?.ResolvedBy, record?.Status));
+    }
+
+    /// <summary>An active record has no resolver, and a resolve without an actor is refused: an audit record with no who is not one.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_active_record_has_no_resolver_and_a_resolve_needs_an_actor()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await AddAndCommit(Entry(), guard.Token);
+
+        var record = await Read("q-1", guard.Token);
+
+        Assert.Null(record?.ResolvedBy);
+        Assert.Null(record?.ResolutionNote);
+        await using var tx = await Store.BeginTransactionAsync(guard.Token);
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "", null, guard.Token));
+    }
+
     /// <summary>Resolving an unknown ID is false, and resolving to Active is refused.</summary>
     /// <returns>A task.</returns>
     [Fact]
@@ -222,8 +284,8 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         using var guard = new CancellationTokenSource(Guard);
         await using var tx = await Store.BeginTransactionAsync(guard.Token);
 
-        Assert.False(await Quarantine(tx).ResolveQuarantineAsync("nope", QuarantineStatus.Discarded, guard.Token));
-        await Assert.ThrowsAsync<ArgumentException>(async () => await Quarantine(tx).ResolveQuarantineAsync("nope", QuarantineStatus.Active, guard.Token));
+        Assert.False(await Quarantine(tx).ResolveQuarantineAsync("nope", QuarantineStatus.Discarded, "operator", null, guard.Token));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await Quarantine(tx).ResolveQuarantineAsync("nope", QuarantineStatus.Active, "operator", null, guard.Token));
     }
 
     /// <summary>A rolled back resolve leaves the record active.</summary>
@@ -235,7 +297,7 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         await AddAndCommit(Entry(), guard.Token);
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
-            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, guard.Token);
+            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "operator", null, guard.Token);
         }
 
         Assert.Equal(QuarantineStatus.Active, (await Read("q-1", guard.Token))?.Status);
@@ -250,7 +312,7 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         await AddAndCommit(Entry(id: "q-1"), guard.Token);
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
-            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, guard.Token);
+            await Quarantine(tx).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, "operator", null, guard.Token);
             await tx.CommitAsync(guard.Token);
         }
 
@@ -270,7 +332,7 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         await AddAndCommit(Entry(id: "q-3", messageId: "m-3"), guard.Token);
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
-            await Quarantine(tx).ResolveQuarantineAsync("q-3", QuarantineStatus.Discarded, guard.Token);
+            await Quarantine(tx).ResolveQuarantineAsync("q-3", QuarantineStatus.Discarded, "operator", null, guard.Token);
             await tx.CommitAsync(guard.Token);
         }
 

@@ -201,7 +201,7 @@ public class LifecycleHostTests
         Assert.Equal([goodOrder], orders);
 
         broken = false;
-        Assert.Equal(ReplayOutcome.Handled, await service.ReplayAsync(parked.Entry.QuarantineId, Ct));
+        Assert.Equal(ReplayOutcome.Handled, await service.ReplayAsync(parked.Entry.QuarantineId, "operator", Ct));
         await app.StopAsync(Ct);
 
         Assert.Equal([goodOrder, poisonOrder], orders);

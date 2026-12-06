@@ -275,7 +275,7 @@ public class QuarantineConsumerTests
         public ValueTask<QuarantineRecord?> GetQuarantineAsync(string quarantineId, CancellationToken ct) =>
             ((IQuarantineTransaction)inner).GetQuarantineAsync(quarantineId, ct);
 
-        public ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct) =>
-            ((IQuarantineTransaction)inner).ResolveQuarantineAsync(quarantineId, status, ct);
+        public ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, string resolvedBy, string? note, CancellationToken ct) =>
+            ((IQuarantineTransaction)inner).ResolveQuarantineAsync(quarantineId, status, resolvedBy, note, ct);
     }
 }

@@ -108,3 +108,35 @@ Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_in_
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_message_can_be_quarantined_again_after_its_record_is_resolved() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_filters_orders_oldest_first_and_limits() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_get_of_an_unknown_id_is_null() -> System.Threading.Tasks.Task!
+
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_active_record_has_no_resolver_and_a_resolve_needs_an_actor() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_records_who_how_and_when() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_second_resolve_keeps_the_first_actor() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_counts_unsent_due_rows_and_reports_the_oldest_due_time() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_ignores_rows_of_an_open_transaction() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_ignores_rows_that_are_not_due_yet() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_of_an_empty_outbox_is_zero_with_no_oldest_row() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.RetentionStoreConformanceTests() -> void
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_concurrent_deleters_delete_every_row_exactly_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_expired_receipt_is_deleted_and_a_live_one_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_delete_skips_a_record_an_open_transaction_is_still_writing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_exactly_at_the_window_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_inside_the_window_still_deduplicates() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_past_the_window_is_deleted_and_the_message_is_handled_again() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_window_counts_from_the_first_delivery_not_from_a_duplicate() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_never_deletes_an_active_quarantine_record() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_never_deletes_an_outbox_row_that_was_not_sent() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_outbox_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_receipt_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_refuses_a_non_positive_age_or_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_resolved_quarantine_record_past_the_age_is_deleted() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_exactly_at_the_age_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_inside_the_age_is_kept_and_counts_from_the_send() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_past_the_age_is_deleted() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.RetentionStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+virtual Sinew.Testing.Conformance.RetentionStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask

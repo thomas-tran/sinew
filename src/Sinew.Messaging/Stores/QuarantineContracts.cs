@@ -54,7 +54,15 @@ public sealed record QuarantineEntry
 /// <param name="QuarantinedAt">When it was written, on the store's clock.</param>
 /// <param name="Status">Where it stands.</param>
 /// <param name="ResolvedAt">When it was replayed or discarded, or <see langword="null"/> while it is active.</param>
-public sealed record QuarantineRecord(QuarantineEntry Entry, DateTimeOffset QuarantinedAt, QuarantineStatus Status, DateTimeOffset? ResolvedAt);
+/// <param name="ResolvedBy">Who replayed or discarded it, as the caller of <see cref="QuarantineService"/> named them, or <see langword="null"/> while it is active. Sinew does not check it.</param>
+/// <param name="ResolutionNote">The note the caller gave when it resolved the record (why it was discarded, for example), or <see langword="null"/>.</param>
+public sealed record QuarantineRecord(
+    QuarantineEntry Entry,
+    DateTimeOffset QuarantinedAt,
+    QuarantineStatus Status,
+    DateTimeOffset? ResolvedAt,
+    string? ResolvedBy = null,
+    string? ResolutionNote = null);
 
 /// <summary>Which quarantined messages to list.</summary>
 public sealed record QuarantineQuery
@@ -78,7 +86,8 @@ public sealed record QuarantineQuery
 /// </summary>
 /// <remarks>
 /// Reads see committed records and this transaction's own writes. The store's own clock stamps <see cref="QuarantineRecord.QuarantinedAt"/>
-/// and <see cref="QuarantineRecord.ResolvedAt"/>. Nothing here deletes a record: retention of resolved records is not built.
+/// and <see cref="QuarantineRecord.ResolvedAt"/>. A resolved record keeps who resolved it, how (replayed or discarded) and when, which is
+/// the audit trail. Nothing here deletes a record: <see cref="IRetentionStore.DeleteResolvedQuarantineAsync"/> does, and only when asked.
 /// </remarks>
 public interface IQuarantineTransaction
 {
@@ -104,11 +113,16 @@ public interface IQuarantineTransaction
     /// <returns>The record, or <see langword="null"/>.</returns>
     ValueTask<QuarantineRecord?> GetQuarantineAsync(string quarantineId, CancellationToken ct);
 
-    /// <summary>Moves an active record to <see cref="QuarantineStatus.Replayed"/> or <see cref="QuarantineStatus.Discarded"/>. A record that is not active is left as it is.</summary>
+    /// <summary>
+    /// Moves an active record to <see cref="QuarantineStatus.Replayed"/> or <see cref="QuarantineStatus.Discarded"/> and records who did it.
+    /// A record that is not active is left as it is, including who resolved it first.
+    /// </summary>
     /// <param name="quarantineId">The ID.</param>
     /// <param name="status">The new status. Not <see cref="QuarantineStatus.Active"/>.</param>
+    /// <param name="resolvedBy">Who resolves it. Not empty.</param>
+    /// <param name="note">Why, or <see langword="null"/>.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns><see langword="true"/> when this call resolved the record; <see langword="false"/> when it does not exist or was already resolved.</returns>
-    /// <exception cref="ArgumentException"><paramref name="status"/> is <see cref="QuarantineStatus.Active"/>.</exception>
-    ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct);
+    /// <exception cref="ArgumentException"><paramref name="status"/> is <see cref="QuarantineStatus.Active"/>, or <paramref name="resolvedBy"/> is empty.</exception>
+    ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, string resolvedBy, string? note, CancellationToken ct);
 }

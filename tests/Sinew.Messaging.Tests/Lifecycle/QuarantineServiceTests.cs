@@ -78,7 +78,7 @@ public class QuarantineServiceTests
         var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
 
         s.Fixed = true;
-        var outcome = await s.Service.ReplayAsync(id, Ct);
+        var outcome = await s.Service.ReplayAsync(id, "operator", Ct);
 
         Assert.Equal(ReplayOutcome.Handled, outcome);
         Assert.Equal([orderId], s.Handled);
@@ -96,7 +96,7 @@ public class QuarantineServiceTests
         await s.DeliverAsync("BAD");
         var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
 
-        var outcome = await s.Service.ReplayAsync(id, Ct);
+        var outcome = await s.Service.ReplayAsync(id, "operator", Ct);
 
         Assert.Equal(ReplayOutcome.StillFailing, outcome);
         Assert.Equal(QuarantineStatus.Active, (await s.Service.GetAsync(id, Ct))!.Status);
@@ -112,8 +112,8 @@ public class QuarantineServiceTests
         var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
         s.Fixed = true;
 
-        await s.Service.ReplayAsync(id, Ct);
-        var again = await s.Service.ReplayAsync(id, Ct);
+        await s.Service.ReplayAsync(id, "operator", Ct);
+        var again = await s.Service.ReplayAsync(id, "operator", Ct);
 
         Assert.Equal(ReplayOutcome.NotActive, again);
         Assert.Single(s.Handled);
@@ -131,7 +131,7 @@ public class QuarantineServiceTests
         QuarantineEnvelope.TryRead(record.Entry.Envelope, record.Entry.Payload, 1, new SpyReceived(), out var envelope);
         await s.Consumer.OnMessageAsync(envelope, Ct);
 
-        var outcome = await s.Service.ReplayAsync(id, Ct);
+        var outcome = await s.Service.ReplayAsync(id, "operator", Ct);
 
         Assert.Equal(ReplayOutcome.Handled, outcome);
         Assert.Single(s.Handled);
@@ -145,13 +145,67 @@ public class QuarantineServiceTests
         await s.DeliverAsync("BAD");
         var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
 
-        Assert.True(await s.Service.DiscardAsync(id, Ct));
-        Assert.False(await s.Service.DiscardAsync(id, Ct));
+        Assert.True(await s.Service.DiscardAsync(id, "operator", ct: Ct));
+        Assert.False(await s.Service.DiscardAsync(id, "operator", ct: Ct));
 
         Assert.Empty(s.Handled);
         Assert.Equal(QuarantineStatus.Discarded, (await s.Service.GetAsync(id, Ct))!.Status);
-        Assert.Equal(ReplayOutcome.NotActive, await s.Service.ReplayAsync(id, Ct));
+        Assert.Equal(ReplayOutcome.NotActive, await s.Service.ReplayAsync(id, "operator", Ct));
         Assert.Equal(1, s.Shop.Measure.Sum("sinew.quarantine.resolved", "sinew.resolution", "discarded"));
+    }
+
+    [Fact]
+    public async Task A_replay_records_the_actor_and_the_outcome_on_the_record()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+        var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
+        s.Fixed = true;
+
+        await s.Service.ReplayAsync(id, "svc-ops", Ct);
+
+        var record = (await s.Service.GetAsync(id, Ct))!;
+        Assert.Equal((QuarantineStatus.Replayed, "svc-ops"), (record.Status, record.ResolvedBy));
+        Assert.NotNull(record.ResolvedAt);
+    }
+
+    [Fact]
+    public async Task A_replay_that_still_fails_records_no_actor()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+        var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        Assert.Equal(ReplayOutcome.StillFailing, await s.Service.ReplayAsync(id, "svc-ops", Ct));
+
+        var record = (await s.Service.GetAsync(id, Ct))!;
+        Assert.Equal(QuarantineStatus.Active, record.Status);
+        Assert.Null(record.ResolvedBy);
+    }
+
+    [Fact]
+    public async Task A_discard_records_the_actor_and_the_note()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+        var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        await s.Service.DiscardAsync(id, "alice", "test order from the sandbox", Ct);
+
+        var record = (await s.Service.GetAsync(id, Ct))!;
+        Assert.Equal((QuarantineStatus.Discarded, "alice", "test order from the sandbox"), (record.Status, record.ResolvedBy, record.ResolutionNote));
+    }
+
+    [Fact]
+    public async Task Replay_and_discard_refuse_an_empty_actor()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+        var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        await Assert.ThrowsAsync<ArgumentException>(async () => await s.Service.ReplayAsync(id, " ", Ct));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await s.Service.DiscardAsync(id, "", ct: Ct));
+        Assert.Equal(QuarantineStatus.Active, (await s.Service.GetAsync(id, Ct))!.Status);
     }
 
     [Fact]
@@ -159,8 +213,8 @@ public class QuarantineServiceTests
     {
         await using var s = Create();
 
-        Assert.Equal(ReplayOutcome.NotFound, await s.Service.ReplayAsync("q-missing", Ct));
-        Assert.False(await s.Service.DiscardAsync("q-missing", Ct));
+        Assert.Equal(ReplayOutcome.NotFound, await s.Service.ReplayAsync("q-missing", "operator", Ct));
+        Assert.False(await s.Service.DiscardAsync("q-missing", "operator", ct: Ct));
         Assert.Null(await s.Service.GetAsync("q-missing", Ct));
     }
 
@@ -172,7 +226,7 @@ public class QuarantineServiceTests
         var id = Assert.Single(await s.Service.ListAsync(ct: Ct)).Entry.QuarantineId;
         var other = new QuarantineService(s.Shop.Store, _ => null, new MessagingTelemetry(s.Shop.Meters));
 
-        Assert.Equal(ReplayOutcome.UnknownConsumer, await other.ReplayAsync(id, Ct));
+        Assert.Equal(ReplayOutcome.UnknownConsumer, await other.ReplayAsync(id, "operator", Ct));
 
         Assert.Equal(QuarantineStatus.Active, (await s.Service.GetAsync(id, Ct))!.Status);
     }
@@ -188,8 +242,8 @@ public class QuarantineServiceTests
             await tx.CommitAsync(Ct);
         }
 
-        Assert.Equal(ReplayOutcome.Unreadable, await s.Service.ReplayAsync("q-future", Ct));
-        Assert.True(await s.Service.DiscardAsync("q-future", Ct));
+        Assert.Equal(ReplayOutcome.Unreadable, await s.Service.ReplayAsync("q-future", "operator", Ct));
+        Assert.True(await s.Service.DiscardAsync("q-future", "operator", ct: Ct));
     }
 
     [Fact]
@@ -199,7 +253,7 @@ public class QuarantineServiceTests
         await s.DeliverAsync("BAD");
         await s.DeliverAsync("BAD");
         var first = (await s.Service.ListAsync(ct: Ct))[0].Entry.QuarantineId;
-        await s.Service.DiscardAsync(first, Ct);
+        await s.Service.DiscardAsync(first, "operator", ct: Ct);
 
         Assert.Single(await s.Service.ListAsync(ct: Ct));
         Assert.Equal(2, (await s.Service.ListAsync(new QuarantineQuery { Status = null }, Ct)).Count);

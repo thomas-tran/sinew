@@ -38,7 +38,9 @@ public enum ReplayOutcome
 /// record active; replaying it again finds the inbox record and acknowledges without running the handler a second time (with the inbox
 /// dedupe; <see cref="DedupeStrategies.HandlerIsIdempotent"/> runs it again). Two operators replaying one record at once are serialised
 /// the same way. The consumer's <see cref="MessageConsumerOptions.OnSucceeded"/> and <see cref="MessageConsumerOptions.OnFailed"/> hooks run
-/// on a replay as on a delivery. Nothing here records who replayed or discarded a message: audit that in the caller.
+/// on a replay as on a delivery. A replay or discard names an actor, which the store records with the time and the outcome on the quarantine
+/// record and which is written to the log. Sinew does not authenticate the actor: it is whatever the caller passes, so the caller (an admin
+/// endpoint behind authorization, say) must pass the identity it has verified.
 /// </remarks>
 public sealed class QuarantineService
 {
@@ -82,11 +84,14 @@ public sealed class QuarantineService
 
     /// <summary>Runs a quarantined message through its consumer again.</summary>
     /// <param name="quarantineId">The ID.</param>
+    /// <param name="actor">Who replays it. Recorded on the record when the replay succeeds, and written to the log. Use a stable identifier (a user ID or a service name), not free text, and not personal data you would not keep: Sinew does not check or hide it.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>What happened. Only <see cref="ReplayOutcome.Handled"/> resolves the record.</returns>
+    /// <exception cref="ArgumentException"><paramref name="actor"/> is empty.</exception>
     /// <exception cref="InvalidOperationException">The store does not support quarantine.</exception>
-    public async ValueTask<ReplayOutcome> ReplayAsync(string quarantineId, CancellationToken ct = default)
+    public async ValueTask<ReplayOutcome> ReplayAsync(string quarantineId, string actor, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
         var record = await GetAsync(quarantineId, ct).ConfigureAwait(false);
         if (record is null)
         {
@@ -127,10 +132,10 @@ public sealed class QuarantineService
         }
 
         // The handler committed. If the record cannot be resolved now it stays active, and a second replay finds the inbox record.
-        await ResolveAsync(quarantineId, QuarantineStatus.Replayed, ct).ConfigureAwait(false);
+        await ResolveAsync(quarantineId, QuarantineStatus.Replayed, actor, null, ct).ConfigureAwait(false);
         if (_logger is not null)
         {
-            QuarantineLog.Replayed(_logger, quarantineId, entry.Consumer);
+            QuarantineLog.Replayed(_logger, quarantineId, entry.Consumer, actor);
         }
 
         return ReplayOutcome.Handled;
@@ -138,26 +143,30 @@ public sealed class QuarantineService
 
     /// <summary>Gives a quarantined message up: it will not be handled. The record is kept, as <see cref="QuarantineStatus.Discarded"/>.</summary>
     /// <param name="quarantineId">The ID.</param>
+    /// <param name="actor">Who discards it. Recorded on the record and written to the log; see <see cref="ReplayAsync"/> for what to put here.</param>
+    /// <param name="note">Why, or <see langword="null"/>. Recorded on the record, not logged.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns><see langword="true"/> when this call discarded it; <see langword="false"/> when it does not exist or was already resolved.</returns>
+    /// <exception cref="ArgumentException"><paramref name="actor"/> is empty.</exception>
     /// <exception cref="InvalidOperationException">The store does not support quarantine.</exception>
-    public async ValueTask<bool> DiscardAsync(string quarantineId, CancellationToken ct = default)
+    public async ValueTask<bool> DiscardAsync(string quarantineId, string actor, string? note = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(quarantineId);
-        var resolved = await ResolveAsync(quarantineId, QuarantineStatus.Discarded, ct).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
+        var resolved = await ResolveAsync(quarantineId, QuarantineStatus.Discarded, actor, note, ct).ConfigureAwait(false);
         if (resolved && _logger is not null)
         {
-            QuarantineLog.Discarded(_logger, quarantineId);
+            QuarantineLog.Discarded(_logger, quarantineId, actor);
         }
 
         return resolved;
     }
 
-    private async ValueTask<bool> ResolveAsync(string quarantineId, QuarantineStatus status, CancellationToken ct)
+    private async ValueTask<bool> ResolveAsync(string quarantineId, QuarantineStatus status, string actor, string? note, CancellationToken ct)
     {
         var transaction = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var _ = transaction.ConfigureAwait(false);
-        var resolved = await Quarantine(transaction).ResolveQuarantineAsync(quarantineId, status, ct).ConfigureAwait(false);
+        var resolved = await Quarantine(transaction).ResolveQuarantineAsync(quarantineId, status, actor, note, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         if (resolved)
         {
@@ -189,14 +198,14 @@ public sealed class QuarantineService
 
 internal static partial class QuarantineLog
 {
-    [LoggerMessage(EventId = 210, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer} on replay.")]
-    public static partial void Replayed(ILogger logger, string quarantineId, string consumer);
+    [LoggerMessage(EventId = 210, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer} on replay by {Actor}.")]
+    public static partial void Replayed(ILogger logger, string quarantineId, string consumer, string actor);
 
     [LoggerMessage(EventId = 211, Level = LogLevel.Warning, Message = "Replay of quarantined message {QuarantineId} by consumer {Consumer} did not succeed ({Reason}). It stays quarantined.")]
     public static partial void StillFailing(ILogger logger, string quarantineId, string consumer, string reason);
 
-    [LoggerMessage(EventId = 212, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was discarded.")]
-    public static partial void Discarded(ILogger logger, string quarantineId);
+    [LoggerMessage(EventId = 212, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was discarded by {Actor}.")]
+    public static partial void Discarded(ILogger logger, string quarantineId, string actor);
 
     [LoggerMessage(EventId = 213, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} of consumer {Consumer} has a stored envelope this version cannot read. It stays quarantined.")]
     public static partial void Unreadable(ILogger logger, string quarantineId, string consumer);
