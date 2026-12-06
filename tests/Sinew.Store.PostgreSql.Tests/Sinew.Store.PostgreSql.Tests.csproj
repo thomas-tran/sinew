@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+    <ProjectReference Include="..\..\samples\OutboxShop\OutboxShop.csproj" />
   </ItemGroup>
 
   <ItemGroup>
