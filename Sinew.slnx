@@ -6,6 +6,7 @@
     <Project Path="src/Sinew.Compat.MediatR/Sinew.Compat.MediatR.csproj" />
     <Project Path="src/Sinew.AspNetCore/Sinew.AspNetCore.csproj" />
     <Project Path="src/Sinew.Generators/Sinew.Generators.csproj" />
+    <Project Path="src/Sinew.Interop/Sinew.Interop.csproj" />
     <Project Path="src/Sinew.Messaging/Sinew.Messaging.csproj" />
     <Project Path="src/Sinew.Testing/Sinew.Testing.csproj" />
     <Project Path="src/Sinew.Tool/Sinew.Tool.csproj" />
@@ -23,6 +24,7 @@
     <Project Path="tests/Sinew.AspNetCore.Tests/Sinew.AspNetCore.Tests.csproj" />
     <Project Path="tests/DocSamples.Tests/DocSamples.Tests.csproj" />
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
+    <Project Path="tests/Sinew.Interop.Tests/Sinew.Interop.Tests.csproj" />
     <Project Path="tests/Sinew.Messaging.Tests/Sinew.Messaging.Tests.csproj" />
     <Project Path="tests/Sinew.Store.EntityFrameworkCore.Tests/Sinew.Store.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Sinew.Store.PostgreSql.Tests/Sinew.Store.PostgreSql.Tests.csproj" />
