@@ -2,6 +2,10 @@
 
 The transport SPI is the plug-in boundary between Sinew and a broker. An adapter moves envelopes and reports what its broker can do natively; the framework owns delivery guarantees and fills every gap from the service's database. Passing the conformance kit is what "pluggable" means.
 
+::: info Settlement details
+A settlement decision carries an optional description and properties (`IReceivedMessage.SettleAsync`, a default interface member). A transport that can store them overrides it; the in-memory transport does, Azure Storage Queues cannot. A lost lock during settlement is counted and logged, not thrown. See [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+:::
+
 ## Responsibilities
 
 - Define the contracts an adapter implements: `ITransport`, `ISender`, `IReceiver`, and the callbacks it drives: `IMessageSink`, `IReceivedMessage`.
