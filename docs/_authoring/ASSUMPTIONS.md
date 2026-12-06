@@ -186,3 +186,18 @@ The reasoning and the options are in [ADR M1](../adr/M1-dispatcher-to-outbox.md)
 - **Route IDs.** A closed route is identified by the closed name (`Shop.Catalog.Create<Shop.Catalog.Product>`); the pipeline stage lists the open handler name. The `sinew.route` tag stays low cardinality because the set of closed types is fixed at build time.
 - **Cost of discovery.** The generator examines every generic name in the source of the project with a semantic query, skipping method names and unbound names syntactically. No build-time measurement was taken.
 - **Native AOT.** `samples/GenericHandlers` has a generic command family and a singleton generic handler and is published and run by the `native-aot` CI job. It was published and run on Windows (`win-x64`) here; the Linux job was not run.
+
+## Implementation, roadmap 3.3 EF Core store (decisions taken while building; review against the design)
+
+The reasoning and the options are in [ADR M4](../adr/M4-efcore-store.md). Where this differs from the design pages:
+
+- **Tables are not in EF Core migrations.** The design says `dotnet ef migrations add` includes them. They are mapped with `ExcludeFromMigrations`, and `EfCoreSchema` owns an idempotent script, because the trigger, sequence, filtered indexes and collations cannot be written in the model. Applications run `EnsureAsync` or put the script in a migration.
+- **No `UseEntityFrameworkCore` inside `AddSinew`, no unit of work.** Registration is `AddSinewMessaging(m => m.UseEntityFrameworkCore<TContext>())`. The application calls `store.Join(db)` and `StoreTransactionAccessor.Use` itself, then one `SaveChanges`. The design's automatic `SaveChanges` after the handler, execution-strategy wrapping of the whole unit, savepoints, `Enlist<T>` and `PerTenant` are not built.
+- **The store's own writes are raw SQL on a connection from a context of its own.** EF Core's retrying execution strategy refuses a user transaction held open across calls. This bypasses the application's retry strategy for claims and leases.
+- **Message IDs are text columns (interop requirement SG-01/02).** The SPI still uses `Guid`; the conversion is in one class (`MessageIds`), so moving the SPI to strings changes that class and the column lengths. The design pages say `uuid` and `binary(16)`.
+- **SQL Server assigns the outbox sequence from the client.** There is no deferred trigger, so a pre-COMMIT step in a `DbTransactionInterceptor` does it under `sp_getapplock`. A transaction that commits without the interceptor leaves rows with no sequence, and the claim throws. Not measured for throughput.
+- **`stage_ordinal` column** (not in the design): EF Core inserts a batch in primary key order, so the staging order is stored and used to number rows.
+- **Schema version 1.** `schema_version` holds `component = 'messaging'`. The design's per-component versions and SHA-256 script hashes are not built.
+- **Package versions.** `Microsoft.EntityFrameworkCore.*` 10.0.15 (net10.0) and 11.0.0 (net11.0), `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 and 11.0.0, `Testcontainers.MsSql` 4.17.0 (test only), all MIT, Apache-2.0 or PostgreSQL licence. The 11.0 packages are the versions available for the net11.0 target at the time of writing.
+- **SQL Server tests need a source.** `SINEW_TEST_SQLSERVER` (a server you run) or `SINEW_ACCEPT_MSSQL_EULA=Y` (container; accepts the licence terms for the person who sets it). Otherwise they skip with a message. Verified on LocalDB only; the container path was not run.
+- **Not verified:** the SQL Server container image, editions other than LocalDB, Azure SQL, availability groups and standbys, throughput on either provider, `TransactionScope` and raw `DbTransaction` commits on SQL Server, PostgreSQL other than 17.6.
