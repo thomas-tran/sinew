@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using Npgsql;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Testcontainers.MsSql;
@@ -24,6 +26,11 @@ public interface ITestDatabase
     /// <param name="options">The options builder.</param>
     /// <returns>The same builder.</returns>
     DbContextOptionsBuilder Use(DbContextOptionsBuilder options);
+
+    /// <summary>Creates an empty database on the same server, for tests whose schema name is fixed. It is dropped when the run ends.</summary>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>Points an options builder at the new database.</returns>
+    Task<Func<DbContextOptionsBuilder, DbContextOptionsBuilder>> CreateDatabaseAsync(System.Threading.CancellationToken ct);
 }
 
 /// <summary>
@@ -54,6 +61,20 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
 
     /// <inheritdoc />
     public DbContextOptionsBuilder Use(DbContextOptionsBuilder options) => options.UseNpgsql(ConnectionString);
+
+    /// <inheritdoc />
+    public async Task<Func<DbContextOptionsBuilder, DbContextOptionsBuilder>> CreateDatabaseAsync(System.Threading.CancellationToken ct)
+    {
+        var name = "t_" + Guid.NewGuid().ToString("N")[..12];
+        await using (var admin = NpgsqlDataSource.Create(ConnectionString))
+        await using (var create = admin.CreateCommand($"CREATE DATABASE {name}"))
+        {
+            await create.ExecuteNonQueryAsync(ct);
+        }
+
+        var connectionString = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        return options => options.UseNpgsql(connectionString);
+    }
 }
 
 /// <summary>
@@ -76,6 +97,7 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
     private MsSqlContainer? _container;
     private string? _server;
     private string? _database;
+    private readonly List<string> _created = [];
 
     /// <inheritdoc />
     public EfCoreStoreProvider Provider => EfCoreStoreProvider.SqlServer;
@@ -104,7 +126,7 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
             return;
         }
 
-        _database = await CreateDatabaseAsync(default);
+        _database = await CreateNamedDatabaseAsync(default);
         if (Environment.GetEnvironmentVariable("SINEW_TEST_SQLSERVER_RCSI") == "1")
         {
             await ExecuteAsync(_server, $"ALTER DATABASE [{new SqlConnectionStringBuilder(_database).InitialCatalog}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
@@ -114,11 +136,11 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_server is not null && _database is not null)
+        SqlConnection.ClearAllPools();
+        foreach (var database in _created)
         {
-            var name = new SqlConnectionStringBuilder(_database).InitialCatalog;
-            SqlConnection.ClearAllPools();
-            await ExecuteAsync(_server, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]");
+            var name = new SqlConnectionStringBuilder(database).InitialCatalog;
+            await ExecuteAsync(_server!, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]");
         }
 
         if (_container is not null)
@@ -130,11 +152,20 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
     /// <inheritdoc />
     public DbContextOptionsBuilder Use(DbContextOptionsBuilder options) => options.UseSqlServer(ConnectionString);
 
-    private async Task<string> CreateDatabaseAsync(System.Threading.CancellationToken ct)
+    /// <inheritdoc />
+    public async Task<Func<DbContextOptionsBuilder, DbContextOptionsBuilder>> CreateDatabaseAsync(System.Threading.CancellationToken ct)
+    {
+        var connectionString = await CreateNamedDatabaseAsync(ct);
+        return options => options.UseSqlServer(connectionString);
+    }
+
+    private async Task<string> CreateNamedDatabaseAsync(System.Threading.CancellationToken ct)
     {
         var name = "sinew_" + Guid.NewGuid().ToString("N")[..12];
         await ExecuteAsync(_server!, $"CREATE DATABASE [{name}]", ct);
-        return new SqlConnectionStringBuilder(_server) { InitialCatalog = name }.ConnectionString;
+        var connectionString = new SqlConnectionStringBuilder(_server) { InitialCatalog = name }.ConnectionString;
+        _created.Add(connectionString);
+        return connectionString;
     }
 
     private static async Task ExecuteAsync(string connectionString, string sql, System.Threading.CancellationToken ct = default)

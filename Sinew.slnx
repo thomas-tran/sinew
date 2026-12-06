@@ -23,6 +23,7 @@
     <Project Path="tests/DocSamples.Tests/DocSamples.Tests.csproj" />
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
     <Project Path="tests/Sinew.Messaging.Tests/Sinew.Messaging.Tests.csproj" />
+    <Project Path="tests/Sinew.Store.EntityFrameworkCore.Tests/Sinew.Store.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Sinew.Store.PostgreSql.Tests/Sinew.Store.PostgreSql.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
     <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
@@ -32,6 +33,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/DocSamples/DocSamples.csproj" />
+    <Project Path="samples/EfCoreShop/EfCoreShop.csproj" />
     <Project Path="samples/GenericHandlers/GenericHandlers.csproj" />
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
     <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
