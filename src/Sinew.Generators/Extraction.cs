@@ -15,6 +15,11 @@ internal static class Extraction
             return null;
         }
 
+        if (type.IsGenericType)
+        {
+            return OpenGenericReader.ReadGenericType(type);
+        }
+
         var nameable = SymbolMatching.IsNameable(type);
         var declared = nameable ? MessageFactory.TryCreate(type) : null;
         var impls = type.AllInterfaces.Select(i => ReadImpl(type, i)).OfType<ImplFact>().ToEquatableArray();
@@ -23,7 +28,7 @@ internal static class Extraction
             return null;
         }
 
-        var lifetime = LifetimeReader.Read(type, impls, out var ignoredLifetime);
+        var lifetime = LifetimeReader.Read(type, impls.Any(i => LifetimeReader.IsHandler(i.Kind)), out var ignoredLifetime);
         if (lifetime != LifetimeFact.Scoped)
         {
             impls = impls.Select(i => i with { Lifetime = lifetime }).ToEquatableArray();
@@ -94,7 +99,7 @@ internal static class Extraction
     }
 
     // A method that is not public on the type cannot be called directly, so the generated call goes through the interface.
-    private static string? ExplicitContractOf(INamedTypeSymbol type, INamedTypeSymbol contract)
+    internal static string? ExplicitContractOf(INamedTypeSymbol type, INamedTypeSymbol contract)
     {
         var member = contract.GetMembers().OfType<IMethodSymbol>().FirstOrDefault();
         var implementation = member is null ? null : type.FindImplementationForInterfaceMember(member) as IMethodSymbol;
@@ -107,7 +112,7 @@ internal static class Extraction
         ?? (kind is ImplKind.CommandHandler or ImplKind.QueryHandler or ImplKind.StreamQueryHandler or ImplKind.EventHandler ? null : MessageFactory.Reference(messageType));
 
     // resultIndex is the type argument that carries the result type; null when the contract has no result.
-    private static bool TryClassify(INamedTypeSymbol contract, out ImplKind kind, out int? resultIndex)
+    internal static bool TryClassify(INamedTypeSymbol contract, out ImplKind kind, out int? resultIndex)
     {
         (kind, resultIndex) = (default, null);
         var match = Contracts.FirstOrDefault(c => SymbolMatching.IsSinew(contract, c.Name, c.Arity));

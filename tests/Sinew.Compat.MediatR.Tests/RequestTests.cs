@@ -142,4 +142,15 @@ public class RequestTests
 
         Assert.Equal(249.00m, receipt.Total);
     }
+
+    [Fact]
+    public async Task Send_runs_a_generic_handler_closed_over_each_request_type_written_in_source()
+    {
+        await using var host = await ShopHost.StartAsync();
+
+        var warehouse = await host.InScopeAsync(m => m.Send(EntityRequests.ForWarehouse("w-1"), Ct));
+        var supplier = await host.InScopeAsync(m => m.Send(EntityRequests.ForSupplier("s-9"), Ct));
+
+        Assert.Equal(["Warehouse:w-1", "Supplier:s-9"], new[] { warehouse, supplier });
+    }
 }
