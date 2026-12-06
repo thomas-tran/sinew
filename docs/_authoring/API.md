@@ -117,7 +117,9 @@ public interface IResourceAuthorizer<TMessage>
 
 Registration: `o.Behaviors.Add(typeof(Timing<,>), order: 100)`; `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "Shop.Orders.*", Order = 200)]`; `[Use(typeof(...))]`. Hooks and exception handlers are discovered by the generator (no registration).
 
-Validation: `IValidator<TMessage>` with `ValueTask<ValidationResult> ValidateAsync(TMessage message, CancellationToken ct)`; DataAnnotations and `Microsoft.Extensions.Validation` attributes are picked up automatically through the adapter.
+Validation: `IValidator<TMessage>` with `ValueTask<ValidationResult> ValidateAsync(TMessage message, CancellationToken ct)`; DataAnnotations attributes are validated by the opt-in `Sinew.Validation` package: derive `AttributeValidator<TMessage>` (constructor takes `AttributeValidationEngine`), mark the message `[ValidatableType]` and call `AddValidation()` and `AddSinewAttributeValidation()`.
+
+Route manifest: `IRouteManifest` (resolved from DI) has `Routes` (`IReadOnlyList<RouteDescriptor>`, each with a `Pipeline` list of stage names) and `ToJson()`. The CLI is `sinew manifest`, `sinew manifest check --baseline <file> [--fail-on widening,narrowing,changed|any]` and `sinew explain <message>`. The generator also emits one `[assembly: SinewRoute(...)]` attribute per route (not for user code).
 
 ## Caller identity
 

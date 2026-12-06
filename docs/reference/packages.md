@@ -21,6 +21,7 @@ See [target frameworks](/introduction/target-frameworks) for the support policy.
 | Worker host | `Sinew.Messaging`, a store, transports |
 | Tests | `Sinew.Testing` |
 | Aspire AppHost | `Sinew.Aspire` |
+| Validation from DataAnnotations | `Sinew.Validation` |
 | CI | `Sinew.Tool` (as a .NET tool) |
 
 ## Core
@@ -28,7 +29,8 @@ See [target frameworks](/introduction/target-frameworks) for the support policy.
 | Package | Targets | Contents | Dependencies |
 |---|---|---|---|
 | `Sinew.Abstractions` | `net10.0`, `net11.0`, `netstandard2.0` (message interfaces and attributes only) | Message and handler interfaces, attributes (`[Message]`, `[Access]`, `[OrderingKey]`, `[Encrypted]`, `[PersonalData]`, ...) | None |
-| `Sinew` | `net10.0`, `net11.0` | Dispatcher, pipeline, admission, `CallerContext`, validation adapter, source generator and analyzers | `Sinew.Abstractions`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Options`, `.Diagnostics.Abstractions`, `.Validation`, `.Compliance.Abstractions`; `System.Threading.RateLimiting` |
+| `Sinew` | `net10.0`, `net11.0` | Dispatcher, pipeline, admission, `CallerContext`, route manifest (`IRouteManifest`), source generator and analyzers | `Sinew.Abstractions`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Options`, `.Diagnostics.Abstractions`, `.Compliance.Abstractions`; `System.Threading.RateLimiting` |
+| `Sinew.Validation` | `net10.0`, `net11.0` | Opt-in DataAnnotations validation: `AttributeValidator<TMessage>`, `AddSinewAttributeValidation()`. Messages need `[ValidatableType]` and the caller's own `AddValidation()` | `Sinew`; `Microsoft.Extensions.Validation` (MIT, Microsoft), `Microsoft.Extensions.Options` |
 | `Sinew.Messaging` | `net10.0`, `net11.0` | Envelope, outbox, dedupe, relay, consumer host, sagas, error actions, scheduling, recurring messages, local queues, keyed ordering, topics, quarantine operations, durable-local transport, in-memory store, encryption core | `Sinew`; `Microsoft.Extensions.Hosting.Abstractions`, `.Resilience`, `.Diagnostics.HealthChecks.Abstractions` |
 | `Sinew.AspNetCore` | `net10.0`, `net11.0` | `MapCommand`, `MapQuery`, `MapStream`, ProblemDetails mapping, compile-time OpenAPI metadata, admin endpoints, SignalR helpers | `Sinew`; framework reference `Microsoft.AspNetCore.App` |
 
@@ -102,7 +104,7 @@ System.Text.Json with source-generated contexts is built in and needs no package
 | `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `TestCaller`, `FakeDispatcher`, in-memory transport and store, stub transports | `Sinew.Messaging`, `Microsoft.Extensions.TimeProvider.Testing` |
 | `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Conformance kit for transport and store authors | `Sinew.Testing` |
 | `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces (`IRequest<T>`, `ISender`, `IPipelineBehavior`, ...) in the `MediatR` namespace, mapped to Sinew | `Sinew`. Does not reference MediatR |
-| `Sinew.Tool` | `net10.0` (runs on .NET 10 and later) | `dotnet sinew`: `manifest`, `diff`, `topology`, `explain`, `quarantine`, `schedule`, `store` | Packaged as a .NET tool |
+| `Sinew.Tool` | `net10.0` (runs on .NET 10 and later) | `sinew`: `manifest`, `manifest check`, `explain`. Built. `topology`, `quarantine`, `schedule` and `store` are not built | .NET tool; reads assemblies with `System.Reflection.Metadata`, so it never loads your code |
 
 None of the packages depends on a test framework or an assertion library.
 
