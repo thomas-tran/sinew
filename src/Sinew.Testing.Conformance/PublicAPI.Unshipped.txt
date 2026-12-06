@@ -49,3 +49,35 @@ Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rolled_back_stager_does_n
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_row_cancelled_by_an_open_transaction_cannot_be_claimed() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_rolled_back_cancel_leaves_the_row_claimable() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_cancel_is_scoped_by_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.ReceiptStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.ReceiptStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.ReceiptStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_committed_with_a_result_replays_it_for_the_same_request() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_key_reused_for_a_different_request_is_a_mismatch() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_claimed_in_a_rolled_back_transaction_leaves_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_duplicate_waits_for_the_first_transaction_and_replays_it() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_duplicate_claims_when_the_first_transaction_rolls_back() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_callers_with_one_key_run_the_work_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_expires_after_its_retention() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_purge_removes_expired_receipts_only() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_keys_are_scoped_by_tenant_and_scope() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_cannot_be_completed_without_a_claim() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.RecurringStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.RecurringStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.RecurringStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_creates_a_schedule() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_of_an_unchanged_schedule_keeps_its_state() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_of_a_changed_schedule_replaces_the_next_due_time() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_list_returns_due_schedules_earliest_first() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_the_current_version_succeeds() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_a_stale_version_or_unknown_name_is_refused() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_in_a_rolled_back_transaction_changes_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_concurrent_advances_of_one_version_let_exactly_one_win() -> System.Threading.Tasks.Task!

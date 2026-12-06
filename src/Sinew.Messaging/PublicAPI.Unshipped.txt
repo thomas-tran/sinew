@@ -744,3 +744,65 @@ Sinew.Messaging.RecurringSchedule.NextAfter(System.DateTimeOffset after) -> Syst
 Sinew.Messaging.RecurringSchedule.Text.get -> string!
 static Sinew.Messaging.RecurringSchedule.Cron(string! expression) -> Sinew.Messaging.RecurringSchedule!
 static Sinew.Messaging.RecurringSchedule.Every(System.TimeSpan interval) -> Sinew.Messaging.RecurringSchedule!
+Sinew.Messaging.IReceiptTransaction
+Sinew.Messaging.IReceiptTransaction.ClaimReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! requestHash, System.TimeSpan retention, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReceiptClaim>
+Sinew.Messaging.IReceiptTransaction.CompleteReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! result, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Messaging.IReceiptTransaction.PurgeReceiptsAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IRecurringTransaction
+Sinew.Messaging.IRecurringTransaction.AdvanceRecurringAsync(string! name, int expectedVersion, System.DateTimeOffset nextDue, System.DateTimeOffset firedDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IRecurringTransaction.ListDueRecurringAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+Sinew.Messaging.IRecurringTransaction.SyncRecurringAsync(string! name, string! schedule, System.DateTimeOffset firstDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.RecurringRecord!>
+Sinew.Messaging.ReceiptClaim
+Sinew.Messaging.ReceiptClaim.Deconstruct(out Sinew.Messaging.ReceiptOutcome Outcome, out byte[]? Result) -> void
+Sinew.Messaging.ReceiptClaim.Equals(Sinew.Messaging.ReceiptClaim other) -> bool
+Sinew.Messaging.ReceiptClaim.Outcome.get -> Sinew.Messaging.ReceiptOutcome
+Sinew.Messaging.ReceiptClaim.Outcome.init -> void
+Sinew.Messaging.ReceiptClaim.ReceiptClaim() -> void
+Sinew.Messaging.ReceiptClaim.ReceiptClaim(Sinew.Messaging.ReceiptOutcome Outcome, byte[]? Result) -> void
+Sinew.Messaging.ReceiptClaim.Result.get -> byte[]?
+Sinew.Messaging.ReceiptClaim.Result.init -> void
+Sinew.Messaging.ReceiptKey
+Sinew.Messaging.ReceiptKey.Deconstruct(out string? Tenant, out string! Scope, out string! Key) -> void
+Sinew.Messaging.ReceiptKey.Equals(Sinew.Messaging.ReceiptKey other) -> bool
+Sinew.Messaging.ReceiptKey.Key.get -> string!
+Sinew.Messaging.ReceiptKey.Key.init -> void
+Sinew.Messaging.ReceiptKey.ReceiptKey() -> void
+Sinew.Messaging.ReceiptKey.ReceiptKey(string? Tenant, string! Scope, string! Key) -> void
+Sinew.Messaging.ReceiptKey.Scope.get -> string!
+Sinew.Messaging.ReceiptKey.Scope.init -> void
+Sinew.Messaging.ReceiptKey.Tenant.get -> string?
+Sinew.Messaging.ReceiptKey.Tenant.init -> void
+Sinew.Messaging.ReceiptOutcome
+Sinew.Messaging.ReceiptOutcome.Claimed = 0 -> Sinew.Messaging.ReceiptOutcome
+Sinew.Messaging.ReceiptOutcome.Replay = 1 -> Sinew.Messaging.ReceiptOutcome
+Sinew.Messaging.ReceiptOutcome.RequestMismatch = 2 -> Sinew.Messaging.ReceiptOutcome
+Sinew.Messaging.RecurringRecord
+Sinew.Messaging.RecurringRecord.<Clone>$() -> Sinew.Messaging.RecurringRecord!
+Sinew.Messaging.RecurringRecord.Deconstruct(out string! Name, out string! Schedule, out System.DateTimeOffset NextDue, out System.DateTimeOffset? LastFiredDue, out int Version) -> void
+Sinew.Messaging.RecurringRecord.Equals(Sinew.Messaging.RecurringRecord? other) -> bool
+Sinew.Messaging.RecurringRecord.LastFiredDue.get -> System.DateTimeOffset?
+Sinew.Messaging.RecurringRecord.LastFiredDue.init -> void
+Sinew.Messaging.RecurringRecord.Name.get -> string!
+Sinew.Messaging.RecurringRecord.Name.init -> void
+Sinew.Messaging.RecurringRecord.NextDue.get -> System.DateTimeOffset
+Sinew.Messaging.RecurringRecord.NextDue.init -> void
+Sinew.Messaging.RecurringRecord.RecurringRecord(string! Name, string! Schedule, System.DateTimeOffset NextDue, System.DateTimeOffset? LastFiredDue, int Version) -> void
+Sinew.Messaging.RecurringRecord.Schedule.get -> string!
+Sinew.Messaging.RecurringRecord.Schedule.init -> void
+Sinew.Messaging.RecurringRecord.Version.get -> int
+Sinew.Messaging.RecurringRecord.Version.init -> void
+override Sinew.Messaging.ReceiptClaim.GetHashCode() -> int
+override Sinew.Messaging.ReceiptKey.GetHashCode() -> int
+override Sinew.Messaging.RecurringRecord.Equals(object? obj) -> bool
+override Sinew.Messaging.RecurringRecord.GetHashCode() -> int
+override Sinew.Messaging.RecurringRecord.ToString() -> string!
+static Sinew.Messaging.ReceiptClaim.operator !=(Sinew.Messaging.ReceiptClaim left, Sinew.Messaging.ReceiptClaim right) -> bool
+static Sinew.Messaging.ReceiptClaim.operator ==(Sinew.Messaging.ReceiptClaim left, Sinew.Messaging.ReceiptClaim right) -> bool
+static Sinew.Messaging.ReceiptKey.operator !=(Sinew.Messaging.ReceiptKey left, Sinew.Messaging.ReceiptKey right) -> bool
+static Sinew.Messaging.ReceiptKey.operator ==(Sinew.Messaging.ReceiptKey left, Sinew.Messaging.ReceiptKey right) -> bool
+static Sinew.Messaging.RecurringRecord.operator !=(Sinew.Messaging.RecurringRecord? left, Sinew.Messaging.RecurringRecord? right) -> bool
+static Sinew.Messaging.RecurringRecord.operator ==(Sinew.Messaging.RecurringRecord? left, Sinew.Messaging.RecurringRecord? right) -> bool
+~override Sinew.Messaging.ReceiptClaim.Equals(object obj) -> bool
+~override Sinew.Messaging.ReceiptClaim.ToString() -> string
+~override Sinew.Messaging.ReceiptKey.Equals(object obj) -> bool
+~override Sinew.Messaging.ReceiptKey.ToString() -> string
