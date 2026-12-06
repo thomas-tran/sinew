@@ -35,6 +35,15 @@ public interface IEvent : IMessage
 {
 }
 
+/// <summary>
+/// An event that crosses the process boundary. <c>PublishAsync</c> never runs its handlers inline: it stages the event in the
+/// outbox, in the store transaction of the current scope, and the relay sends it after that transaction commits. The type needs a
+/// <see cref="MessageAttribute"/> and a contract registered with the messaging builder.
+/// </summary>
+public interface IIntegrationEvent : IEvent
+{
+}
+
 /// <summary>The result type of a command that returns nothing. Dispatch results use it so every route has one shape.</summary>
 public readonly struct Unit : IEquatable<Unit>
 {
