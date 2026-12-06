@@ -138,6 +138,53 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
 | Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6); EF Core |
 
+## Scheduling and idempotency (roadmap 0.4 and 0.5)
+
+Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides: [scheduling](../guide/messaging/scheduling.md), [idempotency receipts](../guide/durability/idempotency-receipts.md). Built on branch `wt/idempotency`; not merged.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Scheduling (`Sinew.Messaging`) | `IMessageScheduler` (`ScheduleAsync` at a time or after a delay, `CancelScheduledAsync`), `ScheduledMessageId` (text), staged through the outbox transaction path; clock is `TimeProvider` |
+| Recurring | `RecurringSchedule.Every` and `.Cron` (5 or 6 fields, UTC, in-house parser), `builder.Recurring(name, schedule, message, missed)`, `ConfigureRecurring`, `RecurringScheduler` (`SyncAsync`, `TickAsync`, `RunAsync`, `OccurrenceId`), `Missed.RunOnce` and `Missed.Skip` |
+| Idempotency (`Sinew.Messaging`) | `IdempotentExecutor` (low-level bytes form and typed JSON form, `PurgeExpiredAsync`), `IdempotencyOptions`, `ConfigureIdempotency`, `IdempotencyStatus` |
+| HTTP (`Sinew.AspNetCore`) | `.WithIdempotency(requireKey, window)` on `MapCommand`: `Idempotency-Key`, stored 200 and 204 responses, `Idempotent-Replayed`, 409 on a different request or an in-flight timeout, 400 on a missing or malformed key |
+| Store SPI | Optional `IReceiptTransaction` and `IRecurringTransaction` on the store transaction; implemented by the in-memory and PostgreSQL stores. PostgreSQL gained the `receipt` and `recurring` tables (schema version unchanged) |
+| Conformance kit | Three cases added to `StoreConformanceTests` (cancel under an open transaction), and opt-in `ReceiptStoreConformanceTests` (10 cases) and `RecurringStoreConformanceTests` (8). Both stores pass |
+| Samples | `samples/OutboxShop`: `PlaceOrderOnce` (receipt, order, event and reminder in one transaction), reminders, a recurring report; `samples/DocSamples/HttpIdempotency.cs` (compiled only) |
+| Metrics | `sinew.schedule.scheduled`, `sinew.schedule.cancelled`, `sinew.recurring.runs`, `sinew.idempotency.requests` |
+
+### Not built
+
+- A hosted service that runs `RecurringScheduler.RunAsync` and `PurgeExpiredAsync` (0.2). Nothing starts them.
+- Recurring overlap policy, pause, resume, trigger, time zones, orphan marking, the operator CLI.
+- A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
+- Message expiry (`[Expires]`), `PublishOptions.DeliverAt`.
+- `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, OpenAPI metadata for `Idempotency-Key`, time-partitioned receipt drop.
+- Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
+- On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
+- The EF Core store does not implement the two capability interfaces yet.
+- Message IDs are still GUIDs in the store; schedule IDs convert at the boundary.
+
+### Where code differs from the design
+
+The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring schedule, `[Idempotent]` on the message, and a receipt returned only after the access check. The code uses `IMessageScheduler`, a version compare-and-set, `.WithIdempotency()` on the route, and checks access inside the dispatch only. The pages carry a note where they differ. The full list is in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings, 0 errors |
+| Tests on `net10.0` and `net11.0` | Whole solution passes on both. Messaging.Tests 267, AspNetCore.Tests 111, PostgreSql.Tests 86 passed and 3 explicit tests skipped, per target framework |
+| New tests, per target framework (approximate) | Scheduler 18, recurring schedule 9 methods (cron table and a property test against a brute-force oracle), recurring scheduler 15, executor 19, kit cases on each store 21, PostgreSQL scheduling 5 and receipts and recurring 7, HTTP idempotency 17, sample 3 |
+| Crash and retry | Tested: failed work, a commit failure after the work, a failed tick, a restart between request and retry |
+| Concurrent duplicates | Tested: 8 callers for 50 keys in memory, 6 callers across two processes for 20 keys on PostgreSQL, 12 concurrent HTTP requests, two schedulers over 100 and 10 due times |
+| Cancel races | Tested: 200 rounds of cancel against the relay in memory, 60 on PostgreSQL |
+| Schedules across a restart | Tested on a fake clock with a second provider over the same PostgreSQL schema |
+| Docs | `npm --prefix docs run build` and `check-samples` pass |
+| Not verified | Native AOT and trimming (`Sinew.AspNetCore` now references `Sinew.Messaging`; `samples/ShopApi` was not republished); any broker; the cost of a keyed request (no benchmark); the EF Core store; clock skew between instances |
+
 ### Repository caveat
 
 The repository uses the SHA-256 object format (64-character commit IDs). Pushes to `github.com` work, and `actions/checkout` reads it: CI, CodeQL and Docs ran on `develop` and CI (Linux and Windows build and test, Native AOT publish, pack) passed. The first CI run found a test that only fails in CI: snapshot files were located through `[CallerFilePath]`, which deterministic CI builds rewrite; fixed. The release workflow has never run. SourceLink stays switched off because its GitHub task accepts only 40-character IDs. If that matters, recreate the repository with the default SHA-1 format and move the commits across.
