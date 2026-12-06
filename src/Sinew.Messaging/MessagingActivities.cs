@@ -79,17 +79,18 @@ internal static class MessagingActivities
     }
 
     /// <summary>Starts the span of one relay send to a destination, linked to the span that staged each message. <see langword="null"/> without a listener.</summary>
-    public static Activity? StartSend(string destination, ReadOnlySpan<OutgoingEnvelope> batch)
+    public static Activity? StartSend(string destination, IReadOnlyList<IReadOnlyDictionary<string, string>> storedHeaders)
     {
         if (!Source.HasListeners())
         {
             return null;
         }
 
-        var links = new List<ActivityLink>(batch.Length);
-        foreach (var envelope in batch)
+        // The links come from the stored envelope, not the wire headers: a profile or TraceContextOptions may have renamed the property.
+        var links = new List<ActivityLink>(storedHeaders.Count);
+        foreach (var headers in storedHeaders)
         {
-            if (TryParse(envelope.Headers, out var context))
+            if (TryParse(headers, out var context))
             {
                 links.Add(new ActivityLink(context));
             }
@@ -100,7 +101,7 @@ internal static class MessagingActivities
         {
             activity.SetTag("messaging.operation.type", "send");
             activity.SetTag("messaging.destination.name", destination);
-            activity.SetTag("messaging.batch.message_count", batch.Length);
+            activity.SetTag("messaging.batch.message_count", storedHeaders.Count);
         }
 
         return activity;
@@ -115,7 +116,8 @@ internal static class MessagingActivities
         }
 
         // A message without a context starts a trace of its own: the consumer must not join whatever span the receiver loop happens to run in.
-        var parent = TryParse(headers, out var context) ? context : default;
+        // A profile that renames the trace properties hands the context over in the envelope's propagated headers, because only the profile knows the name.
+        var parent = TryParse(headers, out var context) || TryParse(header.Headers, out context) ? context : default;
         var activity = Source.StartActivity("process " + header.Contract.Name, ActivityKind.Consumer, parent);
         if (activity is not null)
         {

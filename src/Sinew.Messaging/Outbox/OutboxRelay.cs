@@ -337,7 +337,7 @@ public sealed class OutboxRelay : IDisposable
         var accepted = group.Count;
         string? failure = null;
         var batch = group.Select(g => g.Envelope).ToArray();
-        using var activity = MessagingActivities.StartSend(destination, batch);
+        using var activity = MessagingActivities.StartSend(destination, group.Select(g => g.StoredHeaders).ToArray());
         var started = _time.GetTimestamp();
         var elapsed = TimeSpan.Zero;
         try
@@ -462,7 +462,7 @@ public sealed class OutboxRelay : IDisposable
         }
 
         var envelope = OutgoingEnvelopes.From(header, profiles.For(message.Destination).Write(header, message.Payload));
-        return new Prepared(row, envelope, header.Time);
+        return new Prepared(row, envelope, header.Time, header.Headers);
     }
 
     private async ValueTask<ISender> GetSenderAsync(string destination, CancellationToken ct)
@@ -567,7 +567,7 @@ public sealed class OutboxRelay : IDisposable
     /// <summary>Releases the cycle gate. Stop <see cref="RunAsync"/> first.</summary>
     public void Dispose() => _gate.Dispose();
 
-    private readonly record struct Prepared(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope, DateTimeOffset StagedAt);
+    private readonly record struct Prepared(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope, DateTimeOffset StagedAt, IReadOnlyDictionary<string, string> StoredHeaders);
 
     private readonly record struct GroupOutcome(int Sent, int Released, bool Failed, bool LeaseLost);
 
