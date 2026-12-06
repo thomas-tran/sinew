@@ -16,7 +16,17 @@ internal sealed record RoutePlan(
     ImmutableArray<ImplRef> AfterHooks,
     ImmutableArray<ImplRef> FinallyHooks,
     ImmutableArray<ImplRef> Behaviors,
-    bool ResultAnnotationsDiffer);
+    bool ResultAnnotationsDiffer)
+{
+    /// <summary>Every type the module registers for this route, so the registration and the lifetime checks see the same set.</summary>
+    public IEnumerable<ImplRef> Registered => new[] { Handler }
+        .Concat(Validators)
+        .Concat(Authorizers)
+        .Concat(BeforeHooks)
+        .Concat(AfterHooks)
+        .Concat(FinallyHooks)
+        .Concat(Behaviors);
+}
 
 internal sealed record EventPlan(MessageFact Event, ImmutableArray<ImplRef> Handlers);
 
@@ -45,8 +55,13 @@ internal static class RoutePlanner
         var impls = Distinct(usable.SelectMany(t => t.Impls), i => (i.Kind, i.ImplFqn, i.Message.Fqn, i.ResultFqn));
         var declared = Distinct(usable.Where(t => t.DeclaredMessage is not null), t => t.DeclaredMessage!.Fqn);
 
+        diagnostics.AddRange(usable
+            .Where(t => t.IgnoredLifetime is not null)
+            .Select(t => Diagnostic.Create(Diagnostics.LifetimeOnNonHandler, t.IgnoredLifetime!.ToLocation(), t.Name)));
+
         var routes = PlanRoutes(impls, declared, assembly, diagnostics);
         var events = PlanEvents(impls, declared, assembly);
+        LifetimeRules.Check(impls, [.. routes], [.. events], diagnostics);
         return new GenerationPlan([.. routes], [.. events], [.. diagnostics], ModuleName(string.IsNullOrWhiteSpace(assembly.ModuleNameOverride) ? assembly.AssemblyName : assembly.ModuleNameOverride!, fromAssembly: string.IsNullOrWhiteSpace(assembly.ModuleNameOverride)));
     }
 
@@ -168,7 +183,7 @@ internal static class RoutePlanner
         return plans;
     }
 
-    private static ImplRef Reference(ImplFact impl) => new(impl.ImplFqn, impl.ExplicitContract);
+    private static ImplRef Reference(ImplFact impl) => new(impl.ImplFqn, impl.ExplicitContract, impl.Lifetime.Kind);
 
     private static Diagnostic NoHandler(MessageFact message, LocationInfo? location)
     {

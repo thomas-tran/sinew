@@ -90,9 +90,10 @@ internal static class EventAndModuleEmitter
             w.Line($"/// <summary>Registers the handlers, hooks and routes of the {plan.ModuleName} module. Call it after AddSinew().</summary>");
             using (w.Block($"public static {Services} Add{plan.ModuleName}Module(this {Services} services)"))
             {
-                foreach (var type in RegisteredTypes(plan))
+                foreach (var registration in Registrations(plan))
                 {
-                    w.Line($"global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<{type}>(services);");
+                    // The Lifetime member names are the TryAdd method suffixes: TryAddScoped, TryAddSingleton, TryAddTransient.
+                    w.Line($"global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAdd{registration.Lifetime}<{registration.Type}>(services);");
                 }
 
                 foreach (var route in plan.Routes)
@@ -112,17 +113,11 @@ internal static class EventAndModuleEmitter
         return w.ToString();
     }
 
-    private static IEnumerable<string> RegisteredTypes(GenerationPlan plan) =>
-        plan.Routes
-            .SelectMany(r => new[] { r.Handler }
-                .Concat(r.Validators)
-                .Concat(r.Authorizers)
-                .Concat(r.BeforeHooks)
-                .Concat(r.AfterHooks)
-                .Concat(r.FinallyHooks)
-                .Concat(r.Behaviors)
-                .Select(i => i.Type))
-            .Concat(plan.Events.SelectMany(e => e.Handlers).Select(i => i.Type))
+    // A type is registered once, so every ImplRef of one type carries the same lifetime and Distinct keeps a single entry.
+    private static IEnumerable<ImplRef> Registrations(GenerationPlan plan) =>
+        plan.Routes.SelectMany(r => r.Registered)
+            .Concat(plan.Events.SelectMany(e => e.Handlers))
+            .Select(r => new ImplRef(r.Type, null, r.Lifetime))
             .Distinct()
-            .OrderBy(t => t, StringComparer.Ordinal);
+            .OrderBy(r => r.Type, StringComparer.Ordinal);
 }
