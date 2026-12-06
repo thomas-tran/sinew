@@ -75,7 +75,8 @@ internal sealed record WrappedKeyToken(Uri VersionedKeyId, byte[] Wrapped)
 
         var configured = keyEncryptionKeyId.AbsolutePath.TrimEnd('/');
         var path = candidate.AbsolutePath;
-        if (!path.StartsWith(configured + "/", StringComparison.Ordinal))
+        // Key Vault reports the key name as stored, which may differ in case from the configured URI.
+        if (!path.StartsWith(configured + "/", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

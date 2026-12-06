@@ -105,4 +105,15 @@ public class ProviderTests
         Assert.Contains("CurrentKeyId", missing.Message, StringComparison.Ordinal);
         Assert.Contains("orders-9", unknown.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_key_name_that_differs_from_the_configured_one_only_in_case_is_accepted()
+    {
+        var configured = new Uri("https://SHOP-KV.vault.azure.net/keys/Orders-Messages");
+        var provider = new KeyVaultMessageKeyProvider(configured, _vault.Factory, _catalog, options: null, _time, meters: null, logger: null);
+
+        _catalog["Keys:orders-1"] = await provider.CreateWrappedKeyAsync(Ct);
+
+        Assert.NotNull(await provider.GetKeyAsync("orders-1", Ct));
+    }
 }
