@@ -21,6 +21,10 @@ static Sinew.Messaging.ClaimedOutboxMessage.operator ==(Sinew.Messaging.ClaimedO
 Sinew.Messaging.CloudEventsHeaders
 static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
 static Sinew.Messaging.CloudEventsHeaders.Write(Sinew.Messaging.EnvelopeHeader! header) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.ConfigurationMessageKeyProvider
+Sinew.Messaging.ConfigurationMessageKeyProvider.ConfigurationMessageKeyProvider(Microsoft.Extensions.Configuration.IConfiguration! section) -> void
+Sinew.Messaging.ConfigurationMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
+Sinew.Messaging.ConfigurationMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
 Sinew.Messaging.ConsumeContext
 Sinew.Messaging.ConsumeContext.DeliveryCount.get -> int
 Sinew.Messaging.ConsumeContext.Header.get -> Sinew.Messaging.EnvelopeHeader!
@@ -85,6 +89,8 @@ static Sinew.Messaging.PayloadEncryption.operator ==(Sinew.Messaging.PayloadEncr
 const Sinew.Messaging.RejectReason.DecryptFailed = "DecryptFailed" -> string!
 const Sinew.Messaging.RejectReason.EncryptionRequired = "EncryptionRequired" -> string!
 const Sinew.Messaging.RejectReason.UnknownKey = "UnknownKey" -> string!
+Sinew.Messaging.SinewMessagingBuilder.AddContract<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null, bool encrypt = false) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.UseKeyProvider(Sinew.Messaging.IMessageKeyProvider! provider) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.StaticMessageKeyProvider
 Sinew.Messaging.StaticMessageKeyProvider.GetCurrentKeyIdAsync(Sinew.Messaging.ContractKey contract, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<string!>
 Sinew.Messaging.StaticMessageKeyProvider.GetKeyAsync(string! keyId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.MessageKey?>
@@ -755,7 +761,6 @@ static Sinew.Messaging.TransportCapabilities.operator ==(Sinew.Messaging.Transpo
 Sinew.Messaging.MessagingServiceCollectionExtensions
 static Sinew.Messaging.MessagingServiceCollectionExtensions.AddSinewMessaging(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Sinew.Messaging.SinewMessagingBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Sinew.Messaging.SinewMessagingBuilder
-Sinew.Messaging.SinewMessagingBuilder.AddContract<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.SinewMessagingBuilder.ConfigureRelay(System.Action<Sinew.Messaging.RelayOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.SinewMessagingBuilder.ServiceName.get -> string?
 Sinew.Messaging.SinewMessagingBuilder.ServiceName.set -> void
