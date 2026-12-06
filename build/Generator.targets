@@ -1,16 +1,18 @@
 <Project>
 
   <!--
-    Packs the source generator into analyzers/dotnet/cs of the importing package, so consumers get it with one package
-    reference and need no analyzer reference of their own. The generator project is built first but not referenced: its
-    assembly runs inside the compiler, never in the application.
-    Import this from the package that carries the generator.
+    Packs the source generator, the analyzers and their code fixes into analyzers/dotnet/cs of the importing package, so
+    consumers get them with one package reference and need no analyzer reference of their own. The projects are built
+    first but not referenced: their assemblies run inside the compiler or the IDE, never in the application.
+    Import this from the package that carries them.
   -->
   <ItemGroup>
-    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\Sinew.Generators.csproj"
-                      ReferenceOutputAssembly="false" PrivateAssets="all" />
-    <None Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\bin\$(Configuration)\netstandard2.0\Sinew.Generators.dll"
-          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Sinew.Analyzers\Sinew.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Sinew.Analyzers.CodeFixes\Sinew.Analyzers.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="$(MSBuildThisFileDirectory)..\src\Sinew.Generators\bin\$(Configuration)\netstandard2.0\Sinew.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\src\Sinew.Analyzers\bin\$(Configuration)\netstandard2.0\Sinew.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\src\Sinew.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\Sinew.Analyzers.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
 </Project>

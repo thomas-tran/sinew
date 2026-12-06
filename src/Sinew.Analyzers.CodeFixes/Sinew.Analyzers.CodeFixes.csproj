@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Code fixes live in their own assembly. They need Microsoft.CodeAnalysis.Workspaces, which the compiler does not
+    provide on the command line (rule RS1038), so analyzers must not share an assembly with them. The IDE loads this
+    assembly; a build never does.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Sinew.Analyzers.CodeFixes</RootNamespace>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IsPackable>false</IsPackable>
+    <SinewTrackPublicApi>false</SinewTrackPublicApi>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DevelopmentDependency>true</DevelopmentDependency>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew.Analyzers\Sinew.Analyzers.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Sinew.Generators\SymbolMatching.cs" Link="Shared\SymbolMatching.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Analyzers.Tests" />
+  </ItemGroup>
+
+</Project>

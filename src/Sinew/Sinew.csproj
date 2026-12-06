@@ -22,7 +22,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
-  <!-- The generator ships inside this package as an analyzer, so consumers need no extra reference. -->
+  <!-- The generator, the analyzers and their code fixes ship inside this package, so consumers need no extra reference. -->
   <Import Project="..\..\build\Generator.targets" />
 
   <ItemGroup>
