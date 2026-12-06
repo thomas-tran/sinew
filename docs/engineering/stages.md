@@ -412,6 +412,40 @@ Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-polic
 
 See the report of the build that produced this section; the commands are `dotnet build Sinew.slnx -c Release`, `dotnet test --solution Sinew.slnx -c Release`, `node docs/scripts/check-samples.mjs` and `GITHUB_ACTIONS=true dotnet restore Sinew.slnx`. The Storage Queues lost-lock test describes behaviour that already existed and was not written red first. **Not verified:** any real broker, Native AOT of the new code, any benchmark.
 
+## Batch processing and ordered consumption (roadmap 2.1 and 2.2)
+
+Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch-processing-and-ordered-consumption.md), **Proposed**. User pages: [batch processing](../guide/messaging/batch-processing.md), [ordered processing](../guide/messaging/ordered-processing.md).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on) |
+| Batch subscription | `SubscribeBatch<T>` with `BatchOptions` (`MaxSize`, `MaxWait`, `MaxConcurrentBatches`, `IsolateFailures`, `LeaseRenewInterval`); size and time triggers; per-tenant batches; `MaxBatchSize` capability checked at host start; `MaxInFlight` refused |
+| Leases | `LeaseKeeper`: one loop renews every held message |
+| Telemetry | One `process` span per batch with links; `sinew.batch.size`, `.wait`, `.duration`, `.isolations` |
+| Ordered subscription | `SubscriptionOptions.OrderedByKey`; `OrderedMessageSink` (per-key lanes, retry in place holding the key, hold after a consumer exception); host fails at start when `Ordering` is `None`; refused with batches and with `BrokerManaged`; `sinew.ordered.retries`, `.wait`, `.interrupted` |
+| In-memory transport | Declares `SingleActiveConsumer`; one receiver per ordered queue; rewinds after a sink failure |
+| Conformance | `CK_T06`: an ordered subscription is refused or delivers in send order |
+| Tests | Unit, host and sample tests for both features; property tests (`Category=Property`, fixed seeds): batch atomicity, ordering per key under random failure and parallelism, relay first-delivery order under random send faults with relay switching and 1 to 4 shards, key-to-shard mapping |
+| Docs | The two guide pages, ADR M13, compiled samples in `tests/Sinew.Messaging.Tests/DocSamples`, metrics reference |
+
+### Found by the tests
+
+- A property test showed that releasing an ordered key at once after a consumer exception lets a later message finish first. Fixed by holding the key until the failed message returns or `RetryMaxDelay` passes.
+- A mutation of the relay (accepting up to the last failed index instead of the first) makes the relay property test fail.
+
+### Not built
+
+- Item-level reject, ordered batches, per-message spans, generator discovery of `IBatchHandler<T>`, `[Batch]`, `[Dedupe]`.
+- `RouteDescriptor.Ordered` set by the relay; a limit for Storage Queues' `MaxBatchSize`.
+- Ordering across processes (depends on the transport).
+- Any real broker, including Service Bus.
+
+### Verification status
+
+See the report of the build that produced this section. **Not verified:** any real broker, Native AOT of the new code, any benchmark.
+
 ## Production hardening
 
 Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.

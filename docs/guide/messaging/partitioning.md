@@ -1,5 +1,9 @@
 # Partitioned sequential processing
 
+::: tip Built part
+Per-key ordering on a consumer is built as `OrderedByKey`: see [Ordered processing](/guide/messaging/ordered-processing). This page is the wider design, including shard lanes and parked keys, which are not built.
+:::
+
 Some messages must be processed one at a time and in order: every lifecycle event of one order, every stock change of one SKU, every message one saga instance handles. Messages about different keys should still run in parallel. Sinew gives you both on every transport, including transports with no per-key ordering of their own, and keeps the order when a message fails and is retried.
 
 This page explains how to declare an ordering key, how the framework picks a strategy for each transport, and the limits you need to plan for. The [partitioned sequential processing diagram](/diagrams/07-partitioned-sequential-processing.html) shows the whole design: shards, leases, keyed lanes and parked keys.

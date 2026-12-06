@@ -1,5 +1,9 @@
 # Batching
 
+::: tip Built for messaging
+Batch subscriptions for integration messages are built: see [Batch processing](/guide/messaging/batch-processing). The rest of this page describes local handler batching, which is not.
+:::
+
 ::: warning Planned, not yet available
 Batch handling does not exist in the code. `IBatchHandler<T>`, `[Batch]` and `[Dedupe]` are not defined anywhere in `src`, and there is no consumer host to collect messages. This page records the intended design so that it can be reviewed. Every code block is fenced as `text` because none of it compiles today.
 :::

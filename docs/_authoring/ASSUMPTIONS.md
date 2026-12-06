@@ -363,3 +363,19 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **Roadmap 0.3 is only partly met.** Met: a rejected message is parked and other messages continue; replay exists as a service. Not met: the CLI replay command, the circuit breaker, per-exception rules beyond a custom policy, and parking a key.
 - **The Storage Queues lost-lock test was green when first written.** It characterises behaviour the transport already had, so it did not drive any change.
 - **Not verified:** Service Bus, Native AOT and trimming of the new code, any benchmark, behaviour of the PostgreSQL partial unique index under heavy concurrent rejection beyond the conformance cases.
+
+## Batch processing and ordered consumption (ADR M13, Proposed)
+
+- **The batch is the atomic unit; isolation reruns each message alone.** A failing batch of N costs up to N + 1 handler runs. Chosen over a transaction per message because a batch handler exists to do one bulk write.
+- **Batches are per tenant.** The handler runs as one tenant's workload caller. With many tenants the shared receiver slots make batches close by time more often.
+- **One span with links per batch, no per-message spans.** A message's trace links to the batch span; it has no child span for its handling.
+- **`MaxBatchSize` is declared by no transport.** Storage Queues fetches 32 per poll, but that is the adapter's choice, so no limit is enforced there. A host check exists and is tested with a wrapper transport.
+- **A batch runs under its first message's cancellation token**, and a stop can wait up to `MaxWait` for a partial batch. A message already in a running batch cannot be withdrawn; its redelivery is an inbox duplicate.
+- **Not built:** item-level reject, ordered batches, generator discovery of `IBatchHandler<T>`, `[Batch]` and `[Dedupe]`.
+- **Ordering is per process or active consumer.** The in-memory transport declares `SingleActiveConsumer`; it is the only transport here that accepts an ordered subscription, and it was tested only in memory.
+- **A retried ordered message is retried in the process, holding its key and receiver slot.** A policy that never gives up parks the key for ever; this is not capped on purpose.
+- **After a consumer exception the key is held until the failed message returns or `RetryMaxDelay` passes.** A property test found the overtaking this prevents. A transport that redelivers later than the expiry can still be overtaken.
+- **The in-memory ordered receiver pauses after a sink failure** until every delivery in flight has returned, including other keys'.
+- **The relay never sets `RouteDescriptor.Ordered`.** Order per key holds through the shard and commit order, but a transport that needs the flag (sessions) does not get it.
+- **A scheduled message is ordered by due time**, not staging order.
+- **Not verified:** any real broker, Service Bus, Native AOT of the new code, benchmarks.

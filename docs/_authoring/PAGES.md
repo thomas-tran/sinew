@@ -27,6 +27,8 @@ Paths are relative to `docs/`. Link as `/path/without-extension` (index pages as
 - guide/messaging/sending-and-publishing.md
 - guide/messaging/routing.md
 - guide/messaging/topics-and-broadcast.md
+- guide/messaging/batch-processing.md   (built: batch subscriptions)
+- guide/messaging/ordered-processing.md (built: ordered subscriptions and relay order)
 - guide/messaging/partitioning.md     (partitioned sequential processing)
 - guide/messaging/scheduling.md       (scheduled, cancel, recurring, expiry)
 - guide/messaging/local-queues.md

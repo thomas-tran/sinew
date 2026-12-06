@@ -83,6 +83,8 @@ function guideSidebar() {
         { text: 'Consumer and inbox', link: '/guide/messaging/consumer-and-inbox' },
         { text: 'Consumer host', link: '/guide/messaging/consumer-host' },
         { text: 'Consumer lifecycle', link: '/guide/messaging/consumer-lifecycle' },
+        { text: 'Batch processing', link: '/guide/messaging/batch-processing' },
+        { text: 'Ordered processing', link: '/guide/messaging/ordered-processing' },
         { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
         { text: 'Publishing integration events', link: '/guide/messaging/publishing-integration-events' },
         { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },

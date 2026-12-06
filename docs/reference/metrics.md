@@ -100,6 +100,13 @@ The Azure Storage Queues adapter emits `sinew.consumer.lease.lost` itself, with 
 
 | Metric | Type | Unit | Attributes | Description |
 |---|---|---|---|---|
+| `sinew.batch.size` | Histogram | {message} | `sinew.consumer`, `sinew.trigger` (`size`, `time`) | [Batch processing](/guide/messaging/batch-processing). Messages in a batch handed to the handler |
+| `sinew.batch.wait` | Histogram | s | `sinew.consumer` | Batch processing. First message of a batch arriving to hand-over |
+| `sinew.batch.duration` | Histogram | s | `sinew.consumer`, `sinew.outcome` (`committed`, `failed`) | Batch processing. Handler and commit, per run of the handler; an isolated batch records the failed run and each single-message run |
+| `sinew.batch.isolations` | Counter | {batch} | `sinew.consumer` | Batch processing. Batches rolled back and rerun one message at a time |
+| `sinew.ordered.retries` | Counter | {message} | `sinew.consumer` | [Ordered processing](/guide/messaging/ordered-processing). Retries run in process while the message kept its key |
+| `sinew.ordered.wait` | Histogram | s | `sinew.consumer` | Ordered processing. Time waiting behind earlier messages of the key; recorded only for messages that waited |
+| `sinew.ordered.interrupted` | Counter | {message} | `sinew.consumer` | Ordered processing. Messages sent back unhandled because the message ahead failed to settle |
 | `sinew.quarantine.added` | Counter | {message} | `route`, `reason` | Messages quarantined. Reasons: `HandlerError`, `RetriesExhausted`, `Invalid`, `UnknownContract`, `IdConflict`, `AccessDenied`, `Expired`, `KeyUnavailable`, `TenantUnknown` |
 | `sinew.quarantine.size` | Gauge | {message} | `route`, `reason` | Messages currently in quarantine |
 | `sinew.quarantine.replayed` | Counter | {message} | `route` | Messages replayed by operators |
