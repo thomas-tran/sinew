@@ -70,7 +70,7 @@ internal static class BehaviorMatcher
                 .All(required => required == message.Fqn || message.Ancestors.Contains(required));
     }
 
-    private static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>
+    internal static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>
         !(constraint.RequiresClass && isValueType)
         && !(constraint.RequiresStruct && !isValueType)
         && !(constraint.RequiresNew && !hasDefaultConstructor);

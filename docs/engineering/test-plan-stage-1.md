@@ -17,7 +17,7 @@ This plan covers what is built in stage 1: the dispatcher and pipeline, the sour
 | Telemetry costs something when nobody listens, or labels are wrong | Listener-based tests for activity tags and the duration histogram. Listeners see the whole process, so these tests dispatch routes (`MeasureStockLevel`, `ExplodeOnPurpose`) that no other test uses | `TelemetryTests` |
 | Event handlers run in the wrong order, twice, or lose a failure | Sequential and parallel strategy tests, polymorphic handler test, double-registration test | `EventTests`, `RegistrationTests` |
 | Generated code does not compile, or silently changes shape | Snapshot tests of emitted code; every valid scenario is compiled with zero errors | `EmissionTests`, `DiagnosticTests` |
-| A misuse is not reported at build time | One test per diagnostic (`SNW0001`, `SNW0002`, `SNW0003`, `SNW0011`, `SNW0012`) | `DiagnosticTests` |
+| A misuse is not reported at build time | One test per diagnostic (`SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`) | `DiagnosticTests` |
 | The generator redoes work on every keystroke | Incrementality tests with tracked pipeline steps | `IncrementalityTests` |
 | The generator output depends on run order | Determinism test | `EmissionTests` |
 | The test host or fake dispatcher misleads test authors | Tests that use them the way the documentation shows | `Sinew.Testing.Tests` |

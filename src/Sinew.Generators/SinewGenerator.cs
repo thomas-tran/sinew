@@ -18,6 +18,7 @@ public sealed class SinewGenerator : IIncrementalGenerator
     {
         public const string Types = nameof(Types);
         public const string Assembly = nameof(Assembly);
+        public const string ClosedMessages = nameof(ClosedMessages);
     }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -32,6 +33,17 @@ public sealed class SinewGenerator : IIncrementalGenerator
             .Select(static (facts, _) => facts!)
             .WithTrackingName(Steps.Types);
 
+        // Closed generic messages such as Create<Product> are found where their names are written. A syntax node is the only place
+        // the generator can see them without scanning every method body, so every generic name is a candidate; the transform
+        // rejects almost all of them by symbol kind before doing any work.
+        var closedMessages = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                static (node, _) => node is GenericNameSyntax,
+                static (syntax, ct) => OpenGenericReader.ReadClosedMessage((GenericNameSyntax)syntax.Node, syntax.SemanticModel, ct))
+            .Where(static fact => fact is not null)
+            .Select(static (fact, _) => fact!)
+            .WithTrackingName(Steps.ClosedMessages);
+
         var assembly = context.CompilationProvider.Select(static (compilation, _) => Extraction.ReadAssembly(compilation))
             .WithTrackingName(Steps.Assembly);
 
@@ -40,12 +52,14 @@ public sealed class SinewGenerator : IIncrementalGenerator
             options.GlobalOptions.TryGetValue("build_property.SinewModuleName", out var value) ? value : null);
         var assemblyWithName = assembly.Combine(moduleName).Select(static (pair, _) => pair.Left with { ModuleNameOverride = pair.Right });
 
-        context.RegisterSourceOutput(types.Collect().Combine(assemblyWithName), static (output, input) => Generate(output, input.Left, input.Right));
+        context.RegisterSourceOutput(
+            types.Collect().Combine(closedMessages.Collect()).Combine(assemblyWithName),
+            static (output, input) => Generate(output, input.Left.Left, input.Left.Right, input.Right));
     }
 
-    private static void Generate(SourceProductionContext output, ImmutableArray<TypeFacts> types, AssemblyFacts assembly)
+    private static void Generate(SourceProductionContext output, ImmutableArray<TypeFacts> types, ImmutableArray<ClosedMessageFact> closedMessages, AssemblyFacts assembly)
     {
-        var plan = RoutePlanner.Plan(types, assembly);
+        var plan = RoutePlanner.Plan(types, assembly, closedMessages);
 
         foreach (var diagnostic in plan.Diagnostics)
         {

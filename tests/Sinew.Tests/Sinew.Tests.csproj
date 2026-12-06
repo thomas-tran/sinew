@@ -7,6 +7,8 @@
     <CompilerGeneratedFilesOutputPath>obj/generated</CompilerGeneratedFilesOutputPath>
     <!-- Generated routes are checked in the tests that run them; the emitted files are for inspection only. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/generated/**</DefaultItemExcludes>
+    <!-- SNW0009 is the generator warning for a transient disposable handler; LifetimeTests uses one on purpose to pin the container's disposal. -->
+    <NoWarn>$(NoWarn);SNW0009</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

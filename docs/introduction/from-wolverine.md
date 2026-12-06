@@ -49,7 +49,7 @@ The mental models are close. Both frameworks have handlers for messages, an outb
 | `[Entity]` parameter, 404 when missing | Before hook returning `HookResult.NotFound(...)` | No attribute loaders |
 | Middleware policies (`opts.Policies.AddMiddleware<T>()`) | `IBehavior<,>` via `o.Behaviors.Add`, `[assembly: ApplyBehavior]`, `[Use]` | Applied by generic constraint |
 | `IMessageContext`, `Envelope` | `IMessageContext` (read-only metadata) and `IDispatcher` | |
-| Open-generic handlers | Supported; expanded at build time | Not supported in Wolverine |
+| Open-generic handlers | Supported for generic messages whose closed type is written in the project; closed at build time, with limits listed in [generic handlers](/guide/handlers/#generic-handlers) | Not supported in Wolverine |
 | Runtime code generation, `codegen write`, `TypeLoadMode.Static` | Source generator at build time | Nothing to pre-generate |
 
 **Messaging**

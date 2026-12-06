@@ -58,3 +58,32 @@ public sealed class MessageAttribute : Attribute
     /// <summary>The contract version, at least 1. Raise it for a change that old receivers cannot read; a compatible change keeps it.</summary>
     public int Version { get; set; } = 1;
 }
+
+/// <summary>How long the container keeps an instance of a handler.</summary>
+public enum HandlerLifetime
+{
+    /// <summary>One instance per dependency injection scope. The default, and the only choice before this attribute existed.</summary>
+    Scoped = 0,
+
+    /// <summary>One instance for the life of the container, shared by every dispatch and every thread. The handler must be thread-safe and must not depend on scoped services.</summary>
+    Singleton = 1,
+
+    /// <summary>A new instance every time a route resolves the handler.</summary>
+    Transient = 2,
+}
+
+/// <summary>
+/// Chooses the lifetime the generated module registers a handler with. Without it a handler is
+/// <see cref="HandlerLifetime.Scoped"/>. Validators, authorizers, hooks and behaviors are always scoped; the attribute on a
+/// class that implements none of the handler contracts is ignored and reported.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class HandlerLifetimeAttribute : Attribute
+{
+    /// <summary>Creates the attribute.</summary>
+    /// <param name="lifetime">The lifetime to register the handler with.</param>
+    public HandlerLifetimeAttribute(HandlerLifetime lifetime) => Lifetime = lifetime;
+
+    /// <summary>The lifetime to register the handler with.</summary>
+    public HandlerLifetime Lifetime { get; }
+}

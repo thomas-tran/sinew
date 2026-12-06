@@ -16,7 +16,17 @@ internal sealed record RoutePlan(
     ImmutableArray<ImplRef> AfterHooks,
     ImmutableArray<ImplRef> FinallyHooks,
     ImmutableArray<ImplRef> Behaviors,
-    bool ResultAnnotationsDiffer);
+    bool ResultAnnotationsDiffer)
+{
+    /// <summary>Every type the module registers for this route, so the registration and the lifetime checks see the same set.</summary>
+    public IEnumerable<ImplRef> Registered => new[] { Handler }
+        .Concat(Validators)
+        .Concat(Authorizers)
+        .Concat(BeforeHooks)
+        .Concat(AfterHooks)
+        .Concat(FinallyHooks)
+        .Concat(Behaviors);
+}
 
 internal sealed record EventPlan(MessageFact Event, ImmutableArray<ImplRef> Handlers);
 
@@ -29,7 +39,7 @@ internal sealed record GenerationPlan(
 /// <summary>Decides which routes exist and what each one contains. Pure: facts in, plan and diagnostics out.</summary>
 internal static class RoutePlanner
 {
-    public static GenerationPlan Plan(ImmutableArray<TypeFacts> types, AssemblyFacts assembly)
+    public static GenerationPlan Plan(ImmutableArray<TypeFacts> types, AssemblyFacts assembly, ImmutableArray<ClosedMessageFact> closedMessages = default)
     {
         var diagnostics = types
             .Where(t => !t.IsNameable)
@@ -42,11 +52,22 @@ internal static class RoutePlanner
             .Select(b => Diagnostic.Create(Diagnostics.InvalidBehavior, b.Location?.ToLocation(), b.Behavior.Name)));
 
         var usable = types.Where(t => t.IsNameable).ToList();
-        var impls = Distinct(usable.SelectMany(t => t.Impls), i => (i.Kind, i.ImplFqn, i.Message.Fqn, i.ResultFqn));
         var declared = Distinct(usable.Where(t => t.DeclaredMessage is not null), t => t.DeclaredMessage!.Fqn);
+        var closed = OpenGenericCloser.Distinct(closedMessages.IsDefault ? [] : closedMessages);
+        var closedHandlers = OpenGenericCloser.Close(
+            [.. usable.SelectMany(t => t.OpenHandlers)],
+            closed,
+            KnownEvents(declared, assembly, closed),
+            diagnostics);
+        var impls = Distinct(usable.SelectMany(t => t.Impls).Concat(closedHandlers), i => (i.Kind, i.ImplFqn, i.Message.Fqn, i.ResultFqn));
 
-        var routes = PlanRoutes(impls, declared, assembly, diagnostics);
+        diagnostics.AddRange(usable
+            .Where(t => t.IgnoredLifetime is not null)
+            .Select(t => Diagnostic.Create(Diagnostics.LifetimeOnNonHandler, t.IgnoredLifetime!.ToLocation(), t.Name)));
+
+        var routes = PlanRoutes(impls, declared, closed, assembly, diagnostics);
         var events = PlanEvents(impls, declared, assembly);
+        LifetimeRules.Check(impls, [.. routes], [.. events], diagnostics);
         return new GenerationPlan([.. routes], [.. events], [.. diagnostics], ModuleName(string.IsNullOrWhiteSpace(assembly.ModuleNameOverride) ? assembly.AssemblyName : assembly.ModuleNameOverride!, fromAssembly: string.IsNullOrWhiteSpace(assembly.ModuleNameOverride)));
     }
 
@@ -64,6 +85,7 @@ internal static class RoutePlanner
     private static List<RoutePlan> PlanRoutes(
         List<ImplFact> impls,
         List<TypeFacts> declared,
+        IReadOnlyList<ClosedMessageFact> closed,
         AssemblyFacts assembly,
         List<Diagnostic> diagnostics)
     {
@@ -104,8 +126,25 @@ internal static class RoutePlanner
             diagnostics.Add(NoHandler(type.DeclaredMessage!, type.Location));
         }
 
+        // A closed generic message written in this project is as much a declaration as a non-generic one: without any handler it is the same error.
+        foreach (var message in closed.Where(c => c is { IsDeclaredHere: true, Message: { Kind: not MessageKind.Event, IsConcrete: true } } && c.Shape.IsNameable && !handled.Contains(c.Message.Fqn)))
+        {
+            diagnostics.Add(NoHandler(message.Message, message.Location));
+        }
+
         return plans;
     }
+
+    // Concrete events the project can see, for a handler written for a bare type parameter such as IEventHandler<T> where T : IAudited.
+    private static List<MessageFact> KnownEvents(List<TypeFacts> declared, AssemblyFacts assembly, IReadOnlyList<ClosedMessageFact> closed) =>
+        declared.Select(t => t.DeclaredMessage!)
+            .Concat(assembly.ReferencedEvents)
+            .Concat(closed.Select(c => c.Message))
+            .Where(m => m is { Kind: MessageKind.Event, IsConcrete: true })
+            .GroupBy(m => m.Fqn)
+            .Select(g => g.First())
+            .OrderBy(m => m.Fqn, StringComparer.Ordinal)
+            .ToList();
 
     private static RoutePlan PlanRoute(
         MessageFact message,
@@ -168,7 +207,7 @@ internal static class RoutePlanner
         return plans;
     }
 
-    private static ImplRef Reference(ImplFact impl) => new(impl.ImplFqn, impl.ExplicitContract);
+    private static ImplRef Reference(ImplFact impl) => new(impl.ImplFqn, impl.ExplicitContract, impl.Lifetime.Kind);
 
     private static Diagnostic NoHandler(MessageFact message, LocationInfo? location)
     {

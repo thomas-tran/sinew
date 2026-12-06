@@ -2,10 +2,10 @@
 
 A handler is the class that does the work for a message. You implement one interface per message, take your dependencies through the constructor, and the source generator does the rest: it finds the handler, registers it in DI and writes the code that calls it. There is no assembly scanning at runtime.
 
-This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are designed but not built are in [Planned, not yet available](#planned-not-yet-available), fenced as `text`.
+This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, generic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are designed but not built are in [Planned, not yet available](#planned-not-yet-available), fenced as `text`.
 
 ::: info Status
-Stage 1 is built: command, query, event and stream handlers, hooks, behaviors and `Sinew.Testing`. `IMessageContext`, pure handlers, batch handlers, open-generic handlers and the analyzer `SNW0201` are not. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+Stage 1 is built: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors and `Sinew.Testing`. `IMessageContext`, pure handlers, batch handlers and the analyzer `SNW0201` are not. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
 :::
 
 ## Quick start
@@ -53,7 +53,7 @@ An event handler is an ordinary handler of a local event: it runs inside `Publis
 ### Handler rules
 
 - **A handler class may implement several handler interfaces**, for example a projection that handles `OrderPlaced`, `OrderConfirmed` and `OrderShipped`. Each interface is a separate route.
-- **Handlers must be non-abstract, non-generic and public or internal.** A private, protected or generic handler is ignored and reported as SNW0003.
+- **Handlers must be non-abstract and public or internal.** A private or protected handler is ignored and reported as SNW0003. A handler may be generic; see [generic handlers](#generic-handlers).
 - **Do not catch and swallow exceptions to hide failures.** Let them propagate.
 - **Do not call another service's database.** Publish an event or send a command.
 
@@ -75,13 +75,51 @@ There is no runtime discovery. A handler in an assembly that is not referenced a
 
 | Item | Registered as |
 |---|---|
-| Handlers, behaviors, validators, hooks, resource authorizers | Scoped, always (even with no constructor parameters) |
+| Handlers | Scoped, unless the class has `[HandlerLifetime]` ([below](#choosing-a-handler-lifetime)) |
+| Behaviors, validators, hooks, resource authorizers | Scoped, always (even with no constructor parameters) |
 | `IDispatcher`, `ICallerContext`, `ICallerContextAccessor` | Scoped |
 | `TimeProvider` | Singleton, `TimeProvider.System` unless you registered another |
 
-The generated module registers each type with `TryAddScoped`, so a registration you made earlier wins.
+The generated module registers each type with `TryAddScoped`, `TryAddSingleton` or `TryAddTransient`, so a registration you made earlier wins.
 
 <<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-lifetimes{csharp}
+
+### Choosing a handler lifetime
+
+Put `[HandlerLifetime]` on a handler class to register it as a singleton or transient. Without the attribute nothing changes: the handler is scoped, which is what a handler that uses the request's `DbContext` needs.
+
+| Lifetime | Instances | Choose it when | Watch for |
+|---|---|---|---|
+| `Scoped` (default) | One per DI scope, created on first use | The handler uses scoped services such as a `DbContext` or `ICallerContext` | Nothing special |
+| `Singleton` | One for the life of the container, shared by every dispatch and every thread | The handler holds no per-request state and depends only on singletons | It must be thread-safe, it cannot take a scoped service (SNW0005, below), and it is disposed only when the container is |
+| `Transient` | A new instance every time a route resolves the handler | The handler keeps state in fields while it runs | A disposable transient is kept by the scope until the scope ends (SNW0009, below) |
+
+<<< @/../samples/DocSamples/Lifetimes.cs#singleton-handler{csharp}
+
+<<< @/../samples/DocSamples/Lifetimes.cs#transient-handler{csharp}
+
+<<< @/../samples/DocSamples/Lifetimes.cs#scoped-handler{csharp}
+
+<<< @/../tests/DocSamples.Tests/LifetimesTests.cs#test-handler-lifetimes{csharp}
+
+The attribute applies to the class, which is registered once: a class that implements several handler interfaces has one lifetime for all of them. It is not inherited. Validators, authorizers, hooks and behaviors are always scoped; `[HandlerLifetime]` on a class that implements no handler interface is ignored and reported as SNW0006. A value that is not a member of `HandlerLifetime` registers the handler as scoped.
+
+The lifetime does not change how a route finds the handler: generated code resolves it from the dispatch scope in every case. A singleton or scoped handler on a warm scope allocates nothing (the allocation gate runs a singleton route); a transient handler allocates its instance on every dispatch. A transient class that is both a handler and a hook gets a separate instance for each use. A singleton handler is shared by every thread, so two dispatches can run it at the same time.
+
+**What the build checks.** The generator sees declarations, not your host's registrations, so it checks two things:
+
+- **SNW0005 (error).** A singleton whose largest public constructor takes `IDispatcher`, `ICallerContext`, `ICallerContextAccessor` (or the MediatR compatibility `IMediator`, `ISender`, `IPublisher`), or a type the same module registers as scoped such as a validator or another scoped handler. The first dispatch would fail scope validation, and without validation the singleton would keep the first scope's instance for ever.
+- **SNW0009 (warning).** A transient handler that implements `IDisposable` or `IAsyncDisposable`. The container keeps every instance until its scope ends, so a long-lived scope, such as a hosted service that never disposes its scope, collects one per dispatch.
+
+```text
+error SNW0005: 'GetRateHandler' is registered as a singleton but its constructor takes 'IDispatcher', which is scoped.
+```
+
+**What the build cannot check.** A singleton that takes a `DbContext`, a `HttpClient` factory result or any other service your host registers as scoped. The generator does not see those registrations. The container does, when scope validation is on: it is on by default in the ASP.NET Core Development environment, and `validateScopes: true` turns it on anywhere. A singleton with such a dependency then fails at its first dispatch with `Cannot consume scoped service ... from singleton`; with validation off it silently keeps the instance of the first scope. Run your tests with validation on. A test in the repository pins this failure.
+
+SNW0006 and SNW0009 are warnings reported by the generator against a file position, so a `#pragma warning disable` does not silence them. Set `dotnet_diagnostic.SNW0009.severity` in `.editorconfig` or list the ID in `NoWarn`.
+
+There is no assembly-wide default lifetime. A project-wide singleton default would make every handler that later takes a scoped service fail at run time, and the attribute keeps the choice visible at the class. A default can be added later without changing what exists.
 
 **The handler runs in the caller's DI scope.** Sinew does not create a scope per dispatch. In an ASP.NET Core request the handler would share the request's scope, so it receives the same `DbContext` as the endpoint and any other handler dispatched in that request. Nested dispatch (`SendAsync` from inside a handler) shares the scope too. The parallel event strategy is the one exception: each handler gets a child scope with the caller copied. See [events](/guide/handlers/events).
 
@@ -110,6 +148,69 @@ A handler for an interface or base type handles every concrete event that implem
 <<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-polymorphic{csharp}
 
 This applies to events only. A handler for an interface or abstract base of a command, query or stream query would never be called, because a message is routed by its runtime type; the generator reports it as SNW0004. Validators, resource authorizers and hooks, on the other hand, may target an interface; see [validation](/guide/handlers/validation).
+
+## Generic handlers
+
+A generic handler class handles a family of generic messages, the way a MediatR code base writes one `CreateHandler<T>` for every `Create<T>`. The generator closes it at build time, so there is no `MakeGenericType` and no run-time type construction, and the result stays Native AOT compatible. The `samples/GenericHandlers` program, published with Native AOT in CI, uses a generic command family and a singleton generic handler.
+
+<<< @/../samples/DocSamples/GenericHandlers.cs#generic-command{csharp}
+
+When the handler's result is the type parameter, the handler is closed from the message alone:
+
+<<< @/../samples/DocSamples/GenericHandlers.cs#generic-query{csharp}
+
+Events work the same way. A handler may also be written for a bare type parameter; that form is for events only, and it must be constrained, because it attaches to every event that satisfies the constraint:
+
+<<< @/../samples/DocSamples/GenericHandlers.cs#generic-event{csharp}
+
+<<< @/../samples/DocSamples/GenericHandlers.cs#generic-bare-event{csharp}
+
+### How a generic handler gets its routes
+
+1. The generator reads each generic handler class as a pattern over its own type parameters: the message and result its contracts name, and the constraints of each parameter.
+2. It collects the **closed generic message types written in the source of the project**: every place a name such as `Register<Lamp>` appears, whether in a method signature, a field, a local, a `new` expression, a `typeof`, or a generic argument.
+3. For each closed message it matches the handler's message and result against the closed type, fills in the type parameters, and checks the constraints (`class`, `struct`, `new()`, base types and interfaces, other type parameters).
+4. When everything fits, it writes an ordinary route and registration for the closed handler type, as if you had written `RegisterHandler<Lamp>` by hand. The route ID is the closed name, for example `DocSamples.GenericHandlers.Register<DocSamples.GenericHandlers.Lamp>`.
+
+<<< @/../samples/DocSamples/GenericHandlers.cs#closed-types{csharp}
+
+<<< @/../tests/DocSamples.Tests/GenericHandlersTests.cs#test-generic-handlers{csharp}
+
+Everything declared on the message applies to each closed route: `[Access]`, `[Use]`, assembly-wide behaviors, and validators, authorizers and hooks written for a closed type, a base type or an interface of the message. The `[HandlerLifetime]` of the generic class applies to each closed registration, and each closed type is its own registration, so a singleton `TallyHandler<Product>` and `TallyHandler<Customer>` are two instances.
+
+### What is supported
+
+| Case | Result |
+|---|---|
+| Command, query and stream handler for `Create<T>`, `GetById<T>` and similar | Closed over every closed type written in the project |
+| Type parameters nested in the message (`Store<Wrapper<T>>`) or used in the result (`IQuery<T>`) | Matched by structure |
+| Several type parameters (`Convert<TFrom, TTo>`) | Every parameter must be determined by the message and result together |
+| Event handler for `Registered<T>` | Closed over every closed event written in the project |
+| Event handler for a bare `T` with a constraint (`where T : IAuditedEvent`) | Closed over each concrete event of the project, and of referenced assemblies that use Sinew, that satisfies the constraint |
+| Generic message defined in another assembly | The message type may come from anywhere; the handler and the closed name must be in this project |
+| `[HandlerLifetime]` on the generic class | Applies to each closed registration |
+
+### What is rejected or not found
+
+| Case | Result |
+|---|---|
+| Command, query or stream handler for a bare type parameter (`ICommandHandler<T, Guid>`) | SNW0007: it would handle every message |
+| A type parameter the message and result do not determine | SNW0007 names the parameter |
+| `unmanaged` constraint | SNW0007: the generator cannot check it from the closed type |
+| A closed type with a private or protected type argument | SNW0007: generated code cannot name it |
+| A type parameter inside an array, tuple or type nested in a generic type | SNW0007 |
+| A generic validator, resource authorizer, hook, or a generic class nested in a generic type | SNW0003: only handlers may be generic |
+| A generic handler that no closed message in the project can use | SNW0008 (warning): it is never registered |
+| A closed message of this project that no handler covers, including one whose type arguments fail the handler's constraints | SNW0001, as for any message |
+| Two handlers for one closed message, for example a generic one and a hand-written `ICommandHandler<Create<Product>, Guid>` | SNW0002. The hand-written handler does not take precedence |
+| A closed type that is never written out in the source, for example one produced only by type inference (`Create.Of(product)` with no `Create<Product>` anywhere) | Not found. No diagnostic, no route: the dispatch fails with `route-not-found`. Write the type once, as a return type or a typed local |
+| A closed type written only in another project | Not found by this project. Each project closes its own handlers |
+| A generic handler for a base type or interface of a generic event | Not supported: the handler's message must match the closed event type exactly |
+| A type closed at run time with reflection | No route, by design |
+
+The nullable annotation of a type argument is ignored: `Echo<string>` and `Echo<string?>` are one type and get one route.
+
+**Cost.** The generator considers every generic name in the source of the project and rejects almost all of them by symbol kind before doing any work. No build-time measurement has been taken yet. The discovery step is cached per file; an edit to one file re-reads only that file. The generator does not scan method bodies for inferred types, which is why an inferred closed type is not found.
 
 ## What the generator emits
 
@@ -151,12 +252,17 @@ The generator reports these at build time. Only these exist today.
 |---|---|---|
 | SNW0001 | Error | A command, query or stream query has no handler, or its handler's result type differs |
 | SNW0002 | Error | A command, query or stream query has more than one handler |
-| SNW0003 | Error | A type that implements a Sinew contract is private, protected or generic, so generated code cannot use it |
+| SNW0003 | Error | A type that implements a Sinew contract is private or protected, nested in a generic type, or a generic validator, authorizer or hook, so generated code cannot use it |
 | SNW0004 | Error | A handler is for an abstract or interface message type that is never dispatched |
+| SNW0005 | Error | A singleton handler takes a service that is scoped: a Sinew service, or a type this module registers as scoped |
+| SNW0006 | Warning | `[HandlerLifetime]` is on a class that implements no handler interface, so it is ignored |
+| SNW0007 | Error | A generic handler cannot be closed: a bare type parameter as the message of a command or query, a type parameter the message does not determine, an `unmanaged` constraint, or a closed type that generated code cannot name |
+| SNW0008 | Warning | A generic handler is never registered because no closed message it can handle is written in the project |
+| SNW0009 | Warning | A transient handler is disposable, so the scope keeps every instance until it ends |
 | SNW0011 | Error | A type named by `[Use]` or `[assembly: ApplyBehavior]` is not an open generic behavior with two type parameters |
 | SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
 
-SNW0001 does not apply to events: zero handlers is valid. The analyzers (`SNW0101`, `SNW0102`, `SNW0201` and the code fixes) are designed and not built; the [analyzer reference](/reference/analyzers) lists them with their planned behaviour.
+SNW0001 does not apply to events: zero handlers is valid. It also applies to a closed generic message written in the project that no handler covers. The analyzers (`SNW0101`, `SNW0102`, `SNW0201` and the code fixes) are designed and not built; the [analyzer reference](/reference/analyzers) lists them with their planned behaviour.
 
 ## Failure behaviour
 
@@ -197,8 +303,6 @@ public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageCon
 ```
 
 **Pure handlers** would return the messages to send with the result instead of injecting `IDispatcher`, so unit tests need no fakes. A command handler implements `IPureCommandHandler<TCommand, TResult>` and returns `Handled.With(result).Publish(evt).Send(cmd)`; with no result it returns `Handled.Empty.Publish(...)`. The messages would be staged as `PublishAsync` and `SendAsync` stage them.
-
-**Open-generic handlers** (`GetByIdHandler<TEntity>` closed over every `GetById<T>` the compilation uses) are not supported. A generic handler class is ignored and reported as SNW0003. Write one handler per message.
 
 **Integration events, batch handlers and sagas**: see [events](/guide/handlers/events), [batching](/guide/handlers/batching) and [sagas](/guide/sagas).
 
