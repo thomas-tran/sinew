@@ -1,6 +1,6 @@
 # M4: The EF Core store joins the application's SaveChanges and orders the outbox at commit
 
-**Status:** Proposed, for the product owner's decision · **Roadmap:** 3.3 · **Scope:** `Sinew.Store.EntityFrameworkCore` (SQL Server and PostgreSQL), the schema script, the tests and the sample
+**Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** 3.3 · **Scope:** `Sinew.Store.EntityFrameworkCore` (SQL Server and PostgreSQL), the schema script, the tests and the sample
 
 ## Context
 

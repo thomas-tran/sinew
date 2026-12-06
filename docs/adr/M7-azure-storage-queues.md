@@ -1,6 +1,6 @@
 # M7: Azure Storage Queues transport
 
-**Status:** Proposed, implemented on `wt/storage-queues`, not yet reviewed · **Roadmap:** M4 item in `docs/engineering/v1-plan.md`, section "Why Azure Storage Queues is in 1.0" · **Scope:** `src/Transports/Sinew.Transport.AzureStorageQueues`, `samples/StorageQueuesShop`, tests against Azurite
+**Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** M4 item in `docs/engineering/v1-plan.md`, section "Why Azure Storage Queues is in 1.0" · **Scope:** `src/Transports/Sinew.Transport.AzureStorageQueues`, `samples/StorageQueuesShop`, tests against Azurite
 
 ## Context
 

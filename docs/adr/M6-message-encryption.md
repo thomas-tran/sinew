@@ -1,6 +1,6 @@
 # M6: Message-body encryption
 
-**Status:** Proposed, implemented on `wt/encryption`, not yet reviewed by the product owner or by an independent cryptography reviewer · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
+**Status:** Accepted by the product owner on 2026-12-06; implemented. Still no independent cryptography review · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
 
 ## Context
 
