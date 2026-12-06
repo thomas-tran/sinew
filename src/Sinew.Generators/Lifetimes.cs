@@ -8,7 +8,7 @@ namespace Sinew.Generators;
 /// <summary>Reads <c>[HandlerLifetime]</c> from a type and the constructor facts needed to check the choice.</summary>
 internal static class LifetimeReader
 {
-    public static LifetimeFact Read(INamedTypeSymbol type, EquatableArray<ImplFact> impls, out LocationInfo? ignored)
+    public static LifetimeFact Read(INamedTypeSymbol type, bool hasHandler, out LocationInfo? ignored)
     {
         ignored = null;
         var attribute = type.GetAttributes().FirstOrDefault(a => SymbolMatching.IsAttribute(a, "HandlerLifetimeAttribute"));
@@ -19,7 +19,7 @@ internal static class LifetimeReader
 
         // A type is registered once, so a lifetime on a validator or hook would change a registration the attribute is not
         // documented to control. It is reported rather than honoured.
-        if (!impls.Any(i => IsHandler(i.Kind)))
+        if (!hasHandler)
         {
             ignored = LocationInfo.From(attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation());
             return LifetimeFact.Scoped;
