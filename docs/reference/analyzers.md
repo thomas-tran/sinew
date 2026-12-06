@@ -2,6 +2,10 @@
 
 Sinew's analyzers ship in the `Sinew` package and run in the IDE and in every build, on both `net10.0` and `net11.0`. They are produced by the same generator that wires dispatch, so they see exactly what the generated code will do. This page lists every rule.
 
+::: warning Status
+Stage 1 ships three things from this page: SNW0001 and SNW0002 (reported by the generator), the SNW0001 code fix (generate a handler stub), and SNW0201 with its code fix. SNW0002 has no fix. The code uses the ID SNW0003 for a different rule (a type that implements a Sinew contract but cannot be used by generated code), so the broadcast rule below is planned. SNW0101 and SNW0102 need `[Message]` and the HTTP, transport and MCP bindings, which do not exist yet. Every other rule is planned.
+:::
+
 ## Summary
 
 | ID | Severity | Rule | Code fix |

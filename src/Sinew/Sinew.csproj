@@ -22,10 +22,14 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
-  <!-- The generator ships inside this package as an analyzer, so consumers need no extra reference. -->
+  <!-- The generator, the analyzers and their code fixes ship inside this package, so consumers need no extra reference. -->
   <ItemGroup>
     <ProjectReference Include="..\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Sinew.Analyzers\Sinew.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Sinew.Analyzers.CodeFixes\Sinew.Analyzers.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="..\Sinew.Generators\bin\$(Configuration)\netstandard2.0\Sinew.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Sinew.Analyzers\bin\$(Configuration)\netstandard2.0\Sinew.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Sinew.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\Sinew.Analyzers.CodeFixes.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="buildTransitive\Sinew.props" Pack="true" PackagePath="buildTransitive/Sinew.props" />
   </ItemGroup>
 
