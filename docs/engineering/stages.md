@@ -324,7 +324,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 | Failure | Outage, timeout, refusal, altered or foreign wrapped value, wrong length: `KeyVaultKeyProviderException`; the send fails or the message is redelivered. Unknown ID: `null` (`UnknownKey`) |
 | Start-up | `VerifyOnStartup` (off by default) and public `CheckAsync` |
 | Metrics | `sinew.keyvault.calls` (`sinew.keyvault.operation`, `sinew.keyvault.outcome`), `sinew.keyvault.cache.hits` |
-| Tests | 61 per target framework in `Sinew.Messaging.KeyVault.Tests`, against a fake `CryptographyClient` subclass: round trip through `MessageSerializer`, rotation, cache, outage, tamper, token checks, log content, metrics, registration, start-up check, compiled doc samples |
+| Tests | 62 per target framework in `Sinew.Messaging.KeyVault.Tests`, against a fake `CryptographyClient` subclass: round trip through `MessageSerializer`, rotation, cache, outage, tamper, token checks, log content, metrics, registration, start-up check, compiled doc samples |
 
 ### Not built
 
@@ -338,6 +338,6 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 | Check | Status |
 |---|---|
 | Build, Release, whole solution | 0 warnings |
-| Tests of this package | 61 per target framework; see the branch for the run of the whole solution |
+| Tests of this package | 62 per target framework; see the branch for the run of the whole solution |
 | Mutation checks | Removing the vault host check and returning a zero key on an unwrap failure each made tests fail; both reverted |
 | Not verified | **Any real Key Vault** (no emulator exists; the fake encodes this reading of the SDK's documentation); an independent cryptography review; Native AOT and trimming with the Azure SDK; sovereign clouds; FIPS mode; throughput, latency and Key Vault throttling |
