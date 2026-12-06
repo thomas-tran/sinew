@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -251,10 +252,10 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         var completing = saga.IsCompleteRequested && !wasCompleted;
         var timeoutId = record?.TimeoutId;
         var generation = record?.TimeoutGeneration ?? 0;
-        Guid? scheduleTimeout = null;
+        string? scheduleTimeout = null;
         if (isNew && Timeout is not null)
         {
-            scheduleTimeout = Guid.CreateVersion7(now);
+            scheduleTimeout = Guid.CreateVersion7(now).ToString("D", CultureInfo.InvariantCulture);
             timeoutId = scheduleTimeout;
         }
         else if (isTimeout)
@@ -264,7 +265,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
             generation++;
         }
 
-        var cancelTimeout = default(Guid?);
+        string? cancelTimeout = null;
         if (completing && timeoutId is { } pending)
         {
             cancelTimeout = pending;

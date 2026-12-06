@@ -14,7 +14,7 @@ namespace Sinew.Store.PostgreSql;
 public static partial class PostgreSqlSchema
 {
     /// <summary>The schema version this package writes and expects.</summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     /// <summary>The default schema name.</summary>
     public const string DefaultSchema = "sinew";
@@ -58,11 +58,13 @@ public static partial class PostgreSqlSchema
             -- Assigned by outbox_assign_sequence at commit, not at insert, so sequence order is commit order (see below).
             CREATE SEQUENCE IF NOT EXISTS {{s}}.outbox_sequence;
 
+            -- Message IDs are text, not uuid: an ID is an opaque string of at most 128 characters on the wire. The saga "id" stays a uuid:
+            -- it names an instance and never travels.
             -- One row per staged message. "sequence" orders rows within a shard and is NULL until the staging transaction commits.
             -- Rows stay after sending (status 1) until retention removes them.
             CREATE TABLE IF NOT EXISTS {{s}}.outbox (
                 sequence         bigint      NULL,
-                message_id       uuid        NOT NULL,
+                message_id       text        NOT NULL,
                 tenant           text        NOT NULL DEFAULT '',
                 message_type     text        NOT NULL,
                 contract_version integer     NOT NULL,
@@ -118,7 +120,7 @@ public static partial class PostgreSqlSchema
             CREATE TABLE IF NOT EXISTS {{s}}.inbox (
                 tenant       text        NOT NULL DEFAULT '',
                 consumer     text        NOT NULL,
-                message_id   uuid        NOT NULL,
+                message_id   text        NOT NULL,
                 payload_hash bytea       NOT NULL,
                 handled_at   timestamptz NOT NULL,
                 PRIMARY KEY (tenant, consumer, message_id)
@@ -133,8 +135,8 @@ public static partial class PostgreSqlSchema
                 status               smallint    NOT NULL DEFAULT 0,
                 state_schema_version integer     NOT NULL DEFAULT 1,
                 state                bytea       NOT NULL,
-                recent_message_ids   uuid[]      NOT NULL DEFAULT '{}',
-                timeout_id           uuid        NULL,
+                recent_message_ids   text[]      NOT NULL DEFAULT '{}',
+                timeout_id           text        NULL,
                 timeout_generation   integer     NOT NULL DEFAULT 0,
                 completed_at         timestamptz NULL,
                 purge_after          timestamptz NULL,
@@ -224,7 +226,8 @@ public static partial class PostgreSqlSchema
 
                     if (found < CurrentVersion)
                     {
-                        // Version 1 was a development layout (sequence assigned at insert) that no release used. There is no upgrade script for it.
+                        // Versions 1 (sequence assigned at insert) and 2 (message IDs as uuid) were development layouts that no release used.
+                        // There is no upgrade script for them, and CREATE TABLE IF NOT EXISTS would silently keep the uuid columns.
                         throw new InvalidOperationException($"The database has message store schema version {found}, a pre-release layout that this package ({CurrentVersion}) cannot upgrade. Drop the '{schema}' schema and start again.");
                     }
                 }

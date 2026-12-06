@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Interop</RootNamespace>
+    <Description>Wire profiles for exchanging messages with systems that do not speak CloudEvents: a configurable plain-properties profile for Sinew messaging.</Description>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>

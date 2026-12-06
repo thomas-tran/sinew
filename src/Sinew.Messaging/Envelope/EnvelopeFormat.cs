@@ -25,6 +25,29 @@ public static class EnvelopeFormat
     /// </summary>
     public const int EncryptedVersion = 2;
 
+    /// <summary>
+    /// The longest message ID, correlation ID, causation ID, business key name or business key value, in UTF-16 code units
+    /// (<see cref="string.Length"/>). 128 is the limit of the narrowest column and broker field the library targets (the SQL Server
+    /// <c>message_id</c> column and the Service Bus <c>MessageId</c>). A longer value is refused at staging and never truncated, because
+    /// two long IDs that differ only at the end would collide.
+    /// </summary>
+    public const int MaxIdLength = 128;
+
+    /// <summary>
+    /// Checks an identifier by the rule every envelope ID follows: not empty, at most <see cref="MaxIdLength"/> characters, no control
+    /// characters. A wire profile uses it for IDs it reads from a foreign message, so those obey the same limit as IDs Sinew writes.
+    /// </summary>
+    /// <param name="subject">What the value is, as it should read in a sentence, for example <c>message ID</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="problem">The sentence, when the method returns <see langword="false"/>. It never contains the value.</param>
+    /// <returns><see langword="true"/> when the value is acceptable.</returns>
+    public static bool TryCheckId(string subject, string value, [NotNullWhen(false)] out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(value);
+        return IdRules.TryCheck(subject, value, out problem);
+    }
+
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
     // A hostile envelope must not cause deep recursion; a real header is one level deep plus the "headers" object.
@@ -47,15 +70,22 @@ public static class EnvelopeFormat
         {
             writer.WriteStartObject();
             writer.WriteString(Attributes.SpecVersion, "1.0");
-            writer.WriteString(Attributes.Id, header.Id.ToString("D", CultureInfo.InvariantCulture));
+            writer.WriteString(Attributes.Id, header.Id);
             writer.WriteString(Attributes.Source, header.Source);
             writer.WriteString(Attributes.Type, header.Contract.Name);
             writer.WriteString(Attributes.Time, FormatTime(header.Time));
             writer.WriteString(Attributes.DataSchema, header.Contract.DataSchema);
             writer.WriteString(Attributes.DataContentType, header.ContentType);
             WriteOptional(writer, Attributes.Subject, header.Subject);
-            WriteOptional(writer, Attributes.CorrelationId, header.CorrelationId?.ToString("D", CultureInfo.InvariantCulture));
-            WriteOptional(writer, Attributes.CausationId, header.CausationId?.ToString("D", CultureInfo.InvariantCulture));
+            WriteOptional(writer, Attributes.CorrelationId, header.CorrelationId);
+            WriteOptional(writer, Attributes.CausationId, header.CausationId);
+            if (header.BusinessKey is { } businessKey)
+            {
+                writer.WriteString(Attributes.BusinessKeyName, businessKey.Name);
+                writer.WriteString(Attributes.BusinessKeyValue, businessKey.Value);
+            }
+
+            WriteOptional(writer, Attributes.ClaimCheck, header.ClaimCheck);
             WriteOptional(writer, Attributes.Tenant, header.Tenant);
             WriteOptional(writer, Attributes.OrderingKey, header.OrderingKey);
             WriteOptional(writer, Attributes.ExpiresAt, header.ExpiresAt is { } expires ? FormatTime(expires) : null);
@@ -163,9 +193,9 @@ public static class EnvelopeFormat
             return false;
         }
 
-        if (!Guid.TryParseExact(attributes[Attributes.Id], "D", out var id))
+        var id = attributes[Attributes.Id];
+        if (!IdRules.TryCheck("envelope attribute 'id'", id, out error))
         {
-            error = "The envelope attribute 'id' is not a UUID.";
             return false;
         }
 
@@ -183,8 +213,9 @@ public static class EnvelopeFormat
             return false;
         }
 
-        if (!TryGetGuid(attributes, Attributes.CorrelationId, out var correlation, out error)
-            || !TryGetGuid(attributes, Attributes.CausationId, out var causation, out error))
+        if (!TryGetId(attributes, Attributes.CorrelationId, out var correlation, out error)
+            || !TryGetId(attributes, Attributes.CausationId, out var causation, out error)
+            || !TryGetBusinessKey(attributes, out var businessKey, out error))
         {
             return false;
         }
@@ -211,6 +242,8 @@ public static class EnvelopeFormat
             Subject = Optional(attributes, Attributes.Subject),
             CorrelationId = correlation,
             CausationId = causation,
+            BusinessKey = businessKey,
+            ClaimCheck = Optional(attributes, Attributes.ClaimCheck),
             Tenant = Optional(attributes, Attributes.Tenant),
             OrderingKey = Optional(attributes, Attributes.OrderingKey),
             ExpiresAt = expiresAt,
@@ -296,7 +329,7 @@ public static class EnvelopeFormat
         return true;
     }
 
-    private static bool TryGetGuid(IReadOnlyDictionary<string, string> attributes, string name, out Guid? value, [NotNullWhen(false)] out string? error)
+    private static bool TryGetId(IReadOnlyDictionary<string, string> attributes, string name, out string? value, [NotNullWhen(false)] out string? error)
     {
         value = null;
         error = null;
@@ -305,13 +338,40 @@ public static class EnvelopeFormat
             return true;
         }
 
-        if (!Guid.TryParseExact(text, "D", out var parsed))
+        if (!IdRules.TryCheck("envelope attribute '" + name + "'", text, out error))
         {
-            error = "The envelope attribute '" + name + "' is not a UUID.";
             return false;
         }
 
-        value = parsed;
+        value = text;
+        return true;
+    }
+
+    // The name and the value travel together: a half-described key could only be guessed at.
+    private static bool TryGetBusinessKey(IReadOnlyDictionary<string, string> attributes, out BusinessKey? key, [NotNullWhen(false)] out string? error)
+    {
+        key = null;
+        error = null;
+        var hasName = attributes.TryGetValue(Attributes.BusinessKeyName, out var name);
+        var hasValue = attributes.TryGetValue(Attributes.BusinessKeyValue, out var value);
+        if (!hasName && !hasValue)
+        {
+            return true;
+        }
+
+        if (!hasName || !hasValue)
+        {
+            error = "The envelope declares a business key but lacks the attribute '" + (hasName ? Attributes.BusinessKeyValue : Attributes.BusinessKeyName) + "'.";
+            return false;
+        }
+
+        if (!IdRules.TryCheck("envelope attribute '" + Attributes.BusinessKeyName + "'", name!, out error)
+            || !IdRules.TryCheck("envelope attribute '" + Attributes.BusinessKeyValue + "'", value!, out error))
+        {
+            return false;
+        }
+
+        key = new BusinessKey(name!, value!);
         return true;
     }
 
@@ -339,6 +399,9 @@ public static class EnvelopeFormat
         public const string Subject = "subject";
         public const string CorrelationId = "correlationid";
         public const string CausationId = "causationid";
+        public const string BusinessKeyName = "businesskeyname";
+        public const string BusinessKeyValue = "businesskey";
+        public const string ClaimCheck = "claimcheck";
         public const string Tenant = "tenant";
         public const string OrderingKey = "orderingkey";
         public const string ExpiresAt = "expiresat";

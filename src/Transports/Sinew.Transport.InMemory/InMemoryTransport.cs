@@ -138,6 +138,15 @@ public sealed class InMemoryTransport : ITransport
 
         public DateTimeOffset EnqueuedAt { get; } = enqueuedAt;
 
+        // The broker's native properties, kept so a wire profile that writes them can be tested without a real broker.
+        public string? NativeMessageId { get; init; }
+
+        public string? NativeCorrelationId { get; init; }
+
+        public string? NativeSubject { get; init; }
+
+        public string? NativeContentType { get; init; }
+
         public int Deliveries { get; set; }
 
         public DateTimeOffset VisibleAt { get; set; }
@@ -271,6 +280,10 @@ public sealed class InMemoryTransport : ITransport
                     now)
                 {
                     VisibleAt = now,
+                    NativeMessageId = envelope.MessageId,
+                    NativeCorrelationId = envelope.CorrelationId,
+                    NativeSubject = envelope.Subject,
+                    NativeContentType = envelope.ContentType,
                 };
                 entries.Add(entry);
             }
@@ -444,6 +457,10 @@ public sealed class InMemoryTransport : ITransport
                     Payload = entry.Payload,
                     DeliveryCount = entry.Deliveries,
                     EnqueuedAt = entry.EnqueuedAt,
+                    NativeMessageId = entry.NativeMessageId,
+                    NativeCorrelationId = entry.NativeCorrelationId,
+                    NativeSubject = entry.NativeSubject,
+                    NativeContentType = entry.NativeContentType,
                     Received = this,
                 };
 

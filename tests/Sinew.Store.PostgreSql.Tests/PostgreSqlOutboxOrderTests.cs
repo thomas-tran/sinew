@@ -62,7 +62,7 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
         const int Stagers = 8;
         const int TransactionsPerStager = 40;
         using var guard = new CancellationTokenSource(Guard);
-        var expected = new HashSet<Guid>();
+        var expected = new HashSet<string>();
         var expectedLock = new Lock();
 
         var stagers = Enumerable.Range(0, Stagers).Select(n => Task.Run(async () =>
@@ -70,7 +70,7 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
             for (var i = 0; i < TransactionsPerStager; i++)
             {
                 await using var tx = await _store.BeginTransactionAsync(guard.Token);
-                var ids = new List<Guid>();
+                var ids = new List<string>();
                 for (var m = 0; m < 1 + (i % 3); m++)
                 {
                     var message = Message(shard: (n + m) % 2);
@@ -88,7 +88,7 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
 
         var lastSequence = new long[2];
         var violations = new List<string>();
-        var claimed = new HashSet<Guid>();
+        var claimed = new HashSet<string>();
         var staging = Task.WhenAll(stagers);
         while (true)
         {
@@ -185,7 +185,7 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
 
     private OutboxMessage Message(int shard) => new()
     {
-        MessageId = Guid.CreateVersion7(_time.GetUtcNow()),
+        MessageId = Guid.CreateVersion7(_time.GetUtcNow()).ToString("D"),
         MessageType = "orders.order-placed",
         ContractVersion = 1,
         Destination = "orders",

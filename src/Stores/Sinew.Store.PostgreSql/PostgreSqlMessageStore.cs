@@ -97,13 +97,13 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
                 // session_replication_role = replica), and sending such a row would break ordering, so stop loudly.
                 if (reader.IsDBNull(12))
                 {
-                    throw new InvalidOperationException($"Outbox row {reader.GetGuid(0)} has no sequence. The outbox_assign_sequence trigger on the outbox table must be enabled in every session that stages messages; re-enable it and assign sequences to the rows that lack one.");
+                    throw new InvalidOperationException($"Outbox row {reader.GetString(0)} has no sequence. The outbox_assign_sequence trigger on the outbox table must be enabled in every session that stages messages; re-enable it and assign sequences to the rows that lack one.");
                 }
 
                 rows.Add(new ClaimedOutboxMessage(
                     new OutboxMessage
                     {
-                        MessageId = reader.GetGuid(0),
+                        MessageId = reader.GetString(0),
                         Tenant = reader.GetString(1) is { Length: > 0 } tenant ? tenant : null,
                         MessageType = reader.GetString(2),
                         ContractVersion = reader.GetInt32(3),
@@ -127,7 +127,7 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         if (messageIds.Count == 0)
@@ -136,13 +136,13 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         }
 
         using var command = _dataSource.CreateCommand(_sql.MarkSent);
-        command.Parameters.AddWithValue("ids", ToArray(messageIds));
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "ids", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = ToArray(messageIds) });
         command.Parameters.AddWithValue("fence", fence);
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         if (messageIds.Count == 0)
@@ -151,7 +151,7 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         }
 
         using var command = _dataSource.CreateCommand(_sql.Release);
-        command.Parameters.AddWithValue("ids", ToArray(messageIds));
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "ids", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = ToArray(messageIds) });
         command.Parameters.AddWithValue("fence", fence);
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("failure", failure);
@@ -210,9 +210,9 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static Guid[] ToArray(IReadOnlyList<Guid> ids)
+    private static string[] ToArray(IReadOnlyList<string> ids)
     {
-        var array = new Guid[ids.Count];
+        var array = new string[ids.Count];
         for (var i = 0; i < array.Length; i++)
         {
             array[i] = ids[i];
@@ -252,6 +252,7 @@ internal sealed class Sql
         CancelStaged = $"DELETE FROM {schema}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
         RecordInbox = $"INSERT INTO {schema}.inbox (tenant, consumer, message_id, payload_hash, handled_at) VALUES (@tenant, @consumer, @message_id, @hash, @now) ON CONFLICT DO NOTHING";
         ReadInbox = $"SELECT payload_hash FROM {schema}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
+        ReplaceInboxHash = $"UPDATE {schema}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
             SELECT id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after
             FROM {schema}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id
@@ -315,6 +316,8 @@ internal sealed class Sql
     public string RecordInbox { get; }
 
     public string ReadInbox { get; }
+
+    public string ReplaceInboxHash { get; }
 
     public string LoadSaga { get; }
 
@@ -394,7 +397,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct)
+    public async ValueTask<bool> CancelStagedAsync(string messageId, string? tenant, CancellationToken ct)
     {
         using var command = Command(_sql.CancelStaged);
         command.Parameters.AddWithValue("message_id", messageId);
@@ -428,7 +431,24 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         read.Parameters.AddWithValue("consumer", entry.Consumer);
         read.Parameters.AddWithValue("message_id", entry.MessageId);
         var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        return stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+        if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash))
+        {
+            return InboxOutcome.Duplicate;
+        }
+
+        if (!entry.ReplaceOnConflict || stored is null)
+        {
+            return InboxOutcome.IdConflict;
+        }
+
+        // Same transaction as the handler: a failed handler rolls the new hash back, so the redelivery is judged against the old one.
+        using var replace = Command(_sql.ReplaceInboxHash);
+        replace.Parameters.AddWithValue("tenant", tenant);
+        replace.Parameters.AddWithValue("consumer", entry.Consumer);
+        replace.Parameters.AddWithValue("message_id", entry.MessageId);
+        replace.Parameters.AddWithValue("hash", entry.PayloadHash);
+        await replace.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        return InboxOutcome.Replaced;
     }
 
     /// <inheritdoc />
@@ -452,8 +472,8 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
                 Status = (SagaStatus)reader.GetInt16(2),
                 StateSchemaVersion = reader.GetInt32(3),
                 State = reader.GetFieldValue<byte[]>(4),
-                RecentMessageIds = reader.GetFieldValue<Guid[]>(5),
-                TimeoutId = reader.IsDBNull(6) ? null : reader.GetGuid(6),
+                RecentMessageIds = reader.GetFieldValue<string[]>(5),
+                TimeoutId = reader.IsDBNull(6) ? null : reader.GetString(6),
                 TimeoutGeneration = reader.GetInt32(7),
                 CompletedAt = reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
                 PurgeAfter = reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
@@ -674,7 +694,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
 
     private static void AddSagaValues(NpgsqlCommand command, SagaRecord record)
     {
-        var recent = new Guid[record.RecentMessageIds.Count];
+        var recent = new string[record.RecentMessageIds.Count];
         for (var i = 0; i < recent.Length; i++)
         {
             recent[i] = record.RecentMessageIds[i];
@@ -684,8 +704,8 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.Add(new NpgsqlParameter { ParameterName = "status", NpgsqlDbType = NpgsqlDbType.Smallint, Value = (short)record.Status });
         command.Parameters.AddWithValue("state_schema_version", record.StateSchemaVersion);
         command.Parameters.AddWithValue("state", record.State);
-        command.Parameters.Add(new NpgsqlParameter { ParameterName = "recent", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid, Value = recent });
-        command.Parameters.Add(Nullable("timeout_id", NpgsqlDbType.Uuid, record.TimeoutId));
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "recent", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = recent });
+        command.Parameters.Add(Nullable("timeout_id", NpgsqlDbType.Text, record.TimeoutId));
         command.Parameters.AddWithValue("timeout_generation", record.TimeoutGeneration);
         command.Parameters.Add(Nullable("completed_at", NpgsqlDbType.TimestampTz, record.CompletedAt));
         command.Parameters.Add(Nullable("purge_after", NpgsqlDbType.TimestampTz, record.PurgeAfter));

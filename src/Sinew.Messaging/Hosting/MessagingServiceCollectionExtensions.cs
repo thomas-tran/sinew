@@ -60,15 +60,18 @@ public static class MessagingServiceCollectionExtensions
             RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted: call UseKeyProvider(...). Without one it could not be sent or read");
         }
 
+        var wireProfiles = builder.BuildWireProfiles(contracts.Entries.Select(e => e.Destination));
         var relayOptions = builder.BuildRelayOptions();
+        relayOptions.WireProfiles = wireProfiles;
         var serviceName = builder.ServiceName;
 
-        var stagerOptions = new MessageStagerOptions { Shards = builder.Shards };
+        var stagerOptions = new MessageStagerOptions { Shards = builder.Shards, WireProfiles = wireProfiles };
         var recurringDefinitions = builder.BuildRecurring();
         var recurringOptions = builder.BuildRecurringOptions();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(contracts);
+        services.AddSingleton(wireProfiles);
         services.AddSingleton(sp =>
         {
             var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>() };

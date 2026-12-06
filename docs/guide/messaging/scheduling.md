@@ -110,7 +110,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 - Cancel after the relay claimed the row is a no-op ([above](#cancel)).
 - Nothing runs `SyncAsync`, the recurring loop or the relay for you. A hosted service belongs to the consumer host.
 - The page [Scheduling design](/design/scheduling) describes the full intended design; where it differs from this page, this page is what the code does. Differences: the entry point is `IMessageScheduler`, not `dispatcher.ScheduleAsync`; the recurring registration is `builder.Recurring(name, schedule, message, missed)`, not `o.Recurring<T>(cron, overlap, missed)`; a recurring row is advanced by a version compare-and-set, not a lease.
-- Schedule IDs are text. The store still keys outbox rows by GUID, so an ID that is not a GUID cancels nothing until message IDs become strings.
+- Schedule IDs are text, and so are message IDs. An ID that matches no row cancels nothing.
 
 ## Related
 

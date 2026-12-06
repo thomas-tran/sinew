@@ -16,9 +16,9 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
 
-    private static OutboxMessage Message(string key = "order-1", Guid? id = null) => new()
+    private static OutboxMessage Message(string key = "order-1", string? id = null) => new()
     {
-        MessageId = id ?? Guid.CreateVersion7(),
+        MessageId = id ?? Guid.CreateVersion7().ToString("D"),
         MessageType = "orders.order-placed",
         ContractVersion = 1,
         Destination = "orders",
@@ -115,7 +115,7 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
     public async Task Messages_of_one_unit_of_work_are_sent_in_staging_order_although_EF_Core_inserts_in_key_order()
     {
         await using var env = await TestEnvironment.CreateAsync(database);
-        var ids = Enumerable.Range(0, 8).Select(_ => Guid.CreateVersion7()).OrderDescending().ToArray(); // staged in descending key order
+        var ids = Enumerable.Range(0, 8).Select(_ => Guid.CreateVersion7().ToString("D")).OrderByDescending(x => x, StringComparer.Ordinal).ToArray(); // staged in descending key order
         await using (var scope = env.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TestDb>();
@@ -178,7 +178,7 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
         var joined = env.Store.Join(scope.ServiceProvider.GetRequiredService<TestDb>());
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await joined.RecordInboxAsync(new InboxEntry(null, "inventory", Guid.NewGuid(), [1]), TestEnvironment.Ct));
+            await joined.RecordInboxAsync(new InboxEntry(null, "inventory", Guid.NewGuid().ToString("D"), [1]), TestEnvironment.Ct));
 
         Assert.Contains("transaction", failure.Message, StringComparison.Ordinal);
     }

@@ -100,7 +100,7 @@ public sealed class PostgreSqlEncryptionTests(PostgresFixture postgres)
         };
     }
 
-    private static async Task<Guid> StageAsync(Shop shop, SecretNote note)
+    private static async Task<string> StageAsync(Shop shop, SecretNote note)
     {
         await using var transaction = await shop.Store.BeginTransactionAsync(Ct);
         var id = await shop.Stager.StageAsync(transaction, note, new StageOptions { Tenant = "seller-42" }, Ct);

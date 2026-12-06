@@ -172,7 +172,7 @@ public class OutboxRelayTests
         Assert.Equal(3, sink.Ids.Count);
         Assert.Equal(new[] { keyA1, keyB, keyA2 }.Order(), sink.Ids.Order());
         Assert.True(sink.Ids.ToList().IndexOf(keyA1) < sink.Ids.ToList().IndexOf(keyA2));
-        Assert.NotEqual(Guid.Empty, CollectingSink.IdOf(delivered));
+        Assert.NotEqual(string.Empty, CollectingSink.IdOf(delivered));
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class OutboxRelayTests
     {
         await using var shop = new ShopHarness();
         var sink = await shop.ListenAsync("orders");
-        var ids = new List<Guid>();
+        var ids = new List<string>();
         for (var i = 0; i < 60; i++)
         {
             ids.Add(await shop.StageAsync(Order()));
@@ -260,7 +260,7 @@ public class OutboxRelayTests
     {
         await using var shop = new ShopHarness(shards: 4);
         var sink = await shop.ListenAsync("orders");
-        var expected = new List<Guid>();
+        var expected = new List<string>();
         for (var i = 0; i < 40; i++)
         {
             expected.Add(await shop.StageAsync(Order(), new StageOptions { OrderingKey = "key-" + (i % 5) }));

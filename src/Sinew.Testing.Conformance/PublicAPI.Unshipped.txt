@@ -81,3 +81,8 @@ Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_
 Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_a_stale_version_or_unknown_name_is_refused() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_in_a_rolled_back_transaction_changes_nothing() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_concurrent_advances_of_one_version_let_exactly_one_win() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_cancel_uses_the_exact_string_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_string_message_ids_round_trip_exactly_and_are_case_sensitive() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S21_a_message_id_is_unique_within_its_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S22_an_entry_may_replace_the_stored_hash_of_a_reused_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S23_a_rolled_back_replacement_keeps_the_old_hash() -> System.Threading.Tasks.Task!

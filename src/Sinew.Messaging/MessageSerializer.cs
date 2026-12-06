@@ -29,14 +29,31 @@ public sealed class MessageSerializerOptions
 /// <summary>Per-message context applied when a message is staged.</summary>
 public sealed record StageOptions
 {
-    /// <summary>Uses this message ID instead of a new one. For callers that must record the ID before staging, such as a saga that stores its timeout message ID in the same write.</summary>
-    public Guid? MessageId { get; init; }
+    /// <summary>
+    /// Uses this message ID instead of a new UUIDv7. For callers that derive the ID from the business (so a broker can detect a duplicate send)
+    /// and for callers that must record the ID before staging, such as a saga that stores its timeout message ID in the same write. 1 to
+    /// <see cref="EnvelopeFormat.MaxIdLength"/> characters without control characters; a longer value is refused, never truncated.
+    /// </summary>
+    public string? MessageId { get; init; }
 
-    /// <summary>The business flow. Defaults to the new message's own ID (a new flow).</summary>
-    public Guid? CorrelationId { get; init; }
+    /// <summary>The business flow, an opaque string with the limits of <see cref="MessageId"/>. Defaults to the new message's own ID (a new flow).</summary>
+    public string? CorrelationId { get; init; }
 
-    /// <summary>The ID of the message or request that caused this one.</summary>
-    public Guid? CausationId { get; init; }
+    /// <summary>The ID of the message or request that caused this one. An opaque string with the limits of <see cref="MessageId"/>.</summary>
+    public string? CausationId { get; init; }
+
+    /// <summary>
+    /// The business key. Overrides the key the message type declares with <see cref="BusinessKeyAttribute"/>, which in turn overrides the key
+    /// inherited from a handled message.
+    /// </summary>
+    public BusinessKey? BusinessKey { get; init; }
+
+    /// <summary>A pointer to a body stored outside the broker. Sinew carries it and never resolves it; see <see cref="EnvelopeHeader.ClaimCheck"/>.</summary>
+    public string? ClaimCheck { get; init; }
+
+    // The key a handler's message inherits from the message being handled. Separate from BusinessKey so that a key the staged message
+    // declares for itself wins over the inherited one, while an explicit option wins over both.
+    internal BusinessKey? InheritedBusinessKey { get; init; }
 
     /// <summary>The tenant, copied from the caller context.</summary>
     public string? Tenant { get; init; }
@@ -184,9 +201,18 @@ public sealed class MessageSerializer
                 $"{type.FullName} has no registered contract, so it cannot be sent as a durable message. Register it with ContractRegistryBuilder.Add(wireName, version, typeInfo, destination).");
         }
 
+        if (entry.InboundOnly)
+        {
+            throw new InvalidOperationException(
+                $"Contract '{entry.Key}' is registered inbound-only: this service receives it and does not own its name, so it cannot send it. Register a contract with a name this service owns to send the message.");
+        }
+
         var now = Truncate(_time.GetUtcNow());
         var due = options?.DeliverAt is { } deliverAt ? Truncate(deliverAt) : now;
-        var id = options?.MessageId ?? Guid.CreateVersion7(now);
+        CheckIdentity(options);
+        var id = options?.MessageId ?? Guid.CreateVersion7(now).ToString("D", CultureInfo.InvariantCulture);
+        var businessKey = options?.BusinessKey ?? entry.BusinessKeyOf(message) ?? options?.InheritedBusinessKey;
+        CheckBusinessKey(businessKey);
         var payload = entry.Encode(message);
 
         var header = new EnvelopeHeader
@@ -199,6 +225,8 @@ public sealed class MessageSerializer
             Subject = options?.Subject,
             CorrelationId = options?.CorrelationId ?? id,
             CausationId = options?.CausationId,
+            BusinessKey = businessKey,
+            ClaimCheck = options?.ClaimCheck,
             Tenant = options?.Tenant,
             OrderingKey = options?.OrderingKey ?? entry.OrderingKeyOf(message),
             ExpiresAt = options?.ExpiresIn is { } expiresIn ? Truncate(due + expiresIn) : null,
@@ -207,6 +235,31 @@ public sealed class MessageSerializer
         };
 
         return (entry, header, payload, due);
+    }
+
+    // Staging is where a bad identifier is cheapest to refuse: nothing is stored yet, and the caller still holds the value.
+    private static void CheckIdentity(StageOptions? options)
+    {
+        CheckId("message ID", options?.MessageId, nameof(StageOptions.MessageId));
+        CheckId("correlation ID", options?.CorrelationId, nameof(StageOptions.CorrelationId));
+        CheckId("causation ID", options?.CausationId, nameof(StageOptions.CausationId));
+    }
+
+    private static void CheckBusinessKey(BusinessKey? key)
+    {
+        if (key is { } present)
+        {
+            CheckId("business key name", present.Name, nameof(StageOptions.BusinessKey));
+            CheckId("business key value", present.Value, nameof(StageOptions.BusinessKey));
+        }
+    }
+
+    private static void CheckId(string subject, string? value, string parameter)
+    {
+        if (value is not null && !IdRules.TryCheck(subject, value, out var error))
+        {
+            throw new ArgumentException(error, parameter);
+        }
     }
 
     private async ValueTask<(EnvelopeHeader Header, byte[] Payload)> EncryptAsync(ContractEntry entry, EnvelopeHeader header, byte[] plaintext, CancellationToken ct)
@@ -230,7 +283,7 @@ public sealed class MessageSerializer
     }
 
     // The canonical text form of the id. The encryption layer binds the id as text, so it does not depend on the id being a Guid.
-    private static string IdText(EnvelopeHeader header) => header.Id.ToString("D", CultureInfo.InvariantCulture);
+    private static string IdText(EnvelopeHeader header) => header.Id;
 
     /// <summary>
     /// Checks and decodes a received payload that is not encrypted. It cannot call the asynchronous key provider, so an

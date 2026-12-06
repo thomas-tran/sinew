@@ -53,7 +53,7 @@ From the interop brief (SG-01 to SG-16); verdicts and reasoning in [interop-adop
 
 | # | Work item | Brief IDs | Depends on |
 |---|---|---|---|
-| 1.6 | String message ID and correlation ID, business key, wire profile abstraction, `Sinew.Interop` plain-properties profile, contract key from properties, body rules | SG-01 to SG-05 | 0.1 (done), the current envelope and store streams |
+| 1.6 | String message ID and correlation ID, business key, wire profile abstraction, `Sinew.Interop` plain-properties profile, contract key from properties, body rules. **Built on `wt/interop-1-6`, not merged** ([ADR M8](../adr/M8-string-identity-and-wire-profiles.md), [stages](stages.md#string-identity-and-wire-profiles-roadmap-1-6)); open: recordings from the adopter, a blob store, and verification against Service Bus | SG-01 to SG-05 | 0.1 (done), the current envelope and store streams |
 | 1.7 | Consumer lifecycle: store-less mode, `OnSucceeded` and `OnFailed`, pluggable failure policy, settlement reason, description and properties | SG-08 to SG-11 | 0.2, 0.3 |
 | 1.8 | Service Bus existing-topology mode, Azure Functions trigger adapter | SG-06, SG-07 | 1.6, 1.7 |
 | 1.9 | Direct publish, messaging telemetry tags, Entra app-only caller option | SG-12 to SG-14 | 0.7, 1.6 |

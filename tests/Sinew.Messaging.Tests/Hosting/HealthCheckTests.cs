@@ -171,9 +171,9 @@ public class HealthCheckTests
 
         public ValueTask<System.Collections.Generic.IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
 
-        public ValueTask<int> MarkSentAsync(System.Collections.Generic.IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct) => inner.MarkSentAsync(messageIds, fence, ct);
+        public ValueTask<int> MarkSentAsync(System.Collections.Generic.IReadOnlyList<string> messageIds, long fence, CancellationToken ct) => inner.MarkSentAsync(messageIds, fence, ct);
 
-        public ValueTask<int> ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct) =>
+        public ValueTask<int> ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
             inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
         public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);

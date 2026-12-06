@@ -33,6 +33,7 @@ internal abstract partial class StoreDialect
             """;
         CancelStaged = $"DELETE FROM {S}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
         ReadInbox = $"SELECT payload_hash FROM {S}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
+        ReplaceInboxHash = $"UPDATE {S}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
             SELECT id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after
             FROM {S}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id
@@ -63,6 +64,8 @@ internal abstract partial class StoreDialect
     public string CancelStaged { get; }
 
     public string ReadInbox { get; }
+
+    public string ReplaceInboxHash { get; }
 
     public string LoadSaga { get; }
 
@@ -158,13 +161,13 @@ internal abstract partial class StoreDialect
             // Sending such a row would break ordering, so stop loudly.
             if (reader.IsDBNull(12))
             {
-                throw new InvalidOperationException($"Outbox row {MessageIds.ToGuid(reader.GetString(0))} has no sequence. On PostgreSQL the outbox_assign_sequence trigger must be enabled in every session that stages messages. On SQL Server every transaction that stages messages must commit through EF Core, or through a store transaction, on a DbContext configured with UseSinewMessaging(). Fix the cause, then assign sequences to the rows that lack one (see the EF Core store guide).");
+                throw new InvalidOperationException($"Outbox row {reader.GetString(0)} has no sequence. On PostgreSQL the outbox_assign_sequence trigger must be enabled in every session that stages messages. On SQL Server every transaction that stages messages must commit through EF Core, or through a store transaction, on a DbContext configured with UseSinewMessaging(). Fix the cause, then assign sequences to the rows that lack one (see the EF Core store guide).");
             }
 
             rows.Add(new ClaimedOutboxMessage(
                 new OutboxMessage
                 {
-                    MessageId = MessageIds.ToGuid(reader.GetString(0)),
+                    MessageId = reader.GetString(0),
                     Tenant = reader.GetString(1) is { Length: > 0 } tenant ? tenant : null,
                     MessageType = reader.GetString(2),
                     ContractVersion = reader.GetInt32(3),

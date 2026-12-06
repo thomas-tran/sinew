@@ -53,7 +53,7 @@ internal sealed class MarkCrashStore(IMessageStore inner) : IMessageStore
 
     public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => inner.ClaimOutboxAsync(claim, ct);
 
-    public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         if (CrashOnNextMark)
         {
@@ -64,7 +64,7 @@ internal sealed class MarkCrashStore(IMessageStore inner) : IMessageStore
         return inner.MarkSentAsync(messageIds, fence, ct);
     }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct) =>
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
         inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);
@@ -93,9 +93,9 @@ internal sealed class CountingSink(IMessageSink inner) : IMessageSink
 /// <summary>Records the IDs of delivered messages.</summary>
 internal sealed class IdSink : IMessageSink
 {
-    private readonly ConcurrentQueue<Guid> _ids = new();
+    private readonly ConcurrentQueue<string> _ids = new();
 
-    public IReadOnlyList<Guid> Ids => _ids.ToArray();
+    public IReadOnlyList<string> Ids => _ids.ToArray();
 
     public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
     {
@@ -197,7 +197,7 @@ public sealed class PostgreSqlStoreTests(PostgresFixture postgres) : IAsyncLifet
         var ct = TestContext.Current.CancellationToken;
         var store = CreateStore();
         await StageAsync(store, 200);
-        var claimed = new ConcurrentBag<Guid>();
+        var claimed = new ConcurrentBag<string>();
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(worker => Task.Run(async () =>
         {
@@ -387,9 +387,9 @@ public sealed class PostgreSqlStoreTests(PostgresFixture postgres) : IAsyncLifet
         return new OutboxRelay(store, transport, _time, options);
     }
 
-    private async Task<List<Guid>> StageAsync(IMessageStore store, int count)
+    private async Task<List<string>> StageAsync(IMessageStore store, int count)
     {
-        var ids = new List<Guid>();
+        var ids = new List<string>();
         await using var tx = await store.BeginTransactionAsync(CancellationToken.None);
         for (var i = 0; i < count; i++)
         {

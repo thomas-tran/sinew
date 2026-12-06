@@ -72,7 +72,7 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var inbox = await StartAsync(_ => SettlementDecision.Complete);
-        var header = FullHeader(Guid.CreateVersion7());
+        var header = FullHeader(NewId());
         var payload = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
 
         await inbox.Sender.SendBatchAsync(new[] { Outgoing(header, payload) }, guard.Token);
@@ -91,11 +91,11 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var inbox = await StartAsync(_ => SettlementDecision.Complete);
-        var ids = Enumerable.Range(0, 50).Select(_ => Guid.CreateVersion7()).ToArray();
+        var ids = Enumerable.Range(0, 50).Select(_ => NewId()).ToArray();
 
         await inbox.Sender.SendBatchAsync(ids.Select(id => Outgoing(FullHeader(id), [1, 2, 3])).ToArray(), guard.Token);
 
-        var received = new List<Guid>();
+        var received = new List<string>();
         for (var i = 0; i < ids.Length; i++)
         {
             received.Add(IdOf(await inbox.NextAsync(guard.Token)));
@@ -117,7 +117,7 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         var payload = new byte[size];
         Random.Shared.NextBytes(payload);
 
-        await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(Guid.CreateVersion7()), payload) }, guard.Token);
+        await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(NewId()), payload) }, guard.Token);
         var received = await inbox.NextAsync(guard.Token);
 
         Assert.Equal(payload, received.Payload.ToArray());
@@ -130,8 +130,8 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var inbox = await StartAsync(_ => SettlementDecision.Complete);
-        var first = Guid.CreateVersion7();
-        var sentinel = Guid.CreateVersion7();
+        var first = NewId();
+        var sentinel = NewId();
 
         await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(first), [1]), Outgoing(FullHeader(sentinel), [2]) }, guard.Token);
         await inbox.NextAsync(guard.Token);
@@ -149,8 +149,8 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var retry = RetryDelay;
-        var first = Guid.CreateVersion7();
-        var sentinel = Guid.CreateVersion7();
+        var first = NewId();
+        var sentinel = NewId();
         var inbox = await StartAsync(env => IdOf(env) == first && env.DeliveryCount == 1
             ? SettlementDecision.RetryLater(retry)
             : SettlementDecision.Complete);
@@ -174,8 +174,8 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     public async Task CK_T04_reject_is_not_redelivered()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var rejected = Guid.CreateVersion7();
-        var sentinel = Guid.CreateVersion7();
+        var rejected = NewId();
+        var sentinel = NewId();
         var inbox = await StartAsync(env => IdOf(env) == rejected ? SettlementDecision.Reject("UnknownContract") : SettlementDecision.Complete);
 
         await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(rejected), [1]), Outgoing(FullHeader(sentinel), [2]) }, guard.Token);
@@ -193,8 +193,8 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var inbox = await StartAsync(_ => SettlementDecision.Deferred);
-        var first = Guid.CreateVersion7();
-        var sentinel = Guid.CreateVersion7();
+        var first = NewId();
+        var sentinel = NewId();
 
         await inbox.Sender.SendBatchAsync(new[] { Outgoing(FullHeader(first), [1]), Outgoing(FullHeader(sentinel), [2]) }, guard.Token);
         var held = await inbox.NextAsync(guard.Token);
@@ -214,7 +214,7 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     public async Task CK_T05_failure_before_settlement_redelivers_with_a_higher_delivery_count()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var id = Guid.CreateVersion7();
+        var id = NewId();
         var inbox = await StartAsync(env => env.DeliveryCount == 1
             ? throw new InvalidOperationException("consumer crashed before settling")
             : SettlementDecision.Complete);
@@ -241,10 +241,12 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         return inbox;
     }
 
-    private static Guid IdOf(IncomingEnvelope envelope) =>
-        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : Guid.Empty;
+    private static string NewId() => Guid.CreateVersion7().ToString("D");
 
-    private static EnvelopeHeader FullHeader(Guid id) => new()
+    private static string IdOf(IncomingEnvelope envelope) =>
+        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : string.Empty;
+
+    private static EnvelopeHeader FullHeader(string id) => new()
     {
         Id = id,
         Source = "/services/orders",
@@ -252,8 +254,8 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         Time = new DateTimeOffset(2026, 12, 5, 10, 15, 30, 123, TimeSpan.Zero),
         ContentType = "application/octet-stream",
         Subject = "orders.au",
-        CorrelationId = Guid.CreateVersion7(),
-        CausationId = Guid.CreateVersion7(),
+        CorrelationId = NewId(),
+        CausationId = NewId(),
         Tenant = "seller-42",
         OrderingKey = "order-1",
         ExpiresAt = new DateTimeOffset(2026, 12, 5, 10, 20, 30, TimeSpan.Zero),

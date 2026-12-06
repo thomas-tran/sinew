@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
@@ -22,6 +23,8 @@ public sealed class SinewMessagingBuilder
     private readonly List<Action<IdempotencyOptions>> _idempotency = [];
     private readonly List<Action<RecurringOptions>> _recurringOptions = [];
     private int _shards = 1;
+    private IWireProfile? _defaultProfile;
+    private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -66,16 +69,17 @@ public sealed class SinewMessagingBuilder
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
     /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>.</param>
+    /// <param name="inboundOnly">The service only receives this contract, so its wire name may be written by another system (any case). See <see cref="ContractRegistryBuilder"/>.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">The type has no <see cref="MessageAttribute"/>, or the wire name and version or the type is already registered.</exception>
-    public SinewMessagingBuilder AddContract<T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
+    public SinewMessagingBuilder AddContract<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false)
         where T : notnull
     {
         // The type is statically known here, so reading its attribute needs no trimming annotation and runs once at startup.
         var attribute = typeof(T).GetCustomAttribute<MessageAttribute>(inherit: false)
             ?? throw new InvalidOperationException(
                 $"{typeof(T).FullName} has no [Message] attribute, so it has no wire name. Add [Message(\"service.message-name\", Version = 1)] to the type.");
-        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey, encrypt);
+        _contracts.Add(attribute.Name, attribute.Version, typeInfo, destination, orderingKey, encrypt, inboundOnly);
         return this;
     }
 
@@ -236,6 +240,59 @@ public sealed class SinewMessagingBuilder
         }
 
         return _host;
+    }
+
+    /// <summary>
+    /// Sets how envelopes map to the transport for every route that has no profile of its own: when sent by the relay, when checked at
+    /// staging, and when read by a consumer. Without it the profile is CloudEvents.
+    /// </summary>
+    /// <param name="profile">The profile.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">A default profile was already set.</exception>
+    public SinewMessagingBuilder UseWireProfile(IWireProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (_defaultProfile is not null)
+        {
+            throw new InvalidOperationException($"A default wire profile ('{_defaultProfile.Name}') was already set. A service has one default; give other routes their own with UseWireProfile(destination, profile).");
+        }
+
+        _defaultProfile = profile;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets how envelopes map to the transport for one route: the messages sent to the destination and the subscriptions that read it.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <param name="profile">The profile.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">The destination already has a profile.</exception>
+    public SinewMessagingBuilder UseWireProfile(string destination, IWireProfile profile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!_routeProfiles.TryAdd(destination, profile))
+        {
+            throw new InvalidOperationException($"Destination '{destination}' already has the wire profile '{_routeProfiles[destination].Name}'. A route has one profile.");
+        }
+
+        return this;
+    }
+
+    internal WireProfiles BuildWireProfiles(IEnumerable<string> knownDestinations)
+    {
+        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
+        foreach (var destination in _routeProfiles.Keys)
+        {
+            if (!known.Contains(destination))
+            {
+                throw new InvalidOperationException(
+                    $"A wire profile is set for destination '{destination}', but no registered contract uses it. Check the spelling, or register the contract first.");
+            }
+        }
+
+        return new WireProfiles(_defaultProfile, _routeProfiles);
     }
 
     internal IReadOnlyList<SubscriptionRegistration> Subscriptions => _subscriptions;

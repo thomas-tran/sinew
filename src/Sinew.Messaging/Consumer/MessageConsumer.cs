@@ -39,7 +39,8 @@ public static class DedupeStrategies
 {
     /// <summary>
     /// Records the message ID in the inbox in the handler's transaction, so the record and the handler's effects commit together.
-    /// A concurrent duplicate waits for the first attempt to finish. The default.
+    /// A concurrent duplicate waits for the first attempt to finish. A message whose ID was seen with a different payload is refused
+    /// as <see cref="RejectReason.IdConflict"/>; <see cref="InboxAcceptingChangedPayload"/> is the alternative. The default.
     /// </summary>
     public static IDedupeStrategy Inbox { get; } = new InboxDedupe();
 
@@ -49,14 +50,22 @@ public static class DedupeStrategies
     /// </summary>
     public static IDedupeStrategy HandlerIsIdempotent { get; } = new NoDedupe();
 
-    private sealed class InboxDedupe : IDedupeStrategy
+    /// <summary>
+    /// Like <see cref="Inbox"/>, except that a message whose ID was seen before with a different payload is accepted: the handler runs
+    /// again and the new payload replaces the stored one, so a redelivery of the new payload is then a duplicate. For a consumer whose
+    /// producer legitimately sends an updated message under the same business-derived ID. The handler must be able to apply an update
+    /// of a message it already handled. It gives up the protection against a producer that reuses an ID by mistake.
+    /// </summary>
+    public static IDedupeStrategy InboxAcceptingChangedPayload { get; } = new InboxDedupe(replaceOnConflict: true);
+
+    private sealed class InboxDedupe(bool replaceOnConflict = false) : IDedupeStrategy
     {
         public async ValueTask<DedupeDecision> BeginAsync(IStoreTransaction transaction, string consumer, EnvelopeHeader header, byte[] payloadHash, CancellationToken ct)
         {
-            var outcome = await transaction.RecordInboxAsync(new InboxEntry(header.Tenant, consumer, header.Id, payloadHash), ct).ConfigureAwait(false);
+            var outcome = await transaction.RecordInboxAsync(new InboxEntry(header.Tenant, consumer, header.Id, payloadHash, replaceOnConflict), ct).ConfigureAwait(false);
             return outcome switch
             {
-                InboxOutcome.Recorded => DedupeDecision.Proceed,
+                InboxOutcome.Recorded or InboxOutcome.Replaced => DedupeDecision.Proceed,
                 InboxOutcome.Duplicate => DedupeDecision.Duplicate,
                 _ => DedupeDecision.IdConflict,
             };
@@ -96,6 +105,9 @@ public sealed class MessageConsumerOptions
     /// <summary>How duplicates are detected. Defaults to <see cref="DedupeStrategies.Inbox"/>.</summary>
     public IDedupeStrategy Dedupe { get; set; } = DedupeStrategies.Inbox;
 
+    /// <summary>How a received message is mapped to an envelope and payload. Defaults to <see cref="CloudEventsWireProfile"/>.</summary>
+    public IWireProfile WireProfile { get; set; } = CloudEventsWireProfile.Instance;
+
     /// <summary>The delivery count at which a failing message is rejected as <see cref="RejectReason.RetriesExhausted"/>.</summary>
     public int MaxDeliveryAttempts { get; set; } = 5;
 
@@ -117,7 +129,7 @@ public sealed class ConsumeContext
         Transaction = transaction;
         Header = header;
         DeliveryCount = deliveryCount;
-        IdempotencyKey = consumer + ":" + header.Id.ToString("N");
+        IdempotencyKey = consumer + ":" + header.Id;
     }
 
     /// <summary>The transaction. Write business data through it so it commits with the dedupe record and staged messages.</summary>
@@ -129,6 +141,9 @@ public sealed class ConsumeContext
     /// <summary>How many times the broker delivered this message, starting at 1.</summary>
     public int DeliveryCount { get; }
 
+    /// <summary>The business key of the message being handled, or <see langword="null"/>. Messages this handler stages inherit it.</summary>
+    public BusinessKey? BusinessKey => Header.BusinessKey;
+
     /// <summary>A key that is the same on every delivery of this message to this consumer. Use it for external idempotency (an upsert key, a payment provider key).</summary>
     public string IdempotencyKey { get; }
 
@@ -138,13 +153,14 @@ public sealed class ConsumeContext
     /// <param name="options">Per-message context, or <see langword="null"/>.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The staged message ID.</returns>
-    public ValueTask<Guid> StageAsync<T>(T message, StageOptions? options = null, CancellationToken ct = default)
+    public ValueTask<string> StageAsync<T>(T message, StageOptions? options = null, CancellationToken ct = default)
         where T : notnull
     {
         var effective = (options ?? new StageOptions()) with
         {
             CausationId = options?.CausationId ?? Header.Id,
             CorrelationId = options?.CorrelationId ?? Header.CorrelationId,
+            InheritedBusinessKey = Header.BusinessKey,
             Tenant = options?.Tenant ?? Header.Tenant,
             OriginSubject = options?.OriginSubject ?? Header.OriginSubject,
         };
@@ -223,14 +239,16 @@ public sealed class MessageConsumer : IMessageSink
         ArgumentNullException.ThrowIfNull(envelope);
 
         var started = _time.GetTimestamp();
-        if (!CloudEventsHeaders.TryRead(envelope.Headers, out var header, out var error))
+        if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
         {
             return Refuse(RejectReason.InvalidEnvelope, error, started, null);
         }
 
+        var header = received.Header;
+
         // The span starts before any check that can refuse, so a refused message is visible in the trace too.
         using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount);
-        var decoded = await _serializer.DeserializeAsync(header, envelope.Payload, ct).ConfigureAwait(false);
+        var decoded = await _serializer.DeserializeAsync(header, received.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
         {
             return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason, started, activity);
