@@ -51,7 +51,7 @@ Added at the product owner's request on 2026-12-06. All three run on the consume
 |---|---|---|
 | 2.1 | **Batch processing**: `IBatchHandler<T>`, `[Batch]`, `[Dedupe]`; size and time triggers, poison isolation, one transaction for effects and dedupe records | First of the three: it is the smallest and exercises the consumer host. Copy Wolverine's size and trigger-time options only where the behaviour is sound |
 | 2.2 | **Partitioned sequential messaging**: ordering per key, parallelism across keys | Needs the 0.6 ordering fix, or the guarantee is false |
-| 2.3 | **Message-body encryption** for PCI-DSS, HIPAA and GDPR at-rest requirements above broker encryption: envelope-level AES-GCM, key-provider interface, key rotation | Sinew can supply the control. It cannot certify compliance; key custody and access policy stay with the operator. The Key Vault provider comes in the Azure tier. Tests cover tampering, wrong key, rotation and nonce reuse |
+| 2.3 | **Message-body encryption** for PCI-DSS, HIPAA and GDPR at-rest requirements above broker encryption: envelope-level AES-GCM, key-provider interface, key rotation | Sinew can supply the control. It cannot certify compliance; key custody and access policy stay with the operator. The Key Vault provider comes in the Azure tier. Tests cover tampering, wrong key, rotation and nonce reuse. **Built on `wt/encryption`, not yet merged or reviewed:** see [ADR M6](../adr/M6-message-encryption.md); the Key Vault provider, the `[Encrypted]` attribute and SNW0601 are not built |
 
 ## Tier 3: breadth and verification
 
