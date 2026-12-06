@@ -1,6 +1,6 @@
 # M9: Azure Key Vault key provider
 
-**Status:** Proposed (written 2026-12-06, not yet accepted by the product owner); implemented on the branch `wt/keyvault`. No independent cryptography review. Not run against a real Key Vault · **Roadmap:** Azure stack item 3, version 1.0 plan M4 rc.1 (Key Vault provider), interop requirement SG-15 · **Scope:** `src/Providers/Sinew.Messaging.KeyVault`, `tests/Sinew.Messaging.KeyVault.Tests`, the guide page [Key Vault key provider](/guide/security/key-vault)
+**Status:** Accepted by the product owner on 2026-12-07; implemented. No independent cryptography review. Not run against a real Key Vault · **Roadmap:** Azure stack item 3, version 1.0 plan M4 rc.1 (Key Vault provider), interop requirement SG-15 · **Scope:** `src/Providers/Sinew.Messaging.KeyVault`, `tests/Sinew.Messaging.KeyVault.Tests`, the guide page [Key Vault key provider](/guide/security/key-vault)
 
 ## Context
 
