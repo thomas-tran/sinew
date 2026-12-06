@@ -1044,3 +1044,4 @@ static Sinew.Messaging.ReceivedWire.operator !=(Sinew.Messaging.ReceivedWire? le
 static Sinew.Messaging.ReceivedWire.operator ==(Sinew.Messaging.ReceivedWire? left, Sinew.Messaging.ReceivedWire? right) -> bool
 static Sinew.Messaging.WireOutput.operator !=(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
 static Sinew.Messaging.WireOutput.operator ==(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
+static Sinew.Messaging.EnvelopeFormat.TryCheckId(string! subject, string! value, out string? problem) -> bool

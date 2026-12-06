@@ -33,6 +33,21 @@ public static class EnvelopeFormat
     /// </summary>
     public const int MaxIdLength = 128;
 
+    /// <summary>
+    /// Checks an identifier by the rule every envelope ID follows: not empty, at most <see cref="MaxIdLength"/> characters, no control
+    /// characters. A wire profile uses it for IDs it reads from a foreign message, so those obey the same limit as IDs Sinew writes.
+    /// </summary>
+    /// <param name="subject">What the value is, as it should read in a sentence, for example <c>message ID</c>.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="problem">The sentence, when the method returns <see langword="false"/>. It never contains the value.</param>
+    /// <returns><see langword="true"/> when the value is acceptable.</returns>
+    public static bool TryCheckId(string subject, string value, [NotNullWhen(false)] out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(value);
+        return IdRules.TryCheck(subject, value, out problem);
+    }
+
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
     // A hostile envelope must not cause deep recursion; a real header is one level deep plus the "headers" object.
