@@ -1,0 +1,162 @@
+#nullable enable
+Sinew.Messaging.CloudEventsHeaders
+static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
+static Sinew.Messaging.CloudEventsHeaders.Write(Sinew.Messaging.EnvelopeHeader! header) -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.ContractEntry
+Sinew.Messaging.ContractEntry.ClrType.get -> System.Type!
+Sinew.Messaging.ContractEntry.ContentType.get -> string!
+Sinew.Messaging.ContractEntry.Destination.get -> string!
+Sinew.Messaging.ContractEntry.Key.get -> Sinew.Messaging.ContractKey
+Sinew.Messaging.ContractKey
+Sinew.Messaging.ContractKey.ContractKey() -> void
+Sinew.Messaging.ContractKey.ContractKey(string! Name, int Version) -> void
+Sinew.Messaging.ContractKey.DataSchema.get -> string!
+Sinew.Messaging.ContractKey.Deconstruct(out string! Name, out int Version) -> void
+Sinew.Messaging.ContractKey.Equals(Sinew.Messaging.ContractKey other) -> bool
+~override Sinew.Messaging.ContractKey.Equals(object obj) -> bool
+override Sinew.Messaging.ContractKey.GetHashCode() -> int
+Sinew.Messaging.ContractKey.Name.get -> string!
+Sinew.Messaging.ContractKey.Name.init -> void
+override Sinew.Messaging.ContractKey.ToString() -> string!
+static Sinew.Messaging.ContractKey.TryParseDataSchema(string! dataSchema, string! name, out Sinew.Messaging.ContractKey key) -> bool
+Sinew.Messaging.ContractKey.Version.get -> int
+Sinew.Messaging.ContractKey.Version.init -> void
+static Sinew.Messaging.ContractKey.operator !=(Sinew.Messaging.ContractKey left, Sinew.Messaging.ContractKey right) -> bool
+static Sinew.Messaging.ContractKey.operator ==(Sinew.Messaging.ContractKey left, Sinew.Messaging.ContractKey right) -> bool
+Sinew.Messaging.ContractRegistry
+Sinew.Messaging.ContractRegistry.TryGetByType(System.Type! type, out Sinew.Messaging.ContractEntry? entry) -> bool
+Sinew.Messaging.ContractRegistry.TryResolve(Sinew.Messaging.ContractKey key, out Sinew.Messaging.ContractEntry? entry) -> bool
+Sinew.Messaging.ContractRegistryBuilder
+Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, Sinew.Messaging.IContractCodec<T>! codec, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.ContractRegistryBuilder!
+Sinew.Messaging.ContractRegistryBuilder.Add<T>(string! wireName, int version, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.ContractRegistryBuilder!
+Sinew.Messaging.ContractRegistryBuilder.Build() -> Sinew.Messaging.ContractRegistry!
+Sinew.Messaging.ContractRegistryBuilder.ContractRegistryBuilder() -> void
+Sinew.Messaging.DeserializeResult
+Sinew.Messaging.DeserializeResult.DeserializeResult() -> void
+Sinew.Messaging.DeserializeResult.Detail.get -> string?
+Sinew.Messaging.DeserializeResult.Equals(Sinew.Messaging.DeserializeResult other) -> bool
+~override Sinew.Messaging.DeserializeResult.Equals(object obj) -> bool
+override Sinew.Messaging.DeserializeResult.GetHashCode() -> int
+Sinew.Messaging.DeserializeResult.IsSuccess.get -> bool
+Sinew.Messaging.DeserializeResult.Message.get -> object?
+Sinew.Messaging.DeserializeResult.Reason.get -> string?
+~override Sinew.Messaging.DeserializeResult.ToString() -> string
+static Sinew.Messaging.DeserializeResult.operator !=(Sinew.Messaging.DeserializeResult left, Sinew.Messaging.DeserializeResult right) -> bool
+static Sinew.Messaging.DeserializeResult.operator ==(Sinew.Messaging.DeserializeResult left, Sinew.Messaging.DeserializeResult right) -> bool
+Sinew.Messaging.EnvelopeFormat
+static Sinew.Messaging.EnvelopeFormat.TryRead(System.ReadOnlySpan<byte> bytes, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
+const Sinew.Messaging.EnvelopeFormat.Version = 1 -> int
+static Sinew.Messaging.EnvelopeFormat.Write(Sinew.Messaging.EnvelopeHeader! header) -> byte[]!
+Sinew.Messaging.EnvelopeHeader
+Sinew.Messaging.EnvelopeHeader.<Clone>$() -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.EnvelopeHeader.CausationId.get -> System.Guid?
+Sinew.Messaging.EnvelopeHeader.CausationId.init -> void
+Sinew.Messaging.EnvelopeHeader.ContentType.get -> string!
+Sinew.Messaging.EnvelopeHeader.ContentType.init -> void
+Sinew.Messaging.EnvelopeHeader.Contract.get -> Sinew.Messaging.ContractKey
+Sinew.Messaging.EnvelopeHeader.Contract.init -> void
+Sinew.Messaging.EnvelopeHeader.CorrelationId.get -> System.Guid?
+Sinew.Messaging.EnvelopeHeader.CorrelationId.init -> void
+Sinew.Messaging.EnvelopeHeader.EnvelopeHeader() -> void
+Sinew.Messaging.EnvelopeHeader.Equals(Sinew.Messaging.EnvelopeHeader? other) -> bool
+override Sinew.Messaging.EnvelopeHeader.Equals(object? obj) -> bool
+Sinew.Messaging.EnvelopeHeader.ExpiresAt.get -> System.DateTimeOffset?
+Sinew.Messaging.EnvelopeHeader.ExpiresAt.init -> void
+override Sinew.Messaging.EnvelopeHeader.GetHashCode() -> int
+Sinew.Messaging.EnvelopeHeader.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.EnvelopeHeader.Headers.init -> void
+Sinew.Messaging.EnvelopeHeader.Id.get -> System.Guid
+Sinew.Messaging.EnvelopeHeader.Id.init -> void
+Sinew.Messaging.EnvelopeHeader.OrderingKey.get -> string?
+Sinew.Messaging.EnvelopeHeader.OrderingKey.init -> void
+Sinew.Messaging.EnvelopeHeader.OriginSubject.get -> string?
+Sinew.Messaging.EnvelopeHeader.OriginSubject.init -> void
+Sinew.Messaging.EnvelopeHeader.Source.get -> string!
+Sinew.Messaging.EnvelopeHeader.Source.init -> void
+Sinew.Messaging.EnvelopeHeader.Subject.get -> string?
+Sinew.Messaging.EnvelopeHeader.Subject.init -> void
+Sinew.Messaging.EnvelopeHeader.Tenant.get -> string?
+Sinew.Messaging.EnvelopeHeader.Tenant.init -> void
+Sinew.Messaging.EnvelopeHeader.Time.get -> System.DateTimeOffset
+Sinew.Messaging.EnvelopeHeader.Time.init -> void
+override Sinew.Messaging.EnvelopeHeader.ToString() -> string!
+static Sinew.Messaging.EnvelopeHeader.operator !=(Sinew.Messaging.EnvelopeHeader? left, Sinew.Messaging.EnvelopeHeader? right) -> bool
+static Sinew.Messaging.EnvelopeHeader.operator ==(Sinew.Messaging.EnvelopeHeader? left, Sinew.Messaging.EnvelopeHeader? right) -> bool
+Sinew.Messaging.IContractCodec<T>
+Sinew.Messaging.IContractCodec<T>.ContentType.get -> string!
+Sinew.Messaging.IContractCodec<T>.Decode(System.Buffers.ReadOnlySequence<byte> payload) -> T
+Sinew.Messaging.IContractCodec<T>.Encode(T message, System.Buffers.IBufferWriter<byte>! output) -> void
+Sinew.Messaging.JsonContractCodec<T>
+Sinew.Messaging.JsonContractCodec<T>.ContentType.get -> string!
+Sinew.Messaging.JsonContractCodec<T>.Decode(System.Buffers.ReadOnlySequence<byte> payload) -> T
+Sinew.Messaging.JsonContractCodec<T>.Encode(T message, System.Buffers.IBufferWriter<byte>! output) -> void
+Sinew.Messaging.JsonContractCodec<T>.JsonContractCodec(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo) -> void
+Sinew.Messaging.MessageSerializer
+Sinew.Messaging.MessageSerializer.Deserialize(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> Sinew.Messaging.DeserializeResult
+Sinew.Messaging.MessageSerializer.MessageSerializer(Sinew.Messaging.ContractRegistry! contracts, System.TimeProvider! time, Sinew.Messaging.MessageSerializerOptions? options = null) -> void
+Sinew.Messaging.MessageSerializer.Serialize<T>(T message, Sinew.Messaging.StageOptions? options = null) -> Sinew.Messaging.SerializedMessage!
+Sinew.Messaging.MessageSerializerOptions
+Sinew.Messaging.MessageSerializerOptions.MaxPayloadBytes.get -> int
+Sinew.Messaging.MessageSerializerOptions.MaxPayloadBytes.set -> void
+Sinew.Messaging.MessageSerializerOptions.MessageSerializerOptions() -> void
+Sinew.Messaging.MessageSerializerOptions.ServiceName.get -> string!
+Sinew.Messaging.MessageSerializerOptions.ServiceName.set -> void
+Sinew.Messaging.PayloadHash
+static Sinew.Messaging.PayloadHash.Compute(System.ReadOnlySpan<byte> payload) -> byte[]!
+const Sinew.Messaging.PayloadHash.Length = 16 -> int
+Sinew.Messaging.RejectReason
+const Sinew.Messaging.RejectReason.DecodeFailed = "DecodeFailed" -> string!
+const Sinew.Messaging.RejectReason.Expired = "Expired" -> string!
+const Sinew.Messaging.RejectReason.IdConflict = "IdConflict" -> string!
+const Sinew.Messaging.RejectReason.InvalidEnvelope = "InvalidEnvelope" -> string!
+const Sinew.Messaging.RejectReason.Oversize = "Oversize" -> string!
+const Sinew.Messaging.RejectReason.RetriesExhausted = "RetriesExhausted" -> string!
+const Sinew.Messaging.RejectReason.UnknownContract = "UnknownContract" -> string!
+const Sinew.Messaging.RejectReason.UnsupportedContentType = "UnsupportedContentType" -> string!
+Sinew.Messaging.SerializedMessage
+Sinew.Messaging.SerializedMessage.<Clone>$() -> Sinew.Messaging.SerializedMessage!
+Sinew.Messaging.SerializedMessage.Deconstruct(out Sinew.Messaging.EnvelopeHeader! Header, out byte[]! Payload, out byte[]! PayloadHash, out string! Destination, out System.DateTimeOffset DueAt) -> void
+Sinew.Messaging.SerializedMessage.Destination.get -> string!
+Sinew.Messaging.SerializedMessage.Destination.init -> void
+Sinew.Messaging.SerializedMessage.DueAt.get -> System.DateTimeOffset
+Sinew.Messaging.SerializedMessage.DueAt.init -> void
+Sinew.Messaging.SerializedMessage.Equals(Sinew.Messaging.SerializedMessage? other) -> bool
+override Sinew.Messaging.SerializedMessage.Equals(object? obj) -> bool
+override Sinew.Messaging.SerializedMessage.GetHashCode() -> int
+Sinew.Messaging.SerializedMessage.Header.get -> Sinew.Messaging.EnvelopeHeader!
+Sinew.Messaging.SerializedMessage.Header.init -> void
+Sinew.Messaging.SerializedMessage.Payload.get -> byte[]!
+Sinew.Messaging.SerializedMessage.Payload.init -> void
+Sinew.Messaging.SerializedMessage.PayloadHash.get -> byte[]!
+Sinew.Messaging.SerializedMessage.PayloadHash.init -> void
+Sinew.Messaging.SerializedMessage.SerializedMessage(Sinew.Messaging.EnvelopeHeader! Header, byte[]! Payload, byte[]! PayloadHash, string! Destination, System.DateTimeOffset DueAt) -> void
+override Sinew.Messaging.SerializedMessage.ToString() -> string!
+static Sinew.Messaging.SerializedMessage.operator !=(Sinew.Messaging.SerializedMessage? left, Sinew.Messaging.SerializedMessage? right) -> bool
+static Sinew.Messaging.SerializedMessage.operator ==(Sinew.Messaging.SerializedMessage? left, Sinew.Messaging.SerializedMessage? right) -> bool
+Sinew.Messaging.StageOptions
+Sinew.Messaging.StageOptions.<Clone>$() -> Sinew.Messaging.StageOptions!
+Sinew.Messaging.StageOptions.CausationId.get -> System.Guid?
+Sinew.Messaging.StageOptions.CausationId.init -> void
+Sinew.Messaging.StageOptions.CorrelationId.get -> System.Guid?
+Sinew.Messaging.StageOptions.CorrelationId.init -> void
+Sinew.Messaging.StageOptions.DeliverAt.get -> System.DateTimeOffset?
+Sinew.Messaging.StageOptions.DeliverAt.init -> void
+Sinew.Messaging.StageOptions.Equals(Sinew.Messaging.StageOptions? other) -> bool
+override Sinew.Messaging.StageOptions.Equals(object? obj) -> bool
+Sinew.Messaging.StageOptions.ExpiresIn.get -> System.TimeSpan?
+Sinew.Messaging.StageOptions.ExpiresIn.init -> void
+override Sinew.Messaging.StageOptions.GetHashCode() -> int
+Sinew.Messaging.StageOptions.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Sinew.Messaging.StageOptions.Headers.init -> void
+Sinew.Messaging.StageOptions.OrderingKey.get -> string?
+Sinew.Messaging.StageOptions.OrderingKey.init -> void
+Sinew.Messaging.StageOptions.OriginSubject.get -> string?
+Sinew.Messaging.StageOptions.OriginSubject.init -> void
+Sinew.Messaging.StageOptions.StageOptions() -> void
+Sinew.Messaging.StageOptions.Subject.get -> string?
+Sinew.Messaging.StageOptions.Subject.init -> void
+Sinew.Messaging.StageOptions.Tenant.get -> string?
+Sinew.Messaging.StageOptions.Tenant.init -> void
+override Sinew.Messaging.StageOptions.ToString() -> string!
+static Sinew.Messaging.StageOptions.operator !=(Sinew.Messaging.StageOptions? left, Sinew.Messaging.StageOptions? right) -> bool
+static Sinew.Messaging.StageOptions.operator ==(Sinew.Messaging.StageOptions? left, Sinew.Messaging.StageOptions? right) -> bool
