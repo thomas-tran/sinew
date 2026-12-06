@@ -12,6 +12,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _staged;
     private readonly Counter<long> _scheduled;
     private readonly Counter<long> _scheduleCancelled;
+    private readonly Counter<long> _recurringRuns;
     private readonly Counter<long> _relaySent;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _duplicates;
@@ -31,6 +32,7 @@ internal sealed class MessagingTelemetry
         _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _scheduled = meter.CreateCounter<long>("sinew.schedule.scheduled", "{message}", "Messages scheduled, per staging mode. Counted at staging, like sinew.outbox.publish.");
         _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");
+        _recurringRuns = meter.CreateCounter<long>("sinew.recurring.runs", "{run}", "Recurring occurrences handled, per outcome: run (on time), missed (late catch-up staged), skipped (late, not staged).");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
@@ -52,6 +54,9 @@ internal sealed class MessagingTelemetry
 
     public void ScheduleCancelled(string result) =>
         _scheduleCancelled.Add(1, new KeyValuePair<string, object?>("sinew.result", result));
+
+    public void RecurringRun(string name, string outcome) =>
+        _recurringRuns.Add(1, new KeyValuePair<string, object?>("sinew.recurring", name), new KeyValuePair<string, object?>("outcome", outcome));
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));

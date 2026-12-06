@@ -44,6 +44,8 @@ public static class MessagingServiceCollectionExtensions
         }
 
         var stagerOptions = new MessageStagerOptions { Shards = builder.Shards };
+        var recurringDefinitions = builder.BuildRecurring();
+        var recurringOptions = builder.BuildRecurringOptions();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(contracts);
@@ -58,6 +60,16 @@ public static class MessagingServiceCollectionExtensions
             sp.GetService<IMeterFactory>(),
             sp.GetService<ILogger<OutboxRelay>>()));
         services.AddScoped<StoreTransactionAccessor>();
+        // Transient: the scheduler keeps no state of its own, so each resolution is as good as another process's instance.
+        services.AddTransient(sp => new RecurringScheduler(
+            sp.GetRequiredService<IMessageStore>(),
+            sp.GetRequiredService<MessageStager>(),
+            sp.GetRequiredService<MessageSerializer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            recurringOptions,
+            recurringDefinitions,
+            sp.GetService<IMeterFactory>(),
+            sp.GetService<ILogger<RecurringScheduler>>()));
         services.AddScoped<ScopeTransactions>();
         services.AddScoped<IIntegrationEventPublisher, OutboxIntegrationEventPublisher>();
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
