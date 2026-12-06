@@ -59,6 +59,22 @@ public sealed class MessageAttribute : Attribute
     public int Version { get; set; } = 1;
 }
 
+/// <summary>
+/// Marks the property of a message that carries its business key: the identifier people use to follow a flow, such as an order
+/// number. Messaging copies the value into the envelope with the key name, and a handler that stages further messages passes it on.
+/// At most one property per message type. A <see langword="null"/> or empty value means the message has no key.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+public sealed class BusinessKeyAttribute : Attribute
+{
+    /// <summary>Creates the attribute.</summary>
+    /// <param name="name">What the value identifies, for example <c>OrderNumber</c>. Defaults to the property name.</param>
+    public BusinessKeyAttribute(string? name = null) => Name = name;
+
+    /// <summary>The key name, or <see langword="null"/> to use the property name.</summary>
+    public string? Name { get; }
+}
+
 /// <summary>How long the container keeps an instance of a handler.</summary>
 public enum HandlerLifetime
 {

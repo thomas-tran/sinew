@@ -27,11 +27,11 @@ internal sealed class OutboxMessageScheduler(
 
         // Tenant routes the message and scopes the cancel; the user identity is not copied, as for PublishAsync.
         var options = new StageOptions { Tenant = caller.Current.Tenant, DeliverAt = at };
-        var id = Guid.Empty;
+        var id = string.Empty;
         var staging = await scope.RunAsync(
             async transaction => id = await stager.StageAsync(transaction, message, options, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
         telemetry.Scheduled(staging);
-        return new ScheduledMessageId(id.ToString("D"));
+        return new ScheduledMessageId(id);
     }
 
     public async ValueTask<bool> CancelScheduledAsync(ScheduledMessageId id, CancellationToken ct = default)
@@ -40,8 +40,8 @@ internal sealed class OutboxMessageScheduler(
         var tenant = caller.Current.Tenant;
         var cancelled = false;
 
-        // The store still keys rows by GUID. Text that is not a GUID cannot name a staged row, so it is simply unknown.
-        if (Guid.TryParse(id.Value, out var messageId))
+        // A default ID has no text and names no row.
+        if (id.Value is { } messageId)
         {
             await scope.RunAsync(
                 async transaction => cancelled = await transaction.CancelStagedAsync(messageId, tenant, ct).ConfigureAwait(false), ct).ConfigureAwait(false);

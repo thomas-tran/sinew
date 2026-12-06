@@ -64,9 +64,9 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
             return new Process(services.BuildServiceProvider(validateScopes: true), dataSource);
         }
 
-        public async Task<List<Guid>> ListenAsync()
+        public async Task<List<string>> ListenAsync()
         {
-            var ids = new List<Guid>();
+            var ids = new List<string>();
             var receiver = await Broker.CreateReceiverAsync(
                 new SubscriptionDescriptor { Subscription = "test", Source = "orders", MaxInFlight = 1 }, new IdSink(ids), Ct);
             await receiver.StartAsync(Ct);
@@ -81,7 +81,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         }
     }
 
-    private sealed class IdSink(List<Guid> ids) : IMessageSink
+    private sealed class IdSink(List<string> ids) : IMessageSink
     {
         public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
         {
@@ -123,7 +123,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         Assert.Equal(0, early.Sent);
         Assert.Equal(1, due.Sent);
         Assert.Equal(0, again.Sent);
-        Assert.Equal(scheduled, Assert.Single(delivered).ToString("D"));
+        Assert.Equal(scheduled, Assert.Single(delivered));
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         var cancelled = await process.Scheduler.CancelScheduledAsync(id, Ct);
 
         Assert.False(cancelled);
-        Assert.Equal(id.Value, Assert.Single(delivered).ToString("D"));
+        Assert.Equal(id.Value, Assert.Single(delivered));
     }
 
     [Fact]

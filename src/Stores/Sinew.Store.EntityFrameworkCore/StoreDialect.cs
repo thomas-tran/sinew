@@ -158,13 +158,13 @@ internal abstract partial class StoreDialect
             // Sending such a row would break ordering, so stop loudly.
             if (reader.IsDBNull(12))
             {
-                throw new InvalidOperationException($"Outbox row {MessageIds.ToGuid(reader.GetString(0))} has no sequence. On PostgreSQL the outbox_assign_sequence trigger must be enabled in every session that stages messages. On SQL Server every transaction that stages messages must commit through EF Core, or through a store transaction, on a DbContext configured with UseSinewMessaging(). Fix the cause, then assign sequences to the rows that lack one (see the EF Core store guide).");
+                throw new InvalidOperationException($"Outbox row {reader.GetString(0)} has no sequence. On PostgreSQL the outbox_assign_sequence trigger must be enabled in every session that stages messages. On SQL Server every transaction that stages messages must commit through EF Core, or through a store transaction, on a DbContext configured with UseSinewMessaging(). Fix the cause, then assign sequences to the rows that lack one (see the EF Core store guide).");
             }
 
             rows.Add(new ClaimedOutboxMessage(
                 new OutboxMessage
                 {
-                    MessageId = MessageIds.ToGuid(reader.GetString(0)),
+                    MessageId = reader.GetString(0),
                     Tenant = reader.GetString(1) is { Length: > 0 } tenant ? tenant : null,
                     MessageType = reader.GetString(2),
                     ContractVersion = reader.GetInt32(3),

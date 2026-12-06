@@ -312,7 +312,7 @@ public class MessageConsumerTests
         await consumer.OnMessageAsync(Envelope(message, 2), TestContext.Current.CancellationToken);
 
         Assert.Equal(keys[0], keys[1]);
-        Assert.Contains(message.Header.Id.ToString("N"), keys[0], StringComparison.Ordinal);
+        Assert.Contains(message.Header.Id, keys[0], StringComparison.Ordinal);
         Assert.Contains("inventory", keys[0], StringComparison.Ordinal);
     }
 

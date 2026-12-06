@@ -86,7 +86,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
     }
 
     /// <inheritdoc />
-    public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         ct.ThrowIfCancellationRequested();
@@ -104,7 +104,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
     }
 
     /// <inheritdoc />
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
         ct.ThrowIfCancellationRequested();
@@ -203,7 +203,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
         return default;
     }
 
-    private List<Row> Fenced(IReadOnlyList<Guid> ids, long fence)
+    private List<Row> Fenced(IReadOnlyList<string> ids, long fence)
     {
         var wanted = ids.ToHashSet();
         return _outbox.Where(r => wanted.Contains(r.Message.MessageId) && r.ClaimFence == fence && r.Status == RowStatus.Ready).ToList();
@@ -242,7 +242,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
         public object? CancelledBy { get; set; }
     }
 
-    private readonly record struct InboxKey(string Tenant, string Consumer, Guid MessageId);
+    private readonly record struct InboxKey(string Tenant, string Consumer, string MessageId);
 
     private sealed record StoredInbox(byte[] Hash);
 
@@ -284,7 +284,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             return default;
         }
 
-        public ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct)
+        public ValueTask<bool> CancelStagedAsync(string messageId, string? tenant, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             EnsureOpen();
@@ -559,6 +559,19 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                         }
                     }
 
+                    // A database enforces this with a unique key on (tenant, message ID): the second row fails the commit and nothing is applied.
+                    var staging = new HashSet<(string Tenant, string MessageId)>();
+                    foreach (var message in _staged)
+                    {
+                        var tenant = Normalize(message.Tenant);
+                        if (!staging.Add((tenant, message.MessageId))
+                            || store._outbox.Any(r => r.Message.MessageId == message.MessageId && Normalize(r.Message.Tenant) == tenant && !_cancelled.Contains(r)))
+                        {
+                            throw new InvalidOperationException(
+                                $"Message ID '{message.MessageId}' is already in the outbox for this tenant. A message ID is unique within its tenant; stage a message once, or choose another ID.");
+                        }
+                    }
+
                     foreach (var (key, write) in _sagaWrites)
                     {
                         store._sagas[key] = write.Record;
@@ -616,7 +629,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             return default;
         }
 
-        private static bool IsCancellable(Row row, Guid id, string? tenant) =>
+        private static bool IsCancellable(Row row, string id, string? tenant) =>
             row.Message.MessageId == id && Normalize(row.Message.Tenant) == Normalize(tenant)
             && row.Status == RowStatus.Ready && row.ClaimFence is null;
 

@@ -5,10 +5,8 @@ Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ClaimOutboxAsync(Si
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.EfCoreMessageStore(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes, System.TimeProvider! time) -> void
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.Join(TContext! context) -> Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext!>!
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.Leases.get -> Sinew.Messaging.ILeaseStore!
-Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.MarkSentAsync(System.Collections.Generic.IReadOnlyList<System.Guid>! messageIds, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.PurgeSagasAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ReleaseAsync(Sinew.Messaging.Lease! lease, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
-Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<System.Guid>! messageIds, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.RenewAsync(Sinew.Messaging.Lease! lease, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
 Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.TryAcquireAsync(string! resource, string! owner, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
 Sinew.Store.EntityFrameworkCore.EfCoreMessagingRegistration
@@ -17,7 +15,6 @@ Sinew.Store.EntityFrameworkCore.EfCoreStoreProvider
 Sinew.Store.EntityFrameworkCore.EfCoreStoreProvider.PostgreSql = 0 -> Sinew.Store.EntityFrameworkCore.EfCoreStoreProvider
 Sinew.Store.EntityFrameworkCore.EfCoreStoreProvider.SqlServer = 1 -> Sinew.Store.EntityFrameworkCore.EfCoreStoreProvider
 Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>
-Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.CancelStagedAsync(System.Guid messageId, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.CommitAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.Context.get -> TContext!
 Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.DisposeAsync() -> System.Threading.Tasks.ValueTask
@@ -36,3 +33,6 @@ static Sinew.Store.EntityFrameworkCore.EfCoreSchema.Script(Sinew.Store.EntityFra
 static Sinew.Store.EntityFrameworkCore.SinewDbContextOptionsExtensions.UseSinewMessaging(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!
 static Sinew.Store.EntityFrameworkCore.SinewDbContextOptionsExtensions.UseSinewMessaging<TContext>(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>! builder) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext!>!
 static Sinew.Store.EntityFrameworkCore.SinewModelBuilderExtensions.AddSinewMessaging(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! schema = "sinew") -> Microsoft.EntityFrameworkCore.ModelBuilder!
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.MarkSentAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.CancelStagedAsync(string! messageId, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>

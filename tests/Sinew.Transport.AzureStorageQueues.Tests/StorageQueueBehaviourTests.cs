@@ -28,7 +28,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
     {
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
-        var id = Guid.CreateVersion7();
+        var id = StorageQueueHarness.NewId();
         var probe = StorageQueueHarness.Envelope(id, []);
         var overhead = MessageFrame.Encode(probe.Headers, []).Length;
         var payload = PayloadFillingFrame(overhead);
@@ -45,11 +45,11 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
     {
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
-        var probe = StorageQueueHarness.Envelope(Guid.CreateVersion7(), []);
+        var probe = StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), []);
         var payload = new byte[MessageFrame.MaxFrameBytes - MessageFrame.Encode(probe.Headers, []).Length + 1];
 
         var error = await Assert.ThrowsAsync<SendBatchException>(async () =>
-            await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7(), payload)));
+            await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), payload)));
 
         Assert.Equal([0], error.FailedIndexes);
         Assert.Contains("claim check", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -62,7 +62,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
     {
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
-        var ids = Enumerable.Range(0, 3).Select(_ => Guid.CreateVersion7()).ToArray();
+        var ids = Enumerable.Range(0, 3).Select(_ => StorageQueueHarness.NewId()).ToArray();
         var listener = await harness.ListenAsync(queue);
 
         var error = await Assert.ThrowsAsync<SendBatchException>(async () => await harness.SendAsync(
@@ -82,8 +82,8 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
     {
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
-        var delayed = Guid.CreateVersion7();
-        var immediate = Guid.CreateVersion7();
+        var delayed = StorageQueueHarness.NewId();
+        var immediate = StorageQueueHarness.NewId();
         var listener = await harness.ListenAsync(queue);
 
         await harness.SendAsync(
@@ -103,7 +103,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
         var listener = await harness.ListenAsync(queue);
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7(), deliverAt: DateTimeOffset.UtcNow.AddMinutes(-5)));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), deliverAt: DateTimeOffset.UtcNow.AddMinutes(-5)));
 
         await listener.NextAsync();
     }
@@ -114,7 +114,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7(), deliverAt: DateTimeOffset.UtcNow + Cap));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), deliverAt: DateTimeOffset.UtcNow + Cap));
 
         Assert.Equal(1, await CountAsync(queue));
     }
@@ -126,7 +126,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
 
         var error = await Assert.ThrowsAsync<SendBatchException>(async () =>
-            await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7(), deliverAt: DateTimeOffset.UtcNow + Cap + TimeSpan.FromMinutes(1))));
+            await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), deliverAt: DateTimeOffset.UtcNow + Cap + TimeSpan.FromMinutes(1))));
 
         Assert.Equal([0], error.FailedIndexes);
         Assert.Contains("7 days", error.Message, StringComparison.Ordinal);
@@ -140,7 +140,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         var peeked = (await azurite.RawQueue(queue).PeekMessagesAsync(1, Ct)).Value.Single();
 
         // The service default is 7 days, after which a message silently disappears. The adapter asks for no expiry.
@@ -153,7 +153,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         await using var crashed = new StorageQueueHarness(azurite);
         await using var survivor = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
-        var id = Guid.CreateVersion7();
+        var id = StorageQueueHarness.NewId();
         var first = await crashed.ListenAsync(queue, async (_, ct) =>
         {
             await Task.Delay(Timeout.Infinite, ct);
@@ -183,7 +183,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await release.Task;
             return SettlementDecision.Complete;
         });
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await slow.NextAsync();
 
         // The competitor starts only now: started earlier it could win the first receive and the test would wait for nothing.
@@ -208,7 +208,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await release.Task;
             return SettlementDecision.Complete;
         });
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await listener.NextAsync();
         await Task.Delay(TimeSpan.FromSeconds(3), Ct); // past one visibility timeout; only renewal kept the pop receipt valid
 
@@ -238,7 +238,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
 
             return SettlementDecision.Complete;
         });
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await listener.NextAsync();
 
         // Clearing the queue removes the message, so the next renewal finds no message under that pop receipt.
@@ -255,7 +255,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var listener = await harness.ListenAsync(queue, (env, _) => new ValueTask<SettlementDecision>(
             env.DeliveryCount < 3 ? SettlementDecision.RetryLater(TimeSpan.FromSeconds(1)) : SettlementDecision.Complete));
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         var seen = await listener.NextAsync(3);
 
         Assert.Equal([1, 2, 3], seen.Select(e => e.DeliveryCount));
@@ -268,7 +268,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
         var listener = await harness.ListenAsync(queue, (_, _) => new ValueTask<SettlementDecision>(SettlementDecision.Reject("UnknownContract")));
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await listener.NextAsync();
         await listener.Receiver.StopAsync(new DrainOptions(TimeSpan.FromSeconds(10)), Ct);
 
@@ -283,7 +283,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
         var a = await one.ListenAsync(queue, maxInFlight: 4);
         var b = await two.ListenAsync(queue, maxInFlight: 4);
-        var ids = Enumerable.Range(0, 40).Select(_ => Guid.CreateVersion7()).ToArray();
+        var ids = Enumerable.Range(0, 40).Select(_ => StorageQueueHarness.NewId()).ToArray();
 
         await one.SendAsync(queue, ids.Select(id => StorageQueueHarness.Envelope(id)).ToArray());
         while (a.Deliveries.Length + b.Deliveries.Length < ids.Length)
@@ -307,7 +307,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             return SettlementDecision.Complete;
         }, maxInFlight: 2);
 
-        await harness.SendAsync(queue, Enumerable.Range(0, 6).Select(_ => StorageQueueHarness.Envelope(Guid.CreateVersion7())).ToArray());
+        await harness.SendAsync(queue, Enumerable.Range(0, 6).Select(_ => StorageQueueHarness.Envelope(StorageQueueHarness.NewId())).ToArray());
         await listener.NextAsync(2);
         var third = await listener.ReceivesWithinAsync(TimeSpan.FromSeconds(1));
         release.SetResult();
@@ -323,7 +323,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         await using var harness = new StorageQueueHarness(azurite);
         var queue = AzuriteFixture.NewQueueName();
         var listener = await harness.ListenAsync(queue, (_, _) => new ValueTask<SettlementDecision>(SettlementDecision.Deferred));
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         var held = await listener.NextAsync();
 
         await held.Received.CompleteAsync(Ct);
@@ -344,7 +344,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
             return SettlementDecision.Complete;
         });
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await started.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
         await listener.Receiver.StopAsync(new DrainOptions(TimeSpan.FromSeconds(10)), Ct);
@@ -364,7 +364,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await Task.Delay(Timeout.Infinite, ct);
             return SettlementDecision.Complete;
         });
-        await first.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await first.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await stuck.NextAsync();
         var other = await second.ListenAsync(queue);
 
@@ -382,7 +382,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var raw = azurite.RawQueue(queue);
         await raw.CreateIfNotExistsAsync(cancellationToken: Ct);
         await raw.SendMessageAsync("hello, not base64 and not a frame", cancellationToken: Ct);
-        var good = Guid.CreateVersion7();
+        var good = StorageQueueHarness.NewId();
         var listener = await harness.ListenAsync(queue);
 
         await harness.SendAsync(queue, StorageQueueHarness.Envelope(good));
@@ -442,7 +442,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         await azurite.RawQueue(queue).CreateAsync(cancellationToken: Ct);
         var listener = await harness.ListenAsync(queue);
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
 
         await listener.NextAsync();
     }
@@ -464,7 +464,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
         var listener = await harness.ListenAsync(queue);
 
-        await harness.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7(), orderingKey: "order-1"));
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId(), orderingKey: "order-1"));
         var received = await listener.NextAsync();
 
         Assert.True(CloudEventsHeaders.TryRead(received.Headers, out var header, out _));
@@ -482,7 +482,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
             await Task.Delay(Timeout.Infinite, ct);
             return SettlementDecision.Complete;
         });
-        await first.SendAsync(queue, StorageQueueHarness.Envelope(Guid.CreateVersion7()));
+        await first.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
         await stuck.NextAsync();
         var other = await second.ListenAsync(queue);
 

@@ -326,7 +326,7 @@ public sealed class OutboxRelay : IDisposable
         return new RelayCycleResult(sent, released, lost);
     }
 
-    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<Guid> unsettled, CancellationToken ct)
+    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<string> unsettled, CancellationToken ct)
     {
         var destination = group[0].Row.Message.Destination;
         var accepted = group.Count;

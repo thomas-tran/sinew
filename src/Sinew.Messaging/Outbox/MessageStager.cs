@@ -42,14 +42,14 @@ public sealed class MessageStager
     /// <param name="options">Per-message context.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The message ID.</returns>
-    public async ValueTask<Guid> StageAsync<T>(IStoreTransaction transaction, T message, StageOptions? options = null, CancellationToken ct = default)
+    public async ValueTask<string> StageAsync<T>(IStoreTransaction transaction, T message, StageOptions? options = null, CancellationToken ct = default)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(transaction);
         var serialized = await _serializer.SerializeAsync(message, options, ct).ConfigureAwait(false);
 
         // The span covers encoding and the store write. The envelope carries its context, so the relay and the consumer continue the trace.
-        using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header.Id.ToString("D", System.Globalization.CultureInfo.InvariantCulture));
+        using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header.Id);
         var header = MessagingActivities.WithTraceContext(serialized.Header, activity);
         var row = new OutboxMessage
         {
@@ -60,7 +60,7 @@ public sealed class MessageStager
             Destination = serialized.Destination,
             Topic = header.Subject,
             OrderingKey = header.OrderingKey,
-            Shard = ShardOf(header.Tenant, header.OrderingKey ?? header.Id.ToString("N"), Shards),
+            Shard = ShardOf(header.Tenant, header.OrderingKey ?? header.Id, Shards),
             Envelope = EnvelopeFormat.Write(header),
             Payload = serialized.Payload,
             PayloadHash = serialized.PayloadHash,

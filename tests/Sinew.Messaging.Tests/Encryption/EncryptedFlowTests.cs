@@ -203,7 +203,7 @@ public class EncryptedFlowTests
         // The documented cost of hashing ciphertext: a producer that re-serializes a message under a fixed id gets a new
         // nonce, so the consumer sees different bytes under one id. Stage once and resend the stored bytes.
         await using var shop = new ShopHarness(contracts: Registry(), keys: new StaticMessageKeyProvider(_k1));
-        var options = new StageOptions { MessageId = Guid.NewGuid() };
+        var options = new StageOptions { MessageId = Guid.NewGuid().ToString("D") };
         var order = Order();
         var first = await shop.Serializer.SerializeAsync(order, options, Ct);
         var second = await shop.Serializer.SerializeAsync(order, options, Ct);

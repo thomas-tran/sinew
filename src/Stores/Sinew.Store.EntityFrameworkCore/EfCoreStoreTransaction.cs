@@ -61,7 +61,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
     {
         ArgumentNullException.ThrowIfNull(message);
         EnsureOpen();
-        var key = new OutboxKey(message.Tenant ?? string.Empty, MessageIds.ToKey(message.MessageId));
+        var key = new OutboxKey(message.Tenant ?? string.Empty, message.MessageId);
         if (_owned is null)
         {
             // Saved by the application's SaveChanges. Nothing is written here, so the row is not visible to a reader when this returns.
@@ -94,10 +94,10 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct)
+    public async ValueTask<bool> CancelStagedAsync(string messageId, string? tenant, CancellationToken ct)
     {
         EnsureOpen();
-        var id = MessageIds.ToKey(messageId);
+        var id = messageId;
         var owner = tenant ?? string.Empty;
 
         // A joined transaction may not have saved the row yet: cancelling then is just forgetting it.
@@ -131,7 +131,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
         EnsureOpen();
         var (connection, transaction) = Raw();
         var tenant = entry.Tenant ?? string.Empty;
-        var id = MessageIds.ToKey(entry.MessageId);
+        var id = entry.MessageId;
 
         // The insert waits for an in-progress transaction that holds the same key, then reports the outcome: inserted if that
         // transaction rolled back, nothing if it committed.
@@ -185,7 +185,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
                     StateSchemaVersion = reader.GetInt32(3),
                     State = reader.GetFieldValue<byte[]>(4),
                     RecentMessageIds = MessageIds.Unpack(reader.GetString(5)),
-                    TimeoutId = reader.IsDBNull(6) ? null : MessageIds.ToGuid(reader.GetString(6)),
+                    TimeoutId = reader.IsDBNull(6) ? null : reader.GetString(6),
                     TimeoutGeneration = reader.GetInt32(7),
                     CompletedAt = reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
                     PurgeAfter = reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
@@ -285,7 +285,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction
             .With("state_schema_version", DbType.Int32, record.StateSchemaVersion)
             .With("state", DbType.Binary, record.State)
             .With("recent", DbType.String, MessageIds.Pack(record.RecentMessageIds))
-            .With("timeout_id", DbType.String, record.TimeoutId is { } timeoutId ? MessageIds.ToKey(timeoutId) : null)
+            .With("timeout_id", DbType.String, record.TimeoutId)
             .With("timeout_generation", DbType.Int32, record.TimeoutGeneration)
             .WithTime("completed_at", record.CompletedAt)
             .WithTime("purge_after", record.PurgeAfter);

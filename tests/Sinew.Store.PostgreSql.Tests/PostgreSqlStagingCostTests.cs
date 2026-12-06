@@ -54,7 +54,7 @@ public sealed class PostgreSqlStagingCostTests(PostgresFixture postgres)
         await tx.StageAsync(
             new OutboxMessage
             {
-                MessageId = Guid.CreateVersion7(time.GetUtcNow()),
+                MessageId = Guid.CreateVersion7(time.GetUtcNow()).ToString("D"),
                 MessageType = "orders.order-placed",
                 ContractVersion = 1,
                 Destination = "orders",
