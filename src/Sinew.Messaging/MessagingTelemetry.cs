@@ -26,7 +26,7 @@ internal sealed class MessagingTelemetry
     {
         // Without a factory the meter lives as long as the process, like any static meter.
         var meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
-        _staged = meter.CreateCounter<long>("sinew.outbox.staged", "{message}", "Integration events staged in the outbox, per staging mode.");
+        _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");

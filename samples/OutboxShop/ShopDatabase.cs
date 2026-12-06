@@ -34,7 +34,7 @@ public static class ShopDatabase
 
 public static class ShopServices
 {
-    #region register-shop
+    // #region register-shop
     public static IServiceCollection AddShop(this IServiceCollection services, NpgsqlDataSource database)
     {
         services.AddSingleton(database);
@@ -52,5 +52,5 @@ public static class ShopServices
         });
         return services;
     }
-    #endregion
+    // #endregion register-shop
 }

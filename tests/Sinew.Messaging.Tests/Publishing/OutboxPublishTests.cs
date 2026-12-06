@@ -171,8 +171,8 @@ public class OutboxPublishTests
 
         await app.Dispatcher.PublishAsync(Shipped(), Ct);
 
-        Assert.Equal(1, app.Measure.Sum("sinew.outbox.staged", "sinew.staging", "transaction"));
-        Assert.Equal(1, app.Measure.Sum("sinew.outbox.staged", "sinew.staging", "own-transaction"));
+        Assert.Equal(1, app.Measure.Sum("sinew.outbox.publish", "sinew.staging", "transaction"));
+        Assert.Equal(1, app.Measure.Sum("sinew.outbox.publish", "sinew.staging", "own-transaction"));
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class OutboxPublishTests
         await app.Dispatcher.PublishAsync(new LocalOnly(Guid.NewGuid()), Ct);
 
         Assert.Equal(0, (await app.Relay.RunOnceAsync(Ct)).Sent);
-        Assert.Equal(0, app.Measure.Sum("sinew.outbox.staged"));
+        Assert.Equal(0, app.Measure.Sum("sinew.outbox.publish"));
     }
 
     [Fact]
