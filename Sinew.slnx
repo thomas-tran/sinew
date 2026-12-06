@@ -12,6 +12,7 @@
     <Project Path="src/Sinew.Validation/Sinew.Validation.csproj" />
     <Project Path="src/Sinew/Sinew.csproj" />
     <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
+    <Project Path="src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj" />
     <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
     <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
   </Folder>
