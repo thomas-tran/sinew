@@ -111,7 +111,8 @@ jobs:
           MESSAGINGAOT_STORAGE: UseDevelopmentStorage=true
       - name: Publish the messaging sample trimmed, without Native AOT, and run it
         run: |
-          dotnet publish samples/MessagingAot -c Release -o artifacts/trim-messaging -p:SinewTrimmedPublish=true
+          # The trimmed variant has a different package graph (no Native AOT compiler), so it cannot restore in locked mode.
+          dotnet publish samples/MessagingAot -c Release -o artifacts/trim-messaging -p:SinewTrimmedPublish=true -p:RestoreLockedMode=false
           # Job logs need a sign-in to read, so a failure repeats the last lines of the run as an annotation.
           ./artifacts/trim-messaging/MessagingAot > trim-run.log 2>&1 || {
             code=$?
