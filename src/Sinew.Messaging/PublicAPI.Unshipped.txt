@@ -729,15 +729,18 @@ Sinew.Messaging.IMessageScheduler.ScheduleAsync<T>(T message, System.DateTimeOff
 Sinew.Messaging.IMessageScheduler.ScheduleAsync<T>(T message, System.TimeSpan delay, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ScheduledMessageId>
 Sinew.Messaging.ScheduledMessageId
 Sinew.Messaging.ScheduledMessageId.ScheduledMessageId() -> void
-Sinew.Messaging.ScheduledMessageId.ScheduledMessageId(System.Guid Value) -> void
-Sinew.Messaging.ScheduledMessageId.Value.get -> System.Guid
-Sinew.Messaging.ScheduledMessageId.Value.init -> void
+Sinew.Messaging.ScheduledMessageId.ScheduledMessageId(string! value) -> void
+Sinew.Messaging.ScheduledMessageId.Value.get -> string?
 static Sinew.Messaging.ScheduledMessageId.Parse(string! text) -> Sinew.Messaging.ScheduledMessageId
 static Sinew.Messaging.ScheduledMessageId.TryParse(string? text, out Sinew.Messaging.ScheduledMessageId id) -> bool
 override Sinew.Messaging.ScheduledMessageId.ToString() -> string!
-Sinew.Messaging.ScheduledMessageId.Deconstruct(out System.Guid Value) -> void
 Sinew.Messaging.ScheduledMessageId.Equals(Sinew.Messaging.ScheduledMessageId other) -> bool
 override Sinew.Messaging.ScheduledMessageId.GetHashCode() -> int
 static Sinew.Messaging.ScheduledMessageId.operator !=(Sinew.Messaging.ScheduledMessageId left, Sinew.Messaging.ScheduledMessageId right) -> bool
 static Sinew.Messaging.ScheduledMessageId.operator ==(Sinew.Messaging.ScheduledMessageId left, Sinew.Messaging.ScheduledMessageId right) -> bool
 ~override Sinew.Messaging.ScheduledMessageId.Equals(object obj) -> bool
+Sinew.Messaging.RecurringSchedule
+Sinew.Messaging.RecurringSchedule.NextAfter(System.DateTimeOffset after) -> System.DateTimeOffset?
+Sinew.Messaging.RecurringSchedule.Text.get -> string!
+static Sinew.Messaging.RecurringSchedule.Cron(string! expression) -> Sinew.Messaging.RecurringSchedule!
+static Sinew.Messaging.RecurringSchedule.Every(System.TimeSpan interval) -> Sinew.Messaging.RecurringSchedule!

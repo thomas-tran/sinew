@@ -76,7 +76,7 @@ public class MessageSchedulerTests
         var id = await app.Scheduler.ScheduleAsync(Shipped(), TimeSpan.Zero, Ct);
         await app.Relay.RunOnceAsync(Ct);
 
-        Assert.Equal(id.Value, CollectingSink.IdOf(await sink.NextAsync()));
+        Assert.Equal(id.Value, CollectingSink.IdOf(await sink.NextAsync()).ToString("D"));
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class MessageSchedulerTests
 
         var first = await app.Scheduler.CancelScheduledAsync(id, Ct);
         var second = await app.Scheduler.CancelScheduledAsync(id, Ct);
-        var unknown = await app.Scheduler.CancelScheduledAsync(new ScheduledMessageId(Guid.NewGuid()), Ct);
+        var unknown = await app.Scheduler.CancelScheduledAsync(new ScheduledMessageId(Guid.NewGuid().ToString("D")), Ct);
 
         Assert.True(first);
         Assert.False(second);
@@ -250,13 +250,13 @@ public class MessageSchedulerTests
     [Fact]
     public void The_id_round_trips_through_its_string_form()
     {
-        var id = new ScheduledMessageId(Guid.NewGuid());
+        var id = new ScheduledMessageId(Guid.NewGuid().ToString("D"));
 
         Assert.Equal(id, ScheduledMessageId.Parse(id.ToString()));
         Assert.True(ScheduledMessageId.TryParse(id.ToString(), out var parsed));
         Assert.Equal(id, parsed);
-        Assert.False(ScheduledMessageId.TryParse("not-an-id", out _));
-        Assert.Throws<FormatException>(() => ScheduledMessageId.Parse("not-an-id"));
+        Assert.False(ScheduledMessageId.TryParse("", out _));
+        Assert.Throws<FormatException>(() => ScheduledMessageId.Parse(""));
     }
 
     [Fact]
