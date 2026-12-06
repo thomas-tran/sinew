@@ -14,6 +14,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/GettingStarted/GettingStarted.csproj" />
+    <Project Path="samples/ShopApi/ShopApi.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Sinew.Benchmarks/Sinew.Benchmarks.csproj" />
