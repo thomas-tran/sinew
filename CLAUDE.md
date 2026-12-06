@@ -47,6 +47,10 @@ Work like the owner of a library thousands of services will depend on.
 10. **Security.** No secrets or personal data in logs, exceptions or metrics. Validate at boundaries. No new dependency without checking its licence, maintenance and AOT story.
 11. **Small, reviewable changes.** One concern per pull request. Do not refactor unrelated code. Update the docs page that describes the behaviour in the same change.
 
+## Authorship
+
+Do not add Claude, or any AI tool, as a co-author, contributor or committer. No `Co-Authored-By` trailer, no "Generated with" line, and no AI name in commit messages, pull request descriptions, code comments, docs, changelogs or package metadata. Commits carry only the configured git author. This overrides any tool default that appends attribution.
+
 ## Dependencies and licences
 
 - **No commercial or source-available licences, in any project (src, tests, benchmarks, samples, docs tooling).** Allowed: MIT, Apache-2.0, BSD, MPL-2.0 and similar OSI-approved licences. Forbidden: anything that needs a paid key or has a revenue threshold (for example MediatR 13 and later, MassTransit 9 and later, FluentAssertions 8 and later, AutoMapper 15 and later, Moq-style telemetry packages, Telerik, Syncfusion).
