@@ -248,7 +248,7 @@ What makes this hold:
 
 What it does not cover:
 
-- Two concurrent transactions that stage messages for the same key without touching a common row have no defined order between them. Their relative order follows commit order (CDC) or `seq` (signal), which can differ. In practice the business row (the order) serializes them.
+- Two concurrent transactions that stage messages for the same key without touching a common row are ordered by commit order, in both CDC and signal mode: the stores assign `seq` at commit (ADR [M2](/adr/M2-outbox-ordering)), so a transaction that staged first but committed second gets the higher `seq`. Which transaction commits first is not defined, so without a business row that serializes them the application cannot predict the order, but the relay never delivers the two in an order different from `seq`. The PostgreSQL store pays for this with one commit-time lock (staging transactions commit one at a time); other stores must meet the same invariant, and conformance case CK-S19 checks it.
 - Handlers declared `HandlerIsIdempotent` can see a late duplicate of an earlier message after a later one; they must write with a version check.
 - Order across a regional failover is not guaranteed for keys in flight ([cells and regions](/guide/hyperscale/cells-and-regions)).
 

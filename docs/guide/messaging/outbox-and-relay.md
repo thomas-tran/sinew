@@ -14,7 +14,7 @@ Design background is in [relay](/design/relay) and [message store schema](/desig
 
 ### Shards and order
 
-Rows are spread over `MessageStagerOptions.Shards` shards. A shard is chosen by a stable hash of tenant and ordering key (or of the message ID when there is no key), so all rows of one key go to one shard and are sent in staging order. Rows without a key have no order. Do not change the shard count while rows are pending.
+Rows are spread over `MessageStagerOptions.Shards` shards. A shard is chosen by a stable hash of tenant and ordering key (or of the message ID when there is no key), so all rows of one key go to one shard and are sent in the order their transactions committed. Rows without a key have no order. Do not change the shard count while rows are pending.
 
 ### Delayed and cancelled messages
 
@@ -48,7 +48,7 @@ Delivery is at least once. A relay that crashes after the broker accepted a batc
 ## Limits today
 
 - Polling only. There is no CDC mode and no signal-triggered wake-up.
-- Per-key order is by commit-visible sequence. Two transactions that stage the same key concurrently can commit in the opposite order of their sequence numbers.
+- Order is commit order, and the PostgreSQL store pays for it: staging transactions take one lock at commit, so they commit one at a time. Staging throughput stops growing with concurrency at about one over the commit latency; measurements and limits are in [ADR M2](/adr/M2-outbox-ordering). Two transactions that stage the same key concurrently are ordered by which commits first, not by which staged first.
 - A row whose stored envelope cannot be read stops its shard with an exception; there is no quarantine yet.
 - No circuit breaker, no `sinew.relay.resent` metric and no sent-row retention job.
 
