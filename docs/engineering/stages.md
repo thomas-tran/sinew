@@ -346,6 +346,39 @@ Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md).
 | Mutation checks | Removing the vault host check and returning a zero key on an unwrap failure each made tests fail; both reverted |
 | Not verified | **Any real Key Vault** (no emulator exists; the fake encodes this reading of the SDK's documentation); an independent cryptography review; Native AOT and trimming with the Azure SDK; sovereign clouds; FIPS mode; throughput, latency and Key Vault throttling |
 
+## Direct publish, messaging telemetry and Entra app-only callers (roadmap 1.9)
+
+Decisions and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), **Proposed** (not accepted by the product owner). User pages: [direct publish](../guide/messaging/direct-publish.md), [messaging telemetry](../guide/messaging/telemetry.md), [Entra app-only callers](../guide/security/entra-app-only.md). Built on `wt/publish-telemetry`, not merged.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Direct publish (SG-12) | `IDirectPublisher.PublishAsync` and `SinewMessagingBuilder.PublishDirect(destination)`: serialise, apply the route's wire profile, send a batch of one through a cached sender, return when the broker accepts. A send failure is thrown as the transport threw it; nothing is kept. A delayed message, a message the profile cannot write, a missing contract and a cancelled token fail with nothing sent. Tenant of the caller copied. Counter `sinew.direct.publish` (`messaging.destination.name`, `sinew.outcome`). Span `publish {destination}`. No atomicity with a database write |
+| Span tags (SG-13) | `messaging.message.id`, `messaging.message.conversation_id` (correlation ID), `sinew.business_key.*` and `sinew.producer` on `create`, `publish` and `process`. The delivery count stays `sinew.attempt` |
+| Trace context property (SG-13) | `ConfigureTraceContext` with `TraceContextOptions.TraceParentProperty` and `TraceStateProperty` (null drops the state). A decorator around every route profile renames on write and reads back; the stored envelope keeps `traceparent`. The relay span links from the stored envelope. A message that already writes the chosen name is refused at staging |
+| Log scope (SG-13) | `MessageId`, `CorrelationId` and `Consumer` around the handlers the consumer host runs (`EventDelivery`); `MessageId` and `CorrelationId` around a direct publish's send. The business key is left out |
+| Relay gauges (roadmap 0.7) | `sinew.relay.leases.held`, `sinew.relay.shards.backing_off`, `sinew.relay.cycle.age`, read from the status the health check uses |
+| Entra app-only (SG-14) | `AddSinewEntraAppOnly` with `EntraAppOnlyOptions.AllowedApplications` and `ReportOnly` in `Sinew.AspNetCore`. No `scp` claim (also under its mapped URI), `idtyp` absent or `app`, `azp` or `appid` on the list (case ignored) gives a service caller; otherwise no caller (403). Report-only logs, counts (`sinew.entra.app_only.denied`, `sinew.mode`, `sinew.reason`) and lets the call through. Claims only; no new package |
+| Tests | `DirectPublishTests` (13), `TraceTagTests` (5), `TraceContextPropertyTests` (14, four of them theory rows), `CorrelationScopeTests` (3), `RelayGaugeTests` (4) in `Sinew.Messaging.Tests`; `TraceContextTests` (2) in `Sinew.Interop.Tests`; `EntraAppOnlyTests` (21 including theory cases) in `Sinew.AspNetCore.Tests`. Compiled samples in `samples/DocSamples` (`DirectPublish.cs`, `Telemetry.cs`, `EntraAppOnly.cs`) are built, not run |
+
+### Not built
+
+- Outbox backlog and oldest-age gauges (they need a new store query in every store), consumer gauges (in-flight, lag), the `settle` span and saga spans. Roadmap 0.7 keeps them open.
+- A producer name on the producing span that matches a plain-properties profile's `ProducerName` (the profile interface cannot report it), and `baggage`.
+- A log scope for a handler registered directly on a `MessageConsumer`.
+- Tenant, app-role and issuer checks in the Entra option; use a route policy for them.
+- Batching, ordering across processes and retry for a direct publish.
+
+### Verification status (2026-12-07, Windows, SDKs 10.0.115 and 11.0.100)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings, 0 errors |
+| Tests, whole solution, `net10.0` and `net11.0` | One run: all passed except one failure in `Sinew.Transport.AzureStorageQueues.Tests` on `net10.0`, which passed on a rerun of that project (162 of 162). This work did not touch that project; the failing test was not identified |
+| Locked restore (`GITHUB_ACTIONS=true dotnet restore Sinew.slnx`) and `node docs/scripts/check-samples.mjs` | Pass. The docs site build (`npm --prefix docs run build`, dead-link check) was not run: `docs/node_modules` is not installed |
+| Not verified | **A real broker** (including Service Bus reading `Diagnostic-Id`); **a real Entra token or tenant** (claims were simulated by a test authentication handler); Native AOT and trimming of the new code; any measurement of cost |
+
 ## Production hardening
 
 Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.

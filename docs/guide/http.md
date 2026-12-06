@@ -16,7 +16,7 @@ Part of this page is built, in the `Sinew.AspNetCore` package, and the code diff
 - Binding is done at run time from `System.Text.Json` metadata, not from generated code. The message and result types must be in the serializer's context (reflection-based serialization also works). Properties are matched by their JSON name, and the JSON depth limit is the serializer's `MaxDepth` (64 by default, not 32). Non-nullable constructor parameters are enforced only when the serializer option `RespectRequiredConstructorParameters` is on; `required` members always are.
 - A route without `[Access]`, one that only workloads may call, a policy with no evaluator, and a route parameter with no matching property throw while the endpoints are mapped, instead of failing the build ([SNW0101](/reference/analyzers) is not built).
 - A request with no verified identity has no caller, so the route denies it with 401. Anonymous `User` callers, which the design allows for public routes, are not built.
-- The `Service` rule is fixed: `idtyp = app`, or a token with no subject claim. It is not replaceable per host yet. The tenant is not set, and the propagated deadline header is not read.
+- The `Service` rule is fixed: `idtyp = app`, or a token with no subject claim. It is not replaceable per host yet, but [`AddSinewEntraAppOnly`](/guide/security/entra-app-only) adds an allowlist rule for Entra app-only tokens that have a subject and no `idtyp` claim. The tenant is not set, and the propagated deadline header is not read.
 - A client that disconnects gets the status 499 (the handler's token is cancelled); it is not a `FailureKind`.
 - A failure with kind `Shed` is 504 for an expired deadline and 503 otherwise, without `Retry-After`.
 

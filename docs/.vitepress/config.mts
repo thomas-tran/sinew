@@ -92,7 +92,9 @@ function guideSidebar() {
         { text: 'Local queues', link: '/guide/messaging/local-queues' },
         { text: 'Request/reply', link: '/guide/messaging/request-reply' },
         { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' },
-        { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' }
+        { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' },
+        { text: 'Direct publish', link: '/guide/messaging/direct-publish' },
+        { text: 'Messaging telemetry', link: '/guide/messaging/telemetry' }
       ]
     },
     { text: 'Sagas', link: '/guide/sagas' },
@@ -159,7 +161,8 @@ function guideSidebar() {
         { text: 'Access and caller identity', link: '/guide/security/access' },
         { text: 'Manifest and CI gate', link: '/guide/security/manifest' },
         { text: 'Message-body encryption', link: '/guide/security/encryption' },
-        { text: 'Key Vault key provider', link: '/guide/security/key-vault' }
+        { text: 'Key Vault key provider', link: '/guide/security/key-vault' },
+        { text: 'Entra app-only callers', link: '/guide/security/entra-app-only' }
       ]
     },
     { text: 'AI agents and MCP', link: '/guide/ai' },

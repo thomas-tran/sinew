@@ -303,6 +303,26 @@ Full reasoning, options and the not-verified list: [ADR M9](../adr/M9-azure-key-
 - **The reproducibility check compares assemblies, not `.nupkg` bytes.** NuGet writes zip timestamps, so two packs of one commit differ in the container but not in the assemblies. It needs `git clean` between the packs, because a stale non-CI build makes one assembly differ for a reason that is not a determinism bug.
 - **`dependency-review` uses a deny-list of licences**, not an allow-list, because the docs site's npm tree has many licences (ISC, BlueOak-1.0.0, Python-2.0, CC0-1.0) that an allow-list would reject on its first run. Unknown licences are still a manual check.
 - **The README badge now says "Native AOT: dispatch and messaging"** instead of "ready", because the EF Core store, the testing kit and the MediatR compatibility package do not claim it.
+## Implementation, roadmap 1.9 direct publish, telemetry and Entra app-only callers (decisions taken while building; review against the design)
+
+Full reasoning and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), Proposed.
+
+- **Direct publish is its own interface plus a per-route switch**, not a flag on `PublishAsync`, because `PublishAsync(evt, ct)` has no options parameter. The brief says "per-route or per-call"; both exist.
+- **A delayed message is refused by a direct publish.** The brief does not say. Sending it at once would contradict the caller, and nothing can hold it.
+- **The send exception is not wrapped.** A caller that handles `SendBatchException` or a broker exception keeps working. A cancelled call is not counted as sent or failed.
+- **`messaging.message.conversation_id` carries the correlation ID.** The delivery count keeps the existing name `sinew.attempt` instead of a convention name, so existing dashboards do not break.
+- **The business key value is on spans** (it already was on `process`) and is left out of the log scope. A key that is personal data reaches the trace backend; the docs tell adopters to key by an opaque ID.
+- **The trace context property is a decorator over the wire profile, set once for every route.** The brief says "configurable broker property (works with wire profiles)"; per-route names are not offered. The outbox keeps `traceparent` so a rename needs no migration.
+- **`Diagnostic-Id` as the example property name** comes from the Azure Service Bus client convention, which was not checked against a real namespace in this work.
+- **The log scope opens in `EventDelivery`, not in `MessageConsumer`**, so a handler registered directly on a consumer has no scope. This kept the consumer lifecycle work, which another stream is changing, free of edits.
+- **Relay gauges only.** Backlog gauges need a store query and consumer gauges need a consumer change; both are listed as remaining under roadmap 0.7.
+- **The Entra option denies an app-only token with no `azp` or `appid`.** The brief says "`azp` or `appid` in an allowlist", which a token with neither cannot satisfy. Without a client claim, report-only falls back to the subject for the caller name.
+- **Report-only passes a denied token as a service caller**, since the brief says "lets the call through" and a call needs a caller. An empty allowlist is refused unless report-only is on.
+- **`idtyp` other than `app` means not app-only** even without `scp`, as an extra guard against treating a person's token as a service. The brief does not mention `idtyp`.
+- **The metric has no application ID tag**; the ID is in the log. App IDs are bounded in practice, but the metric rule is "never identifiers".
+- **New test dependency:** `Sinew.Interop.Tests` references `Microsoft.Extensions.DependencyInjection` (MIT, already pinned centrally); its lock file changed.
+- **Not verified:** a real broker, a real Entra token, Native AOT and trimming of the new code, any benchmark.
+
 ## Implementation, roadmap 1.6 string identity and wire profiles (decisions taken while building; review against the design)
 
 Full reasoning and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md). The design pages [envelope-and-codecs](../design/envelope-and-codecs.md) and [message-store-schema](../design/message-store-schema.md) describe `Guid` and `uuid` IDs as the design; only the `id` row of the envelope page was updated.

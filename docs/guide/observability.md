@@ -31,11 +31,14 @@ app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("r
 | Span | Kind | When | Key attributes |
 |---|---|---|---|
 | `dispatch {route}` | Internal | Each in-process dispatch (sampled per route) | `sinew.route`, `sinew.message.kind`, `sinew.caller.kind`, `sinew.outcome` |
-| `create {destination}` | Producer | A message is staged in the outbox | `messaging.system`, `messaging.destination.name`, `messaging.message.id`, `messaging.operation.type = create` |
+| `create {destination}` | Producer | A message is staged in the outbox | `messaging.system`, `messaging.destination.name`, `messaging.message.id`, `messaging.message.conversation_id`, `sinew.business_key.*`, `sinew.producer`, `messaging.operation.type = create` |
+| `publish {destination}` | Producer | A message is sent by a [direct publish](/guide/messaging/direct-publish), with no outbox | The tags of `create`, with `messaging.operation.type = publish` |
 | `send {destination}` | Producer | The relay sends a batch; links to each `create` span | `messaging.batch.message_count`, `messaging.operation.type = send` |
-| `process {contract}` | Consumer | A consumer handles a message; parent from `traceparent`. Emitted by the consumer host. The name is the contract name, not the destination | `messaging.consumer.group.name`, `messaging.message.id`, `sinew.attempt`, `sinew.outcome` |
+| `process {contract}` | Consumer | A consumer handles a message; parent from `traceparent`. Emitted by the consumer host. The name is the contract name, not the destination | `messaging.consumer.group.name`, `messaging.message.id`, `messaging.message.conversation_id`, `sinew.business_key.*`, `sinew.producer`, `sinew.attempt` (the delivery count), `sinew.outcome` |
 | `settle {destination}` | Client | Complete, retry-later or reject with the broker | `messaging.operation.type = settle` |
 | `saga {saga}` | Internal | A saga handles a message | `sinew.saga`, `sinew.saga.transition` |
+
+What the messaging spans carry, where the trace context travels on the broker (and how to rename that property), and the log scope of a handler are on the [messaging telemetry](/guide/messaging/telemetry) page.
 
 Exceptions are recorded as span events with `error.type`. Denials, shed requests and validation failures set `sinew.outcome` but are not span errors, because they are expected results.
 

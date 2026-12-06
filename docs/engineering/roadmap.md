@@ -35,7 +35,7 @@ Nothing else in messaging can be called finished until these exist.
 | 0.4 | **Scheduling API.** `ScheduleAsync`, cancel, recurring schedules | The store and saga timeouts already do the hard part, so exposing it is cheap | 0.2 | Scheduled and cancelled messages survive a restart |
 | 0.5 | **Idempotency.** HTTP idempotency keys and handler-level receipts, beyond inbox dedupe | Duplicate charges are a data-integrity failure, and e-commerce is the target use | 0.1 | Retried HTTP request returns the stored response; duplicate command runs once |
 | 0.6 | **Outbox ordering fix** (built on `wt/outbox-order`, not yet merged: sequence assigned at commit instead of a relay watermark, see [ADR M2](../adr/M2-outbox-ordering.md)). Two transactions staging one ordering key cannot invert | Known defect recorded in ASSUMPTIONS; ordering guarantees in 2.2 build on it | 0.1 | Concurrency test that inverts today passes |
-| 0.7 | **Messaging observability** (built on `wt/consumer-host`: publish, send and process spans, relay and consumer metrics, relay and store health checks; backlog gauges and settle and saga spans are not built). Spans (`StartActivity`) in relay and consumer, health checks, remaining metrics | There are no messaging traces today; operators cannot diagnose without them | 0.2 | One trace follows a message from publish to handler |
+| 0.7 | **Messaging observability** (built on `wt/consumer-host`: publish, send and process spans, relay and consumer metrics, relay and store health checks; relay gauges for leases held, shards backing off and cycle age are built on `wt/publish-telemetry`; outbox backlog and oldest-age gauges, consumer gauges, and settle and saga spans are not built). Spans (`StartActivity`) in relay and consumer, health checks, remaining metrics | There are no messaging traces today; operators cannot diagnose without them | 0.2 | One trace follows a message from publish to handler |
 
 ## Tier 1: features users compare first
 
@@ -56,7 +56,7 @@ From the interop brief (SG-01 to SG-16); verdicts and reasoning in [interop-adop
 | 1.6 | String message ID and correlation ID, business key, wire profile abstraction, `Sinew.Interop` plain-properties profile, contract key from properties, body rules. **Built on `wt/interop-1-6`, not merged** ([ADR M8](../adr/M8-string-identity-and-wire-profiles.md), [stages](stages.md#string-identity-and-wire-profiles-roadmap-1-6)); open: recordings from the adopter, a blob store, and verification against Service Bus | SG-01 to SG-05 | 0.1 (done), the current envelope and store streams |
 | 1.7 | Consumer lifecycle: store-less mode, `OnSucceeded` and `OnFailed`, pluggable failure policy, settlement reason, description and properties | SG-08 to SG-11 | 0.2, 0.3 |
 | 1.8 | Service Bus existing-topology mode, Azure Functions trigger adapter | SG-06, SG-07 | 1.6, 1.7 |
-| 1.9 | Direct publish, messaging telemetry tags, Entra app-only caller option | SG-12 to SG-14 | 0.7, 1.6 |
+| 1.9 | Direct publish, messaging telemetry tags, Entra app-only caller option. **Built on `wt/publish-telemetry`, not merged** ([ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), Proposed; [stages](stages.md#direct-publish-messaging-telemetry-and-entra-app-only-callers-roadmap-19)); open: a real broker and a real Entra token | SG-12 to SG-14 | 0.7, 1.6 |
 | 1.10 | Interop acceptance suite (needs recordings from the adopter) | section 9 of the brief | 1.6 to 1.8 |
 
 ## Tier 2: the three requested features
