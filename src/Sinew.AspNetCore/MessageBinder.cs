@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
@@ -78,6 +79,12 @@ internal sealed class MessageBinder<TMessage>
             }
         }
     }
+
+    /// <summary>
+    /// A SHA-256 of the message serialized with its own type info. Two requests that bind to the same message hash alike, whatever
+    /// their whitespace, property order or casing, so a client that re-serializes a retry is not reported as reusing its key.
+    /// </summary>
+    public byte[] Hash(TMessage message) => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(message, _typeInfo));
 
     public async ValueTask<BindResult<TMessage>> BindAsync(HttpContext context, CancellationToken ct)
     {
