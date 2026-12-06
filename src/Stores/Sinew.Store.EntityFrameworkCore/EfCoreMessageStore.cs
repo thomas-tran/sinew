@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sinew.Messaging;
+
+namespace Sinew.Store.EntityFrameworkCore;
+
+/// <summary>
+/// The message store over the application's <typeparamref name="TContext"/>, on SQL Server or PostgreSQL. It takes its connection
+/// from a context resolved in a scope of its own, so the connection string, pooling and interceptors are the application's.
+/// <see cref="Join"/> makes staged messages part of the application's own <c>SaveChanges</c>; every other operation (claims for the
+/// relay, leases, consumer transactions) runs as SQL on its own connection.
+/// </summary>
+/// <remarks>
+/// Raw SQL on the connection, not LINQ, for the store's own writes: EF Core's retrying execution strategy refuses queries and saves
+/// inside a user-started transaction unless the whole transaction runs in a delegate, and a store transaction is held open across calls.
+/// Every time-dependent decision uses the <see cref="TimeProvider"/> the store was created with, passed as a parameter.
+/// </remarks>
+/// <typeparam name="TContext">The application's context type. Its model must call <see cref="SinewModelBuilderExtensions.AddSinewMessaging"/>.</typeparam>
+public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
+    where TContext : DbContext
+{
+    private readonly IServiceScopeFactory _scopes;
+    private readonly TimeProvider _time;
+
+    // Derived from the model on first use. Two threads may both derive it; the result is the same immutable value.
+    private StoreDialect? _dialect;
+
+    /// <summary>Creates a store.</summary>
+    /// <param name="scopes">Creates the scopes in which <typeparamref name="TContext"/> is resolved.</param>
+    /// <param name="time">The clock.</param>
+    public EfCoreMessageStore(IServiceScopeFactory scopes, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(scopes);
+        ArgumentNullException.ThrowIfNull(time);
+        _scopes = scopes;
+        _time = time;
+    }
+
+    /// <inheritdoc />
+    public ILeaseStore Leases => this;
+
+    /// <inheritdoc />
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    {
+        var scope = _scopes.CreateAsyncScope();
+        try
+        {
+            var context = scope.ServiceProvider.GetRequiredService<TContext>();
+            var dialect = DialectOf(context);
+            var transaction = await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope, transaction);
+        }
+        catch
+        {
+            await scope.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Joins the application's context, so staged messages are saved by its next <c>SaveChanges</c> in the same database transaction
+    /// as its business changes. Nothing is written until then. The returned object never commits, rolls back or disposes anything.
+    /// Pass it to <see cref="StoreTransactionAccessor.Use"/> to make <c>PublishAsync</c> stage into it.
+    /// </summary>
+    /// <param name="context">The context that holds the business changes.</param>
+    /// <returns>A transaction view over the context.</returns>
+    /// <exception cref="InvalidOperationException">The context does not map the Sinew tables, or on SQL Server it was not configured with <c>UseSinewMessaging()</c>.</exception>
+    public EfCoreStoreTransaction<TContext> Join(TContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var dialect = DialectOf(context);
+        if (dialect.AssignsSequenceAtCommit)
+        {
+            CommitOrder.RequireInterceptor(context);
+
+            // EF Core runs a SaveChanges that issues one command (or only the outbox inserts) without a transaction. Without a
+            // transaction there is no commit for the interceptor to hook, and the rows would have no sequence. Always asks EF Core
+            // for its own transaction around every SaveChanges of this context instance.
+            context.Database.AutoTransactionBehavior = AutoTransactionBehavior.Always;
+        }
+
+        return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope: null, owned: null);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        var now = _time.GetUtcNow();
+        return await RunAsync((dialect, connection) => dialect.ClaimAsync(connection, claim, now, ct), ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        return await RunAsync(
+            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.MarkSent, command => command.With("fence", DbType.Int64, fence), ct),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        var now = _time.GetUtcNow();
+        return await RunAsync(
+            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.Release, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
+    {
+        var now = _time.GetUtcNow();
+        return await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.PurgeSagas).WithTime("now", now).With("max", DbType.Int32, maxRecords);
+            await using (command.ConfigureAwait(false))
+            {
+                return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Lease?> TryAcquireAsync(string resource, string owner, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resource);
+        ArgumentException.ThrowIfNullOrEmpty(owner);
+        var now = _time.GetUtcNow();
+        var fence = await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.AcquireLease)
+                .With("resource", DbType.String, resource)
+                .With("owner", DbType.String, owner)
+                .WithTime("expires", now + ttl)
+                .WithTime("now", now);
+            await using (command.ConfigureAwait(false))
+            {
+                return await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+        return fence is long token ? new Lease(resource, owner, token, now + ttl) : null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Lease?> RenewAsync(Lease lease, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        var now = _time.GetUtcNow();
+        var renewed = await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.RenewLease)
+                .With("resource", DbType.String, lease.Resource)
+                .With("owner", DbType.String, lease.Owner)
+                .With("fence", DbType.Int64, lease.FencingToken)
+                .WithTime("expires", now + ttl)
+                .WithTime("now", now);
+            await using (command.ConfigureAwait(false))
+            {
+                return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+        return renewed == 1 ? lease with { ExpiresAt = now + ttl } : null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ReleaseAsync(Lease lease, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        var now = _time.GetUtcNow();
+        await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.ReleaseLease)
+                .With("resource", DbType.String, lease.Resource)
+                .With("owner", DbType.String, lease.Owner)
+                .With("fence", DbType.Int64, lease.FencingToken)
+                .WithTime("now", now);
+            await using (command.ConfigureAwait(false))
+            {
+                return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<int> UpdateByIdsAsync(DbConnection connection, IReadOnlyList<Guid> ids, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct)
+    {
+        var total = 0;
+        foreach (var (start, count) in StoreDialect.Chunks(ids.Count))
+        {
+            var command = addValues(Db.Command(connection, null, statement(count)));
+            for (var i = 0; i < count; i++)
+            {
+                command.With("id" + i, DbType.String, MessageIds.ToKey(ids[start + i]));
+            }
+
+            await using (command.ConfigureAwait(false))
+            {
+                total += await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        return total;
+    }
+
+    // Runs one statement or short batch on a connection from a context of its own, then disposes the scope, which closes the connection.
+    private async ValueTask<T> RunAsync<T>(Func<StoreDialect, DbConnection, Task<T>> work, CancellationToken ct)
+    {
+        var scope = _scopes.CreateAsyncScope();
+        await using (scope.ConfigureAwait(false))
+        {
+            var context = scope.ServiceProvider.GetRequiredService<TContext>();
+            var dialect = DialectOf(context);
+            await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+            return await work(dialect, context.Database.GetDbConnection()).ConfigureAwait(false);
+        }
+    }
+
+    private StoreDialect DialectOf(DbContext context) => _dialect ??= ModelInfo.DialectOf(context);
+}

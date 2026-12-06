@@ -21,6 +21,8 @@ The messaging pieces exist as libraries: envelope, in-memory transport, store in
 
 Status of 0.1 (2026-12-06): `PublishAsync` to the outbox, `[Message]` contracts, `AddSinewMessaging`, `UsePostgreSql` and the in-memory options are built and tested, with the sample and the crash tests. Not done from 0.1: generator-emitted contract registration, delivery to `IEventHandler<T>` of an integration event, and a hosted relay (the last two belong to 0.2). See [stages](stages.md#dispatcher-to-outbox-roadmap-0-1).
 
+Status of 3.3 (2026-12-06): the EF Core store is built and passes the conformance kit on PostgreSQL and on SQL Server (LocalDB only; the container path and Azure SQL are not verified). See [stages](stages.md#ef-core-store-roadmap-3-3) and [ADR M4](../adr/M4-efcore-store.md).
+
 Nothing else in messaging can be called finished until these exist.
 
 | # | Work item | Why here | Depends on | Done when |

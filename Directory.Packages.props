@@ -31,6 +31,9 @@
     <!-- Npgsql (PostgreSQL licence): no Microsoft PostgreSQL driver exists. 10.0.x for net10.0, 11.x for net11.0, as for Microsoft.Extensions.*. -->
     <PackageVersion Include="Npgsql" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Npgsql" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <!-- Microsoft.EntityFrameworkCore.Relational (MIT, Microsoft): the EF Core store. Same 10.x and 11.x split as Microsoft.Extensions.*. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
@@ -53,6 +56,13 @@
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <!-- Testcontainers (MIT; transitive Docker.DotNet.Enhanced, SSH.NET, SharpZipLib are MIT) starts the PostgreSQL container for integration tests. Tests only. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- Testcontainers.MsSql (MIT) starts SQL Server for the EF Core store tests, only when the person running the tests accepts the SQL Server EULA (see SqlServerFixture). Tests only. -->
+    <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
+    <!-- EF Core providers, tests and the EfCoreShop sample only: Microsoft.EntityFrameworkCore.SqlServer (MIT, Microsoft) and Npgsql.EntityFrameworkCore.PostgreSQL (PostgreSQL licence, like Npgsql). The store package references neither. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 

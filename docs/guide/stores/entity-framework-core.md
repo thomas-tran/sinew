@@ -1,275 +1,141 @@
-# EF Core
+# EF Core message store
 
-The EF Core store makes your `DbContext` the unit of work. Your handler adds and changes entities as usual; after it returns, the framework calls `SaveChangesAsync` once, writes the outbox, receipt and dedupe rows on the same connection, and commits everything in one transaction. It runs over the PostgreSQL and SQL Server EF Core providers and uses the [PostgreSQL](/guide/stores/postgresql) or [SQL Server](/guide/stores/sql-server) store underneath for claims, CDC and cleanup, so everything on those pages applies here too.
+`Sinew.Store.EntityFrameworkCore` is the message store over your own `DbContext`, on SQL Server or PostgreSQL. Your handler adds entities as usual and publishes an event; one `SaveChangesAsync` writes the business rows and the outbox row in one database transaction. The store contract is on [message store contract](/guide/stores/message-store). The design is in [ADR M4](/adr/M4-efcore-store).
 
-Use it when the service already uses EF Core. Orders and Inventory in the e-commerce scenario do.
+Use it when the service already uses EF Core. If you write SQL yourself on PostgreSQL, the [PostgreSQL message store](/guide/stores/postgresql-message-store) does the same without EF Core.
 
-## Quick start
+The package is not trim-safe and not Native AOT compatible, because EF Core is not.
 
-Reference `Sinew.Store.EntityFrameworkCore` and register your `DbContext` normally.
+## Map the tables into your model
 
-```csharp
-builder.Services.AddDbContext<OrdersDb>(db =>
-    db.UseNpgsql(builder.Configuration.GetConnectionString("Orders")));
+`AddSinewMessaging` maps the outbox, inbox, saga and lease tables into your context, so your `SaveChanges` can insert outbox rows. The tables are excluded from EF Core migrations; see [create the tables](#create-the-tables).
 
-builder.Services.AddSinew(o =>
-{
-    o.UseEntityFrameworkCore<OrdersDb>();
-    o.AddTransport("events", t => t.UseKafka("Kafka"));
-    o.Route("orders.*").To("events");
-});
-```
+<<< @/../samples/EfCoreShop/ShopDb.cs#shop-db{csharp}
 
-```json
-{
-  "Sinew": {
-    "Store": { "Provider": "EntityFrameworkCore" }
-  }
-}
-```
+The schema name must start with a letter or underscore, contain only letters, digits and underscores, and be at most 63 characters. Anything else throws, because the name goes into SQL text.
 
-The handler never calls `SaveChangesAsync`:
+## Configure the context
 
-```csharp
-public sealed class PlaceOrderHandler(OrdersDb db, ICartReader carts, ICallerContext caller, IDispatcher dispatcher)
-    : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask<OrderReceipt> HandleAsync(PlaceOrder cmd, CancellationToken ct)
-    {
-        var cart  = await carts.GetAsync(cmd.CartId, ct);
-        var order = Order.Create(caller.UserId, cart.Lines, cmd.ShipTo);
-        db.Orders.Add(order);
+<<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#options{csharp}
 
-        await dispatcher.PublishAsync(new OrderPlaced(order.Id, order.CustomerId, order.Lines, order.Total), ct);
-        return new OrderReceipt(order.Id);
-    }
-}
-```
+`UseSinewMessaging()` is required on SQL Server and accepted on PostgreSQL. Call it for both, so changing database is one line. On SQL Server it lets the context's transactions number staged messages just before COMMIT (see [ordering](#ordering)). `Join` throws if it is missing, before any row is staged.
 
-## How the unit of work uses your DbContext
+## Register the store
 
-The framework resolves the same scoped `OrdersDb` instance your handler receives. For a transactional route:
+<<< @/../samples/EfCoreShop/ShopServices.cs#register-shop{csharp}
 
-1. Wraps the whole unit of work in the context's execution strategy (`Database.CreateExecutionStrategy()`), so `EnableRetryOnFailure` works with the explicit transaction.
-2. Begins a transaction with `Database.BeginTransactionAsync`.
-3. Reserves the idempotency receipt, when the command is `[Idempotent]`.
-4. Runs before hooks, the handler and after hooks.
-5. Calls `SaveChangesAsync` once.
-6. Writes outbox, receipt, saga and dedupe rows on the same `DbConnection` and transaction.
-7. Commits, then signals the relay and runs after-commit hooks.
+`UseEntityFrameworkCore<TContext>()` registers the store as `IMessageStore` and as `EfCoreMessageStore<TContext>` (which `Join` needs). The store resolves its own `TContext` in a scope per operation, so your connection string, pooling and interceptors apply to it. Registration does not create tables.
 
-If the execution strategy retries after a transient failure (a failover, a dropped connection), steps 2 to 7 run again from a clean change tracker. The previous attempt rolled back, so nothing it staged survives. Anything the handler did outside the database, such as a payment gateway call, did happen, which is why outbound calls take `IMessageContext.IdempotencyKey` (see [idempotency](/guide/durability/idempotency#layer-5-downstream-calls)).
+## Publish in the same SaveChanges as your changes
 
-### Two kinds of writes, two timings
+<<< @/../samples/EfCoreShop/Orders.cs#place-order-handler{csharp}
 
-| Write | When it reaches the database |
+`store.Join(db)` returns a transaction view over the context. Passing it to `StoreTransactionAccessor.Use` makes `PublishAsync` stage into it ([publishing integration events](/guide/messaging/publishing-integration-events)). Staging adds an entity to the change tracker and writes nothing. The next `SaveChangesAsync` inserts it with the business rows. If the save fails, or you roll back a transaction you began yourself, no message exists. The joined object never commits, rolls back or disposes anything.
+
+Two things to know:
+
+- **Operations that act immediately need an open transaction.** Recording an inbox entry or writing a saga through a joined transaction runs SQL at once, so it throws when the context has no transaction open. Staging, and cancelling a message that has not been saved yet, work without one.
+- **Order within one save.** EF Core inserts a batch sorted by primary key, not in the order you added rows. The store keeps the order in which you published: two events of one unit of work with the same ordering key are numbered in staging order.
+
+## Consume with the same context
+
+<<< @/../samples/EfCoreShop/Inventory.cs#inventory-consumer{csharp}
+
+A `MessageConsumer` handler receives an `EfCoreStoreTransaction<TContext>` as `context.Transaction`. Its `Context` property is a context with the database transaction already open. What you save through it commits with the inbox record, so a redelivered message is skipped before your handler runs and the reservation is written once.
+
+## Create the tables
+
+The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, a sequence object and filtered indexes on SQL Server, binary collations on key columns. The model therefore maps them but excludes them from migrations, and the package owns the DDL. Pick one:
+
+**At start-up.** `EfCoreSchema.EnsureAsync` runs the script, records the schema version and refuses a database whose version is newer than the package knows. It takes a lock, so several instances can start at once.
+
+<<< @/../samples/EfCoreShop/ShopDb.cs#create-schema{csharp}
+
+**Inside a migration.** `EfCoreSchema.Script(provider, schema)` returns the same idempotent SQL. Put it in a migration so your pipeline applies it with the rest:
+
+<<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#migration{csharp}
+
+Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: neither produces the trigger, sequence or indexes the store depends on. The tests read every mapped column of every table, so the model and the script cannot drift apart unnoticed.
+
+The schema version is 1. There is no upgrade path yet, because no release exists.
+
+## Ordering
+
+The relay sends rows in `sequence` order, and the store's rule is that sequence order is commit order ([ADR M2](/adr/M2-outbox-ordering)). The two providers get there differently.
+
+| | PostgreSQL | SQL Server |
+|---|---|---|
+| Where the sequence is drawn | A deferred trigger at commit, under a transaction-scoped advisory lock | A step the process runs just before COMMIT, under an exclusive application lock (`sp_getapplock`) |
+| Who must take part | Any client | Only transactions committed through a context that has `UseSinewMessaging()` |
+| A write that bypasses it | Cannot happen unless the trigger is disabled | Leaves a row with no sequence |
+| What the claim does with such a row | Throws and names the cause | Throws and names the cause |
+
+On SQL Server the claim takes the same application lock in shared mode for the length of its statement, so it never reads while a commit is in flight. The lock times out after 30 seconds, and the stager or claim then fails with a message that names it.
+
+Limits that follow:
+
+- Staging transactions serialize on their commit window, as in M2. The cost was measured on PostgreSQL for the ADO.NET store only. **It has not been measured on SQL Server or for the EF Core store.**
+- On SQL Server, a transaction that commits without passing through the interceptor (a raw `DbTransaction`, `TransactionScope`, a script) is not ordered. These were not tested.
+- Availability groups, standbys and failover were not tested on either provider.
+
+## Tables and key columns
+
+| Table | Key | Notes |
+|---|---|---|
+| `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. Rows stay after sending. There is no retention job yet. |
+| `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
+| `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
+| `lease` | `resource` | Owner, fencing token, expiry. |
+| `schema_version` | `component` | The applied version. |
+
+Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox and saga primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
+
+## Database permissions
+
+The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the five tables. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Whether a login without the creation rights can run `EnsureAsync` against an existing schema was not tested; use a migration for such a login.
+
+## Behaviour to know about
+
+- **Execution strategies.** The store's own writes use raw SQL on a connection from a context of its own, outside your retry strategy. A transient failure in a claim or a mark-sent fails that call, and the relay retries on its next cycle. Your `SaveChangesAsync` keeps your strategy.
+- **Time.** All decisions use the `TimeProvider` you registered, sent as a parameter. Timestamps are stored in UTC.
+- **Providers.** Only Npgsql and SQL Server are accepted. Another provider throws with a message that lists the supported ones.
+
+## Tests
+
+The conformance kit runs against both providers in two forms: the store's own transactions, and the joined form where staging goes through a `DbContext` and `SaveChanges`. More tests cover rollback and commit together, a failing business save, staging order within a unit, concurrent claimers, a relay that loses its lease and is replaced, the schema story, and `samples/EfCoreShop` running end to end on each provider.
+
+PostgreSQL runs in a container started by Testcontainers (`postgres:17.6-alpine`) and needs a Docker daemon.
+
+SQL Server comes from one of two sources:
+
+| Variable | Effect |
 |---|---|
-| Tracked changes (`Add`, property changes, `Remove`) | At step 5, after the handler returns |
-| `ExecuteUpdateAsync`, `ExecuteDeleteAsync`, `FromSql` writes | Immediately, inside the open transaction |
+| `SINEW_TEST_SQLSERVER` | A connection string to a server you already run (LocalDB, Express, Developer, a container). The tests create a database of their own and drop it at the end. |
+| `SINEW_ACCEPT_MSSQL_EULA=Y` | Starts the SQL Server container image. The image runs only with `ACCEPT_EULA=Y`, which is acceptance of the SQL Server licence terms. The repository does not accept them for you: set it only if you have read and accept them. |
+| `SINEW_TEST_SQLSERVER_RCSI=1` | With `SINEW_TEST_SQLSERVER`, turns on `READ_COMMITTED_SNAPSHOT` in the test database, as Azure SQL Database has it by default. |
 
-Both commit or roll back together. The timing matters only when one depends on the other: an `ExecuteUpdateAsync` cannot see a row you added with `Add` in the same handler, because that row has not been saved yet.
+With neither of the first two set, the SQL Server tests are skipped and the skip message says why. They are tagged `Category=Integration`; to leave all database tests out:
 
-## Conditional updates with ExecuteUpdate
-
-For contended rows, a conditional `ExecuteUpdateAsync` beats read-modify-write: there is no window between reading `Available` and writing it, so two consumers reserving the same SKU cannot oversell.
-
-```csharp
-public sealed class ReserveStock(InventoryDb db, IUnitOfWork uow, IDispatcher dispatcher)
-    : IEventHandler<OrderPlaced>
-{
-    public async ValueTask HandleAsync(OrderPlaced evt, CancellationToken ct)
-    {
-        await using var savepoint = await uow.SavepointAsync(ct);
-
-        foreach (var line in evt.Lines)
-        {
-            var updated = await db.Stock
-                .Where(s => s.Sku == line.Sku && s.Available >= line.Quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Available, x => x.Available - line.Quantity), ct);
-
-            if (updated == 0)
-            {
-                await savepoint.RollbackAsync(ct);   // undo earlier lines, keep the transaction
-                await dispatcher.PublishAsync(new StockReservationFailed(evt.OrderId, line.Sku), ct);
-                return;
-            }
-        }
-
-        await dispatcher.PublishAsync(new StockReserved(evt.OrderId), ct);
-    }
-}
+```powershell
+dotnet test --solution Sinew.slnx -c Release --filter-not-trait "Category=Integration"
 ```
 
-### Hot SKUs: bucketed stock
+Verified so far: PostgreSQL 17.6 in a container and SQL Server on LocalDB (the SQL Server 2022 engine), on net10.0 and net11.0, and on net10.0 with `READ_COMMITTED_SNAPSHOT` on. The SQL Server container image path was not run.
 
-During a flash sale, every reservation for one SKU contends on one row lock. Keep the SKU's stock in N bucket rows. Take from one bucket chosen by hash, fall back to the others, and split the quantity across buckets when no single bucket has enough. The sale is no longer serialized on one lock, and it never reports a false out-of-stock.
+## Run the sample
 
-```csharp
-private static async ValueTask<bool> TryReserveAsync(InventoryDb db, string sku, int quantity, Guid orderId, CancellationToken ct)
-{
-    const int Buckets = 16;
-    var start = (int)((uint)orderId.GetHashCode() % Buckets);
+`samples/EfCoreShop` places an order through a `DbContext`, publishes `OrderPlaced` in the same `SaveChanges`, relays it, and reserves stock once in a consumer. Start a database, then pass a provider and a connection string:
 
-    // Fast path: one bucket has enough
-    for (var i = 0; i < Buckets; i++)
-    {
-        var bucket = (start + i) % Buckets;
-        var taken = await db.StockBuckets
-            .Where(b => b.Sku == sku && b.Bucket == bucket && b.Available >= quantity)
-            .ExecuteUpdateAsync(s => s.SetProperty(b => b.Available, b => b.Available - quantity), ct);
-        if (taken == 1) return true;
-    }
-
-    // Slow path: split across buckets, each step conditional
-    var remaining = quantity;
-    var buckets = await db.StockBuckets.Where(b => b.Sku == sku && b.Available > 0)
-        .OrderByDescending(b => b.Available).Select(b => new { b.Bucket, b.Available }).ToListAsync(ct);
-
-    foreach (var b in buckets)
-    {
-        var take = Math.Min(remaining, b.Available);
-        var taken = await db.StockBuckets
-            .Where(x => x.Sku == sku && x.Bucket == b.Bucket && x.Available >= take)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Available, x => x.Available - take), ct);
-        if (taken == 1 && (remaining -= take) == 0) return true;
-    }
-
-    return false;   // caller rolls back to its savepoint
-}
+```powershell
+dotnet run --project samples/EfCoreShop -- postgres "Host=localhost;Username=postgres;Password=<your password>;Database=postgres"
 ```
 
-A background job rebalances the buckets. See [scale tiers](/guide/hyperscale/scale-tiers) for when to turn this on.
+Use `sqlserver` and a SQL Server connection string for the other provider. The relay runs in the same process and the broker is in memory; a real broker transport is not built yet.
 
-## Savepoints
+## Not built yet
 
-`IUnitOfWork.SavepointAsync` maps to EF Core's `CreateSavepointAsync` and adds two things the database cannot do alone:
-
-- **Before creating the savepoint, it saves pending tracked changes**, so they are on the correct side of it.
-- **`RollbackAsync` undoes three things**: database writes after the savepoint (`RollbackToSavepointAsync`), messages staged after it, and change-tracker state changed after it. Entries added after the savepoint are detached; entries modified or deleted after it are reset to their values at the savepoint.
-
-Disposing a savepoint without rolling back releases it and keeps the work. A savepoint never ends the transaction: the dedupe record and anything published after the rollback, such as `StockReservationFailed`, still commit.
-
-## Optimistic concurrency
-
-Mark a version column as a concurrency token and let a conflict retry the message:
-
-```csharp
-modelBuilder.Entity<Order>().Property(o => o.Version).IsConcurrencyToken();
-
-o.Errors.For<CancelOrder>().On<DbUpdateConcurrencyException>().RetryInline(3);
-```
-
-A retry runs the whole unit of work again with a fresh change tracker, so the handler sees the winning write. Saga state uses the same mechanism internally.
-
-## One DbContext per unit of work
-
-**Rule: a unit of work owns one connection and one transaction.** The `DbContext` type you pass to `UseEntityFrameworkCore<T>()` owns it.
-
-- **Another `DbContext` on the same database** can join, sharing the connection and transaction. Enlist it explicitly:
-
-  ```csharp
-  o.UseEntityFrameworkCore<OrdersDb>(ef => ef.Enlist<OrderAuditDb>());
-  ```
-
-- **A `DbContext` on a different database** cannot be part of the unit of work. Its writes are not atomic with the outbox and are not covered by dedupe. Startup reports any transactional handler that injects a `DbContext` that is neither the unit of work's nor enlisted.
-- **Modular monoliths** give each module its own `DbContext` and its own store (its own schema). Modules talk through durable local queues, not by sharing a transaction. Analyzer SNW0501 enforces the module boundary.
-
-## Framework tables and migrations
-
-You have two choices. Pick one per service and stick to it.
-
-**A. Keep framework tables out of your model (default).** The framework owns its schema and you migrate it separately:
-
-```bash
-dotnet ef database update
-dotnet sinew store migrate --provider PostgreSql --connection "$ORDERS_DB_OWNER"
-```
-
-For a single reviewed script:
-
-```bash
-dotnet ef migrations script --idempotent --output app.sql
-dotnet sinew store script --provider PostgreSql --output sinew.sql
-```
-
-**B. Include framework tables in your EF Core migrations.** Add them to your model, and your migrations will contain them. When you upgrade the Sinew package, the next `migrations add` picks up its schema changes.
-
-```csharp
-public sealed class OrdersDb(DbContextOptions<OrdersDb> options) : DbContext(options)
-{
-    public DbSet<Order> Orders => Set<Order>();
-
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.AddSinewTables();   // maps sinew.* tables for migrations only
-        // your mappings...
-    }
-}
-```
-
-```bash
-dotnet ef migrations add Sinew_4_1
-```
-
-Option B suits teams whose release pipeline only runs EF Core migrations. Option A keeps framework upgrades out of your migration history and is the only option when the CDC publication or capture instance must be managed (both are created by `store migrate`). With option B and CDC, run `store migrate --cdc-only` after `database update`.
-
-With `Migrations = Validate` (the default outside Development), the host checks the framework schema version at startup either way.
-
-## Tenancy
-
-For the shared model with row-level security, nothing changes in your `DbContext`: the store sets the tenant on the connection at the start of each transaction (see the PostgreSQL and SQL Server pages). You can add a global query filter as a second line of defence:
-
-```csharp
-modelBuilder.Entity<Order>().HasQueryFilter(o => o.TenantId == _tenant.Id);
-```
-
-For database-per-tenant, the framework creates the `DbContext` per tenant through a factory, using the connection the tenant catalog resolves:
-
-```csharp
-o.UseEntityFrameworkCore<OrdersDb>(ef =>
-    ef.PerTenant((tenant, connectionString, options) => options.UseNpgsql(connectionString)));
-```
-
-Use `AddDbContextPool` only for the shared model; pooled contexts with per-tenant connections are not supported. See [multi-tenancy](/guide/multi-tenancy).
-
-## Limits
-
-| Limit | Detail |
-|---|---|
-| Providers | Npgsql and SQL Server EF Core providers. Other providers are rejected at startup |
-| Native AOT | EF Core's own AOT support is limited. Services that must publish with Native AOT use the PostgreSQL or SQL Server store with ADO.NET or Dapper |
-| Tracked-change timing | Tracked changes save after the handler; `ExecuteUpdate` runs immediately |
-| `SaveChangesAsync` in handlers | Commits nothing early (the transaction is still open), but flushes changes before the handler has finished deciding; leave it to the unit of work |
-| Second database | Not atomic; use a message to the service that owns it |
-
-## Testing
-
-Test against the real provider in a container. SQLite and the EF Core in-memory provider do not behave like PostgreSQL or SQL Server for locking, savepoints and `ExecuteUpdate` concurrency, so they hide exactly the bugs the conditional update prevents.
-
-```csharp
-[Fact]
-public async Task Out_of_stock_rolls_back_earlier_lines_but_publishes_failure()
-{
-    await using var host = await TestHost.StartAsync(s =>
-    {
-        s.AddInventoryModule();
-        s.ConfigureSinew(o => o.UseEntityFrameworkCore<InventoryDb>());
-    });
-    await SeedStockAsync(host, ("SKU-1", 10), ("SKU-2", 0));
-
-    await host.DeliverAsync(new OrderPlaced(orderId, customerId,
-        [new OrderLine("SKU-1", 2), new OrderLine("SKU-2", 1)], 40m));
-
-    (await StockOf(host, "SKU-1")).Should().Be(10);   // savepoint rolled back line 1
-    host.Published<StockReservationFailed>().Should().ContainSingle(e => e.Sku == "SKU-2");
-}
-```
-
-## Related
-
-- [Durable messaging](/guide/durability/)
-- [PostgreSQL](/guide/stores/postgresql)
-- [SQL Server](/guide/stores/sql-server)
-- [Idempotency](/guide/durability/idempotency)
-- [Hosting and modular monoliths](/guide/hosting)
-- [Multi-tenancy](/guide/multi-tenancy)
+- CDC relay mode, signal wake-up, row-level security for shared tenancy, retention jobs.
+- Enlisting a second `DbContext` in the same transaction, and per-tenant contexts.
+- Migrations beyond the idempotent create script.
+- Other providers (SQLite, MySQL).
+- Savepoints through `IUnitOfWork`, the `[Idempotent]` receipt table and `dotnet sinew store` commands. Design pages mention them; they are not part of this package.
