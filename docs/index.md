@@ -2,6 +2,9 @@
 layout: home
 
 hero:
+  image:
+    src: /sinew-icon.png
+    alt: Sinew
   name: Sinew
   text: Dispatch and messaging for .NET 10 and .NET 11
   tagline: MediatR-style handlers, durable messaging on any cloud, and a reviewable record of who can call what. Compiled at build time, Native AOT ready.
