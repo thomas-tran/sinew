@@ -16,6 +16,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(MsExtVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Validation" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Abstractions" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
