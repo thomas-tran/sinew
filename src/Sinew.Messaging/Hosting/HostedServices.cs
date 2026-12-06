@@ -272,7 +272,8 @@ internal static class SubscriptionConsumers
                 subscription.Options.HookLeaseRenewInterval,
                 subscription.Consumer,
                 services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
-                services.GetService<ILogger<OrderedMessageSink>>());
+                services.GetService<ILogger<OrderedMessageSink>>(),
+                subscription.Options.RetryMaxDelay);
         }
 
         if (subscription.Batch is not { } batch)

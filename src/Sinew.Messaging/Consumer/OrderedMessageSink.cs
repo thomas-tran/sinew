@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,13 @@ internal sealed class OrderedKeyInterruptedException(string message) : Exception
 /// to the broker would let the next message of the key overtake it. The order is only as good as the transport's: it must deliver one key
 /// to one receiver in order (see <see cref="OrderingModel"/>), and this sink adds the serialization the transport cannot see.
 /// Messages without an ordering key are not serialized. The same key of two tenants is two keys.
+/// <para>
+/// When the consumer throws instead of deciding (its failure policy or store is down, or the call is cancelled) the message is not
+/// settled and the broker redelivers it. Until then the key is held: its other messages are sent back unhandled, and the failed message
+/// goes first when it returns. Without the hold, a message that arrives between the failure and the redelivery would run first. The hold
+/// ends when the failed message returns or after the fault hold time, so a message that never returns (dead-lettered by the broker)
+/// blocks its key for at most that long.
+/// </para>
 /// </summary>
 internal sealed class OrderedMessageSink : IMessageSink
 {
@@ -35,7 +43,11 @@ internal sealed class OrderedMessageSink : IMessageSink
     private readonly object _gate = new();
     private readonly Dictionary<string, Lane> _lanes = new(StringComparer.Ordinal);
 
-    public OrderedMessageSink(IMessageSink inner, IWireProfile profile, TimeProvider time, TimeSpan fallbackDelay, TimeSpan leaseRenewInterval, string name, IMeterFactory? meterFactory = null, ILogger? logger = null)
+    // Keys whose last holder threw: the message to wait for and when it failed. Under the same gate.
+    private readonly Dictionary<string, (string MessageId, long At)> _faulted = new(StringComparer.Ordinal);
+    private readonly TimeSpan _faultHold;
+
+    public OrderedMessageSink(IMessageSink inner, IWireProfile profile, TimeProvider time, TimeSpan fallbackDelay, TimeSpan leaseRenewInterval, string name, IMeterFactory? meterFactory = null, ILogger? logger = null, TimeSpan? faultHold = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(profile);
@@ -45,6 +57,7 @@ internal sealed class OrderedMessageSink : IMessageSink
         _profile = profile;
         _time = time;
         _fallbackDelay = fallbackDelay;
+        _faultHold = faultHold ?? TimeSpan.FromSeconds(30);
         _name = name;
         _telemetry = new MessagingTelemetry(meterFactory);
         _leases = new LeaseKeeper(time, leaseRenewInterval, logger, name);
@@ -58,6 +71,18 @@ internal sealed class OrderedMessageSink : IMessageSink
             lock (_gate)
             {
                 return _lanes.Count;
+            }
+        }
+    }
+
+    /// <summary>Keys held until a failed message returns. For tests.</summary>
+    internal int FaultedKeys
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _faulted.Count;
             }
         }
     }
@@ -76,14 +101,27 @@ internal sealed class OrderedMessageSink : IMessageSink
 
         // The place in line is taken here, before the first await, so messages queue in the order the transport called. Taking it
         // later would let the scheduler reorder two calls that arrived one after the other.
-        var ticket = Enter(key);
-        return RunAsync(key, ticket, envelope, ct);
+        var ticket = Enter(key, received.Header.Id);
+        return RunAsync(key, received.Header.Id, ticket, envelope, ct);
     }
 
-    private Ticket Enter(string key)
+    private Ticket Enter(string key, string messageId)
     {
         lock (_gate)
         {
+            if (_faulted.TryGetValue(key, out var fault))
+            {
+                if (fault.MessageId == messageId || _time.GetElapsedTime(fault.At) >= _faultHold)
+                {
+                    // The failed message is back and goes first, or it is not coming back soon enough to keep waiting for.
+                    _faulted.Remove(key);
+                }
+                else
+                {
+                    return new Ticket(this, null, queued: false, _time.GetTimestamp()) { Bounced = true };
+                }
+            }
+
             if (!_lanes.TryGetValue(key, out var lane))
             {
                 lane = new Lane();
@@ -97,8 +135,15 @@ internal sealed class OrderedMessageSink : IMessageSink
         }
     }
 
-    private async ValueTask<SettlementDecision> RunAsync(string key, Ticket ticket, IncomingEnvelope envelope, CancellationToken ct)
+    private async ValueTask<SettlementDecision> RunAsync(string key, string messageId, Ticket ticket, IncomingEnvelope envelope, CancellationToken ct)
     {
+        if (ticket.Bounced)
+        {
+            _telemetry.OrderedInterrupted(_name);
+            throw new OrderedKeyInterruptedException(
+                "An earlier message of this ordering key failed to settle and has not come back yet, so this one was returned unhandled for the broker to redeliver after it.");
+        }
+
         _leases.Add(envelope.Received);
         var holdsKey = false;
         try
@@ -119,7 +164,7 @@ internal sealed class OrderedMessageSink : IMessageSink
                 if (decision.Kind != SettlementKind.RetryLater)
                 {
                     holdsKey = false;
-                    Release(key, ticket.Lane, interrupt: false);
+                    Release(key, messageId, ticket.Lane!, interrupt: false);
                     return decision;
                 }
 
@@ -133,7 +178,7 @@ internal sealed class OrderedMessageSink : IMessageSink
         {
             // The broker will redeliver this message, so the messages queued behind it must come back after it, not run now.
             holdsKey = false;
-            Release(key, ticket.Lane, interrupt: true);
+            Release(key, messageId, ticket.Lane!, interrupt: true);
             throw;
         }
         finally
@@ -143,13 +188,19 @@ internal sealed class OrderedMessageSink : IMessageSink
     }
 
     // Passes the key to the next waiter, or frees it. With interrupt the waiters are sent back instead: the holder will be redelivered.
-    private void Release(string key, Lane lane, bool interrupt)
+    private void Release(string key, string messageId, Lane lane, bool interrupt)
     {
         List<Ticket>? interrupted = null;
         lock (_gate)
         {
             if (interrupt)
             {
+                foreach (var stale in _faulted.Where(f => _time.GetElapsedTime(f.Value.At) >= _faultHold).Select(f => f.Key).ToList())
+                {
+                    _faulted.Remove(stale);
+                }
+
+                _faulted[key] = (messageId, _time.GetTimestamp());
                 interrupted = [];
                 foreach (var waiting in lane.Waiting)
                 {
@@ -205,7 +256,7 @@ internal sealed class OrderedMessageSink : IMessageSink
     {
         private readonly OrderedMessageSink _owner;
 
-        public Ticket(OrderedMessageSink owner, Lane lane, bool queued, long enqueued)
+        public Ticket(OrderedMessageSink owner, Lane? lane, bool queued, long enqueued)
         {
             _owner = owner;
             Lane = lane;
@@ -214,7 +265,9 @@ internal sealed class OrderedMessageSink : IMessageSink
             Node = new LinkedListNode<Ticket>(this);
         }
 
-        public Lane Lane { get; }
+        public Lane? Lane { get; }
+
+        public bool Bounced { get; init; }
 
         public bool Queued { get; }
 

@@ -291,15 +291,46 @@ public class OrderedMessageSinkTests
     }
 
     [Fact]
-    public async Task A_message_that_arrives_after_the_failure_is_handled_normally()
+    public async Task A_message_that_arrives_before_the_failed_one_is_redelivered_is_sent_back_and_the_failed_one_goes_first()
+    {
+        await using var rig = new Rig();
+        var failOnce = true;
+        rig.Inner.Script = (name, _, _) =>
+        {
+            if (name == "a" && failOnce)
+            {
+                failOnce = false;
+                throw new InvalidOperationException("boom");
+            }
+
+            return new(SettlementDecision.Complete);
+        };
+        var a = rig.Message("a", "k");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Send(a));
+
+        // b was already queued at the broker and arrives first. Running it now would put it ahead of a.
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(rig.Message("b", "k")));
+        Assert.Equal(1, rig.Sink.FaultedKeys);
+        var redelivered = await rig.Send(a);
+        var b = await rig.Send(rig.Message("b2", "k"));
+
+        Assert.Equal(SettlementKind.Complete, redelivered.Kind);
+        Assert.Equal(SettlementKind.Complete, b.Kind);
+        Assert.Equal(0, rig.Sink.FaultedKeys);
+    }
+
+    [Fact]
+    public async Task The_hold_ends_when_the_failed_message_does_not_come_back_in_time()
     {
         await using var rig = new Rig();
         rig.Inner.Script = (name, _, _) => name == "a" ? throw new InvalidOperationException("boom") : new(SettlementDecision.Complete);
         await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Send(rig.Message("a", "k")));
 
+        rig.Shop.Time.Advance(TimeSpan.FromSeconds(31));
         var decision = await rig.Send(rig.Message("b", "k"));
 
         Assert.Equal(SettlementKind.Complete, decision.Kind);
+        Assert.Equal(0, rig.Sink.FaultedKeys);
     }
 
     [Fact]
