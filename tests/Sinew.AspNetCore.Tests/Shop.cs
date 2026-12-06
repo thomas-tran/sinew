@@ -50,6 +50,22 @@ public sealed class GetOrderStatusHandler : IQueryHandler<GetOrderStatus, string
     public ValueTask<string> HandleAsync(GetOrderStatus query, CancellationToken ct) => new("packed");
 }
 
+/// <summary>Uses <c>required</c> members, which System.Text.Json refuses to deserialize when they are missing.</summary>
+[Access(Callers = CallerKinds.User)]
+public sealed record AddToCart : ICommand
+{
+    public required Guid CartId { get; init; }
+
+    public required string Sku { get; init; }
+
+    public int Quantity { get; init; } = 1;
+}
+
+public sealed class AddToCartHandler : ICommandHandler<AddToCart>
+{
+    public ValueTask HandleAsync(AddToCart command, CancellationToken ct) => default;
+}
+
 /// <summary>Other people's orders do not exist for the caller, so a stranger learns nothing about them.</summary>
 public sealed class OwnOrdersOnly : IResourceAuthorizer<GetOrderStatus>
 {

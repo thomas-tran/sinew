@@ -32,32 +32,34 @@ internal readonly struct BindResult<TMessage>
 }
 
 /// <summary>
-/// Builds a message from route values and the JSON body. It assembles one JSON object and deserializes it with the
-/// message's <see cref="JsonTypeInfo{T}"/>, so binding uses the same converters, required-member checks and
-/// source-generated metadata as any other System.Text.Json call, with no reflection of its own.
+/// Builds a message from route values, the query string (GET and DELETE) or the JSON body (POST, PUT and PATCH). It
+/// assembles one JSON object and deserializes it with the message's <see cref="JsonTypeInfo{T}"/>, so binding uses the
+/// same converters, required-member checks and source-generated metadata as any other System.Text.Json call, with no
+/// reflection of its own. Properties are matched by their JSON name, without regard to case.
 /// </summary>
 internal sealed class MessageBinder<TMessage>
     where TMessage : IMessage
 {
     private readonly JsonTypeInfo<TMessage> _typeInfo;
+    private readonly bool _fromBody;
     private readonly int _maxDepth;
 
-    private MessageBinder(JsonTypeInfo<TMessage> typeInfo, int maxDepth)
+    private MessageBinder(JsonTypeInfo<TMessage> typeInfo, bool fromBody, int maxDepth)
     {
         _typeInfo = typeInfo;
+        _fromBody = fromBody;
         _maxDepth = maxDepth;
     }
 
-    public static MessageBinder<TMessage> Create(JsonSerializerOptions options)
+    public static MessageBinder<TMessage> Create(JsonSerializerOptions options, bool fromBody)
     {
         var typeInfo = JsonMetadata.For<TMessage>(options);
-
         if (typeInfo.Kind != JsonTypeInfoKind.Object)
         {
             throw new InvalidOperationException($"{typeof(TMessage)} must serialize as a JSON object to be bound from a request.");
         }
 
-        return new MessageBinder<TMessage>(typeInfo, options.MaxDepth == 0 ? 64 : options.MaxDepth);
+        return new MessageBinder<TMessage>(typeInfo, fromBody, options.MaxDepth == 0 ? 64 : options.MaxDepth);
     }
 
     public async ValueTask<BindResult<TMessage>> BindAsync(HttpContext context, CancellationToken ct)
@@ -65,17 +67,17 @@ internal sealed class MessageBinder<TMessage>
         JsonDocument? body = null;
         try
         {
-            if (HasBody(context.Request))
+            if (_fromBody && HasBody(context.Request))
             {
                 if (!context.Request.HasJsonContentType())
                 {
                     return BindResult<TMessage>.Fail(new HttpFailure(StatusCodes.Status415UnsupportedMediaType, FailureKind.Invalid, "The request body must be application/json."));
                 }
 
-                body = await ParseBodyAsync(context.Request, ct).ConfigureAwait(false);
+                body = await JsonDocument.ParseAsync(context.Request.Body, new JsonDocumentOptions { MaxDepth = _maxDepth }, ct).ConfigureAwait(false);
             }
 
-            return Assemble(context, body);
+            return Assemble(context.Request, body);
         }
         catch (JsonException ex)
         {
@@ -90,22 +92,29 @@ internal sealed class MessageBinder<TMessage>
     private static bool HasBody(HttpRequest request) =>
         request.ContentLength > 0 || (request.ContentLength is null && request.Headers.ContainsKey("Transfer-Encoding"));
 
-    private async Task<JsonDocument> ParseBodyAsync(HttpRequest request, CancellationToken ct) =>
-        await JsonDocument.ParseAsync(request.Body, new JsonDocumentOptions { MaxDepth = _maxDepth }, ct).ConfigureAwait(false);
-
-    private BindResult<TMessage> Assemble(HttpContext context, JsonDocument? body)
+    private BindResult<TMessage> Assemble(HttpRequest request, JsonDocument? body)
     {
         var buffer = new ArrayBufferWriter<byte>();
+        HttpFailure? failure;
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            if (body is not null && !WriteBody(writer, body.RootElement, context.Request.RouteValues))
+            failure = body is null ? null : WriteBody(writer, body.RootElement, request.RouteValues);
+            failure ??= WriteRouteValues(writer, request.RouteValues);
+            if (failure is null && !_fromBody)
             {
-                return BindResult<TMessage>.Fail(HttpFailure.BadRequest("$", "The request body must be a JSON object."));
+                failure = WriteQuery(writer, request);
             }
 
-            WriteRouteValues(writer, context.Request.RouteValues);
-            writer.WriteEndObject();
+            if (failure is null)
+            {
+                writer.WriteEndObject();
+            }
+        }
+
+        if (failure is not null)
+        {
+            return BindResult<TMessage>.Fail(failure);
         }
 
         var message = JsonSerializer.Deserialize(buffer.WrittenSpan, _typeInfo);
@@ -114,47 +123,98 @@ internal sealed class MessageBinder<TMessage>
             : BindResult<TMessage>.Success(message);
     }
 
-    // A route value wins over a body property of the same name; it is written afterwards, so the body copy is skipped.
-    private bool WriteBody(Utf8JsonWriter writer, JsonElement root, RouteValueDictionary routeValues)
+    // A body property that is also a route value must say the same thing; otherwise the request is ambiguous and is
+    // refused instead of letting one source win silently. The route value is written afterwards, so the body copy is skipped.
+    private HttpFailure? WriteBody(Utf8JsonWriter writer, JsonElement root, RouteValueDictionary routeValues)
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return false;
+            return HttpFailure.BadRequest("$", "The request body must be a JSON object.");
         }
 
-        foreach (var property in root.EnumerateObject())
+        foreach (var member in root.EnumerateObject())
         {
-            if (!IsBoundFromRoute(property.Name, routeValues))
+            var property = Find(member.Name);
+            if (property is not null && routeValues.TryGetValue(property.Name, out var routeValue))
             {
-                property.WriteTo(writer);
+                if (!SameValue(routeValue?.ToString(), member.Value, property.PropertyType))
+                {
+                    return HttpFailure.BadRequest(property.Name, "The value in the request body differs from the value in the route.");
+                }
+
+                continue;
             }
+
+            member.WriteTo(writer);
         }
 
-        return true;
+        return null;
     }
 
-    private bool IsBoundFromRoute(string jsonName, RouteValueDictionary routeValues)
-    {
-        foreach (var property in _typeInfo.Properties)
-        {
-            if (string.Equals(property.Name, jsonName, StringComparison.OrdinalIgnoreCase))
-            {
-                return routeValues.ContainsKey(property.Name);
-            }
-        }
-
-        return false;
-    }
-
-    private void WriteRouteValues(Utf8JsonWriter writer, RouteValueDictionary routeValues)
+    private HttpFailure? WriteRouteValues(Utf8JsonWriter writer, RouteValueDictionary routeValues)
     {
         foreach (var property in _typeInfo.Properties)
         {
             if (routeValues.TryGetValue(property.Name, out var value) && value?.ToString() is { } text)
             {
                 writer.WritePropertyName(property.Name);
-                JsonValues.Write(writer, text, property.PropertyType);
+                if (!JsonValues.TryWrite(writer, text, property.PropertyType))
+                {
+                    return HttpFailure.BadRequest(property.Name, "The value is not valid.");
+                }
             }
         }
+
+        return null;
+    }
+
+    // Only properties the route did not bind, and only simple values or arrays of them: a complex property has no
+    // single way to be spelled in a query string, so it stays unbound instead of being guessed.
+    private HttpFailure? WriteQuery(Utf8JsonWriter writer, HttpRequest request)
+    {
+        foreach (var property in _typeInfo.Properties)
+        {
+            if (request.RouteValues.ContainsKey(property.Name)
+                || !request.Query.TryGetValue(property.Name, out var values)
+                || !JsonValues.IsQueryBindable(property.PropertyType))
+            {
+                continue;
+            }
+
+            writer.WritePropertyName(property.Name);
+            if (!JsonValues.TryWriteValues(writer, values, property.PropertyType))
+            {
+                return HttpFailure.BadRequest(property.Name, "The value is not valid.");
+            }
+        }
+
+        return null;
+    }
+
+    private JsonPropertyInfo? Find(string jsonName)
+    {
+        foreach (var property in _typeInfo.Properties)
+        {
+            if (string.Equals(property.Name, jsonName, StringComparison.OrdinalIgnoreCase))
+            {
+                return property;
+            }
+        }
+
+        return null;
+    }
+
+    // Guids have several spellings of one value; everything else is compared as the text the client wrote.
+    private static bool SameValue(string? routeText, JsonElement bodyValue, Type propertyType)
+    {
+        var bodyText = bodyValue.ValueKind == JsonValueKind.String ? bodyValue.GetString() : bodyValue.GetRawText();
+        if ((Nullable.GetUnderlyingType(propertyType) ?? propertyType) == typeof(Guid)
+            && Guid.TryParse(routeText, out var fromRoute)
+            && Guid.TryParse(bodyText, out var fromBody))
+        {
+            return fromRoute == fromBody;
+        }
+
+        return string.Equals(routeText, bodyText, StringComparison.Ordinal);
     }
 }
