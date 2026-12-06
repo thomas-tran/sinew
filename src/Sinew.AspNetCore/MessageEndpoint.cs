@@ -25,7 +25,7 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
     {
         var ct = context.RequestAborted;
         var authenticated = HttpCaller.IsAuthenticated(context.User);
-        var caller = HttpCaller.From(context.User, deadline: null);
+        var caller = HttpCaller.From(context.User, RequestDeadline.From(context, context.RequestServices.GetRequiredService<TimeProvider>()));
         if (caller is not null)
         {
             context.RequestServices.GetRequiredService<ICallerContextAccessor>().Set(caller);
