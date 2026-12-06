@@ -27,3 +27,5 @@ Sinew.Transport.InMemory.RejectedMessage.RejectedMessage(System.Collections.Gene
 override Sinew.Transport.InMemory.RejectedMessage.ToString() -> string!
 static Sinew.Transport.InMemory.RejectedMessage.operator !=(Sinew.Transport.InMemory.RejectedMessage? left, Sinew.Transport.InMemory.RejectedMessage? right) -> bool
 static Sinew.Transport.InMemory.RejectedMessage.operator ==(Sinew.Transport.InMemory.RejectedMessage? left, Sinew.Transport.InMemory.RejectedMessage? right) -> bool
+Sinew.Transport.InMemory.InMemoryTransportRegistration
+static Sinew.Transport.InMemory.InMemoryTransportRegistration.UseInMemoryTransport(this Sinew.Messaging.SinewMessagingBuilder! builder, string! name = "memory") -> Sinew.Messaging.SinewMessagingBuilder!

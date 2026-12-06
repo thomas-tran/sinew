@@ -1,7 +1,7 @@
 # Messaging
 
 ::: info Status
-Built today, in the `Sinew.Messaging` package: [envelope and contracts](/guide/messaging/envelope-and-contracts), [transports and the conformance kit](/guide/messaging/transports-and-conformance) (in-memory transport only), [outbox and relay](/guide/messaging/outbox-and-relay), [consumer and inbox](/guide/messaging/consumer-and-inbox) and [lightweight sagas](/guide/messaging/lightweight-sagas). Dispatcher integration (`PublishAsync` writing to the outbox, `[Message]` routes and the other pages in this section) is the planned design and is not available yet.
+Built today, in the `Sinew.Messaging` package: [envelope and contracts](/guide/messaging/envelope-and-contracts), [transports and the conformance kit](/guide/messaging/transports-and-conformance) (in-memory transport only), [outbox and relay](/guide/messaging/outbox-and-relay), [consumer and inbox](/guide/messaging/consumer-and-inbox) and [lightweight sagas](/guide/messaging/lightweight-sagas). `PublishAsync` of an `IIntegrationEvent` writing to the outbox, with `[Message]` contracts and `AddSinewMessaging`, is built and described on [publishing integration events](/guide/messaging/publishing-integration-events); the registration code on this page (`AddSinew(o => ...)`, configuration sections, routes) and the other pages in this section are the planned design and are not available yet.
 :::
 
 

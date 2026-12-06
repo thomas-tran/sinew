@@ -1,4 +1,4 @@
-// Fails when a getting-started or handler page carries a C# sample that is not pulled from the compiled
+// Fails when a getting-started, handler or publishing page carries a C# sample that is not pulled from the compiled
 // samples project, or when a snippet import points at a file or region that does not exist.
 //
 // Why the second check: VitePress prints the whole file when a region name is wrong, so a typo would
@@ -17,7 +17,8 @@ export function defaultPages(root = docsRoot) {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => join(root, 'guide', 'handlers', name))
-  return [join(root, 'introduction', 'getting-started.md'), ...handlers]
+  // The publishing page is written only from compiled samples; the other messaging pages still carry planned designs.
+  return [join(root, 'introduction', 'getting-started.md'), ...handlers, join(root, 'guide', 'messaging', 'publishing-integration-events.md')]
 }
 
 // The same marker shapes VitePress accepts for a region name.
@@ -89,5 +90,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(`${problems.length} problem(s) in ${pages.length} page(s).`)
     process.exit(1)
   }
-  console.log(`${pages.length} pages checked: every C# sample comes from samples/DocSamples.`)
+  console.log(`${pages.length} pages checked: every C# sample comes from a compiled samples project.`)
 }

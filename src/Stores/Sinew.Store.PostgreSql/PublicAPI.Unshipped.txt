@@ -32,3 +32,6 @@ Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.RecordInboxAsync(Sinew.Messagi
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.StageAsync(Sinew.Messaging.OutboxMessage! message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.Transaction.get -> Npgsql.NpgsqlTransaction!
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.UpdateSagaAsync(Sinew.Messaging.SagaRecord! record, int expectedVersion, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.PostgreSql.PostgreSqlMessagingRegistration
+static Sinew.Store.PostgreSql.PostgreSqlMessagingRegistration.UsePostgreSql(this Sinew.Messaging.SinewMessagingBuilder! builder, Npgsql.NpgsqlDataSource! dataSource, System.Action<Sinew.Store.PostgreSql.PostgreSqlStoreOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Store.PostgreSql.PostgreSqlMessagingRegistration.UsePostgreSql(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Func<System.IServiceProvider!, Npgsql.NpgsqlDataSource!>! dataSource, System.Action<Sinew.Store.PostgreSql.PostgreSqlStoreOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!

@@ -280,6 +280,10 @@ On a message route a handled exception means the message was processed successfu
 
 ### Staging integration events and remote commands
 
+::: info Built today
+Step 4 exists for integration events published through `PublishAsync`: the transaction is the one the application makes current with `StoreTransactionAccessor.Use`, not a unit of work, and with none current the event is written in its own transaction. Steps 1, 3 and 5, `PublishToTopicAsync` and remote commands are not built. See [ADR M1](/adr/M1-dispatcher-to-outbox).
+:::
+
 1. Serialize once into a pooled `IBufferWriter<byte>` with the contract's `JsonTypeInfo` (or the route's codec), apply `[Encrypted]`, and hash the stored bytes ([envelope and codecs](/design/envelope-and-codecs)).
 2. Assign the message ID with `Guid.CreateVersion7()`. It is never regenerated.
 3. Resolve route, topic (template values, or the runtime topic checked against declared patterns), ordering key, tenant and shard.

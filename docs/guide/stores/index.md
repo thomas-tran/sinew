@@ -1,7 +1,7 @@
 # Message stores
 
 ::: info Status
-Built today: the store contract with an in-memory store ([message store contract](/guide/stores/message-store)) and PostgreSQL ([PostgreSQL message store](/guide/stores/postgresql-message-store)). Registration through `AddSinew(o => o.UsePostgreSql(...))`, migrations through the CLI and every other store on this page are planned and not available yet.
+Built today: the store contract with an in-memory store ([message store contract](/guide/stores/message-store)) and PostgreSQL ([PostgreSQL message store](/guide/stores/postgresql-message-store)). Registration is `services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` or `m.UseInMemoryStore()` ([publishing integration events](/guide/messaging/publishing-integration-events)); the `AddSinew(o => o.UsePostgreSql(connectionStringName: ...))` form shown below, configuration sections, migrations through the CLI and every other store on this page are planned and not available yet.
 :::
 
 

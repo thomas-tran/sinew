@@ -11,9 +11,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sinew.Abstractions\Sinew.Abstractions.csproj" />
+    <ProjectReference Include="..\Sinew\Sinew.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" />
     <PackageReference Include="System.IO.Hashing" />

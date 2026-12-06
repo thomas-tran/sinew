@@ -37,3 +37,24 @@ public sealed class PublishStrategyAttribute : Attribute
     /// <summary>The strategy for this event type.</summary>
     public PublishStrategy Strategy { get; }
 }
+
+/// <summary>
+/// Gives a message a stable wire name and version. The name, not the CLR type, identifies the contract between services, so a
+/// type can be renamed or moved without breaking senders and receivers. A message that crosses a process boundary needs one.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = false)]
+public sealed class MessageAttribute : Attribute
+{
+    /// <summary>Creates the attribute.</summary>
+    /// <param name="name">The wire name: dot-separated, lower case, starting with the owning service, for example <c>orders.order-placed</c>.</param>
+    public MessageAttribute(string name)
+    {
+        Name = name ?? throw new ArgumentNullException(nameof(name));
+    }
+
+    /// <summary>The wire name.</summary>
+    public string Name { get; }
+
+    /// <summary>The contract version, at least 1. Raise it for a change that old receivers cannot read; a compatible change keeps it.</summary>
+    public int Version { get; set; } = 1;
+}

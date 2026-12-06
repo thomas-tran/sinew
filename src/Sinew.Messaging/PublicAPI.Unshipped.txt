@@ -708,3 +708,18 @@ override Sinew.Messaging.TransportCapabilities.ToString() -> string!
 Sinew.Messaging.TransportCapabilities.TransportCapabilities(Sinew.Messaging.SettlementModel Settlement, Sinew.Messaging.OrderingModel Ordering, bool NativeDeduplication, System.TimeSpan? DeduplicationWindow, bool NativeDelayedDelivery, System.TimeSpan? MaxDelay, bool NativeDeadLetter, bool LeaseRenewal, int MaxMessageBytes, bool BrokerSideFiltering, bool PerKeyOrderingAcrossConsumers) -> void
 static Sinew.Messaging.TransportCapabilities.operator !=(Sinew.Messaging.TransportCapabilities? left, Sinew.Messaging.TransportCapabilities? right) -> bool
 static Sinew.Messaging.TransportCapabilities.operator ==(Sinew.Messaging.TransportCapabilities? left, Sinew.Messaging.TransportCapabilities? right) -> bool
+Sinew.Messaging.MessagingServiceCollectionExtensions
+static Sinew.Messaging.MessagingServiceCollectionExtensions.AddSinewMessaging(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Sinew.Messaging.SinewMessagingBuilder!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Sinew.Messaging.SinewMessagingBuilder
+Sinew.Messaging.SinewMessagingBuilder.AddContract<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.ConfigureRelay(System.Action<Sinew.Messaging.RelayOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.ServiceName.get -> string?
+Sinew.Messaging.SinewMessagingBuilder.ServiceName.set -> void
+Sinew.Messaging.SinewMessagingBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Sinew.Messaging.SinewMessagingBuilder.Shards.get -> int
+Sinew.Messaging.SinewMessagingBuilder.Shards.set -> void
+Sinew.Messaging.SinewMessagingBuilder.UseInMemoryStore() -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.StoreTransactionAccessor
+Sinew.Messaging.StoreTransactionAccessor.Current.get -> Sinew.Messaging.IStoreTransaction?
+Sinew.Messaging.StoreTransactionAccessor.StoreTransactionAccessor() -> void
+Sinew.Messaging.StoreTransactionAccessor.Use(Sinew.Messaging.IStoreTransaction! transaction) -> System.IDisposable!
