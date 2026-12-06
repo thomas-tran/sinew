@@ -107,7 +107,7 @@ The full DDL is in [message store schema](/design/message-store-schema). The col
 | `idempotency_receipt` | `tenant_id`, `caller`, `route`, `client_key`, `request_hash`, `expires_at` | Partitioned by expiry |
 | `saga_state`, `quarantine`, `parked_message`, `lease` | `tenant_id` leads every key | |
 
-UUIDv7 message IDs are time-ordered, so inserts land at the right edge of the B-tree index instead of splitting pages across it.
+UUIDv7 message IDs are time-ordered, so inserts land at the right edge of the B-tree index instead of splitting pages across it. The built store keeps `message_id` as `text` (schema version 3), because a message ID is an opaque string of up to 128 characters; the default ID is still a UUIDv7, but its time ordering is no longer enforced by the column type. Databases at schema version 1 or 2, which were never released, are not upgraded: drop the schema and let it be created again.
 
 ## Claim query (signal mode)
 

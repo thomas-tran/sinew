@@ -1,5 +1,6 @@
 using System;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Sinew.Store.EntityFrameworkCore;
@@ -31,6 +32,8 @@ public static class SinewModelBuilderExtensions
             e.Property(x => x.Sequence).HasColumnName("sequence");
             e.Property(x => x.MessageId).HasColumnName("message_id");
             e.Property(x => x.Tenant).HasColumnName("tenant");
+            ExactKey(e.Property(x => x.MessageId));
+            ExactKey(e.Property(x => x.Tenant));
             e.Property(x => x.MessageType).HasColumnName("message_type");
             e.Property(x => x.ContractVersion).HasColumnName("contract_version");
             e.Property(x => x.Destination).HasColumnName("destination");
@@ -91,6 +94,15 @@ public static class SinewModelBuilderExtensions
         });
 
         return modelBuilder;
+    }
+
+    // The SQL Server provider compares string keys case-insensitively in the change tracker, because the default SQL Server collation is.
+    // The tables use a binary collation, where 'Order-1' and 'order-1' are two messages, so a joined context that stages both would fail
+    // with an identity conflict. An ordinal comparer makes the tracker agree with the database.
+    private static void ExactKey(PropertyBuilder<string> property)
+    {
+        var comparer = new ValueComparer<string>((a, b) => string.Equals(a, b, StringComparison.Ordinal), v => StringComparer.Ordinal.GetHashCode(v), v => v);
+        property.Metadata.SetValueComparer(comparer);
     }
 
     private static void Table<T>(EntityTypeBuilder<T> entity, string name, string schema)

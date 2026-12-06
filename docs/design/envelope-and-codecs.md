@@ -27,7 +27,7 @@ The envelope is built by the dispatcher when a message is staged ([dispatcher an
 
 | Field | CloudEvents | Example | Rules |
 |---|---|---|---|
-| `id` | Required | `0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d` | UUIDv7 string, assigned at staging, never regenerated |
+| `id` | Required | `0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d` | Text of up to 128 characters. A UUIDv7 string by default, assigned at staging, never regenerated (built: IDs are strings, see [ADR M8](/adr/M8-string-identity-and-wire-profiles)) |
 | `source` | Required | `/services/orders` | `/services/{ServiceName}`; `ServiceName` defaults to the entry assembly name |
 | `specversion` | Required | `1.0` | Always `1.0` |
 | `type` | Required | `orders.order-placed` | The `[Message]` wire name. Never a CLR type name |

@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\Sinew\Sinew.csproj" />
     <ProjectReference Include="..\..\src\Sinew.AspNetCore\Sinew.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Interop\Sinew.Interop.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
