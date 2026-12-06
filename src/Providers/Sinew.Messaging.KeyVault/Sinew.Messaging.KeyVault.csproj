@@ -4,7 +4,6 @@
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew.Messaging.KeyVault</RootNamespace>
     <Description>Azure Key Vault key provider for Sinew message encryption. Data keys are wrapped by a Key Vault key and unwrapped through Microsoft Entra ID (DefaultAzureCredential, managed identity); unwrapped keys are cached for a bounded time. No independent cryptography review.</Description>
-    <IsAotCompatible>true</IsAotCompatible>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 

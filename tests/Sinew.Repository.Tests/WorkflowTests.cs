@@ -1,0 +1,146 @@
+using System.Text.RegularExpressions;
+
+namespace Sinew.Repository.Tests;
+
+// Supply-chain rules for .github: pinned actions, least-privilege tokens, no leaked checkout credentials, bounded jobs.
+// Text checks, not a YAML parse: the workflows are plain block YAML, and a rule that cannot be read from the text is a rule to simplify.
+public partial class WorkflowTests
+{
+    private static readonly string[] CompositeActions = [".github/actions/setup/action.yml"];
+
+    public static TheoryData<string> Workflows() => new(RepositoryRoot.Files("*.yml", ".github/workflows").Select(RepositoryRoot.Relative));
+
+    private static string[] Lines(string relative) => File.ReadAllLines(RepositoryRoot.Combine(relative));
+
+    [Fact]
+    public void Workflows_are_found()
+    {
+        Assert.True(RepositoryRoot.Files("*.yml", ".github/workflows").Count() >= 7);
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Every_external_action_is_pinned_to_a_full_commit_SHA_with_its_version_in_a_comment(string workflow)
+    {
+        foreach (var line in Lines(workflow).Concat(CompositeActions.SelectMany(Lines)).Where(l => l.TrimStart().StartsWith("- uses:", StringComparison.Ordinal) || l.TrimStart().StartsWith("uses:", StringComparison.Ordinal)))
+        {
+            var reference = line.Split("uses:", 2)[1].Trim();
+            if (reference.StartsWith("./", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Assert.True(PinnedAction().IsMatch(reference), $"{workflow}: '{reference}' is not pinned to a 40-character commit SHA followed by '# vX.Y.Z'.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Workflow_declares_read_only_token_permissions_at_the_top(string workflow)
+    {
+        var lines = Lines(workflow);
+        var top = Array.FindIndex(lines, l => l.StartsWith("permissions:", StringComparison.Ordinal));
+
+        Assert.True(top >= 0, $"{workflow} has no top-level 'permissions:'; the token would get the repository default.");
+        Assert.Equal("  contents: read", lines[top + 1]);
+        Assert.DoesNotContain(lines, l => l.Contains("write-all", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Write_permissions_are_granted_per_job_never_at_the_top(string workflow)
+    {
+        var lines = Lines(workflow);
+        var jobs = Array.FindIndex(lines, l => l.StartsWith("jobs:", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(lines.Take(jobs).Skip(1), l => l.Contains(": write", StringComparison.Ordinal) && l.StartsWith("  ", StringComparison.Ordinal) && lines.Take(jobs).Any(p => p.StartsWith("permissions:", StringComparison.Ordinal)) && IsTopLevelPermission(lines, l));
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Checkout_does_not_keep_the_token_in_the_working_copy(string workflow)
+    {
+        var lines = Lines(workflow);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!lines[i].Contains("uses: actions/checkout@", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var step = lines.Skip(i + 1).TakeWhile(l => !l.TrimStart().StartsWith("- ", StringComparison.Ordinal)).ToList();
+            Assert.Contains(step, l => l.Trim() == "persist-credentials: false");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Every_job_that_runs_on_a_runner_has_a_timeout(string workflow)
+    {
+        var lines = Lines(workflow);
+        var starts = lines.Select((line, index) => (line, index)).Where(t => JobKey().IsMatch(t.line) && t.index > Array.FindIndex(lines, l => l.StartsWith("jobs:", StringComparison.Ordinal))).Select(t => t.index).ToList();
+        foreach (var start in starts)
+        {
+            var end = starts.Where(s => s > start).DefaultIfEmpty(lines.Length).Min();
+            var job = lines[start..end];
+            if (job.Any(l => l.StartsWith("    uses:", StringComparison.Ordinal)))
+            {
+                continue; // a call to a reusable workflow; the called job sets its own timeout
+            }
+
+            Assert.True(job.Any(l => l.StartsWith("    timeout-minutes:", StringComparison.Ordinal)), $"{workflow}: job '{lines[start].Trim()}' has no timeout-minutes; a hung job would run for six hours.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Workflow_does_not_run_fork_code_with_secrets_or_a_write_token(string workflow)
+    {
+        Assert.DoesNotContain(Lines(workflow), l => l.Contains("pull_request_target", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(workflow), l => l.Contains("workflow_run", StringComparison.Ordinal) && l.TrimStart().StartsWith("workflow_run:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Release_publishes_only_from_the_environment_that_needs_a_reviewer_and_holds_the_key_there()
+    {
+        var lines = Lines(".github/workflows/release.yml");
+        var publish = Array.FindIndex(lines, l => l.StartsWith("  publish:", StringComparison.Ordinal));
+
+        Assert.True(publish > 0);
+        Assert.Contains(lines.Skip(publish), l => l.Trim() == "environment: nuget");
+        Assert.DoesNotContain(lines.Take(publish), l => l.Contains("NUGET_API_KEY", StringComparison.Ordinal));
+        Assert.Contains(lines.Skip(publish), l => l.Contains("NUGET_API_KEY", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Dependabot_updates_the_actions_in_the_workflows_and_in_the_composite_action()
+    {
+        var text = File.ReadAllText(RepositoryRoot.Combine(".github/dependabot.yml"));
+        var block = text[text.IndexOf("package-ecosystem: github-actions", StringComparison.Ordinal)..];
+
+        Assert.Contains("/.github/actions/setup", block, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Dependency_review_denies_licences_the_project_does_not_allow()
+    {
+        var text = File.ReadAllText(RepositoryRoot.Combine(".github/workflows/dependency-review.yml"));
+
+        Assert.Contains("deny-licenses:", text, StringComparison.Ordinal);
+        Assert.Contains("fail-on-severity: high", text, StringComparison.Ordinal);
+    }
+
+    private static bool IsTopLevelPermission(string[] lines, string line)
+    {
+        var index = Array.IndexOf(lines, line);
+        var top = Array.FindIndex(lines, l => l.StartsWith("permissions:", StringComparison.Ordinal));
+        var jobs = Array.FindIndex(lines, l => l.StartsWith("jobs:", StringComparison.Ordinal));
+        return index > top && index < jobs;
+    }
+
+    [GeneratedRegex(@"^[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$")]
+    private static partial Regex PinnedAction();
+
+    [GeneratedRegex(@"^  [a-z0-9_-]+:\s*$")]
+    private static partial Regex JobKey();
+}

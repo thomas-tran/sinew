@@ -11,7 +11,7 @@ and a reviewable record of who can call what. Wired at build time. No reflection
 <a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4" alt=".NET 10 and 11">
-<img src="https://img.shields.io/badge/Native%20AOT-ready-2ea44f" alt="Native AOT ready">
+<img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: dispatch and messaging packages, not the EF Core store">
 <img src="https://img.shields.io/badge/status-preview-orange" alt="Preview">
 </p>
 

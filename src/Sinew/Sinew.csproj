@@ -11,6 +11,7 @@
     -->
     <NoWarn>$(NoWarn);CA1716;RS0022;RS0026</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

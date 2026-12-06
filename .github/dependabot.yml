@@ -16,7 +16,10 @@ updates:
       - dependency-name: MediatR
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
-    directory: /
+    # The setup action is a composite action: Dependabot reads it only when its folder is listed.
+    directories:
+      - /
+      - /.github/actions/setup
     schedule:
       interval: weekly
   - package-ecosystem: npm
