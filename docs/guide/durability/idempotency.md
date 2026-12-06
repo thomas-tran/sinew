@@ -4,12 +4,16 @@ No network system delivers a message exactly once. Sinew promises **effectively-
 
 Broker features sold as "exactly once" (Kafka transactions, Pub/Sub exactly-once subscriptions, SQS FIFO and Service Bus duplicate detection) are used where they exist, but only to save work. Each covers only the broker's own boundary, so the framework's dedupe records stay the authority.
 
+::: info Status
+Layer 1 (API entry) and handler-level receipts are built and tested; they are described, with their limits, on [idempotency receipts](/guide/durability/idempotency-receipts). The consumer inbox (layer 4) is built ([consumer and inbox](/guide/messaging/consumer-and-inbox)). The rest of this page is the design, and the snippets below use the planned `[Idempotent]` attribute, which does not exist: in the code, a route opts in with `.WithIdempotency()` on `MapCommand`.
+:::
+
 ## Quick start
 
 For most services, idempotency needs three things in code. The rest is on by default.
 
 ```csharp
-// 1. API entry: a retried POST /orders returns the first receipt
+// 1. API entry: a retried POST /orders returns the first receipt (planned form; built form: app.MapCommand<PlaceOrder, OrderReceipt>("/orders").WithIdempotency())
 [Access(Policy = "Orders.Place")]
 [Transactional, Idempotent]
 public sealed record PlaceOrder(Guid CartId, Address ShipTo) : ICommand<OrderReceipt>;
@@ -41,6 +45,17 @@ public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageCon
 | 7. Replay | Operator redrive | Original IDs kept; projection rebuilds bypass dedupe explicitly | — |
 
 ## Layer 1: API entry
+
+::: warning What the code does today
+Differences from the text below, all recorded in [ADR M5](/adr/M5-scheduling-and-idempotency):
+
+- The opt-in is `.WithIdempotency(requireKey, window)` on the route, not `[Idempotent]` on the command. There is no `[Transactional]` unit of work.
+- The receipt is checked when the route runs, **before** the access check inside the dispatch, and a replay never enters it. The receipt scope includes the caller (kind and subject) and the tenant, so another caller cannot read it, but a caller who has lost access can still replay a success inside the window.
+- Only a success is stored. A failed request (validation, denial, 500) leaves no receipt.
+- A duplicate that waits longer than `ConcurrentWait` gets 409 with `Retry-After: 1`. A different body gets 409.
+- The settings are `ConfigureIdempotency` (`DefaultWindow`, `ConcurrentWait`) and the route's `window` and `requireKey`; there is no `Sinew:Idempotency:*` configuration section.
+- Receipts are deleted by `PurgeExpiredAsync`, not dropped as time partitions, and nothing calls it yet.
+:::
 
 `[Idempotent]` on a command makes the unit of work store a **receipt** keyed by (tenant, caller, route, client key), together with a hash of the request body. The receipt commits in the same transaction as the order, so it exists if and only if the order does.
 
