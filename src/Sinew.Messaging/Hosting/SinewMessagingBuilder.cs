@@ -254,6 +254,18 @@ public sealed class SinewMessagingBuilder
                 $"Subscription '{consumer}' has no message store (UseMessageStore is false), so it cannot write quarantine records. Turn QuarantineRejected off or use a message store.");
         }
 
+        if (options.OrderedByKey && batch is not null)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' is both a batch subscription and OrderedByKey. A batch handles messages together, so it cannot keep one key to one message at a time. Use one or the other.");
+        }
+
+        if (options.OrderedByKey && ReferenceEquals(options.FailurePolicy, FailurePolicies.BrokerManaged))
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{consumer}' is OrderedByKey with FailurePolicies.BrokerManaged. The broker would redeliver a failed message later and let the next message of its key overtake it. Use the default retry policy, which retries in process and keeps the key.");
+        }
+
         if (batch is not null && options.MaxInFlight != 1)
         {
             throw new InvalidOperationException(

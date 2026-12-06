@@ -108,3 +108,4 @@ Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_in_
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_message_can_be_quarantined_again_after_its_record_is_resolved() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_filters_orders_oldest_first_and_limits() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_get_of_an_unknown_id_is_null() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T06_ordered_subscription_is_refused_or_delivers_in_send_order() -> System.Threading.Tasks.Task!

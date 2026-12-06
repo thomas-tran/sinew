@@ -11,6 +11,16 @@ public sealed class SubscriptionOptions
     public int MaxInFlight { get; set; } = 1;
 
     /// <summary>
+    /// Handles the messages of one ordering key one at a time, in delivery order, and different keys in parallel up to
+    /// <see cref="MaxInFlight"/>. A message that fails and is to be retried keeps its key: the retry runs in this process after the
+    /// failure policy's delay, and the next message of the key waits, so no later message overtakes it. The host fails at start when the
+    /// transport cannot order (<see cref="TransportCapabilities.Ordering"/> is <see cref="OrderingModel.None"/>, as for Azure Storage Queues).
+    /// Does not combine with <c>SubscribeBatch</c> or <see cref="FailurePolicies.BrokerManaged"/>. A key stays parked for as long as its head
+    /// message keeps failing with a retry decision, so a policy that never gives up blocks the key. Default <see langword="false"/>.
+    /// </summary>
+    public bool OrderedByKey { get; set; }
+
+    /// <summary>
     /// Whether the subscription's consumer uses the message store. Default <see langword="true"/>. Set <see langword="false"/> for a
     /// consumer with no database: no transaction is opened, the only dedupe is that the handler is idempotent, and a handler that
     /// publishes, schedules or stages fails with an explanatory error. See <see cref="MessageConsumerOptions.UseMessageStore"/>.
@@ -45,6 +55,6 @@ public sealed class SubscriptionOptions
     /// <summary>Parks every rejected message in the store's quarantine before it is settled. See <see cref="MessageConsumerOptions.QuarantineRejected"/> and <see cref="QuarantineService"/>. Default <see langword="false"/>.</summary>
     public bool QuarantineRejected { get; set; }
 
-    /// <summary>How often the message lease is extended while a hook runs. Default 10 seconds. See <see cref="MessageConsumerOptions.HookLeaseRenewInterval"/>.</summary>
+    /// <summary>How often the message lease is extended while a hook runs, or while an ordered message waits for its key. Default 10 seconds. See <see cref="MessageConsumerOptions.HookLeaseRenewInterval"/>.</summary>
     public TimeSpan HookLeaseRenewInterval { get; set; } = TimeSpan.FromSeconds(10);
 }

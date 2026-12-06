@@ -17,7 +17,7 @@ namespace Sinew.Testing.Conformance;
 /// <remarks>
 /// Cases that need to know a settlement was applied send a second message and wait for it, which relies on the adapter
 /// honouring <see cref="SubscriptionDescriptor.MaxInFlight"/> of 1. This is a skeleton: the cases listed in the transport
-/// design that are not here (ordering, lease renewal, scale-out, outage, hostile ingress) are not yet covered.
+/// design that are not here (ordering under failure, lease renewal, scale-out, outage, hostile ingress) are not yet covered.
 /// </remarks>
 public abstract class TransportConformanceTests : IAsyncLifetime
 {
@@ -297,6 +297,47 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         Assert.Equal(id, IdOf(second));
         Assert.Equal(1, first.DeliveryCount);
         Assert.Equal(2, second.DeliveryCount);
+    }
+
+    /// <summary>
+    /// CK-T06: an ordered subscription is either refused with <see cref="NotSupportedException"/> (the transport declares
+    /// <see cref="OrderingModel.None"/>) or delivers messages to the sink in the order they were sent, even with several in flight.
+    /// A transport that accepts <see cref="SubscriptionDescriptor.Ordered"/> but reorders fails here; one that cannot order must refuse at startup.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_T06_ordered_subscription_is_refused_or_delivers_in_send_order()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var destination = "ck-" + Guid.NewGuid().ToString("N");
+        var sender = await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Ordered = true }, guard.Token);
+        var inbox = new Inbox(_ => SettlementDecision.Complete) { Sender = sender };
+        var descriptor = new SubscriptionDescriptor { Subscription = "ck", Source = destination, MaxInFlight = 4, Ordered = true };
+
+        IReceiver receiver;
+        try
+        {
+            receiver = await Transport.CreateReceiverAsync(descriptor, inbox, guard.Token);
+        }
+        catch (NotSupportedException)
+        {
+            Assert.Equal(OrderingModel.None, Transport.Capabilities.Ordering);
+            return;
+        }
+
+        _resources.Add(receiver);
+        Assert.NotEqual(OrderingModel.None, Transport.Capabilities.Ordering);
+        await receiver.StartAsync(guard.Token);
+        var ids = Enumerable.Range(0, 40).Select(_ => NewId()).ToArray();
+        await sender.SendBatchAsync(ids.Select(id => Outgoing(FullHeader(id), [1])).ToArray(), guard.Token);
+
+        var received = new List<string>();
+        for (var i = 0; i < ids.Length; i++)
+        {
+            received.Add(IdOf(await inbox.NextAsync(guard.Token)));
+        }
+
+        Assert.Equal(ids, received);
     }
 
     private async Task<Inbox> StartAsync(Func<IncomingEnvelope, SettlementDecision> decide)

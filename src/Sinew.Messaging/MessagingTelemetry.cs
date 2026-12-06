@@ -35,6 +35,9 @@ internal sealed class MessagingTelemetry
     private readonly Histogram<double> _relaySendDuration;
     private readonly Histogram<double> _relayLatency;
     private readonly Histogram<double> _consumerDuration;
+    private readonly Counter<long> _orderedRetries;
+    private readonly Counter<long> _orderedInterrupted;
+    private readonly Histogram<double> _orderedWait;
     private readonly Counter<long> _batchIsolations;
     private readonly Histogram<long> _batchSize;
     private readonly Histogram<double> _batchWait;
@@ -69,6 +72,9 @@ internal sealed class MessagingTelemetry
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
         _consumerDuration = meter.CreateHistogram<double>("sinew.consumer.duration", "s", "Time a consumer took for a delivery: envelope checks, handler and commit. Recorded for every delivery that was settled.");
+        _orderedRetries = meter.CreateCounter<long>("sinew.ordered.retries", "{message}", "Retries of a message of an ordered subscription that were run in this process while the message kept its ordering key, instead of going back to the broker.");
+        _orderedInterrupted = meter.CreateCounter<long>("sinew.ordered.interrupted", "{message}", "Messages of an ordered subscription that were sent back to the broker unhandled because the message ahead of them in the same ordering key failed to settle.");
+        _orderedWait = meter.CreateHistogram<double>("sinew.ordered.wait", "s", "Time a message of an ordered subscription waited for the messages ahead of it in the same ordering key. Recorded only for messages that had to wait.");
         _batchIsolations = meter.CreateCounter<long>("sinew.batch.isolations", "{batch}", "Batches whose handler failed and whose messages were then run one at a time to find the one that failed.");
         _batchSize = meter.CreateHistogram<long>("sinew.batch.size", "{message}", "Messages in a batch handed to a batch handler, per consumer and what closed the batch: size (the limit was reached) or time (the wait ran out).");
         _batchWait = meter.CreateHistogram<double>("sinew.batch.wait", "s", "Time from the first message of a batch arriving to the batch being handed to the handler: the latency the batch adds to its first message.");
@@ -150,6 +156,15 @@ internal sealed class MessagingTelemetry
 
     public void ConsumerDuration(string consumer, string outcome, double seconds) =>
         _consumerDuration.Record(seconds, new KeyValuePair<string, object?>("sinew.consumer", consumer), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public void OrderedRetried(string consumer) =>
+        _orderedRetries.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    public void OrderedInterrupted(string consumer) =>
+        _orderedInterrupted.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    public void OrderedWaited(string consumer, double seconds) =>
+        _orderedWait.Record(seconds, new KeyValuePair<string, object?>("sinew.consumer", consumer));
 
     public void BatchIsolated(string consumer) =>
         _batchIsolations.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));

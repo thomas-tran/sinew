@@ -1272,3 +1272,5 @@ Sinew.Messaging.IBatchHandler<T>.HandleAsync(Sinew.Messaging.MessageBatch<T>! ba
 Sinew.Messaging.SinewMessagingBuilder.SubscribeBatch<T>(string! destination, string! consumer, System.Action<Sinew.Messaging.BatchOptions!>? configureBatch = null, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.TransportCapabilities.MaxBatchSize.get -> int?
 Sinew.Messaging.TransportCapabilities.MaxBatchSize.init -> void
+Sinew.Messaging.SubscriptionOptions.OrderedByKey.get -> bool
+Sinew.Messaging.SubscriptionOptions.OrderedByKey.set -> void

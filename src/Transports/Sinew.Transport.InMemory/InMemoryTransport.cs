@@ -50,6 +50,14 @@ public sealed record SettledMessage(
 /// <remarks>
 /// Not supported, and refused with <see cref="NotSupportedException"/>: topic patterns, and consumer modes other than
 /// <see cref="ConsumerMode.Competing"/>. Declared capabilities are limited to what the conformance kit verifies.
+/// <para>
+/// Ordering: a queue serves an ordered subscription (<see cref="SubscriptionDescriptor.Ordered"/>) to one receiver only, and starting a
+/// second receiver on it, ordered or not, fails with <see cref="InvalidOperationException"/>: competing receivers would split a key
+/// between them. That is why the transport declares <see cref="OrderingModel.SingleActiveConsumer"/> and nothing finer. Messages reach
+/// the sink in send order. When the sink throws for a message, the receiver takes nothing new until every delivery in flight has been
+/// returned, so the messages that were queued behind the failed one come back in their original order and none overtakes it. This
+/// waits for the slowest delivery in flight, including one of another key.
+/// </para>
 /// </remarks>
 public sealed class InMemoryTransport : ITransport
 {
@@ -74,7 +82,7 @@ public sealed class InMemoryTransport : ITransport
         _time = time;
         _options = options ?? new InMemoryTransportOptions();
         Capabilities = new TransportCapabilities(
-            SettlementModel.PerMessage, OrderingModel.None, NativeDeduplication: false, DeduplicationWindow: null,
+            SettlementModel.PerMessage, OrderingModel.SingleActiveConsumer, NativeDeduplication: false, DeduplicationWindow: null,
             NativeDelayedDelivery: false, MaxDelay: null, NativeDeadLetter: false, LeaseRenewal: false,
             MaxMessageBytes: _options.MaxMessageBytes, BrokerSideFiltering: false, PerKeyOrderingAcrossConsumers: false);
     }
@@ -135,7 +143,7 @@ public sealed class InMemoryTransport : ITransport
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(subscription.MaxInFlight, 1);
-        return new ValueTask<IReceiver>(new Receiver(this, GetQueue(subscription.Source), sink, subscription.MaxInFlight));
+        return new ValueTask<IReceiver>(new Receiver(this, GetQueue(subscription.Source), sink, subscription.MaxInFlight, subscription.Ordered));
     }
 
     /// <inheritdoc />
@@ -200,6 +208,7 @@ public sealed class InMemoryTransport : ITransport
         private readonly object _gate = new();
         private readonly List<Entry> _entries = [];
         private readonly List<SemaphoreSlim> _wakers = [];
+        private bool _ordered;
 
         public void Add(IEnumerable<Entry> entries)
         {
@@ -211,10 +220,18 @@ public sealed class InMemoryTransport : ITransport
             WakeAll();
         }
 
-        public void Subscribe(SemaphoreSlim waker)
+        public void Subscribe(SemaphoreSlim waker, bool ordered)
         {
             lock (_gate)
             {
+                // One receiver serves an ordered queue and nothing else shares it: a second receiver would take part of a key's messages.
+                if (_wakers.Count > 0 && (ordered || _ordered))
+                {
+                    throw new InvalidOperationException(
+                        "An ordered subscription of the in-memory transport needs the queue to itself: the queue already has a receiver, or an ordered receiver holds it. Competing receivers would split an ordering key. Use one receiver, or a broker adapter with sessions or partitions.");
+                }
+
+                _ordered = ordered;
                 _wakers.Add(waker);
             }
         }
@@ -224,6 +241,10 @@ public sealed class InMemoryTransport : ITransport
             lock (_gate)
             {
                 _wakers.Remove(waker);
+                if (_wakers.Count == 0)
+                {
+                    _ordered = false;
+                }
             }
         }
 
@@ -339,7 +360,10 @@ public sealed class InMemoryTransport : ITransport
         private readonly MemoryQueue _queue;
         private readonly IMessageSink _sink;
         private readonly int _maxInFlight;
+        private readonly bool _ordered;
         private readonly SemaphoreSlim _slots;
+        private readonly SemaphoreSlim _rewound = new(0);
+        private bool _rewinding;
         private readonly SemaphoreSlim _wake = new(0);
         private readonly CancellationTokenSource _stopFetching = new();
         private readonly CancellationTokenSource _handlers = new();
@@ -347,12 +371,13 @@ public sealed class InMemoryTransport : ITransport
         private readonly HashSet<Delivery> _inFlight = [];
         private Task? _pump;
 
-        public Receiver(InMemoryTransport transport, MemoryQueue queue, IMessageSink sink, int maxInFlight)
+        public Receiver(InMemoryTransport transport, MemoryQueue queue, IMessageSink sink, int maxInFlight, bool ordered)
         {
             _transport = transport;
             _queue = queue;
             _sink = sink;
             _maxInFlight = maxInFlight;
+            _ordered = ordered;
             _slots = new SemaphoreSlim(maxInFlight, maxInFlight);
         }
 
@@ -364,7 +389,7 @@ public sealed class InMemoryTransport : ITransport
                 throw new InvalidOperationException("The receiver is already started.");
             }
 
-            _queue.Subscribe(_wake);
+            _queue.Subscribe(_wake, _ordered);
             _pump = Task.Run(() => PumpAsync(_stopFetching.Token), CancellationToken.None);
             return default;
         }
@@ -446,6 +471,13 @@ public sealed class InMemoryTransport : ITransport
             {
                 while (true)
                 {
+                    // After a sink failure nothing is taken until the deliveries in flight are back in the queue: taking the
+                    // first message that returns could take a later message of a key before an earlier one has returned.
+                    while (Volatile.Read(ref _rewinding))
+                    {
+                        await _rewound.WaitAsync(ct).ConfigureAwait(false);
+                    }
+
                     var now = _transport._time.GetUtcNow();
                     if (_queue.TryTake(now, out var entry, out var nextVisibleAt))
                     {
@@ -480,6 +512,11 @@ public sealed class InMemoryTransport : ITransport
             lock (_gate)
             {
                 _inFlight.Remove(delivery);
+                if (_rewinding && _inFlight.Count == 0)
+                {
+                    Volatile.Write(ref _rewinding, false);
+                    _rewound.Release();
+                }
             }
 
             _slots.Release();
@@ -512,6 +549,14 @@ public sealed class InMemoryTransport : ITransport
                 catch (Exception)
                 {
                     // A sink that throws failed before settling: redeliver, as a broker does when a consumer dies.
+                    if (receiver._ordered)
+                    {
+                        lock (receiver._gate)
+                        {
+                            Volatile.Write(ref receiver._rewinding, true);
+                        }
+                    }
+
                     Settle(() => receiver._queue.Return(entry, receiver._transport._time.GetUtcNow()));
                     return;
                 }

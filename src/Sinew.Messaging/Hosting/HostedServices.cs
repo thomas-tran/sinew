@@ -88,6 +88,7 @@ internal sealed class ReceiverHostedService(
                         Subscription = subscription.Consumer,
                         Source = subscription.Destination,
                         MaxInFlight = subscription.MaxInFlight,
+                        Ordered = subscription.Options.OrderedByKey,
                     },
                     sink,
                     cancellationToken).ConfigureAwait(false);
@@ -106,6 +107,12 @@ internal sealed class ReceiverHostedService(
     // Checked before the receiver exists: a batch the broker cannot hold would never fill, or would lose messages to lease expiry while it waited.
     private void RequireTransportCanHold(SubscriptionRegistration subscription)
     {
+        if (subscription.Options.OrderedByKey && transport.Capabilities.Ordering == OrderingModel.None)
+        {
+            throw new InvalidOperationException(
+                $"Subscription '{subscription.Consumer}' is OrderedByKey, but transport '{transport.Name}' cannot order messages (it declares OrderingModel.None). Messages of one key could arrive out of order or at several receivers. Use a transport that orders, such as Service Bus with sessions, or turn OrderedByKey off.");
+        }
+
         if (subscription.Batch is not null && transport.Capabilities.MaxBatchSize is { } limit && subscription.MaxInFlight > limit)
         {
             throw new InvalidOperationException(
@@ -255,6 +262,19 @@ internal static class SubscriptionConsumers
     public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription)
     {
         var consumer = Create(services, subscription);
+        if (subscription.Options.OrderedByKey)
+        {
+            return new OrderedMessageSink(
+                consumer,
+                services.GetRequiredService<WireProfiles>().For(subscription.Destination),
+                services.GetRequiredService<TimeProvider>(),
+                subscription.Options.RetryBaseDelay,
+                subscription.Options.HookLeaseRenewInterval,
+                subscription.Consumer,
+                services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
+                services.GetService<ILogger<OrderedMessageSink>>());
+        }
+
         if (subscription.Batch is not { } batch)
         {
             return consumer;
