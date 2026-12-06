@@ -57,7 +57,7 @@ public sealed class MessageStager
         var serialized = await _serializer.SerializeAsync(message, options, ct).ConfigureAwait(false);
 
         // The span covers encoding and the store write. The envelope carries its context, so the relay and the consumer continue the trace.
-        using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header.Id);
+        using var activity = MessagingActivities.StartCreate(serialized.Destination, serialized.Header);
         var header = MessagingActivities.WithTraceContext(serialized.Header, activity);
 
         // The relay would fail on this row on every attempt and hold up its shard, so the caller is told now and the row is not staged.

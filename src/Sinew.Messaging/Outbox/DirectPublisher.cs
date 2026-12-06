@@ -69,7 +69,7 @@ internal sealed class DirectSender(
         }
 
         var destination = serialized.Destination;
-        using var activity = MessagingActivities.StartPublish(destination, serialized.Header.Id);
+        using var activity = MessagingActivities.StartPublish(destination, serialized.Header);
         var header = MessagingActivities.WithTraceContext(serialized.Header, activity);
 
         // Refused before any send, like at staging: the caller can fix it, and no relay is blocked by it.
