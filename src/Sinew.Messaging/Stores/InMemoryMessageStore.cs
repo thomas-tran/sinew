@@ -57,6 +57,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
         {
             var claimed = _outbox
                 .Where(r => r.Status == RowStatus.Ready
+                    && r.CancelledBy is null
                     && r.Message.Shard == claim.Shard
                     && r.Message.DueAt <= now
                     && (r.ClaimFence is null || r.ClaimFence < claim.Fence || r.ClaimUntil <= now))
@@ -226,6 +227,10 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
         public int Attempts { get; set; }
 
         public string? LastError { get; set; }
+
+        // The open transaction that cancelled this row. A database row delete holds a lock until the transaction ends, so a claim
+        // skips the row; this flag does the same, which keeps "cancel returned true" exact.
+        public object? CancelledBy { get; set; }
     }
 
     private readonly record struct InboxKey(string Tenant, string Consumer, Guid MessageId);
@@ -237,7 +242,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
     private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction
     {
         private readonly List<OutboxMessage> _staged = [];
-        private readonly List<Guid> _cancelled = [];
+        private readonly List<Row> _cancelled = [];
         private readonly Dictionary<InboxKey, byte[]> _inbox = [];
         private readonly Dictionary<InboxKey, TaskCompletionSource> _reservations = [];
         private readonly Dictionary<SagaKey, (SagaRecord Record, int? ExpectedVersion, bool IsInsert)> _sagaWrites = [];
@@ -264,13 +269,17 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
             lock (store._gate)
             {
-                var found = store._outbox.Any(r => IsCancellable(r, messageId, tenant));
-                if (found)
+                // A row another open transaction already cancelled counts as not found. A database would make this call wait for that
+                // transaction; answering false is the safe side, because false never promises the message will not be sent.
+                var row = store._outbox.FirstOrDefault(r => IsCancellable(r, messageId, tenant) && r.CancelledBy is null);
+                if (row is null)
                 {
-                    _cancelled.Add(messageId);
+                    return new ValueTask<bool>(false);
                 }
 
-                return new ValueTask<bool>(found);
+                row.CancelledBy = this;
+                _cancelled.Add(row);
+                return new ValueTask<bool>(true);
             }
         }
 
@@ -396,10 +405,12 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                         store._sagas[key] = write.Record;
                     }
 
-                    foreach (var id in _cancelled)
+                    foreach (var row in _cancelled)
                     {
-                        store._outbox.RemoveAll(r => r.Message.MessageId == id && r.ClaimFence is null && r.Status == RowStatus.Ready);
+                        store._outbox.Remove(row);
                     }
+
+                    _cancelled.Clear();
 
                     foreach (var message in _staged)
                     {
@@ -444,6 +455,12 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             _done = true;
             lock (store._gate)
             {
+                // Rows still flagged here were not removed at commit: the transaction rolled back, so they are claimable again.
+                foreach (var row in _cancelled)
+                {
+                    row.CancelledBy = null;
+                }
+
                 foreach (var (key, reservation) in _reservations)
                 {
                     store._openReservations.Remove(key);
