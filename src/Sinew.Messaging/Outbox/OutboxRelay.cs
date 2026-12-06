@@ -18,6 +18,9 @@ public sealed class RelayOptions
     /// <summary>The number of outbox shards. Must match <see cref="MessageStager.Shards"/>.</summary>
     public int Shards { get; set; } = 1;
 
+    /// <summary>How each route envelope is written to the transport. Defaults to CloudEvents everywhere. Must be the same set the stager uses.</summary>
+    public WireProfiles? WireProfiles { get; set; }
+
     /// <summary>The most rows sent per shard and cycle.</summary>
     public int BatchSize { get; set; } = 100;
 
@@ -76,6 +79,7 @@ public sealed class OutboxRelay : IDisposable
     private readonly ITransport _transport;
     private readonly TimeProvider _time;
     private readonly RelayOptions _options;
+    private readonly WireProfiles _profiles;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
     private readonly BackoffPolicy _backoff;
@@ -109,6 +113,7 @@ public sealed class OutboxRelay : IDisposable
         _transport = transport;
         _time = time;
         _options = options;
+        _profiles = options.WireProfiles ?? new WireProfiles();
         _logger = logger;
         _telemetry = new MessagingTelemetry(meterFactory);
         _backoff = new BackoffPolicy(options.BackoffInitial, options.BackoffMax, options.Jitter);
@@ -326,7 +331,7 @@ public sealed class OutboxRelay : IDisposable
         return new RelayCycleResult(sent, released, lost);
     }
 
-    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<Guid> unsettled, CancellationToken ct)
+    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<string> unsettled, CancellationToken ct)
     {
         var destination = group[0].Row.Message.Destination;
         var accepted = group.Count;
@@ -429,7 +434,7 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
-    private static List<List<Prepared>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
+    private List<List<Prepared>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
     {
         var groups = new List<List<Prepared>>();
         var index = new Dictionary<string, List<Prepared>>(StringComparer.Ordinal);
@@ -442,13 +447,13 @@ public sealed class OutboxRelay : IDisposable
                 groups.Add(group);
             }
 
-            group.Add(ToPrepared(row));
+            group.Add(ToPrepared(row, _profiles));
         }
 
         return groups;
     }
 
-    private static Prepared ToPrepared(ClaimedOutboxMessage row)
+    private static Prepared ToPrepared(ClaimedOutboxMessage row, WireProfiles profiles)
     {
         var message = row.Message;
         if (!EnvelopeFormat.TryRead(message.Envelope, out var header, out var error))
@@ -456,6 +461,7 @@ public sealed class OutboxRelay : IDisposable
             throw new InvalidOperationException($"Outbox row {message.MessageId} has an unreadable envelope: {error}");
         }
 
+        var wire = profiles.For(message.Destination).Write(header, message.Payload);
         var envelope = new OutgoingEnvelope(
             header.Id,
             header.Contract.Name,
@@ -466,8 +472,10 @@ public sealed class OutboxRelay : IDisposable
             DeliverAt: null,
             header.ExpiresAt,
             header.ContentType,
-            CloudEventsHeaders.Write(header),
-            message.Payload);
+            wire.Headers,
+            wire.Payload,
+            wire.Subject,
+            wire.CorrelationId);
         return new Prepared(row, envelope, header.Time);
     }
 

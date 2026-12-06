@@ -4,6 +4,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Sinew.Messaging;
@@ -14,9 +15,10 @@ namespace Sinew.Messaging;
 /// </summary>
 public abstract class ContractEntry
 {
-    internal ContractEntry(ContractKey key, Type clrType, string destination, string contentType, bool encrypted)
+    internal ContractEntry(ContractKey key, Type clrType, string destination, string contentType, bool encrypted, bool inboundOnly)
     {
         Key = key;
+        InboundOnly = inboundOnly;
         ClrType = clrType;
         Destination = destination;
         ContentType = contentType;
@@ -38,11 +40,16 @@ public abstract class ContractEntry
     /// <summary>Whether payloads of this contract are encrypted when sent and must be encrypted when received.</summary>
     public bool Encrypted { get; }
 
+    /// <summary>Whether this service only receives the contract. An inbound-only contract can have a name written by another system, in any case; it cannot be staged.</summary>
+    public bool InboundOnly { get; }
+
     internal abstract byte[] Encode(object message);
 
     internal abstract object Decode(ReadOnlyMemory<byte> payload);
 
     internal abstract string? OrderingKeyOf(object message);
+
+    internal abstract BusinessKey? BusinessKeyOf(object message);
 }
 
 internal sealed class ContractEntry<T>(
@@ -50,7 +57,9 @@ internal sealed class ContractEntry<T>(
     IContractCodec<T> codec,
     string destination,
     Func<T, string?>? orderingKey,
-    bool encrypted) : ContractEntry(key, typeof(T), destination, codec.ContentType, encrypted)
+    Func<T, BusinessKey?>? businessKey,
+    bool encrypted,
+    bool inboundOnly) : ContractEntry(key, typeof(T), destination, codec.ContentType, encrypted, inboundOnly)
     where T : notnull
 {
     internal override byte[] Encode(object message)
@@ -63,6 +72,8 @@ internal sealed class ContractEntry<T>(
     internal override object Decode(ReadOnlyMemory<byte> payload) => codec.Decode(new ReadOnlySequence<byte>(payload));
 
     internal override string? OrderingKeyOf(object message) => orderingKey?.Invoke((T)message);
+
+    internal override BusinessKey? BusinessKeyOf(object message) => businessKey?.Invoke((T)message);
 }
 
 /// <summary>The allowlist of message contracts a service sends and receives. Immutable once built.</summary>
@@ -122,7 +133,7 @@ public sealed class ContractRegistry
 }
 
 /// <summary>Collects contracts, then builds the immutable <see cref="ContractRegistry"/>.</summary>
-public sealed class ContractRegistryBuilder
+public sealed partial class ContractRegistryBuilder
 {
     private readonly List<ContractEntry> _entries = [];
 
@@ -134,10 +145,11 @@ public sealed class ContractRegistryBuilder
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
     /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
+    /// <param name="inboundOnly">The service only receives this contract, so its name may be written by another system. See <see cref="Add{T}(string, int, IContractCodec{T}, string, Func{T, string}, bool, bool)"/>.</param>
     /// <returns>The same builder.</returns>
-    public ContractRegistryBuilder Add<T>(string wireName, int version, JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
+    public ContractRegistryBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(string wireName, int version, JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false)
         where T : notnull =>
-        Add(wireName, version, new JsonContractCodec<T>(typeInfo), destination, orderingKey, encrypt);
+        Add(wireName, version, new JsonContractCodec<T>(typeInfo), destination, orderingKey, encrypt, inboundOnly);
 
     /// <summary>Registers a contract with a custom codec.</summary>
     /// <typeparam name="T">The message type.</typeparam>
@@ -147,11 +159,18 @@ public sealed class ContractRegistryBuilder
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
     /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
+    /// <param name="inboundOnly">
+    /// The service only receives this contract. A contract the service sends must have a lower-case name (letters, digits, '.', '-' and '_'
+    /// between letters or digits), because this service owns the name. An inbound-only name belongs to another system and may use any case
+    /// and characters, but it cannot be staged: sending it would put a name on the wire that this service does not own.
+    /// </param>
     /// <returns>The same builder.</returns>
-    public ContractRegistryBuilder Add<T>(string wireName, int version, IContractCodec<T> codec, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false)
+    /// <exception cref="InvalidOperationException">The name does not follow the rule, the key and the type are already registered, or the type has two <see cref="BusinessKeyAttribute"/> properties.</exception>
+    public ContractRegistryBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(string wireName, int version, IContractCodec<T> codec, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false)
         where T : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(wireName);
+        CheckWireName(wireName, inboundOnly);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
@@ -169,8 +188,28 @@ public sealed class ContractRegistryBuilder
                 $"{typeof(T).FullName} is already registered under another wire name. A CLR type has one contract; register a separate type per wire name.");
         }
 
-        _entries.Add(new ContractEntry<T>(key, codec, destination, orderingKey, encrypt));
+        _entries.Add(new ContractEntry<T>(key, codec, destination, orderingKey, BusinessKeys.Discover<T>(), encrypt, inboundOnly));
         return this;
+    }
+
+    [GeneratedRegex("^[a-z0-9]+([._-][a-z0-9]+)*$")]
+    private static partial Regex OutboundName();
+
+    private static void CheckWireName(string wireName, bool inboundOnly)
+    {
+        foreach (var c in wireName)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                throw new InvalidOperationException("A wire name cannot contain whitespace or control characters.");
+            }
+        }
+
+        if (!inboundOnly && !OutboundName().IsMatch(wireName))
+        {
+            throw new InvalidOperationException(
+                $"Wire name '{wireName}' is not allowed for a contract this service sends: use lower case letters and digits separated by '.', '-' or '_', for example 'orders.order-placed'. A contract that only arrives from another system may keep its own name: register it with inboundOnly: true.");
+        }
     }
 
     /// <summary>Builds the registry.</summary>

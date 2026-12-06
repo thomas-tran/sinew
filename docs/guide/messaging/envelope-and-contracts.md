@@ -13,22 +13,27 @@ A contract ties a wire name and version to a CLR type, a codec and a destination
 - The codec is System.Text.Json with a source-generated `JsonTypeInfo<T>`, so nothing is discovered by reflection. A custom `IContractCodec<T>` can replace it for one contract.
 - `orderingKey` selects the ordering key from the message. `StageOptions.OrderingKey` overrides it for one send.
 - A receiver resolves a contract by name and version. A version of zero means "the only registered version" and is refused when several exist.
+- A name this service sends must be lower case (letters and digits separated by `.`, `-` or `_`). A contract that only arrives from another system keeps its own spelling when registered with `inboundOnly: true`, and cannot be staged. See [wire profiles and interop](/guide/messaging/wire-profiles-and-interop).
 
 ## Envelope attributes
 
 | Attribute | Meaning |
 |---|---|
-| `id` | UUIDv7 created by the serializer from the `TimeProvider`. Unchanged when the relay resends. `StageOptions.MessageId` supplies one when a caller must know it before staging. |
+| `id` | Text of 1 to 128 characters. A UUIDv7 in its canonical form, created from the `TimeProvider`, unless `StageOptions.MessageId` supplies one (a business-derived ID, for example). Unchanged when the relay resends. A longer ID is refused at staging and never truncated. |
 | `source` | `/services/{ServiceName}` from `MessageSerializerOptions.ServiceName`. |
 | `type`, `dataschema` | The wire name, and `urn:sinew:contract:{name}:{version}`. |
 | `time` | Creation time, truncated to milliseconds. |
 | `datacontenttype` | The contract's media type (`application/json`). |
 | `subject` | The resolved topic, when set. |
-| `correlationid` | The business flow. Defaults to the message's own ID, so a new flow starts at its first message. |
-| `causationid` | The message that caused this one. A consumer sets it to the handled message. |
+| `correlationid` | The business flow, as text (same rule as `id`). Defaults to the message's own ID, so a new flow starts at its first message. |
+| `causationid` | The message that caused this one, as text. A consumer sets it to the handled message. |
+| `businesskeyname`, `businesskey` | A name and value people search by, from `[BusinessKey]` on a property or `StageOptions.BusinessKey`. A message staged by a handler inherits the handled message's key. |
+| `claimcheck` | A pointer to a payload stored elsewhere. Carried only; Sinew has no blob store. |
 | `tenant`, `originsub`, `orderingkey` | Tenant, originating user subject and ordering key. |
 | `expiresat` | Absolute expiry. `StageOptions.ExpiresIn` counts from the delivery time, so a message scheduled for next week does not expire on arrival. |
 | `sinewenvversion` | The envelope format version. Currently `1`. |
+
+The attributes above are the CloudEvents profile, the default. A route can use another [wire profile](/guide/messaging/wire-profiles-and-interop), which changes only how the envelope maps to the broker message.
 
 The format version is independent of the package version. A reader refuses a version it does not know and ignores extension attributes it does not know. The stored form is a UTF-8 JSON object (`EnvelopeFormat`). On a broker the same attributes travel as `ce_*` headers with `content-type` and plain propagated headers (`CloudEventsHeaders`). `traceparent`, `tracestate` and `baggage` are reserved and cannot be used as propagated header names.
 

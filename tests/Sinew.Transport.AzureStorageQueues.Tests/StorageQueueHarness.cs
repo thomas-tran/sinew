@@ -64,7 +64,9 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
         await Transport.DisposeAsync();
     }
 
-    public static OutgoingEnvelope Envelope(Guid id, byte[]? payload = null, DateTimeOffset? deliverAt = null, string? orderingKey = null)
+    public static string NewId() => Guid.CreateVersion7().ToString("D");
+
+    public static OutgoingEnvelope Envelope(string id, byte[]? payload = null, DateTimeOffset? deliverAt = null, string? orderingKey = null)
     {
         var header = new EnvelopeHeader
         {
@@ -80,8 +82,8 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
             CloudEventsHeaders.Write(header), payload ?? [1, 2, 3]);
     }
 
-    public static Guid IdOf(IncomingEnvelope envelope) =>
-        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : Guid.Empty;
+    public static string IdOf(IncomingEnvelope envelope) =>
+        CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _) ? header.Id : string.Empty;
 
     /// <summary>Records deliveries and settles through a script. Waiting reads use a 30 second guard so a failure ends the test.</summary>
     internal sealed class Listener(Func<IncomingEnvelope, CancellationToken, ValueTask<SettlementDecision>>? decide) : IMessageSink
@@ -163,6 +165,6 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
             }
         }
 
-        public Guid[] Ids => Deliveries.Select(IdOf).ToArray();
+        public string[] Ids => Deliveries.Select(IdOf).ToArray();
     }
 }

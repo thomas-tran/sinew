@@ -97,7 +97,7 @@ public class EncryptedSerializerTests
     public async Task SerializeAsync_of_the_same_message_twice_gives_different_ciphertext_and_hash()
     {
         var serializer = CreateWith(_k1);
-        var options = new StageOptions { MessageId = Guid.NewGuid() };
+        var options = new StageOptions { MessageId = Guid.NewGuid().ToString("D") };
 
         var first = await serializer.SerializeAsync(Order(), options, Ct);
         var second = await serializer.SerializeAsync(Order(), options, Ct);
@@ -399,7 +399,7 @@ public class EncryptedSerializerTests
     {
         var serializer = CreateWith(_k1);
         var header = (await serializer.SerializeAsync(Order(), ct: Ct)).Header;
-        var aad = PayloadAad.Build(header.Id.ToString("D"), header.Contract, header.Tenant, header.Encryption!);
+        var aad = PayloadAad.Build(header.Id, header.Contract, header.Tenant, header.Encryption!);
         var forged = PayloadCipher.Encrypt(_k1.Material.Span, Encoding.UTF8.GetBytes("not json"), aad);
 
         var result = await serializer.DeserializeAsync(header, forged, Ct);

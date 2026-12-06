@@ -76,7 +76,7 @@ public class MessageSchedulerTests
         var id = await app.Scheduler.ScheduleAsync(Shipped(), TimeSpan.Zero, Ct);
         await app.Relay.RunOnceAsync(Ct);
 
-        Assert.Equal(id.Value, CollectingSink.IdOf(await sink.NextAsync()).ToString("D"));
+        Assert.Equal(id.Value, CollectingSink.IdOf(await sink.NextAsync()));
     }
 
     [Fact]

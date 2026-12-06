@@ -29,6 +29,7 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'security', 'key-vault.md'),
     join(root, 'guide', 'messaging', 'scheduling.md'),
     join(root, 'guide', 'durability', 'idempotency-receipts.md'),
+    join(root, 'guide', 'messaging', 'wire-profiles-and-interop.md'),
   ]
 }
 

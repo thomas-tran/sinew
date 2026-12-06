@@ -120,6 +120,50 @@ public class MessageConsumerTests
     }
 
     [Fact]
+    public async Task OnMessage_with_the_changed_payload_policy_runs_the_handler_again_and_then_dedupes_the_new_payload()
+    {
+        await using var shop = new ShopHarness();
+        var seen = new List<string>();
+        var consumer = Consumer(shop, o => o.Dedupe = DedupeStrategies.InboxAcceptingChangedPayload).Handle<OrderPlaced>((m, _, _) =>
+        {
+            seen.Add(m.Sku);
+            return default;
+        });
+        var original = Placed(shop);
+        var update = shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "OTHER", 9)) with { Header = original.Header };
+        await consumer.OnMessageAsync(Envelope(original), TestContext.Current.CancellationToken);
+
+        var accepted = await consumer.OnMessageAsync(Envelope(update), TestContext.Current.CancellationToken);
+        var redelivered = await consumer.OnMessageAsync(Envelope(update), TestContext.Current.CancellationToken);
+        var stale = await consumer.OnMessageAsync(Envelope(original), TestContext.Current.CancellationToken);
+
+        Assert.Equal(SettlementKind.Complete, accepted.Kind);
+        Assert.Equal(SettlementKind.Complete, redelivered.Kind);
+        Assert.Equal(["SKU-1", "OTHER", "SKU-1"], seen);
+        Assert.Equal(SettlementKind.Complete, stale.Kind);
+    }
+
+    [Fact]
+    public async Task OnMessage_with_the_changed_payload_policy_keeps_the_old_hash_when_the_handler_fails()
+    {
+        await using var shop = new ShopHarness();
+        var fail = true;
+        var consumer = Consumer(shop, o => o.Dedupe = DedupeStrategies.InboxAcceptingChangedPayload).Handle<OrderPlaced>((m, _, _) =>
+            m.Sku == "OTHER" && fail ? throw new InvalidOperationException("boom") : default);
+        var original = Placed(shop);
+        var update = shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "OTHER", 9)) with { Header = original.Header };
+        await consumer.OnMessageAsync(Envelope(original), TestContext.Current.CancellationToken);
+
+        var failed = await consumer.OnMessageAsync(Envelope(update), TestContext.Current.CancellationToken);
+        fail = false;
+        var retried = await consumer.OnMessageAsync(Envelope(update), TestContext.Current.CancellationToken);
+
+        Assert.Equal(SettlementKind.RetryLater, failed.Kind);
+        Assert.Equal(SettlementKind.Complete, retried.Kind);
+        Assert.Equal(0, shop.Measure.Sum("sinew.duplicates"));
+    }
+
+    [Fact]
     public async Task OnMessage_when_the_handler_throws_rolls_back_everything_and_retries_later()
     {
         await using var shop = new ShopHarness();
@@ -312,7 +356,7 @@ public class MessageConsumerTests
         await consumer.OnMessageAsync(Envelope(message, 2), TestContext.Current.CancellationToken);
 
         Assert.Equal(keys[0], keys[1]);
-        Assert.Contains(message.Header.Id.ToString("N"), keys[0], StringComparison.Ordinal);
+        Assert.Contains(message.Header.Id, keys[0], StringComparison.Ordinal);
         Assert.Contains("inventory", keys[0], StringComparison.Ordinal);
     }
 

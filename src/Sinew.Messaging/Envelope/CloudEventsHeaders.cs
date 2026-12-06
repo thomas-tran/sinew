@@ -30,7 +30,7 @@ public static class CloudEventsHeaders
 
         var headers = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [Prefix + EnvelopeFormat.Attributes.Id] = header.Id.ToString("D", CultureInfo.InvariantCulture),
+            [Prefix + EnvelopeFormat.Attributes.Id] = header.Id,
             [Prefix + EnvelopeFormat.Attributes.Source] = header.Source,
             [Prefix + EnvelopeFormat.Attributes.SpecVersion] = "1.0",
             [Prefix + EnvelopeFormat.Attributes.Type] = header.Contract.Name,
@@ -41,8 +41,11 @@ public static class CloudEventsHeaders
         };
 
         AddOptional(headers, EnvelopeFormat.Attributes.Subject, header.Subject);
-        AddOptional(headers, EnvelopeFormat.Attributes.CorrelationId, header.CorrelationId?.ToString("D", CultureInfo.InvariantCulture));
-        AddOptional(headers, EnvelopeFormat.Attributes.CausationId, header.CausationId?.ToString("D", CultureInfo.InvariantCulture));
+        AddOptional(headers, EnvelopeFormat.Attributes.CorrelationId, header.CorrelationId);
+        AddOptional(headers, EnvelopeFormat.Attributes.CausationId, header.CausationId);
+        AddOptional(headers, EnvelopeFormat.Attributes.BusinessKeyName, header.BusinessKey?.Name);
+        AddOptional(headers, EnvelopeFormat.Attributes.BusinessKeyValue, header.BusinessKey?.Value);
+        AddOptional(headers, EnvelopeFormat.Attributes.ClaimCheck, header.ClaimCheck);
         AddOptional(headers, EnvelopeFormat.Attributes.Tenant, header.Tenant);
         AddOptional(headers, EnvelopeFormat.Attributes.OrderingKey, header.OrderingKey);
         AddOptional(headers, EnvelopeFormat.Attributes.ExpiresAt, header.ExpiresAt is { } expires ? EnvelopeFormat.FormatTime(expires) : null);

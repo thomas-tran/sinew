@@ -219,7 +219,7 @@ public sealed record SubscriptionDescriptor
 }
 
 /// <summary>One message to send.</summary>
-/// <param name="MessageId">The message ID, unchanged on resend.</param>
+/// <param name="MessageId">The message ID, unchanged on resend. An opaque string of at most <see cref="EnvelopeFormat.MaxIdLength"/> characters.</param>
 /// <param name="Type">The wire name.</param>
 /// <param name="Source">The producing service.</param>
 /// <param name="Tenant">The tenant.</param>
@@ -228,10 +228,12 @@ public sealed record SubscriptionDescriptor
 /// <param name="DeliverAt">The native delivery time, for adapters that support it.</param>
 /// <param name="ExpiresAt">The absolute expiry.</param>
 /// <param name="ContentType">The payload media type.</param>
-/// <param name="Headers">Every envelope attribute and propagated header, mapped by <see cref="CloudEventsHeaders"/>.</param>
+/// <param name="Headers">Every envelope attribute and propagated header, mapped by the route's <see cref="IWireProfile"/>.</param>
 /// <param name="Payload">The payload bytes, sent unchanged.</param>
+/// <param name="Subject">The broker's native subject (a Service Bus subject, an AMQP subject), or <see langword="null"/> when the profile sets none. An adapter without a native subject ignores it.</param>
+/// <param name="CorrelationId">The broker's native correlation ID, or <see langword="null"/> when the profile sets none. An adapter without one ignores it.</param>
 public readonly record struct OutgoingEnvelope(
-    Guid MessageId,
+    string MessageId,
     string Type,
     string Source,
     string? Tenant,
@@ -241,7 +243,9 @@ public readonly record struct OutgoingEnvelope(
     DateTimeOffset? ExpiresAt,
     string ContentType,
     IReadOnlyDictionary<string, string> Headers,
-    ReadOnlyMemory<byte> Payload);
+    ReadOnlyMemory<byte> Payload,
+    string? Subject = null,
+    string? CorrelationId = null);
 
 /// <summary>One delivered message. Headers are raw and not yet validated.</summary>
 public sealed class IncomingEnvelope
@@ -263,6 +267,18 @@ public sealed class IncomingEnvelope
 
     /// <summary>When the broker accepted the message.</summary>
     public DateTimeOffset? EnqueuedAt { get; init; }
+
+    /// <summary>The broker's native message ID, or <see langword="null"/> when the broker has none or the adapter does not report it. Read by profiles that take identity from native properties.</summary>
+    public string? NativeMessageId { get; init; }
+
+    /// <summary>The broker's native correlation ID, or <see langword="null"/>.</summary>
+    public string? NativeCorrelationId { get; init; }
+
+    /// <summary>The broker's native subject, or <see langword="null"/>.</summary>
+    public string? NativeSubject { get; init; }
+
+    /// <summary>The broker's native content type, or <see langword="null"/>.</summary>
+    public string? NativeContentType { get; init; }
 
     /// <summary>Settles the message when the sink returned <see cref="SettlementDecision.Deferred"/>.</summary>
     public required IReceivedMessage Received { get; init; }

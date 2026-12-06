@@ -163,6 +163,7 @@
           "Microsoft.Extensions.DependencyInjection": "[10.0.15, )",
           "Sinew": "[1.0.0, )",
           "Sinew.AspNetCore": "[1.0.0, )",
+          "Sinew.Interop": "[1.0.0, )",
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
@@ -181,6 +182,12 @@
         "type": "Project",
         "dependencies": {
           "Sinew": "[1.0.0, )",
+          "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
+      "sinew.interop": {
+        "type": "Project",
+        "dependencies": {
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
@@ -454,6 +461,7 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
           "Sinew": "[1.0.0, )",
           "Sinew.AspNetCore": "[1.0.0, )",
+          "Sinew.Interop": "[1.0.0, )",
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
@@ -470,6 +478,12 @@
         "type": "Project",
         "dependencies": {
           "Sinew": "[1.0.0, )",
+          "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
+      "sinew.interop": {
+        "type": "Project",
+        "dependencies": {
           "Sinew.Messaging": "[1.0.0, )"
         }
       },

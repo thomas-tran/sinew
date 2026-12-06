@@ -17,7 +17,7 @@ public class InMemoryTransportTests
     private InMemoryTransport Create(InMemoryTransportOptions? options = null) => new("memory", _time, options);
 
     private static OutgoingEnvelope Message(string id = "a") => new(
-        Guid.NewGuid(), "orders.order-placed", "/services/orders", null, null, null, null, null, "application/json",
+        Guid.NewGuid().ToString("D"), "orders.order-placed", "/services/orders", null, null, null, null, null, "application/json",
         new Dictionary<string, string> { ["ce_id"] = id }, new byte[] { 1, 2, 3 });
 
     [Fact]

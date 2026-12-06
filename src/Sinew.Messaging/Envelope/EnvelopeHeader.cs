@@ -12,8 +12,11 @@ public sealed record EnvelopeHeader
 {
     private static readonly IReadOnlyDictionary<string, string> NoHeaders = new Dictionary<string, string>();
 
-    /// <summary>UUIDv7 assigned when the message is staged and never regenerated, so a resend carries the same ID.</summary>
-    public required Guid Id { get; init; }
+    /// <summary>
+    /// The message ID: an opaque string of 1 to <see cref="EnvelopeFormat.MaxIdLength"/> characters. Staging assigns the text of a UUIDv7
+    /// unless the caller chose an ID (<see cref="StageOptions.MessageId"/>). Never regenerated, so a resend carries the same ID.
+    /// </summary>
+    public required string Id { get; init; }
 
     /// <summary>The producing service, <c>/services/{ServiceName}</c>.</summary>
     public required string Source { get; init; }
@@ -30,11 +33,20 @@ public sealed record EnvelopeHeader
     /// <summary>The resolved topic, when the message has one.</summary>
     public string? Subject { get; init; }
 
-    /// <summary>The business flow this message belongs to. Copied from the message that caused it, or the message's own ID for a new flow.</summary>
-    public Guid? CorrelationId { get; init; }
+    /// <summary>The business flow this message belongs to: an opaque string with the limits of <see cref="Id"/>. Copied from the message that caused it, or the message's own ID for a new flow.</summary>
+    public string? CorrelationId { get; init; }
 
-    /// <summary>The ID of the message or request that caused this one.</summary>
-    public Guid? CausationId { get; init; }
+    /// <summary>The ID of the message or request that caused this one. An opaque string with the limits of <see cref="Id"/>.</summary>
+    public string? CausationId { get; init; }
+
+    /// <summary>The business key, or <see langword="null"/>. Copied from a handled message to the messages its handler stages.</summary>
+    public BusinessKey? BusinessKey { get; init; }
+
+    /// <summary>
+    /// A pointer to a body stored outside the broker (a claim check), or <see langword="null"/>. Sinew carries and exposes it and never
+    /// resolves it: there is no blob store, so a message that carries a pointer is read by a handler that follows it.
+    /// </summary>
+    public string? ClaimCheck { get; init; }
 
     /// <summary>The tenant from the caller context. The receiver validates it.</summary>
     public string? Tenant { get; init; }
@@ -70,6 +82,8 @@ public sealed record EnvelopeHeader
             && Subject == other.Subject
             && CorrelationId == other.CorrelationId
             && CausationId == other.CausationId
+            && BusinessKey == other.BusinessKey
+            && ClaimCheck == other.ClaimCheck
             && Tenant == other.Tenant
             && OrderingKey == other.OrderingKey
             && ExpiresAt == other.ExpiresAt

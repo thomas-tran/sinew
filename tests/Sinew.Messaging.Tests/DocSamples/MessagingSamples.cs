@@ -20,7 +20,7 @@ internal static class MessagingSamples
 
     #region stage-in-transaction
     // The message is written in the same transaction as the business data. If the transaction rolls back, nothing is sent.
-    public static async Task<Guid> PlaceOrderAsync(IMessageStore store, MessageStager stager, OrderPlaced order, CancellationToken ct)
+    public static async Task<string> PlaceOrderAsync(IMessageStore store, MessageStager stager, OrderPlaced order, CancellationToken ct)
     {
         await using var transaction = await store.BeginTransactionAsync(ct);
 

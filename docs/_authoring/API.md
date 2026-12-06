@@ -59,7 +59,7 @@ Pure handler option: implement `IPureCommandHandler<TCommand, TResult>` (where `
 return Handled.With(new OrderReceipt(order.Id)).Publish(new OrderPlaced(...)).Send(new AuthorizePayment(...));
 ```
 
-`IMessageContext` (injectable in consumers and handlers): `MessageId` (Guid, UUIDv7), `CorrelationId`, `CausationId`, `Tenant` (string?), `Attempt` (int), `IdempotencyKey` (string, stable across attempts: derived from message ID + handler), `Headers` (IReadOnlyDictionary<string,string>), `ReceivedAt`, `Transport` (string?).
+`IMessageContext` (injectable in consumers and handlers): `MessageId` (string, a UUIDv7 text by default, up to 128 characters), `CorrelationId` (string), `CausationId` (string), `BusinessKey`, `Tenant` (string?), `Attempt` (int), `IdempotencyKey` (string, stable across attempts: derived from message ID + handler), `Headers` (IReadOnlyDictionary<string,string>), `ReceivedAt`, `Transport` (string?).
 
 ## Dispatcher
 

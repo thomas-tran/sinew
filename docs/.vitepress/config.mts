@@ -91,7 +91,8 @@ function guideSidebar() {
         { text: 'Scheduling and expiry', link: '/guide/messaging/scheduling' },
         { text: 'Local queues', link: '/guide/messaging/local-queues' },
         { text: 'Request/reply', link: '/guide/messaging/request-reply' },
-        { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' }
+        { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' },
+        { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' }
       ]
     },
     { text: 'Sagas', link: '/guide/sagas' },

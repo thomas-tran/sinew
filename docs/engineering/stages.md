@@ -232,7 +232,7 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 - Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
 - On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
 - The EF Core store does not implement the two capability interfaces yet.
-- Message IDs are still GUIDs in the store; schedule IDs convert at the boundary.
+- Message IDs are strings now (see [string identity and wire profiles](#string-identity-and-wire-profiles-roadmap-1-6)); schedule IDs no longer convert.
 
 ### Where code differs from the design
 
@@ -311,6 +311,10 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 ## Azure Key Vault key provider (M9)
 
 `Sinew.Messaging.KeyVault` supplies message-encryption keys that are wrapped by an Azure Key Vault key. Decisions, limits and what is not verified: [ADR M9](../adr/M9-azure-key-vault-key-provider.md), **Proposed** (not accepted by the product owner). Guide: [Key Vault key provider](../guide/security/key-vault.md).
+
+## String identity and wire profiles (roadmap 1.6)
+
+Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md). User page: [wire profiles and interop](../guide/messaging/wire-profiles-and-interop.md). Built on `wt/interop-1-6`, not merged.
 
 ### Built and tested
 
@@ -418,3 +422,24 @@ Known gaps:
 | `release.yml` pushed packages without checking them | The `test` job now runs the package checks; `publish` needs it. The `nuget` environment still requires a reviewer; whether it also restricts tags to a protected pattern is a repository setting that is not in the files |
 | `pull_request_target` and `workflow_run` are not used; `ci.yml` triggers on `pull_request`, so fork code gets no secrets | Kept; guarded by `WorkflowTests` |
 | Not done: an egress-restricting runner hardening step, SBOM generation, package signing, build provenance attestation | Open, gate 9 of the 1.0 plan |
+| String identity (SG-01, SG-02) | Message, correlation and causation IDs are `string` from `StageOptions` to the inbox and the saga and scheduler boundaries. 1 to 128 UTF-16 code units, no control characters, refused at staging with the limit in the message and never truncated; the default is a UUIDv7 in canonical text form. Envelope version 1 changed in place (golden files updated) |
+| Stores | PostgreSQL schema version 3 (`message_id`, `recent_message_ids`, `timeout_id` as text; older versions fail with a "drop the schema" message). EF Core already used text, with a binary collation on SQL Server, and now has an ordinal change-tracker comparer for the outbox keys. The in-memory store enforces a unique (tenant, message ID) at commit. Kit cases CK_S20 (exact, case-sensitive IDs), CK_S21 (unique in tenant), CK_S22 and CK_S23 (inbox replace) |
+| Business key (SG-02) | `BusinessKey(Name, Value)`, `[BusinessKey]` on a property, `StageOptions.BusinessKey`, inherited by messages a handler stages, `ConsumeContext.BusinessKey`, span tags `sinew.business_key.name` and `.value`, envelope attributes `businesskeyname` and `businesskey`. `claimcheck` pointer attribute (carried, never resolved) |
+| Contract names (SG-04) | Outbound names enforced lower case; `inboundOnly: true` allows any case and cannot be staged |
+| Wire profiles (SG-03) | `IWireProfile`, `WireProfiles` (default plus per destination), `UseWireProfile(profile)` and `UseWireProfile(destination, profile)`, `CloudEventsWireProfile` as the default. The stager validates, the relay writes, the consumer reads. The in-memory transport carries the native message ID, correlation ID, subject and content type |
+| `Sinew.Interop` (SG-03, SG-04, SG-05) | `PlainPropertiesProfile` and `PlainPropertiesOptions`: configurable property names, native-plus-property writes, subject as the operation, producer name from configuration, ordered type sources with an error on conflict, `{}` for an empty body (opt in), claim check pointer as a property, body plus pointer refused, encrypted contracts and unmapped tenants refused at staging |
+| Changed payload under one ID | `DedupeStrategies.InboxAcceptingChangedPayload`, with `InboxEntry.ReplaceOnConflict` and `InboxOutcome.Replaced` in all three stores. The default still refuses with `IdConflict` |
+| Tests | `Sinew.Interop.Tests`: 35 per target framework (27 profile unit tests and 8 acceptance tests with **synthetic** fixtures). Messaging, kit, store and transport tests extended; see the ADR for the counts and the verification line |
+
+### Not built
+
+- A blob store for the claim check; the pointer is only carried.
+- Profiles for other formats (MassTransit, NServiceBus, Wolverine envelopes).
+- Native fields on the Azure Storage Queues transport (ignored there) and any Service Bus work (SG-06).
+- An upgrade script from PostgreSQL schema version 1 or 2.
+- A generated reader for `[BusinessKey]`; it uses reflection per staged message.
+- The acceptance suite against recordings from a real system (roadmap 1.10).
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.x and 11.0.x, Docker Desktop, SQL Server LocalDB)
+
+`dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0` with PostgreSQL 17 in a container and SQL Server on LocalDB (`SINEW_TEST_SQLSERVER`); the EF Core tests also pass with read-committed snapshot on. **Not verified:** any recorded message from a real system, broker-side filters, Native AOT of the new code, any benchmark, editions of SQL Server other than LocalDB.

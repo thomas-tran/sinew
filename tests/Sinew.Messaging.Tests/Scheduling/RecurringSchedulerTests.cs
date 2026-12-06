@@ -67,7 +67,7 @@ public class RecurringSchedulerTests
         Assert.Equal(id, RecurringScheduler.OccurrenceId("rebuild", due));
         Assert.NotEqual(id, RecurringScheduler.OccurrenceId("other", due));
         Assert.NotEqual(id, RecurringScheduler.OccurrenceId("rebuild", due.AddMinutes(15)));
-        Assert.Equal(7, id.Version);
+        Assert.Equal(7, Guid.ParseExact(id, "D").Version);
     }
 
     [Fact]
