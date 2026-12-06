@@ -12,6 +12,7 @@
     <Project Path="src/Sinew.Validation/Sinew.Validation.csproj" />
     <Project Path="src/Sinew/Sinew.csproj" />
     <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
+    <Project Path="src/Providers/Sinew.Messaging.KeyVault/Sinew.Messaging.KeyVault.csproj" />
     <Project Path="src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj" />
     <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
     <Project Path="src/Transports/Sinew.Transport.AzureStorageQueues/Sinew.Transport.AzureStorageQueues.csproj" />
@@ -24,6 +25,7 @@
     <Project Path="tests/DocSamples.Tests/DocSamples.Tests.csproj" />
     <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
     <Project Path="tests/Sinew.Messaging.Tests/Sinew.Messaging.Tests.csproj" />
+    <Project Path="tests/Sinew.Messaging.KeyVault.Tests/Sinew.Messaging.KeyVault.Tests.csproj" />
     <Project Path="tests/Sinew.Store.EntityFrameworkCore.Tests/Sinew.Store.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Sinew.Store.PostgreSql.Tests/Sinew.Store.PostgreSql.Tests.csproj" />
     <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
