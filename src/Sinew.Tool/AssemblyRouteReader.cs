@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using Sinew.Infrastructure;
+
+namespace Sinew.Tool;
+
+/// <summary>
+/// Reads the routes a Sinew assembly declares from its metadata, using <c>SinewRoute</c> assembly attributes the source generator
+/// wrote. The assembly is never loaded: no static constructor, module initializer or user code runs, and the result does not
+/// depend on which version of Sinew the assembly was built against beyond the attribute shape.
+/// </summary>
+internal static class AssemblyRouteReader
+{
+    private const string AttributeNamespace = "Sinew.Infrastructure";
+    private const string AttributeName = "SinewRouteAttribute";
+    private const int ArgumentCount = 8;
+
+    public static IReadOnlyList<RouteDescriptor> Read(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new ToolException($"Assembly not found: {path}");
+        }
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var pe = new PEReader(stream);
+            if (!pe.HasMetadata)
+            {
+                throw new BadImageFormatException();
+            }
+
+            var routes = ReadRoutes(pe.GetMetadataReader());
+            return routes.Count > 0
+                ? routes
+                : throw new ToolException(
+                    $"'{path}' has no Sinew routes. Check that it is the project's own assembly and that it was built with the Sinew source generator (a reference to the Sinew package, version 1.0 or later, and at least one handler).");
+        }
+        catch (BadImageFormatException)
+        {
+            throw new ToolException($"'{path}' is not a managed assembly. Pass the .dll that the project builds, or the project itself.");
+        }
+    }
+
+    private static List<RouteDescriptor> ReadRoutes(MetadataReader reader)
+    {
+        var routes = new List<RouteDescriptor>();
+        foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (IsSinewRoute(reader, attribute.Constructor))
+            {
+                routes.Add(ToDescriptor(attribute.DecodeValue(new AttributeTypes()).FixedArguments));
+            }
+        }
+
+        return routes;
+    }
+
+    private static bool IsSinewRoute(MetadataReader reader, EntityHandle constructor)
+    {
+        var declaring = constructor.Kind switch
+        {
+            HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)constructor).Parent,
+            HandleKind.MethodDefinition => (EntityHandle)reader.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType(),
+            _ => default,
+        };
+
+        return declaring.Kind switch
+        {
+            HandleKind.TypeReference => Matches(reader, reader.GetTypeReference((TypeReferenceHandle)declaring)),
+            HandleKind.TypeDefinition => Matches(reader, reader.GetTypeDefinition((TypeDefinitionHandle)declaring)),
+            _ => false,
+        };
+    }
+
+    private static bool Matches(MetadataReader reader, TypeReference type) =>
+        reader.StringComparer.Equals(type.Name, AttributeName) && reader.StringComparer.Equals(type.Namespace, AttributeNamespace);
+
+    private static bool Matches(MetadataReader reader, TypeDefinition type) =>
+        reader.StringComparer.Equals(type.Name, AttributeName) && reader.StringComparer.Equals(type.Namespace, AttributeNamespace);
+
+    private static RouteDescriptor ToDescriptor(ImmutableArray<CustomAttributeTypedArgument<string>> arguments)
+    {
+        if (arguments.Length != ArgumentCount)
+        {
+            throw new ToolException(
+                $"A SinewRoute attribute has {arguments.Length} arguments, expected {ArgumentCount}. The assembly was built with a different version of Sinew; rebuild it, or use the Sinew.Tool version that matches.");
+        }
+
+        var pipeline = (ImmutableArray<CustomAttributeTypedArgument<string>>)arguments[7].Value!;
+        return new RouteDescriptor(
+            (string)arguments[0].Value!,
+            (RouteKind)(int)arguments[1].Value!,
+            (AccessLevel)(int)arguments[2].Value!,
+            (string?)arguments[3].Value,
+            (CallerKinds)(int)arguments[4].Value!,
+            (bool)arguments[5].Value!,
+            (bool)arguments[6].Value!,
+            [.. pipeline.Select(stage => (string)stage.Value!)]);
+    }
+
+    /// <summary>Names types as strings; the decoder only needs to tell enums (all <c>int</c>) from primitives and arrays.</summary>
+    private sealed class AttributeTypes : ICustomAttributeTypeProvider<string>
+    {
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+
+        public string GetSystemType() => "System.Type";
+
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+            reader.GetString(reader.GetTypeDefinition(handle).Name);
+
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
+            reader.GetString(reader.GetTypeReference(handle).Name);
+
+        public string GetTypeFromSerializedName(string name) => name;
+
+        public PrimitiveTypeCode GetUnderlyingEnumType(string type) => PrimitiveTypeCode.Int32;
+
+        public bool IsSystemType(string type) => type == "System.Type";
+    }
+}

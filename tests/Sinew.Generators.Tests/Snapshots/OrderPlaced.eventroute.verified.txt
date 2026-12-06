@@ -9,7 +9,8 @@ internal sealed class Shop_Orders_OrderPlaced_EventRoute : global::Sinew.Infrast
     public static readonly Shop_Orders_OrderPlaced_EventRoute Instance = new();
 
     private Shop_Orders_OrderPlaced_EventRoute()
-        : base("Shop.Orders.OrderPlaced", null, global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None)
+        : base("Shop.Orders.OrderPlaced", null, global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None,
+            pipeline: ["Telemetry", "Admission", "Access", "Handler:Shop.Orders.ReserveStock", "Handler:Shop.Orders.SendConfirmation"])
     {
     }
 

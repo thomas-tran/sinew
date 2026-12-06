@@ -1,0 +1,66 @@
+{
+  "$schema": "urn:sinew:manifest:1",
+  "manifestVersion": 1,
+  "routes": [
+    {
+      "id": "GettingStarted.GetProduct",
+      "kind": "query",
+      "access": {
+        "level": "protected",
+        "callers": [
+          "Agent",
+          "Device",
+          "Service",
+          "System",
+          "User",
+          "Workload"
+        ]
+      },
+      "validation": false,
+      "resourceAuthorizer": false,
+      "pipeline": [
+        "Telemetry",
+        "Admission",
+        "Access",
+        "Handler:GettingStarted.GetProductHandler"
+      ]
+    },
+    {
+      "id": "GettingStarted.OrderPlaced",
+      "kind": "event",
+      "access": {
+        "level": "internal",
+        "callers": []
+      },
+      "validation": false,
+      "resourceAuthorizer": false,
+      "pipeline": [
+        "Telemetry",
+        "Admission",
+        "Access",
+        "Handler:GettingStarted.ReserveStockOnOrderPlaced"
+      ]
+    },
+    {
+      "id": "GettingStarted.PlaceOrder",
+      "kind": "command",
+      "access": {
+        "level": "protected",
+        "policy": "Orders.Place",
+        "callers": [
+          "System",
+          "User"
+        ]
+      },
+      "validation": true,
+      "resourceAuthorizer": false,
+      "pipeline": [
+        "Telemetry",
+        "Admission",
+        "Access",
+        "Validator:GettingStarted.PlaceOrderValidator",
+        "Handler:GettingStarted.PlaceOrderHandler"
+      ]
+    }
+  ]
+}
