@@ -11,7 +11,8 @@ internal sealed class Shop_Orders_WatchStock_Route : global::Sinew.Infrastructur
     private Shop_Orders_WatchStock_Route()
         : base(new global::Sinew.Infrastructure.RouteDescriptor(
             "Shop.Orders.WatchStock", global::Sinew.Infrastructure.RouteKind.Stream, global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None,
-            hasValidation: true, hasResourceAuthorizer: false))
+            hasValidation: true, hasResourceAuthorizer: false,
+            pipeline: ["Telemetry", "Admission", "Access", "Validator:Shop.Orders.WatchStockValidator", "Behavior:Shop.Orders.Throttle", "Before:Shop.Orders.WatchStockGuard", "Handler:Shop.Orders.WatchStockHandler", "Finally:Shop.Orders.WatchStockCleanup"]))
     {
     }
 

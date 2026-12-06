@@ -11,7 +11,8 @@ internal sealed class Shop_Orders_GetProduct_Route : global::Sinew.Infrastructur
     private Shop_Orders_GetProduct_Route()
         : base(new global::Sinew.Infrastructure.RouteDescriptor(
             "Shop.Orders.GetProduct", global::Sinew.Infrastructure.RouteKind.Query, global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None,
-            hasValidation: false, hasResourceAuthorizer: false))
+            hasValidation: false, hasResourceAuthorizer: false,
+            pipeline: ["Telemetry", "Admission", "Access", "Behavior:Shop.Orders.Timing", "Handler:Shop.Orders.GetProductHandler"]))
     {
     }
 

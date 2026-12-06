@@ -68,6 +68,7 @@ public sealed class SinewGenerator : IIncrementalGenerator
         }
 
         Add(output, "Sinew.Module.g.cs", EventAndModuleEmitter.EmitModule(plan));
+        Add(output, "Sinew.Manifest.g.cs", EventAndModuleEmitter.EmitManifest(plan));
     }
 
     private static void Add(SourceProductionContext output, string hintName, string source) =>

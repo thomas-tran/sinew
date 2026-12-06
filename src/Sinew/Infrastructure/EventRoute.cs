@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,8 +39,9 @@ public abstract class EventRoute<TEvent> : EventRoute
     /// <param name="access">The access level.</param>
     /// <param name="policy">The policy to evaluate, or <see langword="null"/>.</param>
     /// <param name="callers">The caller kinds allowed on a protected route.</param>
-    protected EventRoute(string id, PublishStrategy? strategy, AccessLevel access, string? policy, CallerKinds callers)
-        : base(new RouteDescriptor(id, RouteKind.Event, access, policy, callers), typeof(TEvent))
+    /// <param name="pipeline">The stages of a dispatch, as in <see cref="RouteDescriptor.Pipeline"/>.</param>
+    protected EventRoute(string id, PublishStrategy? strategy, AccessLevel access, string? policy, CallerKinds callers, IReadOnlyList<string>? pipeline = null)
+        : base(new RouteDescriptor(id, RouteKind.Event, access, policy, callers, pipeline: pipeline), typeof(TEvent))
     {
         _strategy = strategy;
     }

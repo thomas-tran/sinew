@@ -54,7 +54,7 @@ Sinew.Infrastructure.DispatchScope.Services.get -> System.IServiceProvider!
 Sinew.Infrastructure.EventRoute
 Sinew.Infrastructure.EventRoute.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
 Sinew.Infrastructure.EventRoute<TEvent>
-Sinew.Infrastructure.EventRoute<TEvent>.EventRoute(string! id, Sinew.PublishStrategy? strategy, Sinew.Infrastructure.AccessLevel access, string? policy, Sinew.CallerKinds callers) -> void
+Sinew.Infrastructure.EventRoute<TEvent>.EventRoute(string! id, Sinew.PublishStrategy? strategy, Sinew.Infrastructure.AccessLevel access, string? policy, Sinew.CallerKinds callers, System.Collections.Generic.IReadOnlyList<string!>? pipeline = null) -> void
 Sinew.Infrastructure.Route
 Sinew.Infrastructure.Route.Descriptor.get -> Sinew.Infrastructure.RouteDescriptor!
 Sinew.Infrastructure.Route<TMessage, TResult>
@@ -66,8 +66,19 @@ Sinew.Infrastructure.RouteDescriptor.HasResourceAuthorizer.get -> bool
 Sinew.Infrastructure.RouteDescriptor.HasValidation.get -> bool
 Sinew.Infrastructure.RouteDescriptor.Id.get -> string!
 Sinew.Infrastructure.RouteDescriptor.Kind.get -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.RouteDescriptor.Pipeline.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Sinew.Infrastructure.RouteDescriptor.Policy.get -> string?
-Sinew.Infrastructure.RouteDescriptor.RouteDescriptor(string! id, Sinew.Infrastructure.RouteKind kind, Sinew.Infrastructure.AccessLevel access = Sinew.Infrastructure.AccessLevel.Internal, string? policy = null, Sinew.CallerKinds callers = Sinew.CallerKinds.None, bool hasValidation = false, bool hasResourceAuthorizer = false) -> void
+Sinew.Infrastructure.RouteDescriptor.RouteDescriptor(string! id, Sinew.Infrastructure.RouteKind kind, Sinew.Infrastructure.AccessLevel access = Sinew.Infrastructure.AccessLevel.Internal, string? policy = null, Sinew.CallerKinds callers = Sinew.CallerKinds.None, bool hasValidation = false, bool hasResourceAuthorizer = false, System.Collections.Generic.IReadOnlyList<string!>? pipeline = null) -> void
+Sinew.Infrastructure.SinewRouteAttribute
+Sinew.Infrastructure.SinewRouteAttribute.Access.get -> Sinew.Infrastructure.AccessLevel
+Sinew.Infrastructure.SinewRouteAttribute.Callers.get -> Sinew.CallerKinds
+Sinew.Infrastructure.SinewRouteAttribute.HasResourceAuthorizer.get -> bool
+Sinew.Infrastructure.SinewRouteAttribute.HasValidation.get -> bool
+Sinew.Infrastructure.SinewRouteAttribute.Id.get -> string!
+Sinew.Infrastructure.SinewRouteAttribute.Kind.get -> Sinew.Infrastructure.RouteKind
+Sinew.Infrastructure.SinewRouteAttribute.Pipeline.get -> string![]!
+Sinew.Infrastructure.SinewRouteAttribute.Policy.get -> string?
+Sinew.Infrastructure.SinewRouteAttribute.SinewRouteAttribute(string! id, Sinew.Infrastructure.RouteKind kind, Sinew.Infrastructure.AccessLevel access, string? policy, Sinew.CallerKinds callers, bool hasValidation, bool hasResourceAuthorizer, string![]! pipeline) -> void
 Sinew.Infrastructure.RouteKind
 Sinew.Infrastructure.RouteKind.Command = 0 -> Sinew.Infrastructure.RouteKind
 Sinew.Infrastructure.RouteKind.Event = 2 -> Sinew.Infrastructure.RouteKind
@@ -129,3 +140,6 @@ Sinew.Infrastructure.StreamRoute<TQuery, TItem>
 Sinew.Infrastructure.StreamRoute<TQuery, TItem>.StreamRoute(Sinew.Infrastructure.RouteDescriptor! descriptor) -> void
 abstract Sinew.Infrastructure.StreamRoute<TQuery, TItem>.InvokeStage(int stage, TQuery query, Sinew.Infrastructure.DispatchScope! scope, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
 static Sinew.Infrastructure.RouteSupport.WithFinally<TItem>(System.Collections.Generic.IAsyncEnumerable<TItem>! source, System.Func<System.Exception?, System.Threading.Tasks.ValueTask>! cleanup, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.IRouteManifest
+Sinew.IRouteManifest.Routes.get -> System.Collections.Generic.IReadOnlyList<Sinew.Infrastructure.RouteDescriptor!>!
+Sinew.IRouteManifest.ToJson() -> string!

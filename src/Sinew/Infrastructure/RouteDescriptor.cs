@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Sinew.Infrastructure;
 
@@ -39,6 +40,7 @@ public sealed class RouteDescriptor
     /// <param name="callers">The caller kinds allowed on a protected route.</param>
     /// <param name="hasValidation">Whether any validator exists for the message.</param>
     /// <param name="hasResourceAuthorizer">Whether any resource authorizer exists for the message.</param>
+    /// <param name="pipeline">The stages a dispatch passes through, in order, as the generator wrote them. Omitted for a descriptor built by hand.</param>
     public RouteDescriptor(
         string id,
         RouteKind kind,
@@ -46,7 +48,8 @@ public sealed class RouteDescriptor
         string? policy = null,
         CallerKinds callers = CallerKinds.None,
         bool hasValidation = false,
-        bool hasResourceAuthorizer = false)
+        bool hasResourceAuthorizer = false,
+        IReadOnlyList<string>? pipeline = null)
     {
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Kind = kind;
@@ -55,6 +58,7 @@ public sealed class RouteDescriptor
         Callers = callers;
         HasValidation = hasValidation;
         HasResourceAuthorizer = hasResourceAuthorizer;
+        Pipeline = pipeline ?? [];
     }
 
     /// <summary>The route ID.</summary>
@@ -77,4 +81,12 @@ public sealed class RouteDescriptor
 
     /// <summary>Whether any resource authorizer exists for the message.</summary>
     public bool HasResourceAuthorizer { get; }
+
+    /// <summary>
+    /// The stages of a dispatch in execution order: <c>Telemetry</c>, <c>Admission</c>, <c>Access</c>, then
+    /// <c>Validator:{type}</c>, <c>ResourceAuthorizer:{type}</c>, <c>Behavior:{type}</c>, <c>Before:{type}</c>,
+    /// <c>Handler:{type}</c>, <c>After:{type}</c> and <c>Finally:{type}</c> for each one the message has. Type names are
+    /// full names without <c>global::</c> and without generic arguments. Empty for a descriptor built by hand.
+    /// </summary>
+    public IReadOnlyList<string> Pipeline { get; }
 }
