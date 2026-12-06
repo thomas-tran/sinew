@@ -17,8 +17,8 @@
   --vp-button-brand-active-bg: var(--sinew-teal);
   --vp-button-brand-text: #fff;
   --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, var(--sinew-navy) 20%, var(--sinew-teal-deep) 100%);
-  --vp-home-hero-image-background-image: radial-gradient(closest-side, rgba(20, 163, 154, 0.35), transparent);
+  --vp-home-hero-name-background: linear-gradient(120deg, #0d9488 10%, #6366f1 90%);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(45,212,191,.45) 30%, rgba(99,102,241,.45) 70%);
   --vp-home-hero-image-filter: blur(48px);
   --vp-c-bg-alt: #f5f3ee;
   --vp-c-bg-soft: #f5f3ee;
@@ -37,7 +37,7 @@
   --vp-c-brand-1: #3fd0c6;
   --vp-c-brand-2: var(--sinew-teal);
   --vp-c-brand-soft: rgba(63, 208, 198, 0.16);
-  --vp-home-hero-name-background: linear-gradient(120deg, #faf9f5 20%, #6fe0d8 100%);
+  --vp-home-hero-name-background: linear-gradient(120deg, #2dd4bf 10%, #818cf8 90%);
 }
 
 /* Home page: roomy hero, softer tiles */
@@ -68,5 +68,16 @@
 }
 
 /* The hero mark is a 512px tile; keep it to a size that does not crowd the headline. */
-.VPHero .image-container { width: 100%; }
-.VPHero .image-src { max-width: 260px; max-height: 260px; border-radius: 28px; }
+.VPHero .image-src { max-width: 240px; max-height: 240px; }
+
+/* Home: logo on the left, text on the right (desktop); stacked on small screens. */
+@media (min-width: 960px) {
+  .VPHero .container { justify-content: center; gap: 48px; }
+  .VPHero .main { order: 2; max-width: 640px; }
+  .VPHero.has-image .image { order: 1; margin: 0; flex: 0 0 280px; width: 280px; }
+  .VPHero .image-container { width: 280px; height: 280px; }
+  .VPHero .image-container { justify-content: center; }
+}
+.VPHero .name .clip { background-image: linear-gradient(120deg, #2dd4bf 10%, #818cf8 90%); -webkit-background-clip: text; background-clip: text; }
+.home-section { max-width: 1152px; margin: 0 auto; padding: 24px 24px 8px; }
+.home-section h2 { border-top: none; margin-top: 24px; }
