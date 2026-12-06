@@ -1,6 +1,6 @@
 # A1: Integrate with Microsoft Agent Framework durable agents; do not rebuild them
 
-**Status:** Proposed (2026-12-06) · **Scope:** Azure stack step, after the core is verified
+**Status:** Accepted by the product owner (2026-12-06) · **Scope:** Azure stack step, after the core is verified
 
 ## Context
 
