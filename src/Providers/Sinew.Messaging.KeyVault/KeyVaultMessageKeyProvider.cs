@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using System.Threading;
@@ -29,7 +29,13 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
     private readonly Uri _keyEncryptionKeyId;
     private readonly Func<Uri, CryptographyClient> _clients;
     private readonly IConfiguration _catalog;
-    private readonly ConcurrentDictionary<string, (string Token, MessageKey Key)> _cache = new(StringComparer.Ordinal);
+    private readonly UnwrappedKeyCache _cache;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _unwrapTimeout;
+
+    // Concurrent requests for one key share one Key Vault call. The lock guards only this dictionary; the call runs outside it.
+    private readonly Dictionary<string, TaskCompletionSource<MessageKey>> _inflight = new(StringComparer.Ordinal);
+    private readonly Lock _inflightGate = new();
     private readonly ILogger? _logger;
     private readonly KeyVaultTelemetry _telemetry;
 
@@ -45,6 +51,11 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         ArgumentNullException.ThrowIfNull(keyEncryptionKeyId);
         ArgumentNullException.ThrowIfNull(clients);
         ArgumentNullException.ThrowIfNull(wrappedKeys);
+        options ??= new KeyVaultKeyProviderOptions();
+        options.Validate();
+        _time = time ?? TimeProvider.System;
+        _cache = new UnwrappedKeyCache(options.CacheCapacity, options.CacheLifetime, _time);
+        _unwrapTimeout = options.UnwrapTimeout;
         _keyEncryptionKeyId = keyEncryptionKeyId;
         _clients = clients;
         _catalog = wrappedKeys;
@@ -109,15 +120,13 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
             return null;
         }
 
-        if (_cache.TryGetValue(keyId, out var cached) && cached.Token == text)
+        if (_cache.TryGet(keyId, text) is { } cached)
         {
             _telemetry.CacheHit();
-            return cached.Key;
+            return cached;
         }
 
-        var key = await UnwrapAsync(keyId, text, ct).ConfigureAwait(false);
-        _cache[keyId] = (text, key);
-        return key;
+        return await Join(keyId, text).WaitAsync(ct).ConfigureAwait(false);
     }
 
     private string CurrentKeyId()
@@ -135,6 +144,56 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         }
 
         return id;
+    }
+
+    private Task<MessageKey> Join(string keyId, string text)
+    {
+        var flightKey = string.Concat(keyId, "|", text);
+        TaskCompletionSource<MessageKey> flight;
+        bool owner;
+        lock (_inflightGate)
+        {
+            owner = !_inflight.TryGetValue(flightKey, out flight!);
+            if (owner)
+            {
+                flight = new TaskCompletionSource<MessageKey>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _inflight[flightKey] = flight;
+            }
+        }
+
+        if (owner)
+        {
+            _ = RunLoadAsync(keyId, text, flightKey, flight);
+        }
+
+        return flight.Task;
+    }
+
+    private async Task RunLoadAsync(string keyId, string text, string flightKey, TaskCompletionSource<MessageKey> flight)
+    {
+        try
+        {
+            // The shared call is bounded by its own timeout, not by any one caller's token: one caller giving up must not fail the others.
+            using var timeout = new CancellationTokenSource(_unwrapTimeout, _time);
+            var key = await UnwrapAsync(keyId, text, timeout.Token).ConfigureAwait(false);
+            _cache.Add(keyId, text, key);
+            Finish(flightKey);
+            flight.SetResult(key);
+        }
+        catch (Exception ex)
+        {
+            Finish(flightKey);
+            flight.SetException(ex);
+            _ = flight.Task.Exception;
+        }
+    }
+
+    private void Finish(string flightKey)
+    {
+        lock (_inflightGate)
+        {
+            _inflight.Remove(flightKey);
+        }
     }
 
     private async Task<MessageKey> UnwrapAsync(string keyId, string text, CancellationToken ct)
@@ -163,7 +222,7 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
             _telemetry.Call("unwrap", succeeded: true);
             return new MessageKey(keyId, material);
         }
-        catch (Exception ex) when (ex is not KeyVaultKeyProviderException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is not KeyVaultKeyProviderException)
         {
             _telemetry.Call("unwrap", succeeded: false);
             if (_logger is not null)
@@ -184,5 +243,6 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
     }
 
     private static string Describe(Exception ex) =>
+        ex is OperationCanceledException ? "no answer within the unwrap timeout" :
         ex is RequestFailedException { Status: > 0 } failed ? $"HTTP {failed.Status}{(failed.ErrorCode is { Length: > 0 } code ? " " + code : string.Empty)}" : ex.GetType().Name;
 }
