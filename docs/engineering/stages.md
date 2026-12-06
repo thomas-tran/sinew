@@ -2,6 +2,18 @@
 
 What is built, what is not, and where the code differs from the design. Updated with every change that moves something between the lists. The roadmap is in the [implementation plan](../architecture/Sinew-Implementation-Plan.md).
 
+## Delivery order
+
+Decided by the product owner on 2026-12-06. Each step is finished and verified before the next starts.
+
+| Order | Scope | Verified by |
+|---|---|---|
+| 1. Core | Local dispatch, policy and manifest, messaging core (envelope, in-memory transport, outbox and inbox, PostgreSQL store, lightweight sagas, scheduling), testing kit | Unit, property and Docker-based integration tests; allocation gates |
+| 2. Azure stack | Azure Service Bus transport, Azure SQL (SQL Server) store, Cosmos DB store, Azure Functions and Container Apps hosting, Azure Monitor and OpenTelemetry export, Key Vault and Entra ID caller identity, Durable Task for long workflows | Local emulators and containers (Service Bus emulator, SQL Server, Cosmos DB emulator, Azurite) in CI; a real Azure subscription in the nightly workflow, which needs an account that does not exist yet |
+| 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka and RabbitMQ stay cloud-neutral and may come earlier | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
+
+Nothing in rows 2 and 3 is built. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
+
 ## Stage 1: local core (this repository state)
 
 ### Built and tested
