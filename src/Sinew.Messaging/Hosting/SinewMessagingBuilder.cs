@@ -16,6 +16,7 @@ public sealed class SinewMessagingBuilder
     private readonly ContractRegistryBuilder _contracts = new();
     private readonly List<Action<RelayOptions>> _relay = [];
     private readonly List<RecurringDefinition> _recurring = [];
+    private readonly List<Action<IdempotencyOptions>> _idempotency = [];
     private readonly List<Action<RecurringOptions>> _recurringOptions = [];
     private int _shards = 1;
 
@@ -114,6 +115,27 @@ public sealed class SinewMessagingBuilder
         ArgumentNullException.ThrowIfNull(configure);
         _recurringOptions.Add(configure);
         return this;
+    }
+
+    /// <summary>Changes the idempotency settings (receipt window, concurrent wait). Calls accumulate and run in order.</summary>
+    /// <param name="configure">Changes the options.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder ConfigureIdempotency(Action<IdempotencyOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        _idempotency.Add(configure);
+        return this;
+    }
+
+    internal IdempotencyOptions BuildIdempotencyOptions()
+    {
+        var options = new IdempotencyOptions();
+        foreach (var configure in _idempotency)
+        {
+            configure(options);
+        }
+
+        return options;
     }
 
     internal IReadOnlyList<RecurringDefinition> BuildRecurring() => _recurring.ToArray();

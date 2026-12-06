@@ -824,3 +824,48 @@ Sinew.Messaging.RecurringScheduler.TickAsync(System.Threading.CancellationToken 
 Sinew.Messaging.SinewMessagingBuilder.ConfigureRecurring(System.Action<Sinew.Messaging.RecurringOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.SinewMessagingBuilder.Recurring<T>(string! name, Sinew.Messaging.RecurringSchedule! schedule, T message, Sinew.Messaging.Missed missed = Sinew.Messaging.Missed.RunOnce) -> Sinew.Messaging.SinewMessagingBuilder!
 static Sinew.Messaging.RecurringScheduler.OccurrenceId(string! name, System.DateTimeOffset due) -> System.Guid
+Sinew.Messaging.IdempotencyOptions
+Sinew.Messaging.IdempotencyOptions.ConcurrentWait.get -> System.TimeSpan
+Sinew.Messaging.IdempotencyOptions.ConcurrentWait.set -> void
+Sinew.Messaging.IdempotencyOptions.DefaultWindow.get -> System.TimeSpan
+Sinew.Messaging.IdempotencyOptions.DefaultWindow.set -> void
+Sinew.Messaging.IdempotencyOptions.IdempotencyOptions() -> void
+Sinew.Messaging.IdempotencyResult
+Sinew.Messaging.IdempotencyResult.Deconstruct(out Sinew.Messaging.IdempotencyStatus Status, out byte[]? Result) -> void
+Sinew.Messaging.IdempotencyResult.Equals(Sinew.Messaging.IdempotencyResult other) -> bool
+Sinew.Messaging.IdempotencyResult.IdempotencyResult() -> void
+Sinew.Messaging.IdempotencyResult.IdempotencyResult(Sinew.Messaging.IdempotencyStatus Status, byte[]? Result) -> void
+Sinew.Messaging.IdempotencyResult.Result.get -> byte[]?
+Sinew.Messaging.IdempotencyResult.Result.init -> void
+Sinew.Messaging.IdempotencyResult.Status.get -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyResult.Status.init -> void
+Sinew.Messaging.IdempotencyResult<T>
+Sinew.Messaging.IdempotencyResult<T>.Deconstruct(out Sinew.Messaging.IdempotencyStatus Status, out T? Value) -> void
+Sinew.Messaging.IdempotencyResult<T>.Equals(Sinew.Messaging.IdempotencyResult<T> other) -> bool
+Sinew.Messaging.IdempotencyResult<T>.IdempotencyResult() -> void
+Sinew.Messaging.IdempotencyResult<T>.IdempotencyResult(Sinew.Messaging.IdempotencyStatus Status, T? Value) -> void
+Sinew.Messaging.IdempotencyResult<T>.Status.get -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyResult<T>.Status.init -> void
+Sinew.Messaging.IdempotencyResult<T>.Value.get -> T?
+Sinew.Messaging.IdempotencyResult<T>.Value.init -> void
+Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyStatus.Declined = 4 -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyStatus.Executed = 0 -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyStatus.InProgress = 3 -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyStatus.Replayed = 1 -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotencyStatus.RequestMismatch = 2 -> Sinew.Messaging.IdempotencyStatus
+Sinew.Messaging.IdempotentExecutor
+Sinew.Messaging.IdempotentExecutor.ExecuteAsync(string! scope, string! key, byte[]! requestHash, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<byte[]?>>! work, System.TimeSpan? window = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IdempotencyResult>
+Sinew.Messaging.IdempotentExecutor.ExecuteAsync<TRequest, TResult>(string! scope, string! key, TRequest request, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<TResult>>! work, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TRequest>! requestInfo, System.Text.Json.Serialization.Metadata.JsonTypeInfo<TResult>! resultInfo, System.TimeSpan? window = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IdempotencyResult<TResult>>
+Sinew.Messaging.IdempotentExecutor.PurgeExpiredAsync(int maxRecords, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.SinewMessagingBuilder.ConfigureIdempotency(System.Action<Sinew.Messaging.IdempotencyOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
+override Sinew.Messaging.IdempotencyResult.GetHashCode() -> int
+override Sinew.Messaging.IdempotencyResult<T>.GetHashCode() -> int
+static Sinew.Messaging.IdempotencyResult.operator !=(Sinew.Messaging.IdempotencyResult left, Sinew.Messaging.IdempotencyResult right) -> bool
+static Sinew.Messaging.IdempotencyResult.operator ==(Sinew.Messaging.IdempotencyResult left, Sinew.Messaging.IdempotencyResult right) -> bool
+static Sinew.Messaging.IdempotencyResult<T>.operator !=(Sinew.Messaging.IdempotencyResult<T> left, Sinew.Messaging.IdempotencyResult<T> right) -> bool
+static Sinew.Messaging.IdempotencyResult<T>.operator ==(Sinew.Messaging.IdempotencyResult<T> left, Sinew.Messaging.IdempotencyResult<T> right) -> bool
+~override Sinew.Messaging.IdempotencyResult.Equals(object obj) -> bool
+~override Sinew.Messaging.IdempotencyResult.ToString() -> string
+~override Sinew.Messaging.IdempotencyResult<T>.Equals(object obj) -> bool
+~override Sinew.Messaging.IdempotencyResult<T>.ToString() -> string
