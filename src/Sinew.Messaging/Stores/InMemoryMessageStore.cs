@@ -1,0 +1,463 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Sinew.Messaging;
+
+/// <summary>
+/// A message store that keeps everything in memory, for tests and local development. It follows the same contract as the
+/// database stores: writes join a transaction and become visible together at commit, a concurrent duplicate inbox record
+/// waits for the first transaction to end, and saga writes are checked against the committed version. Nothing survives the
+/// process.
+/// </summary>
+public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
+{
+    private readonly TimeProvider _time;
+
+    // Protects every collection below. Transactions buffer their writes and apply them under this lock at commit,
+    // so readers never see a half-applied transaction.
+    private readonly object _gate = new();
+    private readonly List<Row> _outbox = [];
+    private readonly Dictionary<InboxKey, StoredInbox> _inbox = [];
+    private readonly Dictionary<SagaKey, SagaRecord> _sagas = [];
+
+    // Inbox keys reserved by open transactions. A second transaction that finds a key reserved waits for the first to end,
+    // which is what a unique index does in a database.
+    private readonly Dictionary<InboxKey, TaskCompletionSource> _openReservations = [];
+    private readonly Dictionary<string, LeaseRow> _leases = new(StringComparer.Ordinal);
+    private long _sequence;
+
+    /// <summary>Creates an empty store.</summary>
+    /// <param name="time">The clock for due times, claim expiry and leases.</param>
+    public InMemoryMessageStore(TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        _time = time;
+    }
+
+    /// <inheritdoc />
+    public ILeaseStore Leases => this;
+
+    /// <inheritdoc />
+    public ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask<IStoreTransaction>(new Transaction(this));
+    }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var claimed = _outbox
+                .Where(r => r.Status == RowStatus.Ready
+                    && r.Message.Shard == claim.Shard
+                    && r.Message.DueAt <= now
+                    && (r.ClaimFence is null || r.ClaimFence < claim.Fence || r.ClaimUntil <= now))
+                .OrderBy(r => r.Sequence)
+                .Take(claim.BatchSize)
+                .ToList();
+            foreach (var row in claimed)
+            {
+                row.ClaimOwner = claim.Owner;
+                row.ClaimFence = claim.Fence;
+                row.ClaimUntil = now + claim.ClaimTtl;
+            }
+
+            return new ValueTask<IReadOnlyList<ClaimedOutboxMessage>>(
+                claimed.Select(r => new ClaimedOutboxMessage(r.Message, r.Sequence, r.Attempts)).ToList());
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var marked = 0;
+            foreach (var row in Fenced(messageIds, fence))
+            {
+                row.Status = RowStatus.Sent;
+                marked++;
+            }
+
+            return new ValueTask<int>(marked);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var released = 0;
+            foreach (var row in Fenced(messageIds, fence))
+            {
+                row.ClaimUntil = now;
+                row.Attempts++;
+                row.LastError = failure;
+                released++;
+            }
+
+            return new ValueTask<int>(released);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var expired = _sagas
+                .Where(s => s.Value.Status == SagaStatus.Completed && s.Value.PurgeAfter <= now)
+                .Select(s => s.Key)
+                .Take(maxRecords)
+                .ToList();
+            foreach (var key in expired)
+            {
+                _sagas.Remove(key);
+            }
+
+            return new ValueTask<int>(expired.Count);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<Lease?> TryAcquireAsync(string resource, string owner, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resource);
+        ArgumentException.ThrowIfNullOrEmpty(owner);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            if (_leases.TryGetValue(resource, out var existing) && existing.ExpiresAt > now)
+            {
+                return new ValueTask<Lease?>((Lease?)null);
+            }
+
+            var token = (existing?.Token ?? 0) + 1;
+            var row = new LeaseRow(owner, token, now + ttl);
+            _leases[resource] = row;
+            return new ValueTask<Lease?>(new Lease(resource, owner, token, row.ExpiresAt));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<Lease?> RenewAsync(Lease lease, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            if (!_leases.TryGetValue(lease.Resource, out var existing)
+                || existing.Owner != lease.Owner || existing.Token != lease.FencingToken || existing.ExpiresAt <= now)
+            {
+                return new ValueTask<Lease?>((Lease?)null);
+            }
+
+            var row = existing with { ExpiresAt = now + ttl };
+            _leases[lease.Resource] = row;
+            return new ValueTask<Lease?>(new Lease(lease.Resource, row.Owner, row.Token, row.ExpiresAt));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask ReleaseAsync(Lease lease, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            if (_leases.TryGetValue(lease.Resource, out var existing) && existing.Owner == lease.Owner && existing.Token == lease.FencingToken)
+            {
+                _leases[lease.Resource] = existing with { ExpiresAt = now };
+            }
+        }
+
+        return default;
+    }
+
+    private List<Row> Fenced(IReadOnlyList<Guid> ids, long fence)
+    {
+        var wanted = ids.ToHashSet();
+        return _outbox.Where(r => wanted.Contains(r.Message.MessageId) && r.ClaimFence == fence && r.Status == RowStatus.Ready).ToList();
+    }
+
+    private static string Normalize(string? tenant) => tenant ?? string.Empty;
+
+    private static SagaKey Normalize(SagaKey key) => key with { Tenant = Normalize(key.Tenant) };
+
+    private enum RowStatus
+    {
+        Ready,
+        Sent,
+    }
+
+    private sealed class Row(OutboxMessage message, long sequence)
+    {
+        public OutboxMessage Message { get; } = message;
+
+        public long Sequence { get; } = sequence;
+
+        public RowStatus Status { get; set; }
+
+        public string? ClaimOwner { get; set; }
+
+        public long? ClaimFence { get; set; }
+
+        public DateTimeOffset ClaimUntil { get; set; }
+
+        public int Attempts { get; set; }
+
+        public string? LastError { get; set; }
+    }
+
+    private readonly record struct InboxKey(string Tenant, string Consumer, Guid MessageId);
+
+    private sealed record StoredInbox(byte[] Hash);
+
+    private sealed record LeaseRow(string Owner, long Token, DateTimeOffset ExpiresAt);
+
+    private sealed class Transaction(InMemoryMessageStore store) : IStoreTransaction
+    {
+        private readonly List<OutboxMessage> _staged = [];
+        private readonly List<Guid> _cancelled = [];
+        private readonly Dictionary<InboxKey, byte[]> _inbox = [];
+        private readonly Dictionary<InboxKey, TaskCompletionSource> _reservations = [];
+        private readonly Dictionary<SagaKey, (SagaRecord Record, int? ExpectedVersion, bool IsInsert)> _sagaWrites = [];
+        private bool _done;
+
+        public ValueTask StageAsync(OutboxMessage message, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            _staged.Add(message);
+            return default;
+        }
+
+        public ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            var pending = _staged.RemoveAll(m => m.MessageId == messageId && Normalize(m.Tenant) == Normalize(tenant));
+            if (pending > 0)
+            {
+                return new ValueTask<bool>(true);
+            }
+
+            lock (store._gate)
+            {
+                var found = store._outbox.Any(r => IsCancellable(r, messageId, tenant));
+                if (found)
+                {
+                    _cancelled.Add(messageId);
+                }
+
+                return new ValueTask<bool>(found);
+            }
+        }
+
+        public async ValueTask<InboxOutcome> RecordInboxAsync(InboxEntry entry, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            EnsureOpen();
+            var key = new InboxKey(Normalize(entry.Tenant), entry.Consumer, entry.MessageId);
+
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (_inbox.TryGetValue(key, out var own))
+                {
+                    return Compare(own, entry.PayloadHash);
+                }
+
+                Task? wait = null;
+                lock (store._gate)
+                {
+                    if (store._inbox.TryGetValue(key, out var committed))
+                    {
+                        return Compare(committed.Hash, entry.PayloadHash);
+                    }
+
+                    if (store._openReservations.TryGetValue(key, out var other))
+                    {
+                        wait = other.Task;
+                    }
+                    else
+                    {
+                        var reservation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        store._openReservations[key] = reservation;
+                        _reservations[key] = reservation;
+                        _inbox[key] = entry.PayloadHash;
+                        return InboxOutcome.Recorded;
+                    }
+                }
+
+                await wait.WaitAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        public ValueTask<SagaRecord?> LoadSagaAsync(SagaKey key, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            key = Normalize(key);
+            if (_sagaWrites.TryGetValue(key, out var write))
+            {
+                return new ValueTask<SagaRecord?>(write.Record);
+            }
+
+            lock (store._gate)
+            {
+                return new ValueTask<SagaRecord?>(store._sagas.TryGetValue(key, out var record) ? record : null);
+            }
+        }
+
+        public ValueTask InsertSagaAsync(SagaRecord record, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(record);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            var key = Normalize(record.Key);
+            lock (store._gate)
+            {
+                if (_sagaWrites.ContainsKey(key) || store._sagas.ContainsKey(key))
+                {
+                    throw new SagaConflictException(key, $"Saga {key.SagaType} '{key.CorrelationId}' already exists.");
+                }
+            }
+
+            _sagaWrites[key] = (record with { Key = key }, null, true);
+            return default;
+        }
+
+        public ValueTask UpdateSagaAsync(SagaRecord record, int expectedVersion, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(record);
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            var key = Normalize(record.Key);
+            lock (store._gate)
+            {
+                if (!store._sagas.TryGetValue(key, out var current) || current.Version != expectedVersion)
+                {
+                    throw new SagaConflictException(key,
+                        $"Saga {key.SagaType} '{key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
+                }
+            }
+
+            var isInsert = _sagaWrites.TryGetValue(key, out var earlier) && earlier.IsInsert;
+            _sagaWrites[key] = (record with { Key = key, Version = expectedVersion + 1 }, isInsert ? null : expectedVersion, isInsert);
+            return default;
+        }
+
+        public ValueTask CommitAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            try
+            {
+                lock (store._gate)
+                {
+                    foreach (var (key, write) in _sagaWrites)
+                    {
+                        var exists = store._sagas.TryGetValue(key, out var current);
+                        if (write.IsInsert && exists)
+                        {
+                            throw new SagaConflictException(key, $"Saga {key.SagaType} '{key.CorrelationId}' already exists.");
+                        }
+
+                        if (!write.IsInsert && (!exists || current!.Version != write.ExpectedVersion))
+                        {
+                            throw new SagaConflictException(key,
+                                $"Saga {key.SagaType} '{key.CorrelationId}' changed since it was loaded. Reload and retry.");
+                        }
+                    }
+
+                    foreach (var (key, write) in _sagaWrites)
+                    {
+                        store._sagas[key] = write.Record;
+                    }
+
+                    foreach (var id in _cancelled)
+                    {
+                        store._outbox.RemoveAll(r => r.Message.MessageId == id && r.ClaimFence is null && r.Status == RowStatus.Ready);
+                    }
+
+                    foreach (var message in _staged)
+                    {
+                        store._outbox.Add(new Row(message with { Tenant = message.Tenant }, ++store._sequence));
+                    }
+
+                    foreach (var (key, hash) in _inbox)
+                    {
+                        store._inbox[key] = new StoredInbox(hash);
+                    }
+                }
+            }
+            catch
+            {
+                End();
+                throw;
+            }
+
+            End();
+            return default;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (!_done)
+            {
+                End();
+            }
+
+            return default;
+        }
+
+        private static bool IsCancellable(Row row, Guid id, string? tenant) =>
+            row.Message.MessageId == id && Normalize(row.Message.Tenant) == Normalize(tenant)
+            && row.Status == RowStatus.Ready && row.ClaimFence is null;
+
+        private static InboxOutcome Compare(byte[] stored, byte[] received) =>
+            stored.AsSpan().SequenceEqual(received) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+
+        private void End()
+        {
+            _done = true;
+            lock (store._gate)
+            {
+                foreach (var (key, reservation) in _reservations)
+                {
+                    store._openReservations.Remove(key);
+                    reservation.TrySetResult();
+                }
+            }
+        }
+
+        private void EnsureOpen()
+        {
+            if (_done)
+            {
+                throw new InvalidOperationException("The transaction has ended. Begin a new one.");
+            }
+        }
+    }
+}
