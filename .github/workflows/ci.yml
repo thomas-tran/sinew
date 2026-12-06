@@ -28,8 +28,11 @@ jobs:
   generator-snapshots:
     name: Generator snapshots
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Regenerate the snapshots
         run: dotnet test --project tests/Sinew.Generators.Tests -c Release
@@ -45,8 +48,11 @@ jobs:
   sdk10-compat:
     name: .NET 10 SDK only
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
@@ -68,8 +74,11 @@ jobs:
   native-aot:
     name: Native AOT publish
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Publish and run the sample
         run: |
@@ -111,34 +120,56 @@ jobs:
   pack:
     name: Pack
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - name: Pack (runs package validation and the public API checks)
         run: dotnet pack Sinew.slnx -c Release -o artifacts/packages
+      # Pack again from a clean tree. The assemblies of both packs must be byte-identical (the nupkg files differ in zip timestamps).
+      - name: Pack again from a clean tree
+        run: |
+          git clean -ffdx -e artifacts/
+          dotnet pack Sinew.slnx -c Release -o artifacts/packages-repeat
+      # A dry run of a release: nothing is pushed and no tag is created. Reads every package (metadata, README, icon, symbols,
+      # target frameworks, generator and analyzers), compares the two packs, and builds and runs a program that references
+      # the packages instead of the projects, on net10.0 and net11.0.
+      - name: Verify the packages
+        run: dotnet test --project tests/Sinew.Repository.Tests -c Release
+        env:
+          SINEW_PACKAGES_DIR: artifacts/packages
+          SINEW_PACKAGES_DIR_REPEAT: artifacts/packages-repeat
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
-          path: artifacts/packages/*.nupkg
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
 
   # Report only: a dry run proves the benchmark project builds and every case executes once. It records no timings.
   benchmarks-smoke:
     name: Benchmarks smoke (report only)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: dotnet run -c Release --project benchmarks/Sinew.Benchmarks -- --filter "*" --job dry
 
   manifest-gate:
     name: Route manifest gate
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0 # MinVer reads tags
       - uses: ./.github/actions/setup
       # Fails when the routes of the sample differ from the committed baseline in any way. Refresh the baseline with

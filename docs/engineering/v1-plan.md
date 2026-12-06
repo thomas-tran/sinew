@@ -92,7 +92,7 @@ A 1.0 tag requires every line below. The Aspire sample is part of gate 8: it bui
 6. **Soak and chaos.** At least a 24-hour run with injected faults; memory, handle and connection counts flat.
 7. **Compatibility.** net10.0 and net11.0 test matrix green; documented upgrade path for the envelope wire format (version 1 frozen, with a golden-file test).
 8. **Docs.** Every page rewritten in plain language and checked by someone who has not read the design; every code sample compiled in CI; `stages.md`, README and guides match the code; no "planned" page is linked from a getting-started path.
-9. **Supply chain.** Locked-mode restore, SBOM, signed packages, pinned action SHAs, reproducible build check, `SECURITY.md` with a reporting address. *Status on `wt/hardening`: locked-mode restore and pinned action SHAs are in place; SBOM, package signing and the reproducible build check are not. See [stages](stages.md#production-hardening).*
+9. **Supply chain.** Locked-mode restore, SBOM, signed packages, pinned action SHAs, reproducible build check, `SECURITY.md` with a reporting address. *Status on `wt/hardening`: locked-mode restore, pinned action SHAs with least-privilege tokens, and a reproducible-build check (the assemblies of two clean packs are compared in CI) are in place; SBOM, package signing and provenance are not. See [stages](stages.md#production-hardening).*
 10. **Support policy.** Semantic versioning, which versions get fixes, deprecation rules, and a changelog.
 
 ## Risks
