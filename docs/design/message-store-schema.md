@@ -106,7 +106,9 @@ UPDATE sinew.outbox SET claim_until = now(), attempts = attempts + 1, last_error
 WHERE message_id = ANY(@ids) AND claim_fence = @fence;
 ```
 
-Invariant: per-key order in the outbox is the commit order of the producing transactions. It holds because producers serialize writes per ordering key (an aggregate row lock or version check, which is normal for aggregate-keyed events), and `seq` is assigned at insert time, after that lock is held. A shard has one lease holder, which claims in `seq` order.
+Invariant: `seq` order is the commit order of the producing transactions, for every row of the outbox, whether or not the producers serialize writes per key. The relay claims only committed rows, so a row is claimable only after every row with a lower `seq` is visible. A shard has one lease holder, which claims in `seq` order.
+
+On PostgreSQL the built store (ADR [M2](/adr/M2-outbox-ordering)) enforces this with `seq` set at commit instead of at insert: `seq` is a nullable unique `bigint` fed from `outbox_sequence` (`CACHE 1`), and a deferred `CONSTRAINT TRIGGER ... AFTER INSERT` takes `pg_advisory_xact_lock` and draws the values, so the next stager draws only after the previous one is visible. One lock covers the whole outbox, because per-shard locks taken in different orders deadlock at commit. Cost: staging transactions commit one at a time. The `GENERATED ALWAYS AS IDENTITY` column in the DDL below is the earlier design; the built schema differs as described here.
 
 ### Inbox and business keys
 
@@ -609,7 +611,9 @@ MongoDB uses collections with the relational shapes (`sinew_outbox`, `sinew_inbo
 | Cleanup contends with hot traffic | Lock timeout or low-priority wait | Step retried later | Cleanup never blocks the request path for longer than the timeout |
 | Clock skew between producer and consumer | Inbox slot from the ID's timestamp | Skew metric; dedupe window shifts for that message | Redeliveries of one message hit the same slot |
 | Relay down longer than store TTL or stream retention | Change-feed lag alert; sparse unsent index | Sweeper resends from the table | Committed messages are delivered late, not lost |
-| PostgreSQL sequence cached per session | Sequence created with `CACHE 1` | — | `seq` order matches per-key commit order |
+| PostgreSQL sequence cached per session | Sequence created with `CACHE 1`, drawn under the commit lock | — | `seq` order matches commit order |
+| Two stagers commit in the opposite order to the one in which they staged (PostgreSQL) | `seq` is drawn at commit under an advisory lock, so the later commit gets the higher `seq` | — | `seq` order is commit order, and the relay never sends a later `seq` before an earlier one |
+| Trigger disabled (`session_replication_role = replica`, `DISABLE TRIGGER`) | A claimed row has a NULL `seq` | The claim throws and names the trigger; an operator re-enables it and assigns `seq` to the affected rows | No row is skipped silently |
 
 ## Performance considerations
 

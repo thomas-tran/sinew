@@ -52,6 +52,7 @@ The decisions taken while building are listed in [ASSUMPTIONS](../_authoring/ASS
 
 - The getting-started page says you write no registration code. In stage 1 you call `AddSinew()` and one `Add{Name}Module()` per project.
 - The pages describe a package set (`Sinew.AspNetCore`, `Sinew.Messaging`, stores, transports) that does not exist yet.
+- Outbox order is commit order (roadmap 0.6, [ADR M2](../adr/M2-outbox-ordering.md)). The PostgreSQL store draws the outbox `sequence` at commit under a lock, so staging transactions commit one at a time; the design pages that show an identity column describe the earlier layout. The in-memory store always did this. Verified on PostgreSQL 17.6 in Docker, not on a standby, not at production scale.
 
 ### Known limitations
 
