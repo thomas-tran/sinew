@@ -116,8 +116,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 ### Not built (rest of 0.1 and neighbours)
 
 - Contract registration emitted by the source generator, and `[OrderingKey]` on a property. Contracts are registered with `AddContract<T>`, one call each.
-- Handlers declared with `IEventHandler<T>` for an integration event are not called by `PublishAsync`, and nothing delivers to them yet. The consumer host (0.2) will; until then use `MessageConsumer.Handle<T>`.
-- A hosted service that runs the relay and consumers (0.2). Nothing starts `OutboxRelay.RunAsync`.
+- `PublishAsync` itself does not call `IEventHandler<T>` for an integration event; the consumer host (0.2, below) does, after the message went through the outbox and a subscription.
 - `[Transactional]` unit of work: the application calls `StoreTransactionAccessor.Use` itself. The EF Core store (3.3) is not started; ADR M1 records how it will join.
 - Analyzer SNW0202 (publish outside a transaction). The `own-transaction` counter is the only signal.
 - Inheriting the transaction in child scopes (parallel event handlers), correlation and causation on `PublishAsync`, `PublishToTopicAsync`, `PublishOptions`, best-effort delivery, remote commands through `SendAsync`, routing by pattern.
@@ -137,6 +136,42 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Rollback of the business transaction | Tested on both: nothing is staged. Checked by breaking the publisher: the rollback tests fail |
 | Sample | Ran against a PostgreSQL 17.6 container: 1 order, 1 reservation |
 | Not verified | Native AOT of the messaging packages and the sample; any broker; behaviour under concurrent publishers (ordering, 0.6); EF Core |
+
+## Consumer host and messaging observability (roadmap 0.2 and 0.7)
+
+Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide/messaging/consumer-host.md).
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Configuration | `SinewMessagingBuilder.Subscribe(destination, consumer, configure?)`, `UseHost(configure?)`, `SubscriptionOptions`, `MessagingHostOptions` |
+| Hosted services (internal) | Maintenance (saga tombstone purge), relay (graceful stop with a final cycle, abort after `ShutdownTimeout`, leases released on stop), receivers (drain, then cancel; unfinished messages return to the broker) |
+| Event handlers | A subscription calls `IEventHandler<T>` of an integration event through the generated route, in a scope with a `Workload` caller and the consumer's store transaction |
+| Takeover | A second host takes over leases after a graceful stop at once and after a kill when the lease lapses; claimed rows are sent again with the same message ID and the inbox handles once |
+| Spans | `create`, `send` (links to each `create`), `process {contract}`; W3C `traceparent` and `tracestate` in envelope headers |
+| Metrics | `sinew.relay.resent`, `sinew.relay.batch.size`, `sinew.relay.send.duration`, `sinew.relay.latency`, `sinew.consumer.duration` |
+| Health checks | `OutboxRelayHealthCheck`, `MessageStoreHealthCheck` |
+| Sample | `samples/OutboxShop` runs the relay and the consumer through the host, with health checks; `OutboxShopSampleTests` covers it (4 tests, PostgreSQL) |
+| Core change | `Sinew`: internal `ILocalEventDelivery`, `Dispatcher.PublishAsync` split into a generic local publish and a boxed entry, internal `ActivitySource` accessor. No public API change in `Sinew`; envelope format and store SPI unchanged |
+
+### Not built
+
+- Sagas as subscriptions of the host, and partitioned or batch processing in it.
+- Retention of inbox and outbox rows: the store SPI has no operation for it.
+- Gauges for outbox backlog and oldest age, so the relay check cannot see a backlog.
+- Settle and saga spans, the `messaging.system` tag, and `sinew.relay.circuit.state`.
+- Restart of a receiver that fails after start; access denial and quarantine (0.3).
+- Any transport other than in-process. No broker, and no Native AOT run of the messaging packages.
+
+### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
+
+| Check | Status |
+|---|---|
+| New tests, per target framework | 40 in `tests/Sinew.Messaging.Tests/Hosting` (11 host, 6 shutdown and takeover, 3 maintenance, 10 health checks, 6 tracing, 4 metrics), plus 4 sample tests on PostgreSQL |
+| Kill and restart | Tested in memory: a host stops with claimed rows and a held lease, another takes over, nothing is lost, the inbox handles once. Not tested against PostgreSQL or a real process kill |
+| Timing | Tests use a fake clock moved by a real timer while waiting for events, with a 30-second guard that only turns a hang into a failure. The sample tests use real time |
+| Not verified | Behaviour with a broker; Native AOT; load; a relay idle poll longer than the lease lifetime |
 
 ### Repository caveat
 
