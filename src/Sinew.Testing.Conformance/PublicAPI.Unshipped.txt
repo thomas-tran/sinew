@@ -46,3 +46,6 @@ virtual Sinew.Testing.Conformance.TransportConformanceTests.WaitAsync(System.Tim
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rows_of_transactions_that_commit_out_of_staging_order_are_claimed_in_commit_order() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_sequence_never_goes_backwards_between_claims_when_an_earlier_stager_commits_late() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rolled_back_stager_does_not_block_rows_staged_after_it() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_row_cancelled_by_an_open_transaction_cannot_be_claimed() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_rolled_back_cancel_leaves_the_row_claimable() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_cancel_is_scoped_by_tenant() -> System.Threading.Tasks.Task!
