@@ -33,6 +33,7 @@ internal abstract partial class StoreDialect
             """;
         CancelStaged = $"DELETE FROM {S}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
         ReadInbox = $"SELECT payload_hash FROM {S}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
+        ReplaceInboxHash = $"UPDATE {S}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
             SELECT id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after
             FROM {S}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id
@@ -63,6 +64,8 @@ internal abstract partial class StoreDialect
     public string CancelStaged { get; }
 
     public string ReadInbox { get; }
+
+    public string ReplaceInboxHash { get; }
 
     public string LoadSaga { get; }
 

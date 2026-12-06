@@ -952,8 +952,6 @@ Sinew.Messaging.IMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IRea
 Sinew.Messaging.IStoreTransaction.CancelStagedAsync(string! messageId, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.InMemoryMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
 Sinew.Messaging.InMemoryMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Messaging.InboxEntry.Deconstruct(out string? Tenant, out string! Consumer, out string! MessageId, out byte[]! PayloadHash) -> void
-Sinew.Messaging.InboxEntry.InboxEntry(string? Tenant, string! Consumer, string! MessageId, byte[]! PayloadHash) -> void
 Sinew.Messaging.InboxEntry.MessageId.get -> string!
 Sinew.Messaging.IncomingEnvelope.NativeContentType.get -> string?
 Sinew.Messaging.IncomingEnvelope.NativeContentType.init -> void
@@ -1045,3 +1043,9 @@ static Sinew.Messaging.ReceivedWire.operator ==(Sinew.Messaging.ReceivedWire? le
 static Sinew.Messaging.WireOutput.operator !=(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
 static Sinew.Messaging.WireOutput.operator ==(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
 static Sinew.Messaging.EnvelopeFormat.TryCheckId(string! subject, string! value, out string? problem) -> bool
+Sinew.Messaging.InboxEntry.Deconstruct(out string? Tenant, out string! Consumer, out string! MessageId, out byte[]! PayloadHash, out bool ReplaceOnConflict) -> void
+Sinew.Messaging.InboxEntry.InboxEntry(string? Tenant, string! Consumer, string! MessageId, byte[]! PayloadHash, bool ReplaceOnConflict = false) -> void
+Sinew.Messaging.InboxEntry.ReplaceOnConflict.get -> bool
+Sinew.Messaging.InboxEntry.ReplaceOnConflict.init -> void
+Sinew.Messaging.InboxOutcome.Replaced = 3 -> Sinew.Messaging.InboxOutcome
+static Sinew.Messaging.DedupeStrategies.InboxAcceptingChangedPayload.get -> Sinew.Messaging.IDedupeStrategy!

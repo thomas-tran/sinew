@@ -252,6 +252,7 @@ internal sealed class Sql
         CancelStaged = $"DELETE FROM {schema}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
         RecordInbox = $"INSERT INTO {schema}.inbox (tenant, consumer, message_id, payload_hash, handled_at) VALUES (@tenant, @consumer, @message_id, @hash, @now) ON CONFLICT DO NOTHING";
         ReadInbox = $"SELECT payload_hash FROM {schema}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
+        ReplaceInboxHash = $"UPDATE {schema}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
             SELECT id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after
             FROM {schema}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id
@@ -315,6 +316,8 @@ internal sealed class Sql
     public string RecordInbox { get; }
 
     public string ReadInbox { get; }
+
+    public string ReplaceInboxHash { get; }
 
     public string LoadSaga { get; }
 
@@ -428,7 +431,24 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         read.Parameters.AddWithValue("consumer", entry.Consumer);
         read.Parameters.AddWithValue("message_id", entry.MessageId);
         var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        return stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+        if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash))
+        {
+            return InboxOutcome.Duplicate;
+        }
+
+        if (!entry.ReplaceOnConflict || stored is null)
+        {
+            return InboxOutcome.IdConflict;
+        }
+
+        // Same transaction as the handler: a failed handler rolls the new hash back, so the redelivery is judged against the old one.
+        using var replace = Command(_sql.ReplaceInboxHash);
+        replace.Parameters.AddWithValue("tenant", tenant);
+        replace.Parameters.AddWithValue("consumer", entry.Consumer);
+        replace.Parameters.AddWithValue("message_id", entry.MessageId);
+        replace.Parameters.AddWithValue("hash", entry.PayloadHash);
+        await replace.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        return InboxOutcome.Replaced;
     }
 
     /// <inheritdoc />
