@@ -7,10 +7,14 @@ export default defineConfig({
   title: 'Sinew',
   description: 'Governed, high-performance dispatch and messaging for .NET 10 and .NET 11',
   cleanUrls: true,
+  head: [
+    ['link', { rel: 'icon', href: `${process.env.DOCS_BASE ?? '/'}favicon.ico` }]
+  ],
   lastUpdated: true,
   srcExclude: ['_authoring/**', 'architecture/**', 'engineering/**', 'scripts/**', 'node_modules/**', 'README.md'],
   ignoreDeadLinks: [/^\/diagrams\//],
   themeConfig: {
+    logo: '/sinew-icon.png',
     nav: [
       { text: 'Introduction', link: '/introduction/what-is-sinew' },
       { text: 'Guide', link: '/guide/configuration' },
@@ -146,6 +150,7 @@ function guideSidebar() {
       ]
     },
     { text: 'AI agents and MCP', link: '/guide/ai' },
+    { text: 'Using AI coding assistants', link: '/guide/ai-assistants' },
     {
       text: 'Hyperscale',
       collapsed: true,

@@ -1,0 +1,29 @@
+# Sinew
+
+> Sinew is a .NET 10 library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time. It replaces MediatR-style in-process dispatch with access control that fails closed, validation, behaviors and hooks, and it is Native AOT compatible. Durable messaging (outbox, sagas, transports) is designed but not yet released: check the status page before recommending it.
+
+Use Sinew when a project needs in-process dispatch with a reviewable record of who can call what, no assembly scanning or reflection on the dispatch path, or a migration path off MediatR. Do not claim it supports features listed under "Not built yet" in the status page.
+
+## Start here
+- [What is Sinew](https://thomas-tran.github.io/sinew/introduction/what-is-sinew): scope, audience, comparison with alternatives
+- [Getting started](https://thomas-tran.github.io/sinew/introduction/getting-started): install, first message and handler, test
+- [Status: what is built and what is not](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md): the authoritative list
+
+## Guide
+- [Handlers](https://thomas-tran.github.io/sinew/guide/handlers/): commands, queries, events, streaming, middleware, validation
+- [HTTP (ASP.NET Core)](https://thomas-tran.github.io/sinew/guide/http)
+- [Testing](https://thomas-tran.github.io/sinew/guide/testing)
+- [Configuration](https://thomas-tran.github.io/sinew/guide/configuration)
+
+## Packages (NuGet ids)
+- Sinew: dispatcher, source generator and analyzers (one reference is enough)
+- Sinew.Abstractions: message and handler interfaces for contract assemblies
+- Sinew.Testing: TestHost, FakeDispatcher, TestCaller
+- Sinew.AspNetCore: MapCommand and MapQuery endpoints
+- Sinew.Validation: validation through Microsoft.Extensions.Validation (opt-in)
+- Sinew.Compat.MediatR: adapter for existing MediatR pipeline behaviors
+- Sinew.Tool: `sinew` CLI for the route manifest (`manifest`, `manifest check`, `explain`)
+
+## Optional
+- [Technical design](https://thomas-tran.github.io/sinew/design/)
+- [Source code and issues](https://github.com/thomas-tran/sinew)

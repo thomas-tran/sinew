@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/thomas-tran/sinew/develop/docs/public/sinew-logo.png" alt="Sinew" width="320"></p>
+
 # Sinew
 
 Sinew is a .NET library for dispatching commands, queries and events through a typed pipeline that a Roslyn source generator writes at build time. It is a drop-in style replacement for MediatR-like in-process dispatch, and the foundation for durable messaging (outbox, sagas, transports) described in the design.
