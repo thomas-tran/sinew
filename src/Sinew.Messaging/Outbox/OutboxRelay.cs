@@ -120,6 +120,9 @@ public sealed class OutboxRelay : IDisposable
         _leases = new Lease?[options.Shards];
         _failures = new int[options.Shards];
         _notBeforeTicks = new long[options.Shards];
+
+        // Last, because a collection can call GetStatus from another thread as soon as the gauges exist.
+        _telemetry.ObserveRelay(GetStatus);
     }
 
     /// <summary>Runs one cycle over every shard this relay can lease. A shard that failed recently is skipped until its backoff has passed.</summary>

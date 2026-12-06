@@ -9,6 +9,7 @@ internal sealed class MessagingTelemetry
 {
     public const string MeterName = "Sinew";
 
+    private readonly Meter _meter;
     private readonly Counter<long> _staged;
     private readonly Counter<long> _scheduled;
     private readonly Counter<long> _scheduleCancelled;
@@ -35,7 +36,7 @@ internal sealed class MessagingTelemetry
     public MessagingTelemetry(IMeterFactory? meterFactory)
     {
         // Without a factory the meter lives as long as the process, like any static meter.
-        var meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
+        var meter = _meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
         _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _scheduled = meter.CreateCounter<long>("sinew.schedule.scheduled", "{message}", "Messages scheduled, per staging mode. Counted at staging, like sinew.outbox.publish.");
         _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");
@@ -58,6 +59,27 @@ internal sealed class MessagingTelemetry
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
         _consumerDuration = meter.CreateHistogram<double>("sinew.consumer.duration", "s", "Time a consumer took for a delivery: envelope checks, handler and commit. Recorded for every delivery that was settled.");
+    }
+
+    /// <summary>
+    /// Publishes what a relay reports about itself as observable gauges: they are read by the collector, so they cost nothing between
+    /// collections. Called by each relay once; the gauges of two relays in one process add up in the backend.
+    /// </summary>
+    public void ObserveRelay(Func<RelayStatus> status)
+    {
+        _meter.CreateObservableGauge("sinew.relay.leases.held", () => (long)status().LeasesHeld, "{lease}", "Outbox shard leases this relay holds. 0 on a standby instance, and before the first cycle.");
+        _meter.CreateObservableGauge("sinew.relay.shards.backing_off", () => (long)status().ShardsBackingOff, "{shard}", "Shards this relay skips until a backoff passes after a failed send.");
+        _meter.CreateObservableGauge(
+            "sinew.relay.cycle.age",
+            () =>
+            {
+                var current = status();
+                return current.LastCycleCompletedAt is { } last
+                    ? [new Measurement<double>((current.Now - last).TotalSeconds)]
+                    : Array.Empty<Measurement<double>>();
+            },
+            "s",
+            "Seconds since the relay last completed a cycle. A value above the lease lifetime means a stalled relay. No value before the first cycle.");
     }
 
     public void Staged(string staging) =>
