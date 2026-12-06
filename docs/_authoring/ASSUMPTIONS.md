@@ -272,3 +272,21 @@ Full reasoning and options: [ADR M6](../adr/M6-message-encryption.md). The desig
 - **New dependency:** `Microsoft.Extensions.Configuration.Abstractions` in `Sinew.Messaging` (MIT, first-party), and `Microsoft.Extensions.Configuration` in the messaging tests only.
 - **`MessageSerializer.Serialize` throws for an encrypted contract; `Deserialize` refuses an encrypted message.** The key provider is asynchronous, so the synchronous overloads cannot serve them. Callers must use `SerializeAsync` and `DeserializeAsync`; the stager and the consumer now do.
 - **Not verified:** independent cryptography review; FIPS-mode crypto; a remote key service; Native AOT publish with the new code; any benchmark.
+
+## Implementation, Azure Key Vault key provider (decisions taken while building; review against the design)
+
+Full reasoning, options and the not-verified list: [ADR M9](../adr/M9-azure-key-vault-key-provider.md), Proposed. The guide is [Key Vault key provider](../guide/security/key-vault.md).
+
+- **Wrapped data keys live in a configuration catalog, not in the envelope and not in a library-owned store.** `Keys:{id}` holds the wrapped key, `CurrentKeyId` names the current one, as `ConfigurationMessageKeyProvider` does. The earlier design put the wrapped key in every message; M6 rejected that for size. Review: the owner may want a library-owned catalog (Key Vault secret, blob, table) before 1.0.
+- **No re-wrap operation.** A Key Vault key version cannot be retired while a data key it wrapped is still needed. Review: required for 1.0?
+- **`DefaultAzureCredential` only; no `TokenCredential` overload.** Follows the brief (managed identity, no secrets). Cost: sovereign clouds and custom authority hosts are not configurable. `AZURE_CLIENT_SECRET` in the environment can still be picked up by `DefaultAzureCredential`.
+- **Package `Sinew.Messaging.KeyVault` in a new `src/Providers` folder**, not `Sinew.Cloud.Azure` as the design pages said. A service that wants Key Vault does not pull the Blob SDK. The planned `Sinew.Cloud.Azure` keeps only the Blob claim-check store. `docs/reference/packages.md` was updated.
+- **The Key Vault key is configured without a version and a wrapped key must name a version of exactly that vault and key.** A catalog value that names another host is refused before any call, so a changed value cannot send the Entra ID token elsewhere.
+- **RSA-OAEP-256 only.** RSA1_5 is excluded. AES key wrap (Managed HSM) and EC keys are not supported.
+- **Cache: absolute lifetime (15 minutes), at most 64 keys, no stale-if-error.** An expired key is never served when Key Vault is down; revocation then does not depend on Key Vault's health. The cost is that an outage longer than the remaining lifetime stops sends and receives that need an uncached key. Unwrapped keys are not zeroed on eviction.
+- **A wrapped value is not bound to its key ID** (Key Vault RSA-OAEP has no label). Someone who can write configuration can put one wrapped key under another ID. Documented in the ADR and the guide.
+- **Failures are exceptions, including a corrupt catalog value and a disabled key version.** `null` (`UnknownKey`) is only for an ID absent from the catalog.
+- **Docs that describe the earlier Key Vault design** (`Encryption:Provider`, `Encryption:DataKeyCacheTtl`, `sinew.encryption.kms.duration`, `Sinew.Cloud.Azure` with the provider) were marked as design where they stand, not rewritten.
+- **New dependencies:** `Azure.Security.KeyVault.Keys` 4.10.2 and `Azure.Identity` 1.21.0 (Microsoft, MIT), pinned in `Directory.Packages.props`.
+- **Pre-existing, not changed:** `docs/engineering/stages.md` has the EF Core store table under the "Message-body encryption" heading (a merge artefact on `develop`).
+- **Not verified:** any real Key Vault (no emulator exists); an independent cryptography review; Native AOT and trimming with the Azure SDK; sovereign clouds; FIPS; throughput and throttling.

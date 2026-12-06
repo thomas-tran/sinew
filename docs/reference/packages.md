@@ -70,7 +70,8 @@ The in-memory store (`InMemory`) is part of `Sinew.Messaging` and is meant for d
 
 | Package | Contents | Dependencies |
 |---|---|---|
-| `Sinew.Cloud.Azure` | Key Vault key provider, Azure Blob claim-check store | `Azure.Security.KeyVault.Keys`, `Azure.Storage.Blobs`, `Azure.Identity` |
+| `Sinew.Messaging.KeyVault` | **Built.** Key Vault key provider for message encryption ([guide](/guide/security/key-vault), [ADR M9](/adr/M9-azure-key-vault-key-provider)) | `Azure.Security.KeyVault.Keys`, `Azure.Identity` |
+| `Sinew.Cloud.Azure` | Azure Blob claim-check store (planned; the Key Vault provider moved to its own package) | `Azure.Storage.Blobs`, `Azure.Identity` |
 | `Sinew.Cloud.Aws` | AWS KMS key provider, S3 claim-check store | `AWSSDK.KeyManagementService`, `AWSSDK.S3` |
 | `Sinew.Cloud.GoogleCloud` | Cloud KMS key provider, Cloud Storage claim-check store | `Google.Cloud.Kms.V1`, `Google.Cloud.Storage.V1` |
 
