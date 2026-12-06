@@ -21,6 +21,9 @@
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="System.IO.Hashing" Version="$(MsExtVersion)" />
+    <!-- Npgsql (PostgreSQL licence): no Microsoft PostgreSQL driver exists. 10.0.x for net10.0, 11.x for net11.0, as for Microsoft.Extensions.*. -->
+    <PackageVersion Include="Npgsql" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
@@ -40,6 +43,8 @@
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
     <PackageVersion Include="CsCheck" Version="5.0.2" />
+    <!-- Testcontainers (MIT; transitive Docker.DotNet.Enhanced, SSH.NET, SharpZipLib are MIT) starts the PostgreSQL container for integration tests. Tests only. -->
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
