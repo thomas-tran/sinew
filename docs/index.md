@@ -6,8 +6,8 @@ hero:
     src: /sinew-mark.png
     alt: Sinew logo
   name: Sinew
-  text: Messages in. Safe, checked results out.
-  tagline: Sinew is a .NET library for the code behind your API. You write a message and a handler. Sinew checks who is allowed to send it, runs it, and can save events so that a crash does not lose them.
+  text: Build secure, event-driven .NET apps with less code
+  tagline: Sinew connects your commands, queries and events to handlers, checks who is allowed to call each one, and keeps events safe when something crashes. Wiring is generated at build time, so it is fast and ready for Native AOT.
   actions:
     - theme: brand
       text: Get started
