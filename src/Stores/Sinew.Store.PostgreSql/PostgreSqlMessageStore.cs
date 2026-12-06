@@ -1,0 +1,519 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Npgsql;
+using NpgsqlTypes;
+using Sinew.Messaging;
+
+namespace Sinew.Store.PostgreSql;
+
+/// <summary>Settings for <see cref="PostgreSqlMessageStore"/>.</summary>
+public sealed class PostgreSqlStoreOptions
+{
+    /// <summary>The schema that holds the tables. Must be a plain identifier.</summary>
+    public string Schema { get; set; } = PostgreSqlSchema.DefaultSchema;
+}
+
+/// <summary>
+/// The message store on PostgreSQL. Outbox rows, inbox records and saga state are written in the same database transaction as
+/// the caller's business data. Relay workers claim rows with <c>FOR UPDATE SKIP LOCKED</c>, so two workers never block each
+/// other and never claim the same row. Every time-dependent decision uses the <see cref="TimeProvider"/> the store was
+/// created with, passed to PostgreSQL as a parameter.
+/// </summary>
+public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
+{
+    private readonly NpgsqlDataSource _dataSource;
+    private readonly TimeProvider _time;
+    private readonly Sql _sql;
+
+    /// <summary>Creates a store. Call <see cref="PostgreSqlSchema.EnsureAsync"/> once at start to create the tables.</summary>
+    /// <param name="dataSource">The database.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="options">Settings; defaults when <see langword="null"/>.</param>
+    public PostgreSqlMessageStore(NpgsqlDataSource dataSource, TimeProvider time, PostgreSqlStoreOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(time);
+        _dataSource = dataSource;
+        _time = time;
+        _sql = new Sql(PostgreSqlSchema.Quote(options?.Schema ?? PostgreSqlSchema.DefaultSchema));
+    }
+
+    /// <inheritdoc />
+    public ILeaseStore Leases => this;
+
+    /// <inheritdoc />
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    {
+        var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            return new PostgreSqlStoreTransaction(_sql, _time, connection, transaction, ownsTransaction: true);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Joins a transaction the application already started, so staged messages commit with its business data. The caller commits
+    /// and disposes the connection and transaction; disposing the returned object does nothing, and
+    /// <see cref="IStoreTransaction.CommitAsync"/> on it does not commit.
+    /// </summary>
+    /// <param name="connection">The connection that runs the transaction.</param>
+    /// <param name="transaction">The transaction.</param>
+    /// <returns>A transaction view over the caller's transaction.</returns>
+    public IStoreTransaction Join(NpgsqlConnection connection, NpgsqlTransaction transaction)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        return new PostgreSqlStoreTransaction(_sql, _time, connection, transaction, ownsTransaction: false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        var now = _time.GetUtcNow();
+        using var command = _dataSource.CreateCommand(_sql.Claim);
+        command.Parameters.AddWithValue("shard", claim.Shard);
+        command.Parameters.AddWithValue("owner", claim.Owner);
+        command.Parameters.AddWithValue("fence", claim.Fence);
+        command.Parameters.AddWithValue("batch", claim.BatchSize);
+        command.Parameters.AddWithValue("now", now);
+        command.Parameters.AddWithValue("until", now + claim.ClaimTtl);
+
+        var rows = new List<ClaimedOutboxMessage>();
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                rows.Add(new ClaimedOutboxMessage(
+                    new OutboxMessage
+                    {
+                        MessageId = reader.GetGuid(0),
+                        Tenant = reader.GetString(1) is { Length: > 0 } tenant ? tenant : null,
+                        MessageType = reader.GetString(2),
+                        ContractVersion = reader.GetInt32(3),
+                        Destination = reader.GetString(4),
+                        Topic = reader.IsDBNull(5) ? null : reader.GetString(5),
+                        OrderingKey = reader.IsDBNull(6) ? null : reader.GetString(6),
+                        Shard = reader.GetInt32(7),
+                        Envelope = reader.GetFieldValue<byte[]>(8),
+                        Payload = reader.GetFieldValue<byte[]>(9),
+                        PayloadHash = reader.GetFieldValue<byte[]>(10),
+                        DueAt = reader.GetFieldValue<DateTimeOffset>(11),
+                    },
+                    reader.GetInt64(12),
+                    reader.GetInt32(13)));
+            }
+        }
+
+        // UPDATE ... RETURNING does not promise an order, and the relay sends in sequence order.
+        rows.Sort(static (a, b) => a.Sequence.CompareTo(b.Sequence));
+        return rows;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<Guid> messageIds, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        if (messageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        using var command = _dataSource.CreateCommand(_sql.MarkSent);
+        command.Parameters.AddWithValue("ids", ToArray(messageIds));
+        command.Parameters.AddWithValue("fence", fence);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<Guid> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        if (messageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        using var command = _dataSource.CreateCommand(_sql.Release);
+        command.Parameters.AddWithValue("ids", ToArray(messageIds));
+        command.Parameters.AddWithValue("fence", fence);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("failure", failure);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
+    {
+        using var command = _dataSource.CreateCommand(_sql.PurgeSagas);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("max", maxRecords);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Lease?> TryAcquireAsync(string resource, string owner, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(resource);
+        ArgumentException.ThrowIfNullOrEmpty(owner);
+        var now = _time.GetUtcNow();
+        using var command = _dataSource.CreateCommand(_sql.AcquireLease);
+        command.Parameters.AddWithValue("resource", resource);
+        command.Parameters.AddWithValue("owner", owner);
+        command.Parameters.AddWithValue("expires", now + ttl);
+        command.Parameters.AddWithValue("now", now);
+        var fence = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return fence is long token ? new Lease(resource, owner, token, now + ttl) : null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Lease?> RenewAsync(Lease lease, TimeSpan ttl, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        var now = _time.GetUtcNow();
+        using var command = _dataSource.CreateCommand(_sql.RenewLease);
+        command.Parameters.AddWithValue("resource", lease.Resource);
+        command.Parameters.AddWithValue("owner", lease.Owner);
+        command.Parameters.AddWithValue("fence", lease.FencingToken);
+        command.Parameters.AddWithValue("expires", now + ttl);
+        command.Parameters.AddWithValue("now", now);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1
+            ? lease with { ExpiresAt = now + ttl }
+            : null;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ReleaseAsync(Lease lease, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(lease);
+        using var command = _dataSource.CreateCommand(_sql.ReleaseLease);
+        command.Parameters.AddWithValue("resource", lease.Resource);
+        command.Parameters.AddWithValue("owner", lease.Owner);
+        command.Parameters.AddWithValue("fence", lease.FencingToken);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static Guid[] ToArray(IReadOnlyList<Guid> ids)
+    {
+        var array = new Guid[ids.Count];
+        for (var i = 0; i < array.Length; i++)
+        {
+            array[i] = ids[i];
+        }
+
+        return array;
+    }
+}
+
+/// <summary>The SQL text of the store, built once per schema. The schema name is validated and quoted, so it is safe to place in the text; every value is a parameter.</summary>
+internal sealed class Sql
+{
+    public Sql(string schema)
+    {
+        Schema = schema;
+        Claim = $"""
+            WITH due AS (
+                SELECT sequence FROM {schema}.outbox
+                WHERE status = 0 AND shard = @shard AND due_at <= @now
+                  AND (claim_fence IS NULL OR claim_fence < @fence OR claim_until <= @now)
+                ORDER BY sequence
+                LIMIT @batch
+                FOR UPDATE SKIP LOCKED)
+            UPDATE {schema}.outbox o
+            SET claim_owner = @owner, claim_fence = @fence, claim_until = @until
+            FROM due
+            WHERE o.sequence = due.sequence
+            RETURNING o.message_id, o.tenant, o.message_type, o.contract_version, o.destination, o.topic, o.ordering_key,
+                      o.shard, o.envelope, o.payload, o.payload_hash, o.due_at, o.sequence, o.attempts
+            """;
+        MarkSent = $"UPDATE {schema}.outbox SET status = 1, claim_until = NULL WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
+        Release = $"UPDATE {schema}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
+        Stage = $"""
+            INSERT INTO {schema}.outbox (message_id, tenant, message_type, contract_version, destination, topic, ordering_key, shard, envelope, payload, payload_hash, due_at)
+            VALUES (@message_id, @tenant, @message_type, @contract_version, @destination, @topic, @ordering_key, @shard, @envelope, @payload, @payload_hash, @due_at)
+            """;
+        CancelStaged = $"DELETE FROM {schema}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
+        RecordInbox = $"INSERT INTO {schema}.inbox (tenant, consumer, message_id, payload_hash, handled_at) VALUES (@tenant, @consumer, @message_id, @hash, @now) ON CONFLICT DO NOTHING";
+        ReadInbox = $"SELECT payload_hash FROM {schema}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
+        LoadSaga = $"""
+            SELECT id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after
+            FROM {schema}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id
+            """;
+        InsertSaga = $"""
+            INSERT INTO {schema}.saga (tenant, saga_type, correlation_id, id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after)
+            VALUES (@tenant, @saga_type, @correlation_id, @id, 0, @status, @state_schema_version, @state, @recent, @timeout_id, @timeout_generation, @completed_at, @purge_after)
+            ON CONFLICT DO NOTHING
+            """;
+        UpdateSaga = $"""
+            UPDATE {schema}.saga
+            SET version = @expected + 1, status = @status, state_schema_version = @state_schema_version, state = @state, recent_message_ids = @recent,
+                timeout_id = @timeout_id, timeout_generation = @timeout_generation, completed_at = @completed_at, purge_after = @purge_after
+            WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id AND version = @expected
+            """;
+        PurgeSagas = $"""
+            DELETE FROM {schema}.saga WHERE (tenant, saga_type, correlation_id) IN (
+                SELECT tenant, saga_type, correlation_id FROM {schema}.saga WHERE status = 1 AND purge_after <= @now LIMIT @max)
+            """;
+        AcquireLease = $"""
+            INSERT INTO {schema}.lease AS l (resource, owner, fence, expires_at) VALUES (@resource, @owner, 1, @expires)
+            ON CONFLICT (resource) DO UPDATE SET owner = EXCLUDED.owner, fence = l.fence + 1, expires_at = EXCLUDED.expires_at
+            WHERE l.expires_at <= @now
+            RETURNING fence
+            """;
+        RenewLease = $"UPDATE {schema}.lease SET expires_at = @expires WHERE resource = @resource AND owner = @owner AND fence = @fence AND expires_at > @now";
+        ReleaseLease = $"UPDATE {schema}.lease SET expires_at = @now WHERE resource = @resource AND owner = @owner AND fence = @fence";
+    }
+
+    public string Schema { get; }
+
+    public string Claim { get; }
+
+    public string MarkSent { get; }
+
+    public string Release { get; }
+
+    public string Stage { get; }
+
+    public string CancelStaged { get; }
+
+    public string RecordInbox { get; }
+
+    public string ReadInbox { get; }
+
+    public string LoadSaga { get; }
+
+    public string InsertSaga { get; }
+
+    public string UpdateSaga { get; }
+
+    public string PurgeSagas { get; }
+
+    public string AcquireLease { get; }
+
+    public string RenewLease { get; }
+
+    public string ReleaseLease { get; }
+}
+
+/// <summary>A store transaction on one PostgreSQL connection. Exposes the connection and transaction so business writes join it.</summary>
+public sealed class PostgreSqlStoreTransaction : IStoreTransaction
+{
+    private readonly Sql _sql;
+    private readonly TimeProvider _time;
+    private readonly bool _owns;
+    private bool _done;
+
+    internal PostgreSqlStoreTransaction(Sql sql, TimeProvider time, NpgsqlConnection connection, NpgsqlTransaction transaction, bool ownsTransaction)
+    {
+        _sql = sql;
+        _time = time;
+        Connection = connection;
+        Transaction = transaction;
+        _owns = ownsTransaction;
+    }
+
+    /// <summary>The connection. Run business statements on it, with <see cref="Transaction"/>, so they commit with the staged messages.</summary>
+    public NpgsqlConnection Connection { get; }
+
+    /// <summary>The database transaction.</summary>
+    public NpgsqlTransaction Transaction { get; }
+
+    /// <inheritdoc />
+    public async ValueTask StageAsync(OutboxMessage message, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        using var command = Command(_sql.Stage);
+        command.Parameters.AddWithValue("message_id", message.MessageId);
+        command.Parameters.AddWithValue("tenant", message.Tenant ?? string.Empty);
+        command.Parameters.AddWithValue("message_type", message.MessageType);
+        command.Parameters.AddWithValue("contract_version", message.ContractVersion);
+        command.Parameters.AddWithValue("destination", message.Destination);
+        command.Parameters.Add(Nullable("topic", NpgsqlDbType.Text, message.Topic));
+        command.Parameters.Add(Nullable("ordering_key", NpgsqlDbType.Text, message.OrderingKey));
+        command.Parameters.AddWithValue("shard", message.Shard);
+        command.Parameters.AddWithValue("envelope", message.Envelope);
+        command.Parameters.AddWithValue("payload", message.Payload);
+        command.Parameters.AddWithValue("payload_hash", message.PayloadHash);
+        command.Parameters.AddWithValue("due_at", message.DueAt);
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> CancelStagedAsync(Guid messageId, string? tenant, CancellationToken ct)
+    {
+        using var command = Command(_sql.CancelStaged);
+        command.Parameters.AddWithValue("message_id", messageId);
+        command.Parameters.AddWithValue("tenant", tenant ?? string.Empty);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) > 0;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<InboxOutcome> RecordInboxAsync(InboxEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var tenant = entry.Tenant ?? string.Empty;
+
+        // ON CONFLICT DO NOTHING waits for an in-progress transaction that holds the same key, then reports the outcome:
+        // inserted if that transaction rolled back, nothing if it committed.
+        using (var insert = Command(_sql.RecordInbox))
+        {
+            insert.Parameters.AddWithValue("tenant", tenant);
+            insert.Parameters.AddWithValue("consumer", entry.Consumer);
+            insert.Parameters.AddWithValue("message_id", entry.MessageId);
+            insert.Parameters.AddWithValue("hash", entry.PayloadHash);
+            insert.Parameters.AddWithValue("now", _time.GetUtcNow());
+            if (await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1)
+            {
+                return InboxOutcome.Recorded;
+            }
+        }
+
+        using var read = Command(_sql.ReadInbox);
+        read.Parameters.AddWithValue("tenant", tenant);
+        read.Parameters.AddWithValue("consumer", entry.Consumer);
+        read.Parameters.AddWithValue("message_id", entry.MessageId);
+        var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash) ? InboxOutcome.Duplicate : InboxOutcome.IdConflict;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<SagaRecord?> LoadSagaAsync(SagaKey key, CancellationToken ct)
+    {
+        using var command = Command(_sql.LoadSaga);
+        AddKey(command, key);
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return new SagaRecord
+            {
+                Key = key with { Tenant = key.Tenant ?? string.Empty },
+                Id = reader.GetGuid(0),
+                Version = reader.GetInt32(1),
+                Status = (SagaStatus)reader.GetInt16(2),
+                StateSchemaVersion = reader.GetInt32(3),
+                State = reader.GetFieldValue<byte[]>(4),
+                RecentMessageIds = reader.GetFieldValue<Guid[]>(5),
+                TimeoutId = reader.IsDBNull(6) ? null : reader.GetGuid(6),
+                TimeoutGeneration = reader.GetInt32(7),
+                CompletedAt = reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
+                PurgeAfter = reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
+            };
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask InsertSagaAsync(SagaRecord record, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        using var command = Command(_sql.InsertSaga);
+        AddKey(command, record.Key);
+        AddSagaValues(command, record);
+
+        // DO NOTHING instead of a unique violation keeps the transaction usable after a conflict.
+        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
+        {
+            throw new SagaConflictException(record.Key, $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' already exists.");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask UpdateSagaAsync(SagaRecord record, int expectedVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        using var command = Command(_sql.UpdateSaga);
+        AddKey(command, record.Key);
+        AddSagaValues(command, record);
+        command.Parameters.AddWithValue("expected", expectedVersion);
+
+        // A concurrent writer holds the row lock; this statement waits, then finds the version changed and updates nothing.
+        if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
+        {
+            throw new SagaConflictException(record.Key,
+                $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask CommitAsync(CancellationToken ct)
+    {
+        if (_done)
+        {
+            throw new InvalidOperationException("The transaction has ended. Begin a new one.");
+        }
+
+        if (!_owns)
+        {
+            return;
+        }
+
+        _done = true;
+        await Transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (!_owns)
+        {
+            return;
+        }
+
+        _done = true;
+        await Transaction.DisposeAsync().ConfigureAwait(false);
+        await Connection.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private static NpgsqlParameter Nullable(string name, NpgsqlDbType type, object? value) =>
+        new() { ParameterName = name, NpgsqlDbType = type, Value = value ?? DBNull.Value };
+
+    private static void AddKey(NpgsqlCommand command, SagaKey key)
+    {
+        command.Parameters.AddWithValue("tenant", key.Tenant ?? string.Empty);
+        command.Parameters.AddWithValue("saga_type", key.SagaType);
+        command.Parameters.AddWithValue("correlation_id", key.CorrelationId);
+    }
+
+    private static void AddSagaValues(NpgsqlCommand command, SagaRecord record)
+    {
+        var recent = new Guid[record.RecentMessageIds.Count];
+        for (var i = 0; i < recent.Length; i++)
+        {
+            recent[i] = record.RecentMessageIds[i];
+        }
+
+        command.Parameters.AddWithValue("id", record.Id);
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "status", NpgsqlDbType = NpgsqlDbType.Smallint, Value = (short)record.Status });
+        command.Parameters.AddWithValue("state_schema_version", record.StateSchemaVersion);
+        command.Parameters.AddWithValue("state", record.State);
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "recent", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid, Value = recent });
+        command.Parameters.Add(Nullable("timeout_id", NpgsqlDbType.Uuid, record.TimeoutId));
+        command.Parameters.AddWithValue("timeout_generation", record.TimeoutGeneration);
+        command.Parameters.Add(Nullable("completed_at", NpgsqlDbType.TimestampTz, record.CompletedAt));
+        command.Parameters.Add(Nullable("purge_after", NpgsqlDbType.TimestampTz, record.PurgeAfter));
+    }
+
+    private NpgsqlCommand Command(string text)
+    {
+        if (_done)
+        {
+            throw new InvalidOperationException("The transaction has ended. Begin a new one.");
+        }
+
+        return new NpgsqlCommand(text, Connection, Transaction);
+    }
+}
