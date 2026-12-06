@@ -32,11 +32,12 @@ internal sealed class TestMeterFactory : IMeterFactory
     }
 }
 
-/// <summary>Collects counter measurements of one <see cref="TestMeterFactory"/>.</summary>
+/// <summary>Collects counter and histogram measurements of one <see cref="TestMeterFactory"/>.</summary>
 internal sealed class Measurements : IDisposable
 {
     private readonly MeterListener _listener = new();
     private readonly ConcurrentBag<(string Name, long Value, KeyValuePair<string, object?>[] Tags)> _all = [];
+    private readonly ConcurrentBag<(string Name, double Value, KeyValuePair<string, object?>[] Tags)> _histograms = [];
 
     public Measurements(TestMeterFactory factory)
     {
@@ -48,6 +49,7 @@ internal sealed class Measurements : IDisposable
             }
         };
         _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => _all.Add((instrument.Name, value, tags.ToArray())));
+        _listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => _histograms.Add((instrument.Name, value, tags.ToArray())));
         _listener.Start();
     }
 
@@ -55,6 +57,15 @@ internal sealed class Measurements : IDisposable
 
     public long Sum(string name, string tag, object value) =>
         _all.Where(m => m.Name == name && m.Tags.Any(t => t.Key == tag && Equals(t.Value, value))).Sum(m => m.Value);
+
+    /// <summary>The recorded values of a histogram of doubles, in no particular order.</summary>
+    public double[] Recorded(string name) => _histograms.Where(m => m.Name == name).Select(m => m.Value).ToArray();
+
+    public double[] Recorded(string name, string tag, object value) =>
+        _histograms.Where(m => m.Name == name && m.Tags.Any(t => t.Key == tag && Equals(t.Value, value))).Select(m => m.Value).ToArray();
+
+    /// <summary>The recorded values of a histogram of longs (batch sizes), in no particular order.</summary>
+    public long[] RecordedCounts(string name) => _all.Where(m => m.Name == name).Select(m => m.Value).ToArray();
 
     public void Dispose() => _listener.Dispose();
 }

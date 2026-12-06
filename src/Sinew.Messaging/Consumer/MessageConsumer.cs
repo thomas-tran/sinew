@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -202,9 +203,15 @@ public sealed class MessageConsumer : IMessageSink
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(handler);
-        if (!_handlers.TryAdd(typeof(T), (message, context, ct) => handler((T)message, context, ct)))
+        return Handle(typeof(T), (message, context, ct) => handler((T)message, context, ct));
+    }
+
+    // The consumer host knows the CLR type from the contract registry, not as a type argument, so it registers the handler boxed.
+    internal MessageConsumer Handle(Type messageType, Func<object, ConsumeContext, CancellationToken, ValueTask> handler)
+    {
+        if (!_handlers.TryAdd(messageType, handler))
         {
-            throw new InvalidOperationException($"{typeof(T).FullName} already has a handler in consumer '{_options.Name}'.");
+            throw new InvalidOperationException($"{messageType.FullName} already has a handler in consumer '{_options.Name}'.");
         }
 
         return this;
@@ -215,46 +222,52 @@ public sealed class MessageConsumer : IMessageSink
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
+        var started = _time.GetTimestamp();
         if (!CloudEventsHeaders.TryRead(envelope.Headers, out var header, out var error))
         {
-            return Refuse(RejectReason.InvalidEnvelope, error);
+            return Refuse(RejectReason.InvalidEnvelope, error, started, null);
         }
 
+        // The span starts before any check that can refuse, so a refused message is visible in the trace too.
+        using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount);
         var decoded = _serializer.Deserialize(header, envelope.Payload);
         if (!decoded.IsSuccess)
         {
-            return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason);
+            return Refuse(decoded.Reason, decoded.Detail ?? decoded.Reason, started, activity);
         }
 
         var message = decoded.Message;
         if (!_handlers.TryGetValue(message.GetType(), out var handler))
         {
-            return Refuse(RejectReason.NoHandler, $"Consumer '{_options.Name}' has no handler for {message.GetType().Name}.");
+            return Refuse(RejectReason.NoHandler, $"Consumer '{_options.Name}' has no handler for {message.GetType().Name}.", started, activity);
         }
 
         try
         {
-            return await HandleAsync(envelope, header, message, handler, ct).ConfigureAwait(false);
+            return await HandleAsync(envelope, header, message, handler, started, activity, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // The receiver is stopping. Nothing was committed, so the broker redelivers the message.
+            activity?.SetTag("sinew.outcome", "cancelled");
             throw;
         }
         catch (RejectMessageException ex)
         {
-            return Refuse(ex.Reason, ex.Message);
+            return Refuse(ex.Reason, ex.Message, started, activity);
         }
 #pragma warning disable CA1031 // Any handler or store failure is retried; the exception is logged, never swallowed silently.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            return Failed(envelope, header, ex);
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.AddException(ex);
+            return Failed(envelope, header, ex, started, activity);
         }
     }
 
     private async ValueTask<SettlementDecision> HandleAsync(
-        IncomingEnvelope envelope, EnvelopeHeader header, object message, Func<object, ConsumeContext, CancellationToken, ValueTask> handler, CancellationToken ct)
+        IncomingEnvelope envelope, EnvelopeHeader header, object message, Func<object, ConsumeContext, CancellationToken, ValueTask> handler, long started, Activity? activity, CancellationToken ct)
     {
         var transaction = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var _ = transaction.ConfigureAwait(false);
@@ -263,20 +276,28 @@ public sealed class MessageConsumer : IMessageSink
         {
             case DedupeDecision.Duplicate:
                 _telemetry.Duplicate("consumer", _options.Name);
-                _telemetry.ConsumerHandled(_options.Name, "duplicate");
+                Conclude("duplicate", started, activity);
                 return SettlementDecision.Complete;
             case DedupeDecision.IdConflict:
-                return Refuse(RejectReason.IdConflict, $"Message {header.Id} was seen before with a different payload.");
+                return Refuse(RejectReason.IdConflict, $"Message {header.Id} was seen before with a different payload.", started, activity);
         }
 
         var context = new ConsumeContext(_stager, transaction, header, _options.Name, envelope.DeliveryCount);
         await handler(message, context, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
-        _telemetry.ConsumerHandled(_options.Name, "success");
+        Conclude("success", started, activity);
         return SettlementDecision.Complete;
     }
 
-    private SettlementDecision Failed(IncomingEnvelope envelope, EnvelopeHeader header, Exception ex)
+    // One place records the outcome on the counter, the duration histogram and the span, so the three cannot disagree.
+    private void Conclude(string outcome, long started, Activity? activity)
+    {
+        _telemetry.ConsumerHandled(_options.Name, outcome);
+        _telemetry.ConsumerDuration(_options.Name, outcome, _time.GetElapsedTime(started).TotalSeconds);
+        activity?.SetTag("sinew.outcome", outcome);
+    }
+
+    private SettlementDecision Failed(IncomingEnvelope envelope, EnvelopeHeader header, Exception ex, long started, Activity? activity)
     {
         if (_logger is not null)
         {
@@ -285,10 +306,10 @@ public sealed class MessageConsumer : IMessageSink
 
         if (envelope.DeliveryCount >= _options.MaxDeliveryAttempts)
         {
-            return Refuse(RejectReason.RetriesExhausted, $"The handler failed on {envelope.DeliveryCount} deliveries.");
+            return Refuse(RejectReason.RetriesExhausted, $"The handler failed on {envelope.DeliveryCount} deliveries.", started, activity);
         }
 
-        _telemetry.ConsumerHandled(_options.Name, "retry");
+        Conclude("retry", started, activity);
         return SettlementDecision.RetryLater(RetryDelay(envelope.DeliveryCount));
     }
 
@@ -299,9 +320,9 @@ public sealed class MessageConsumer : IMessageSink
         return TimeSpan.FromTicks((long)ticks);
     }
 
-    private SettlementDecision Refuse(string reason, string detail)
+    private SettlementDecision Refuse(string reason, string detail, long started, Activity? activity)
     {
-        _telemetry.ConsumerHandled(_options.Name, "rejected");
+        Conclude("rejected", started, activity);
         if (_logger is not null)
         {
             ConsumerLog.Rejected(_logger, _options.Name, reason, detail);
