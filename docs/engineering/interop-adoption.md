@@ -72,5 +72,5 @@ An interop suite, `Sinew.Interop.Tests`, with these cases from the brief: golden
 
 - The Service Bus emulator's support for the management calls, and for subscription filter rules, has not been checked.
 - Whether a Sinew-written message binds in a particular low-code workflow trigger is unknown until the adopter tests it.
-- SourceLink does not work with the SHA-256 git object format at the time of writing (the repository uses it). A stable 1.0 on a private feed does not need SourceLink, but debugging into the packages will not have source lines. A repository with a SHA-1 object format would restore it. This is a decision for the owner.
+- SourceLink does not work with the SHA-256 git object format at the time of writing (the repository uses it). A stable 1.0 on a private feed does not need SourceLink, but debugging into the packages will not have source lines. A repository with a SHA-1 object format would restore it. The owner decided on 2026-12-06 to ship 1.0 without SourceLink and keep the SHA-256 repository.
 - The brief's list of what Sinew should not build (audit journals, error classification, replay from recorded state, state stores, personal-data rules, low-code workflows) is accepted. Sinew exposes the hooks above and builds none of those.
