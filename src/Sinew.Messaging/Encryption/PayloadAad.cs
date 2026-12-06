@@ -13,16 +13,14 @@ internal static class PayloadAad
 {
     private static readonly byte[] Magic = "SNWENC1"u8.ToArray();
 
-    public static byte[] Build(Guid messageId, ContractKey contract, string? tenant, PayloadEncryption encryption)
+    public static byte[] Build(string messageId, ContractKey contract, string? tenant, PayloadEncryption encryption)
     {
         var writer = new Writer();
         writer.Raw(Magic);
         writer.Text(encryption.KeyId);
         writer.Text(encryption.Algorithm);
         writer.Int32(encryption.Version);
-        Span<byte> id = stackalloc byte[16];
-        messageId.TryWriteBytes(id, bigEndian: true, out _);
-        writer.Raw(id);
+        writer.Text(messageId);
         writer.Text(contract.Name);
         writer.Int32(contract.Version);
         if (tenant is null)

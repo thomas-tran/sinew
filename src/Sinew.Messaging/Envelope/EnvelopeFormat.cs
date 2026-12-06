@@ -15,8 +15,15 @@ namespace Sinew.Messaging;
 /// </summary>
 public static class EnvelopeFormat
 {
-    /// <summary>The wire format version this build writes and the highest it reads.</summary>
+    /// <summary>The wire format version this build writes for a plaintext message.</summary>
     public const int Version = 1;
+
+    /// <summary>
+    /// The wire format version of a message whose payload is encrypted, and the highest version this build reads. Encrypted
+    /// messages carry a higher version than plaintext ones so a reader that predates encryption refuses them as an unsupported
+    /// format instead of trying to decode ciphertext as the payload.
+    /// </summary>
+    public const int EncryptedVersion = 2;
 
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
@@ -53,7 +60,14 @@ public static class EnvelopeFormat
             WriteOptional(writer, Attributes.OrderingKey, header.OrderingKey);
             WriteOptional(writer, Attributes.ExpiresAt, header.ExpiresAt is { } expires ? FormatTime(expires) : null);
             WriteOptional(writer, Attributes.OriginSubject, header.OriginSubject);
-            writer.WriteString(Attributes.FormatVersion, Version.ToString(CultureInfo.InvariantCulture));
+            if (header.Encryption is { } encryption)
+            {
+                writer.WriteString(Attributes.EncryptionAlgorithm, encryption.Algorithm);
+                writer.WriteString(Attributes.EncryptionKeyId, encryption.KeyId);
+                writer.WriteString(Attributes.EncryptionVersion, encryption.Version.ToString(CultureInfo.InvariantCulture));
+            }
+
+            writer.WriteString(Attributes.FormatVersion, VersionOf(header).ToString(CultureInfo.InvariantCulture));
             if (header.Headers.Count > 0)
             {
                 writer.WriteStartObject(Attributes.Headers);
@@ -136,10 +150,16 @@ public static class EnvelopeFormat
             return false;
         }
 
+        var parsedVersion = 0;
         if (attributes.TryGetValue(Attributes.FormatVersion, out var formatVersion)
-            && (!int.TryParse(formatVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedVersion) || parsedVersion < 1 || parsedVersion > Version))
+            && (!int.TryParse(formatVersion, NumberStyles.None, CultureInfo.InvariantCulture, out parsedVersion) || parsedVersion < 1 || parsedVersion > EncryptedVersion))
         {
-            error = "The envelope format version '" + formatVersion + "' is not supported; this build reads versions 1 to " + Version.ToString(CultureInfo.InvariantCulture) + ".";
+            error = "The envelope format version '" + formatVersion + "' is not supported; this build reads versions 1 to " + EncryptedVersion.ToString(CultureInfo.InvariantCulture) + ".";
+            return false;
+        }
+
+        if (!TryReadEncryption(attributes, parsedVersion, out var encryption, out error))
+        {
             return false;
         }
 
@@ -195,11 +215,15 @@ public static class EnvelopeFormat
             OrderingKey = Optional(attributes, Attributes.OrderingKey),
             ExpiresAt = expiresAt,
             OriginSubject = Optional(attributes, Attributes.OriginSubject),
+            Encryption = encryption,
             Headers = headers is { Count: > 0 } ? headers : new Dictionary<string, string>(),
         };
         error = null;
         return true;
     }
+
+    /// <summary>The format version a header is written with: encrypted messages need a reader that knows about encryption.</summary>
+    internal static int VersionOf(EnvelopeHeader header) => header.Encryption is null ? Version : EncryptedVersion;
 
     internal static string FormatTime(DateTimeOffset time) => time.UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
 
@@ -218,6 +242,58 @@ public static class EnvelopeFormat
         }
 
         return headers;
+    }
+
+    // Strict on purpose: a half-described encryption block, an unknown algorithm or an unknown scheme could only be guessed at, and
+    // guessing about ciphertext fails open (the payload would be handed to the decoder).
+    private static bool TryReadEncryption(IReadOnlyDictionary<string, string> attributes, int formatVersion, out PayloadEncryption? encryption, [NotNullWhen(false)] out string? error)
+    {
+        encryption = null;
+        error = null;
+        string[] names = [Attributes.EncryptionAlgorithm, Attributes.EncryptionKeyId, Attributes.EncryptionVersion];
+        if (!names.Any(attributes.ContainsKey))
+        {
+            return true;
+        }
+
+        foreach (var name in names)
+        {
+            if (!attributes.TryGetValue(name, out var present) || present.Length == 0)
+            {
+                error = "The envelope declares encryption but lacks the attribute '" + name + "'.";
+                return false;
+            }
+        }
+
+        var algorithm = attributes[Attributes.EncryptionAlgorithm];
+        if (algorithm != PayloadEncryption.AesGcm256)
+        {
+            // The value comes from the wire; echo it only when it is short and plain, so an error line cannot carry attacker text.
+            error = "The envelope encryption algorithm " + (MessageKey.IsValidId(algorithm) ? "'" + algorithm + "' " : string.Empty) + "is not supported; this build reads '" + PayloadEncryption.AesGcm256 + "'.";
+            return false;
+        }
+
+        if (!int.TryParse(attributes[Attributes.EncryptionVersion], NumberStyles.None, CultureInfo.InvariantCulture, out var scheme) || scheme != PayloadEncryption.CurrentVersion)
+        {
+            error = "The envelope encryption scheme version is not supported; this build reads version " + PayloadEncryption.CurrentVersion.ToString(CultureInfo.InvariantCulture) + ".";
+            return false;
+        }
+
+        var keyId = attributes[Attributes.EncryptionKeyId];
+        if (!MessageKey.IsValidId(keyId))
+        {
+            error = "The envelope encryption key id is not valid: a key id is 1 to " + MessageKey.MaxIdLength.ToString(CultureInfo.InvariantCulture) + " characters from A-Z, a-z, 0-9, '.', '_' and '-'.";
+            return false;
+        }
+
+        if (formatVersion < EncryptedVersion)
+        {
+            error = "The envelope declares encryption under format version " + (formatVersion == 0 ? "(none)" : formatVersion.ToString(CultureInfo.InvariantCulture)) + "; encrypted messages use format version " + EncryptedVersion.ToString(CultureInfo.InvariantCulture) + ".";
+            return false;
+        }
+
+        encryption = new PayloadEncryption(keyId, algorithm, scheme);
+        return true;
     }
 
     private static bool TryGetGuid(IReadOnlyDictionary<string, string> attributes, string name, out Guid? value, [NotNullWhen(false)] out string? error)
@@ -268,6 +344,9 @@ public static class EnvelopeFormat
         public const string ExpiresAt = "expiresat";
         public const string OriginSubject = "originsub";
         public const string FormatVersion = "sinewenvversion";
+        public const string EncryptionAlgorithm = "sinewencalg";
+        public const string EncryptionKeyId = "sinewenckeyid";
+        public const string EncryptionVersion = "sinewencver";
         public const string Headers = "headers";
     }
 }

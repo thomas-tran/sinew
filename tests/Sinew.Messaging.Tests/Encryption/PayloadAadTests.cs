@@ -10,7 +10,16 @@ public class PayloadAadTests
     private static readonly PayloadEncryption Encryption = new("k1", PayloadEncryption.AesGcm256, 1);
 
     private static byte[] Build(Guid? id = null, ContractKey? contract = null, string? tenant = "seller-42", PayloadEncryption? encryption = null) =>
-        PayloadAad.Build(id ?? Id, contract ?? Contract, tenant, encryption ?? Encryption);
+        PayloadAad.Build((id ?? Id).ToString("D"), contract ?? Contract, tenant, encryption ?? Encryption);
+
+    [Fact]
+    public void Build_binds_any_string_id_not_only_a_uuid()
+    {
+        var a = PayloadAad.Build("order-8841/evt-1", Contract, null, Encryption);
+        var b = PayloadAad.Build("order-8841/evt-2", Contract, null, Encryption);
+
+        Assert.NotEqual(a, b);
+    }
 
     [Fact]
     public void Build_is_deterministic()
@@ -79,14 +88,14 @@ public class PayloadAadTests
     public void Build_matches_the_documented_layout()
     {
         // "SNWENC1" magic, then length-prefixed (big-endian uint32) UTF-8 key id and algorithm, scheme version (int32 BE),
-        // message id (16 bytes, RFC 4122 order), length-prefixed contract name, contract version (int32 BE), then a tenant
+        // message id as length-prefixed UTF-8 text (canonical lowercase hyphenated form for a UUID), length-prefixed contract name, contract version (int32 BE), then a tenant
         // flag byte (1 when present) followed by the length-prefixed tenant.
         var expected =
             "534e57454e4331" +
             "00000002" + "6b31" +
             "00000007" + "4132353647434d" +
             "00000001" +
-            "0192f3c17d2e7a109c4b5e8f0a1b2c3d" +
+            "00000024" + "30313932663363312d376432652d376131302d396334622d356538663061316232633364" +
             "00000013" + "6f72646572732e6f726465722d706c61636564" +
             "00000001" +
             "01" + "00000009" + "73656c6c65722d3432";

@@ -36,7 +36,7 @@ public static class CloudEventsHeaders
             [Prefix + EnvelopeFormat.Attributes.Type] = header.Contract.Name,
             [Prefix + EnvelopeFormat.Attributes.Time] = EnvelopeFormat.FormatTime(header.Time),
             [Prefix + EnvelopeFormat.Attributes.DataSchema] = header.Contract.DataSchema,
-            [Prefix + EnvelopeFormat.Attributes.FormatVersion] = EnvelopeFormat.Version.ToString(CultureInfo.InvariantCulture),
+            [Prefix + EnvelopeFormat.Attributes.FormatVersion] = EnvelopeFormat.VersionOf(header).ToString(CultureInfo.InvariantCulture),
             [ContentType] = header.ContentType,
         };
 
@@ -47,6 +47,13 @@ public static class CloudEventsHeaders
         AddOptional(headers, EnvelopeFormat.Attributes.OrderingKey, header.OrderingKey);
         AddOptional(headers, EnvelopeFormat.Attributes.ExpiresAt, header.ExpiresAt is { } expires ? EnvelopeFormat.FormatTime(expires) : null);
         AddOptional(headers, EnvelopeFormat.Attributes.OriginSubject, header.OriginSubject);
+
+        if (header.Encryption is { } encryption)
+        {
+            headers[Prefix + EnvelopeFormat.Attributes.EncryptionAlgorithm] = encryption.Algorithm;
+            headers[Prefix + EnvelopeFormat.Attributes.EncryptionKeyId] = encryption.KeyId;
+            headers[Prefix + EnvelopeFormat.Attributes.EncryptionVersion] = encryption.Version.ToString(CultureInfo.InvariantCulture);
+        }
 
         foreach (var (name, value) in header.Headers)
         {
