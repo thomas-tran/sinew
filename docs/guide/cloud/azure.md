@@ -15,7 +15,7 @@ This page shows the e-commerce platform running on Azure end to end: which trans
 | Cart, Shipping store | Cosmos DB (NoSQL API), hierarchical partition key with tenant first | Transactional batch in one logical partition; change feed |
 | Relay | CDC on PostgreSQL and Cosmos DB at T3; signal relay on Azure SQL Database | Azure SQL CDC runs on a fixed 20 s schedule with no SLA, too slow for the payment path |
 | Claim check | Blob Storage | Payloads above the transport limit |
-| Payload encryption | Key Vault key wrapping a local data key (AES-256-GCM) | Envelope encryption; per-tenant keys optional |
+| Payload encryption | Key Vault key wrapping a local data key (AES-256-GCM). Built as the [Key Vault key provider](/guide/security/key-vault), not run against a real vault; the `Encryption` settings in the configuration sample below are the earlier design | Envelope encryption; per-tenant keys optional (not built) |
 | Workload identity | Managed identity; AKS workload identity | No secrets in configuration |
 | Hosting | AKS for relays and consumers; Container Apps for small services; Functions for the payment provider webhook | Background agents need always-on compute |
 | Telemetry | OpenTelemetry to Azure Monitor | Traces, metrics and logs with `traceparent` across brokers |

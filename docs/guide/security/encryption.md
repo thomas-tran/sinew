@@ -40,6 +40,7 @@ A key provider turns a key ID into a 256-bit key. Sinew never stores, generates 
 |---|---|---|
 | `StaticMessageKeyProvider` | Tests, development, keys loaded once at startup from a source you control | A fixed set held in memory. One current key and any number of retired keys. Rotating means a new process. |
 | `ConfigurationMessageKeyProvider` | Keys supplied through configuration: environment variables, user secrets, the Azure Key Vault configuration provider | Reads `CurrentKeyId` and `Keys:{id}` (32 bytes, base64) on every call, so a configuration reload rotates without a restart. Only as safe as the configuration source: anything that can read the process's settings can read the keys. |
+| `KeyVaultMessageKeyProvider` (package `Sinew.Messaging.KeyVault`) | Data keys wrapped by an Azure Key Vault key, unwrapped with a managed identity | Wrapped keys sit in configuration (they are ciphertext); unwrapped keys are cached for a bounded time; Key Vault trouble fails the send or redelivers the message. Never run against a real vault. See [Key Vault key provider](/guide/security/key-vault). |
 | Your own `IMessageKeyProvider` | A vault, a KMS or an HSM | Two async methods: the current key ID for a contract and tenant, and a key by ID. Return `null` for an ID you do not know; throw for an outage. |
 
 ```json
@@ -107,7 +108,7 @@ The repository's tests do this against the stored outbox row, the bytes the rela
 
 These are designed, not built. None of them is in `src/` or in the public API.
 
-- Key providers for Azure Key Vault, AWS KMS and Google Cloud KMS. The Azure Key Vault provider comes in the Azure tier and needs no change to `IMessageKeyProvider`.
+- Key providers for AWS KMS and Google Cloud KMS. The Azure Key Vault provider is built (see [Key Vault key provider](/guide/security/key-vault)); it needed no change to `IMessageKeyProvider`.
 - Per-tenant keys from the tenant catalog. A provider can already choose a key by tenant, since the tenant is passed to `GetCurrentKeyIdAsync`.
 - A crypto-shredding workflow: destroying a key makes every message encrypted under it unreadable, which works today; the offboarding steps around it are not built.
 - An `[Encrypted]` attribute on the message type, `[PersonalData]` classification with redaction, and analyzer SNW0601.
@@ -118,6 +119,7 @@ These are designed, not built. None of them is in `src/` or in the public API.
 ## Related
 
 - [ADR M6: message-body encryption](/adr/M6-message-encryption)
+- [Key Vault key provider](/guide/security/key-vault) and [ADR M9](/adr/M9-azure-key-vault-key-provider)
 - [Claim check](/guide/durability/claim-check)
 - [Multi-tenancy](/guide/multi-tenancy)
 - [Observability](/guide/observability)

@@ -28,7 +28,7 @@ Three of the gaps change public types that cannot change after 1.0 (message and 
 | SG-12 | Direct publish without an outbox | `PublishAsync` stages in the outbox or throws | Yes for services with no transaction | **1.0** (P1) |
 | SG-13 | Telemetry carrying the correlation | Dispatch telemetry only; messaging spans are roadmap 0.7 | Yes | **1.0**, extends 0.7 |
 | SG-14 | Entra app-only caller identity | HTTP caller kinds exist; no token-to-caller mapping for Entra | Yes | **1.0**, in `Sinew.AspNetCore` |
-| SG-15 | Encryption, Key Vault, claim-check store, personal-data marking | Encryption and the Key Vault provider are already planned | Partly: pluggable encryptor and key vault yes; the claim-check blob store and personal-data marking are extras | Encryption and Key Vault **1.0**; blob claim check and `[PersonalData]` marking **after 1.0** |
+| SG-15 | Encryption, Key Vault, claim-check store, personal-data marking | Encryption and the Key Vault provider are already planned | Partly: pluggable encryptor and key vault yes; the claim-check blob store and personal-data marking are extras | Encryption and Key Vault **1.0**; blob claim check and `[PersonalData]` marking **after 1.0**. Encryption built ([ADR M6](../adr/M6-message-encryption.md)); Key Vault provider built, not run against a real vault ([ADR M9](../adr/M9-azure-key-vault-key-provider.md), Proposed) |
 | SG-16 | Packaging and release fit | Not published; SHA-256 repository, SourceLink off | Yes | **1.0** gate. Already planned; see the risk below |
 
 ## What each change involves
