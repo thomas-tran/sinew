@@ -3,7 +3,7 @@ layout: home
 
 hero:
   image:
-    src: /sinew-icon.png
+    src: /sinew-mark.png
     alt: Sinew
   name: Sinew
   text: Dispatch and messaging for .NET 10 and .NET 11
