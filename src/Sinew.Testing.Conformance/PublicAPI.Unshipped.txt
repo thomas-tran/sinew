@@ -43,3 +43,6 @@ abstract Sinew.Testing.Conformance.TransportConformanceTests.CreateTransportAsyn
 virtual Sinew.Testing.Conformance.StoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
 virtual Sinew.Testing.Conformance.TransportConformanceTests.RetryDelay.get -> System.TimeSpan
 virtual Sinew.Testing.Conformance.TransportConformanceTests.WaitAsync(System.TimeSpan delay, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rows_of_transactions_that_commit_out_of_staging_order_are_claimed_in_commit_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_sequence_never_goes_backwards_between_claims_when_an_earlier_stager_commits_late() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rolled_back_stager_does_not_block_rows_staged_after_it() -> System.Threading.Tasks.Task!
