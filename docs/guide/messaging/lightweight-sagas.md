@@ -22,7 +22,7 @@ There is no scanning and no generator in this stage. A `SagaDefinition` lists th
 
 - `StartedBy` creates an instance when none exists. `Handles` runs on existing instances only.
 - Correlation is a function that returns a string. The runtime combines it with the tenant and the saga name, so two tenants with the same order ID never share an instance.
-- Register `SagaTimeout` with `ContractRegistryBuilder.AddSagaTimeouts(destination)` when any saga declares a timeout, and make the destination one the saga's consumer listens on.
+- Register `SagaTimeout` with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.
 - A saga name is part of the storage key. Do not rename it once instances exist.
 
 ## Handling one message

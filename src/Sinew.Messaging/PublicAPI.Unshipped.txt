@@ -968,6 +968,7 @@ Sinew.Messaging.OutgoingEnvelope.Subject.init -> void
 Sinew.Messaging.SagaRecord.RecentMessageIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Sinew.Messaging.SagaRecord.TimeoutId.get -> string?
 Sinew.Messaging.SinewMessagingBuilder.AddContract<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo, string! destination, System.Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.SinewMessagingBuilder.AddSagaTimeouts(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.StageOptions.BusinessKey.get -> Sinew.Messaging.BusinessKey?
 Sinew.Messaging.StageOptions.BusinessKey.init -> void
 Sinew.Messaging.StageOptions.CausationId.get -> string?

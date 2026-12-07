@@ -87,6 +87,19 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
+    /// Registers <see cref="SagaTimeout"/>, the message a saga schedules to itself when its timeout is due. Needed when any saga declares a
+    /// timeout. The destination must be one the saga's consumer reads, because the timeout is delivered to that consumer.
+    /// </summary>
+    /// <param name="destination">The logical transport destination the timeout messages are sent to.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">The timeout contract was already registered.</exception>
+    public SinewMessagingBuilder AddSagaTimeouts(string destination)
+    {
+        _contracts.AddSagaTimeouts(destination);
+        return this;
+    }
+
+    /// <summary>
     /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c>, and lets a
     /// service that only receives read encrypted messages of contracts it did not mark encrypted.
     /// </summary>
