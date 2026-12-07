@@ -1,0 +1,32 @@
+name: Service Bus emulator
+
+# The Azure Service Bus emulator tests are not part of the default build: the emulator and its SQL Server dependency take minutes to
+# start, the suite takes about four minutes, and it has not been run on a hosted runner often enough to call it reliable. They run
+# here, nightly and on demand, so a drift between the transport and the emulator shows up without blocking a pull request.
+# SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y records that the repository owner accepted the licence terms of the emulator and SQL Server
+# images (2026-12-07).
+
+on:
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: Transport tests against the emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA: "Y"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: dotnet build Sinew.slnx -c Release
+      # Only the emulator tests: the rest of the suite is already run by ci.yml.
+      - run: dotnet test --project tests/Sinew.Transport.AzureServiceBus.Tests -c Release --no-build -f net10.0 --filter-namespace "*Tests.Emulator"
+      - run: dotnet test --project tests/Sinew.Interop.Tests -c Release --no-build -f net10.0 --filter-class "*EmulatorFilterRoutingTests"
