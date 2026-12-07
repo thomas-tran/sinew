@@ -23,6 +23,9 @@ internal sealed class FlakyTransport(ITransport inner) : ITransport
 {
     public Func<Exception?>? BeforeSend { get; set; }
 
+    /// <summary>Runs after the inner transport accepted the batch and before the send returns: the moment a relay can still lose its lease.</summary>
+    public Func<ValueTask>? AfterSend { get; set; }
+
     public string Name => inner.Name;
 
     public TransportCapabilities Capabilities => inner.Capabilities;
@@ -37,8 +40,19 @@ internal sealed class FlakyTransport(ITransport inner) : ITransport
 
     private sealed class Sender(ISender inner, FlakyTransport owner) : ISender
     {
-        public ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct) =>
-            owner.BeforeSend?.Invoke() is { } failure ? throw failure : inner.SendBatchAsync(batch, ct);
+        public async ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
+        {
+            if (owner.BeforeSend?.Invoke() is { } failure)
+            {
+                throw failure;
+            }
+
+            await inner.SendBatchAsync(batch, ct);
+            if (owner.AfterSend is { } after)
+            {
+                await after();
+            }
+        }
     }
 }
 

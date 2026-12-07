@@ -1,0 +1,97 @@
+# Failure behaviour
+
+This page says what Sinew does when something fails, which delivery guarantee you keep, what an operator can see, and what you have to do. Every row names the automated test that shows it, so you can read the test instead of trusting the sentence. The last section lists what the tests do not cover.
+
+## The guarantee in one paragraph
+
+Delivery between services is **at least once**. The outbox commits with your business data, the relay sends until the broker accepts, and the broker redelivers until a consumer settles. A message can therefore arrive more than once, with the same message ID. The consumer's inbox turns that into **effectively once** for work done through the handler's own store transaction: the inbox record and the handler's writes commit together or not at all. Sinew never gives **at most once**: it does not drop a message to avoid a duplicate. Work a handler does outside that transaction (an HTTP call, a second database, an email) can run again; pass `IMessageContext.IdempotencyKey` downstream.
+
+## The matrix
+
+In the guarantee column, "at least once" means the message can arrive again, and "effectively once" means that repeat does not repeat the committed effect.
+
+| Failure | What the framework does | Guarantee | What the operator sees | What you must do |
+|---|---|---|---|---|
+| Process crashes between the handler commit and the settle | The broker redelivers. The inbox finds the record and completes the message as a duplicate without running the handler | At least once delivery, effectively once effect | `sinew.duplicates` (`sinew.layer=consumer`), `sinew.consumer.handled` outcome `duplicate` | Nothing. Keep handler writes in the handler's transaction |
+| Process crashes between the outbox commit and the send | The row is committed, so a later relay sends it. Nothing is lost | At least once | `sinew.relay.sent` resumes on restart; the relay health check is unhealthy until the first cycle | Nothing |
+| Process crashes after the send and before the mark | The row is claimed but not marked, so the relay sends it again after the claim lapses, with the same message ID. The inbox absorbs the second copy | At least once delivery, effectively once effect | `sinew.duplicates`, a second send of one ID | Nothing. Size the claim and lease times for how long you can wait after a crash |
+| Host restarts, graceful | The host stops taking messages, waits for in-flight handlers up to `ShutdownTimeout`, then the relay finishes its batch, makes a last cycle and releases its lease | At least once | Listener and relay stop logs; no lost leases | Set `ShutdownTimeout` above your longest handler, or accept cancellation and redelivery |
+| Host is killed, or `ShutdownTimeout` runs out | In-flight handlers are cancelled, their transactions roll back, the messages are redelivered to another host. A relay lease expires and another relay takes the shard | At least once | `sinew.consumer.handled` retries rise on the survivor; `sinew.relay.lease.lost` if the old relay returns | Nothing. Handlers must tolerate cancellation |
+| Duplicate delivery | The inbox compares the message ID and payload hash per consumer. A repeat while the first attempt runs waits for it; a repeat after commit completes as a duplicate. A failed first attempt lets the repeat run the handler itself | Effectively once for store effects | `sinew.duplicates`; the `OnSucceeded` hook runs again on a redelivery so a hook that failed once is not lost | Make hooks idempotent. Make non-store side effects idempotent |
+| Lease or lock lost during the handler | The handler's token is cancelled, its transaction rolls back and the broker redelivers. A late settle on a lost lock is counted and does not stop the receiver | At least once | `sinew.consumer.lease.lost`; settle logs | Keep handlers shorter than the lock, or raise the lock duration. A handler that ignores its token can still finish side effects |
+| Lease or lock lost during a hook | A failed renewal is logged (event 203 or 204) and the hook continues. The transport's own lease rules apply, so the message may come back and run the hook again | At least once | Warning log 203 (hook) or 204 (held for a batch or key) | Make hooks idempotent |
+| Relay loses its shard lease between send and mark | The fenced mark touches no rows; the new owner sends the row again. Both copies carry one ID | At least once | `sinew.relay.lease.lost` | Nothing |
+| Poison message | `OnFailed` runs, then the failure policy retries with backoff until `MaxDeliveryAttempts`, then rejects as `RetriesExhausted`. With `QuarantineRejected` the message is parked in its own transaction. The handler's work for each failed attempt is rolled back | Not delivered; kept for replay | `sinew.quarantine.added` by reason; log 200 per failed attempt, 201 on rejection | Fix the cause, then replay from quarantine. Without quarantine the message goes to the broker's dead-letter queue, if it has one |
+| Parking a poison message fails | The exception reaches the receiver, nothing is settled and the message is not rejected, so the broker redelivers it | At least once | The exception reaches the receiver; what it does next is the transport's | Restore the store |
+| Broker outage during send | The relay releases the batch, counts the attempt and backs the shard off with jitter. When the broker returns, the same IDs are sent | At least once | Log 100 (warning), `sinew.relay.shards.backing_off`, relay check degraded | Restore the broker. The outbox keeps the messages |
+| Broker outage during receive | The receiver is replaced after a delay. Messages stay on the broker | At least once | Log 320 (error), `sinew.receiver.restarts`, consumers check unhealthy while it waits | Restore the broker |
+| Broker outage during settle | The settle throws and is logged. The message stays locked, then returns when the lock expires with a higher delivery count. The receiver keeps running. If the handler had committed, the inbox makes the repeat a duplicate | At least once delivery, effectively once effect | Settle failure log from the transport; delivery count rises | Nothing |
+| Store outage during stage | The staging call throws to the caller. Nothing is staged and the business row rolls back with it | Nothing sent | The exception at the call site | Retry the request. Do not catch and continue: the event is not in the outbox |
+| Store outage while recording the inbox entry, or at commit | The attempt fails and the failure policy retries. The handler's work rolls back; the redelivery commits once. If every attempt fails the message is rejected as `RetriesExhausted` | At least once | Log 200 with the stage; `sinew.consumer.handled` retry | Restore the store. Check the dead-letter queue or quarantine after a long outage |
+| Store outage during relay claim | The cycle fails, is logged, and the loop backs off and continues | At least once | Log 101 (error), relay check unhealthy, store check unhealthy | Restore the store |
+| Store outage during relay mark-sent | The cycle fails. The row stays claimed, so it is sent again after the claim lapses and the inbox absorbs the repeat | At least once delivery, effectively once effect | Log 101, then `sinew.duplicates` | Nothing |
+| Store outage during retention or maintenance | The failing kind is counted and logged; other kinds and the next interval run | Not affected | `sinew.retention.failures`, logs 300 and 310 | Restore the store. Tables grow while retention cannot run |
+| Cancellation mid-batch | The batch handler's token is cancelled, nothing in the batch commits, and the cancellation reaches the transport so the broker redelivers. The next host handles the whole batch | At least once | Stop logs | Nothing |
+| Cancellation mid-ordered-key | The key's later messages do not run. The next host takes the key and handles it in order, with no repeated commit | At least once, order kept | Stop logs | Nothing |
+| Clock skew on scheduled messages | Due times are compared with the clock of whichever process asks. A relay clock ahead sends early by the skew; one behind sends late by the skew and loses nothing. A consumer clock ahead of `ExpiresIn` rejects the message as `Expired` | At least once | Nothing: skew is not detected | Run NTP on every host. Treat scheduled times as accurate to the skew between hosts |
+| Relay clock far ahead of the lease length | The relay can take a lease another relay still holds, so a row can be sent twice. The inbox still handles it once | At least once delivery, effectively once effect | `sinew.relay.lease.lost`, `sinew.duplicates` | Keep clock skew well under `LeaseTtl` |
+| A connection dies inside a staging transaction | The publish fails to the caller and both the business row and the event roll back together | Nothing sent | The exception at the call site | Retry the request |
+| An outbox row cannot be decoded | Characterised as a **limit**: the cycle throws on every run, and the rows behind it in the same shard are not sent. There is no outbox quarantine yet | Rows behind it are delayed without limit | Log 101 on every cycle, relay check unhealthy | Remove or repair the row in the outbox table by hand. This needs a product fix |
+
+## Tests behind each row
+
+The tests live in the repository and run in CI on `net10.0` and `net11.0`. Those marked "PostgreSQL" need Docker and are tagged `Integration`.
+
+| Failure | Tests |
+|---|---|
+| Crash after handler commit | `ConsumerFailureTests.Crash_between_the_handler_commit_and_settlement_redelivers_and_the_inbox_runs_the_handler_once`; PostgreSQL: `PostgreSqlFailureMatrixTests.Crash_between_the_handler_commit_and_settlement_is_a_duplicate_for_a_consumer_on_a_new_connection` |
+| Crash between outbox commit and send | `OutboxCrashTests.Crash_after_commit_and_before_any_send_loses_nothing_a_new_relay_sends_the_event`; PostgreSQL: `PostgreSqlOutboxPublishTests.Crash_between_commit_and_send_loses_nothing_a_restarted_process_sends_the_event` |
+| Crash after send, before mark | `OutboxCrashTests.Crash_after_send_and_before_mark_delivers_twice_with_one_message_id_and_the_consumer_handles_it_once`; PostgreSQL: `PostgreSqlOutboxPublishTests.Crash_after_send_and_before_mark_resends_with_one_message_id_and_the_inbox_handles_it_once` |
+| Restart of host and relay | `ShutdownAndTakeoverTests`: `Graceful_stop_waits_for_the_in_flight_handler_and_the_message_is_not_redelivered`, `Stop_that_cannot_wait_cancels_the_handler_and_another_host_handles_the_message_once`, `Host_killed_mid_processing_is_replaced_by_another_and_every_message_is_handled_once`, `Relay_host_killed_after_send_and_before_mark_is_replaced_when_its_lease_expires_and_the_inbox_removes_the_duplicate`, `Graceful_stop_lets_the_relay_finish_the_batch_it_is_sending_and_releases_its_lease`, `Second_relay_host_takes_over_the_lease_of_a_host_that_stopped_cleanly` |
+| Duplicate delivery | `ConsumerFailureTests.A_redelivery_that_overlaps_the_running_handler_waits_for_it_and_completes_as_a_duplicate`, `...overlaps_a_handler_which_then_fails_runs_the_handler_itself_and_commits_once`, `A_redelivery_while_the_succeeded_hook_runs_runs_the_hook_again_as_a_duplicate`; `MessageConsumerTests.OnMessage_for_a_duplicate_runs_the_handler_once_and_completes_both`; store conformance CK_S05 |
+| Lease loss during the handler | Service Bus `ReceiverTests.The_handler_token_is_cancelled_when_the_lock_cannot_be_renewed_because_it_is_lost` and `A_lost_lock_when_the_sink_settles_is_counted_and_does_not_stop_the_receiver`; Storage Queues `The_handlers_token_is_cancelled_when_the_lease_is_lost` |
+| Lease loss during hooks | `ConsumerLifecycleTests.A_renewal_that_fails_does_not_fail_the_hook_and_is_logged`, `A_redelivery_the_inbox_calls_a_duplicate_still_runs_OnSucceeded_so_a_hook_that_failed_once_is_not_lost` |
+| Relay lease loss | `OutboxRelayTests.RunOnce_when_the_lease_is_lost_between_send_and_mark_counts_it_and_the_new_owner_wins` |
+| Poison message | `QuarantineConsumerTests.A_message_whose_retries_are_exhausted_is_parked_after_the_failure_hook_and_the_handlers_work_is_rolled_back`, `When_parking_fails_the_exception_reaches_the_receiver_and_the_message_is_not_rejected`, `A_redelivered_rejection_is_parked_once`; `LifecycleHostTests.A_quarantining_subscription_parks_the_poison_message_and_an_operator_replays_it_after_the_fix` |
+| Broker outage, send | `OutboxRelayTests.RunOnce_when_the_transport_throws_releases_the_rows_and_backs_off_then_resends_the_same_id`; `HealthCheckTests.Relay_check_is_degraded_while_a_shard_backs_off_after_a_failed_send`; PostgreSQL: `PostgreSqlStoreTests.Relay_when_the_transport_throws_keeps_the_row_counts_attempts_and_sends_it_once_the_broker_recovers` |
+| Broker outage, receive | `ReceiverRestartTests.A_receiver_that_died_is_replaced_and_delivers_again`, `The_health_check_is_unhealthy_while_a_receiver_waits_for_its_replacement_and_healthy_after`; Service Bus `A_failed_receive_is_retried_with_backoff_and_messages_arrive_afterwards` |
+| Broker outage, settle | Service Bus `SettlementFailureTests.A_broker_outage_while_settling_leaves_the_message_locked_until_the_lock_runs_out_and_the_receiver_keeps_going` (complete, retry, reject); Storage Queues `SettlementFailureTests.A_service_outage_while_deleting_a_handled_message_redelivers_it_after_the_visibility_timeout_and_the_receiver_keeps_going`; transport conformance CK_T05 |
+| Store outage, stage | `HostFailureTests.Store_outage_while_staging_fails_the_publish_to_the_caller_and_stages_nothing`; PostgreSQL: `A_connection_that_dies_during_staging_fails_the_publish_and_rolls_back_the_business_row_and_the_event` |
+| Store outage, inbox record and commit | `ConsumerFailureTests`: `Store_outage_while_recording_the_inbox_entry_retries_the_message_and_the_redelivery_commits_it_once`, `Store_outage_at_commit_rolls_back_the_handlers_work_and_the_redelivery_commits_it_once`, `Store_outage_while_the_handler_stages_a_follow_up_retries_the_message_and_stages_nothing_from_the_failed_attempt`, `Store_outage_that_outlasts_every_attempt_rejects_the_message_as_retries_exhausted_and_commits_nothing` |
+| Store outage, relay claim | `HealthCheckTests.Relay_check_is_unhealthy_while_the_hosted_relay_cannot_reach_the_store`, `Store_check_is_unhealthy_and_names_the_failure_when_the_store_is_unreachable` |
+| Store outage, relay mark-sent | `HostFailureTests.Store_outage_while_the_relay_marks_rows_sent_is_logged_and_the_resend_is_absorbed_by_the_inbox` |
+| Store outage, retention | `RetentionTests.A_kind_that_fails_is_counted_and_does_not_stop_the_other_kinds`; `MaintenanceTests.Maintenance_survives_a_store_failure_and_purges_on_a_later_run` |
+| Cancellation mid-batch | `HostFailureTests.A_host_that_stops_in_the_middle_of_a_batch_commits_nothing_and_the_next_host_handles_the_whole_batch`; `BatchConsumerTests.Cancellation_while_the_handler_runs_reaches_the_caller_and_commits_nothing` |
+| Cancellation mid-ordered-key | `HostFailureTests.A_host_that_stops_in_the_middle_of_an_ordered_key_hands_the_key_on_without_reordering_or_repeating_a_commit`; `OrderedMessageSinkTests.Cancellation_while_a_retry_waits_throws_and_nothing_further_runs_for_the_key` |
+| Clock skew | `ClockSkewTests` (consumer ahead of or behind `ExpiresIn`); PostgreSQL: `A_relay_whose_clock_runs_ahead_sends_a_scheduled_message_early_by_the_skew`, `A_relay_whose_clock_runs_behind_sends_a_scheduled_message_late_by_the_skew_and_does_not_lose_it`, `A_relay_whose_clock_runs_ahead_by_more_than_the_lease_takes_a_live_lease_and_the_message_is_sent_twice_but_handled_once`; `PostgreSqlSchedulingTests.A_scheduled_message_survives_a_restart_and_is_sent_once_when_due` |
+| Unreadable outbox row | `RelayFailureTests.A_row_with_an_unreadable_envelope_fails_every_cycle_and_holds_back_the_rows_behind_it` |
+
+Store outages are injected with `FaultInjectingStore`, which fails one named operation (begin, stage, record inbox, commit, claim, mark sent, release, add quarantine) and forwards the rest.
+
+## What the logs, traces and metrics never hold
+
+Tests drive a message through every path above (a failed send, a resend, a delivery, a handler failure to quarantine, a tampered body, a wrong key, an unknown key, no handler) and search the captured logs, spans, metric tags and quarantine records for the payload, the business key value and the key material. Findings:
+
+- Logs, metric tags and quarantine text fields hold no payload plaintext and no key material (`NoSecretsInTelemetryTests`).
+- An encrypted body stays encrypted in a quarantine record. A message that arrived in plaintext (no handler, or a plaintext message for a contract that requires encryption) is stored as it arrived, because that is what the sender put on the wire.
+- The failure detail sent to the broker names the exception type and never its message.
+- A connection string passed where a namespace is expected is refused without echoing its key (Service Bus `ConnectionStringSecretTests`). A wrong PostgreSQL password does not appear in the exception that Npgsql throws (`PostgreSqlConnectionSecretTests`).
+- Span attributes do include `[BusinessKey]` values, as documented. Metric tags never include a message ID, ordering key or business key.
+- A handler's own exception message is logged and traced as the handler wrote it. If your handler puts a secret in an exception message, it will be in the log. Sinew does not rewrite exception text.
+
+## What is not covered
+
+- **No real broker or database outage.** The in-memory transport, a fake Service Bus broker, Azurite and a PostgreSQL container are used. A real outage on Azure Service Bus, a real storage account or a database that fails over has not been tested. PostgreSQL failure is simulated by terminating one connection, not by stopping the server.
+- **Storage Queues receive outage.** Settle failure is tested; a failed receive is not.
+- **Soak and chaos.** Each test injects one fault once. Release gate 6 (24 hours with injected faults) is separate and not part of this page.
+- **Skew is not detected or guarded.** No check compares host clocks. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox).
+- **Outbox rows have no quarantine.** An unreadable row stops its shard until someone removes it.
+- **Handler exception text is not redacted.** See above.
+- **Side effects outside the handler's transaction.** Sinew cannot make an HTTP call or a second database effectively once. It tells the handler the idempotency key.
+- **Health check exceptions.** A failing health check attaches the exception it caught. Whether the health endpoint you expose shows that exception depends on your response writer; the tests do not check it.
+- **Other stores and transports.** The failure tests that need a real database run against PostgreSQL. Other stores are covered only by the shared store conformance suite, not by the per-failure tests above.
+
+## Related
+
+- [Outbox and relay](/guide/messaging/outbox-and-relay), [consumer lifecycle](/guide/messaging/consumer-lifecycle), [quarantine](/guide/durability/quarantine)
+- [Observability](/guide/observability), [metrics reference](/reference/metrics)

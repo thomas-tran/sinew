@@ -120,6 +120,10 @@ internal sealed class Measurements : IDisposable
         return matches.Length == 0 ? null : matches[^1].Value;
     }
 
+    /// <summary>Every tag of every counter and histogram measurement as <c>key=value</c> text, for tests that assert what must never become a tag.</summary>
+    public IReadOnlyList<string> AllTags() =>
+        [.. _all.SelectMany(m => m.Tags).Concat(_histograms.SelectMany(m => m.Tags)).Select(t => t.Key + "=" + t.Value).Distinct()];
+
     public long Sum(string name) => _all.Where(m => m.Name == name).Sum(m => m.Value);
 
     public long Sum(string name, string tag, object value) =>

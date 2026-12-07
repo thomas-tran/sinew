@@ -672,3 +672,23 @@ The AppHost was started and every scenario was driven over HTTP: confirmed order
 | Public API review aid | `docs/engineering/public-api-review.md` | No. Nothing moved to `Shipped` |
 
 **Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, the pinned action SHAs were re-fetched from the GitHub API on 2026-12-07 and all 11 distinct pins matched their tag comment (floating tags such as v4 can move, so this is a point-in-time check).
+
+## Failure behaviour matrix (release gates 2 and 3)
+
+User page: [failure behaviour](../guide/operations/failure-behaviour.md). It holds the matrix (failure, what the framework does, delivery guarantee, what the operator sees, what you must do), the test behind each row, and what is not covered.
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Fault injection | `FaultInjectingStore` fails one named store operation a set number of times and forwards the rest. `LogCapture` and `ActivityCapture` collect logs and spans for assertions |
+| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite). Rows already covered by an earlier test reference it by name and add nothing |
+| Gate 3 | `NoSecretsInTelemetryTests` (6), Service Bus `ConnectionStringSecretTests`, `PostgreSqlConnectionSecretTests` |
+
+### Not built
+
+- No real broker or database outage; one terminated connection stands in for a database failure.
+- No Storage Queues receive-outage test.
+- No clock-skew guard: nothing detects hosts whose clocks disagree.
+- No quarantine for outbox rows. An unreadable row fails every relay cycle and holds back its shard (characterised by `RelayFailureTests`).
+- Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.
