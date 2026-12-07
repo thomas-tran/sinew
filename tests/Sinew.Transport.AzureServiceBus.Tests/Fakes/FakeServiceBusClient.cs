@@ -61,6 +61,11 @@ internal sealed class FakeServiceBusClient(FakeBroker broker) : ServiceBusClient
     {
         var entity = Broker.Find(path)
             ?? throw new ServiceBusException($"The entity '{path}' was not found.", ServiceBusFailureReason.MessagingEntityNotFound);
+        if (!entity.RequiresSession)
+        {
+            throw new InvalidOperationException("A sessionful message receiver cannot be created on an entity that does not require sessions.");
+        }
+
         var holder = new object();
         // The real service waits for a session to become available and then reports a timeout; a short wait keeps tests quick.
         for (var waited = 0; waited < 20; waited++)
@@ -99,6 +104,12 @@ internal sealed class FakeSender(FakeBroker broker, string destination) : Servic
 
     public override ValueTask<ServiceBusMessageBatch> CreateMessageBatchAsync(CancellationToken cancellationToken = default)
     {
+        // The real client opens the sender's link to learn the batch size limit, so a missing entity fails here, before any message is added.
+        if (!broker.DestinationExists(destination))
+        {
+            throw new ServiceBusException($"The entity '{destination}' was not found.", ServiceBusFailureReason.MessagingEntityNotFound);
+        }
+
         var store = new List<ServiceBusMessage>();
         var size = 0;
         var batch = ServiceBusModelFactory.ServiceBusMessageBatch(
@@ -168,6 +179,11 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
         {
             cancellationToken.ThrowIfCancellationRequested();
             var current = Entity;
+            if (sessionId is null && current.RequiresSession)
+            {
+                throw new InvalidOperationException("It is not possible for an entity that requires sessions to create a non-sessionful message receiver.");
+            }
+
             if (current.TakeReceiveFailure() is { } failure)
             {
                 throw failure;

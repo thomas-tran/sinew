@@ -65,6 +65,9 @@ internal sealed class FakeBroker(TimeProvider time)
 
     public bool QueueExists(string name) => Find(name) is not null;
 
+    /// <summary>True for a queue or a topic: what a sender can be opened on.</summary>
+    public bool DestinationExists(string name) => QueueExists(name) || TopicExists(name);
+
     public bool TopicExists(string name)
     {
         lock (_gate)
@@ -263,6 +266,7 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
                 {
                     m.State = FakeState.DeadLettered;
                     m.DeadLetterReason = "MaxDeliveryCountExceeded";
+                    m.DeadLetterDescription = $"Message could not be consumed after {MaxDeliveryCount} delivery attempts.";
                     continue;
                 }
 
