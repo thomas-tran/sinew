@@ -88,7 +88,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Cancellation of scheduled message | **Built** at store level (`CancelStagedAsync`) | ? | - | - | - | - | |
 | Message expiry / TTL | **Partly built**: `OutgoingEnvelope.ExpiresAt`; **Designed** `ExpiresIn` option | Y (`DeliverBy`/`DeliverWithin`) | - | - | - | - | |
 | Envelope with CloudEvents attributes | **Built**: `EnvelopeHeader`, `EnvelopeFormat`, `CloudEventsHeaders` | own Envelope | - | - | - | - | |
-| Contract registry, wire names, versions | **Built**: `ContractRegistry`, `ContractKey`, `IContractCodec<T>`, `JsonContractCodec<T>` | - | - | - | - | - | |
+| Contract registry, wire names, versions | **Built**: `ContractRegistry`, `ContractKey`, `IContractCodec<T>` (the default JSON codec is internal) | - | - | - | - | - | |
 | Other codecs (Protobuf, MessagePack, Avro) | **Designed** (`design/envelope-and-codecs.md`) | ? | - | - | - | - | CAP "various formats" |
 | Trace context propagation in headers | **Built** as header allowlist (`CloudEventsHeaders.cs`: traceparent, tracestate, baggage) | Y | - | - | - | - | CAP, Br Y |
 | Request/reply over messaging | **Designed** and discouraged (`guide/messaging/request-reply.md`) | Y | - | - | - | - | Br Y, MT Y |
@@ -121,7 +121,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 |---|---|---|---|
 | Saga with start / handle / not-found | **Built**: `Saga<TState>`, `SagaDefinition.StartedBy/Handles/NotFound`, `SagaHost` (`Sinew.Messaging/Sagas`) | Y | MT, NSB, Re Y |
 | Optimistic concurrency, conflict retries | **Built**: `SagaState.Version`, `SagaConflictException`, `SagaOptions.ConflictRetries` | Y (`IRevisioned`) | |
-| Saga timeouts | **Built**: `SagaTimeout`, `OnTimeout`, generation check for stale timeouts | Y (`TimeoutMessage`) | NSB Y |
+| Saga timeouts | **Built**: the saga timeout message (internal type, wire name `sinew.saga-timeout`), `OnTimeout`, generation check for stale timeouts | Y (`TimeoutMessage`) | NSB Y |
 | Completed-saga retention / purge | **Built**: `Retention`, `PurgeSagasAsync` | Y (`MarkCompleted` deletes) | |
 | Saga state storage | **Built**: PostgreSQL + in-memory | Marten, EF, SQL Server, PostgreSQL, MySQL, SQLite, Oracle | MT: 9 repositories |
 | Attribute-based saga registration | **Designed** (`guide/sagas.md`); current is explicit registration | convention | |

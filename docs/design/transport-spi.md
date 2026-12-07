@@ -8,7 +8,7 @@ A settlement decision carries an optional description and properties (`IReceived
 
 ## Responsibilities
 
-- Define the contracts an adapter implements: `ITransport`, `ISender`, `IReceiver`, and the callbacks it drives: `IMessageSink`, `IReceivedMessage`.
+- Define the contracts an adapter implements: `ITransport`, `ITransportSender`, `IReceiver`, and the callbacks it drives: `IMessageSink`, `IReceivedMessage`.
 - Define `TransportCapabilities` precisely, so the host can decide at startup whether a route is served natively, served with a framework fallback, or refused.
 - Map logical routes and subscriptions to physical topology, for provisioning in development and export for production.
 - Specify the conformance kit every adapter must pass.
@@ -30,12 +30,12 @@ public interface ITransport : IAsyncDisposable
 {
     string Name { get; }                                   // configured name, e.g. "events"
     TransportCapabilities Capabilities { get; }            // may differ per mode (Kafka consumer vs share group)
-    ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct);
+    ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct);
     ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct);
     ValueTask ProvisionAsync(TopologyPlan plan, CancellationToken ct);   // development only
 }
 
-public interface ISender
+public interface ITransportSender
 {
     // Returns when every envelope is accepted by the broker.
     // Throws SendBatchException(FailedIndexes) when some were not accepted and the adapter knows which.
@@ -74,7 +74,7 @@ Supporting types (added by this design; listed for API review):
 public enum SettlementModel { PerMessage, Offset, AtMostOnce }
 public enum OrderingModel { None, PartitionKey, MessageGroup, SingleActiveConsumer }
 
-public sealed record RouteDescriptor(
+public sealed record SenderDescriptor(
     string Route, string Destination, string? TopicTemplate, bool Ordered, int Shards,
     IReadOnlyDictionary<string, string> Settings);
 
@@ -213,7 +213,7 @@ Values are what each adapter reports. Numbers follow the architecture document a
 ### Writing a new adapter
 
 1. Map the broker's model to `SettlementModel` and `OrderingModel`. If it has no acknowledgement, only best-effort routes are possible.
-2. Implement `ISender` with the broker's batch API. Report per-envelope failures through `SendBatchException` and guarantee the prefix property for ordered routes.
+2. Implement `ITransportSender` with the broker's batch API. Report per-envelope failures through `SendBatchException` and guarantee the prefix property for ordered routes.
 3. Implement `IReceiver` with bounded prefetch, ordered `OnMessageAsync` starts, back-pressure and `StopAsync` drain.
 4. Implement `IReceivedMessage` over the broker's settlement calls. If there is no native DLQ, `RejectAsync` acknowledges (the host has already written quarantine).
 5. Map CloudEvents attributes and `traceparent` to native headers; add an interop test with a non-.NET client.

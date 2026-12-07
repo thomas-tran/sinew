@@ -210,11 +210,11 @@ public interface ITransport : IAsyncDisposable
 {
     string Name { get; }
     TransportCapabilities Capabilities { get; }
-    ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct);
+    ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct);
     ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct);
     ValueTask ProvisionAsync(TopologyPlan plan, CancellationToken ct);   // development only
 }
-public interface ISender { ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct); }
+public interface ITransportSender { ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct); }
 public interface IReceiver : IAsyncDisposable { ValueTask StartAsync(CancellationToken ct); ValueTask StopAsync(DrainOptions drain, CancellationToken ct); }
 public interface IMessageSink { ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct); }
 public interface IReceivedMessage { ValueTask CompleteAsync(CancellationToken ct); ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct); ValueTask RejectAsync(string reason, CancellationToken ct); ValueTask RenewLeaseAsync(CancellationToken ct);

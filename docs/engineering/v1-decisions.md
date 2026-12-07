@@ -458,12 +458,12 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 
 | # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release | Status |
 |---|---|---|---|---|---|---|
-| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: pending |
-| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: pending |
+| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: Done (A2, A3, A4, A6, A7) |
+| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: Done (record members only; see 1.3) |
 | 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No | Accepted 2026-12-07. Wording (ADR paragraph for the init-only rule): pending |
 | 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No | Accepted 2026-12-07. Wording (page naming the SPI types): pending |
 | 1.5 | Third-party types (C) | Accept, add the major-version rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (rule added to SUPPORT.md) |
-| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes | Accepted 2026-12-07. Wording: Done (D1 corrected in the review). Rename code: pending. D3 and D4 doc lines: pending |
+| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes | Accepted 2026-12-07. Wording: Done (D1 corrected in the review). Rename code: Done. D3 and D4 doc lines: pending |
 | 2 | Quarantine auth and tenancy | Operator-only, add `Tenant` filter | S to M | Yes (decision) | No | Accepted 2026-12-07. Wording: Done (guide marks unbuilt parts, F1 row). `Tenant` filter code: pending |
 | 3 | Unreadable outbox row | Fail loudly plus per-shard isolation; quarantine later | S to M | No | Yes (docs are wrong) | Accepted 2026-12-07. Wording: Done (failure matrix). Per-shard isolation code and runbook: pending |
 | 4 | Clock skew | Document, add a skew probe | S, then M | No | No | Accepted 2026-12-07. Wording: Done (tolerance documented). Probe deferred to 1.1 |

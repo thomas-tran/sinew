@@ -7,7 +7,7 @@ A transport moves envelopes between your service and a broker. The framework own
 | Type | Role |
 |---|---|
 | `ITransport` | Creates senders and receivers and reports `TransportCapabilities`. |
-| `ISender` | `SendBatchAsync` returns when the broker accepted every envelope. It throws `SendBatchException` when it knows which envelopes failed; any other exception means the outcome of the whole batch is unknown. |
+| `ITransportSender` | `SendBatchAsync` returns when the broker accepted every envelope. It throws `SendBatchException` when it knows which envelopes failed; any other exception means the outcome of the whole batch is unknown. |
 | `IReceiver` | `StartAsync`, then messages arrive at the `IMessageSink`. `StopAsync` waits for in-flight messages, then returns the rest to the broker. |
 | `IMessageSink` | Gets an `IncomingEnvelope` and returns a `SettlementDecision`: complete, retry later (with a delay), reject (with a reason) or deferred. An exception means "not settled": the broker redelivers. |
 
