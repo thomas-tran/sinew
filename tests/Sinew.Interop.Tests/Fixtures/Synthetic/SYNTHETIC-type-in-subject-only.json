@@ -1,0 +1,22 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message with no type property: the broker subject names the operation.",
+  "message": {
+    "messageId": "FUL-2026-79",
+    "subject": "Fulfilment.ShipmentDispatched",
+    "contentType": "application/json",
+    "properties": {
+      "Timestamp": "2026-12-05T11:30:00.000Z",
+      "Producer": "fulfilment-erp"
+    },
+    "body": "{\"orderNumber\":\"SO-1\",\"carrier\":\"UPS\"}"
+  },
+  "expect": {
+    "outcome": "accepted",
+    "contract": "Fulfilment.ShipmentDispatched",
+    "version": 0,
+    "messageId": "FUL-2026-79",
+    "source": "fulfilment-erp"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message for a contract with no content: the sender writes the empty object, which reads as no payload.",
+  "profile": { "emptyBodyAsObject": true },
+  "message": {
+    "messageId": "PING-1",
+    "contentType": "application/json",
+    "properties": {
+      "MessageType": "Fulfilment.Ping"
+    },
+    "body": "{}"
+  },
+  "expect": {
+    "outcome": "accepted",
+    "contract": "Fulfilment.Ping",
+    "payloadEmpty": true
+  }
+}
