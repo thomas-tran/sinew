@@ -31,7 +31,7 @@ Every MediatR feature in version 15, with what compiles under the compatibility 
 |---|---|---|---|
 | `IRequest<TResponse>` | Compiles | `ICommand<TResult>` or `IQuery<TResult>` | Pick by intent: state change or read |
 | `IRequest` (void) | Compiles | `ICommand` | |
-| `IRequest<Unit>`, `Unit.Value` | Compiles | `ICommand`; handler returns `ValueTask` | No `Unit` type in native code |
+| `IRequest<Unit>`, `Unit.Value` | Compiles | `ICommand`; handler returns `ValueTask` | `MediatR.Unit` (compat package) and `Sinew.Unit` (the result type of a native command) are different types. Do not mix them in one signature |
 | `IRequestHandler<TRequest, TResponse>` | Compiles | `ICommandHandler<TCommand, TResult>` / `IQueryHandler<TQuery, TResult>` | Method is `HandleAsync` returning `ValueTask<T>` |
 | `IRequestHandler<TRequest>` | Compiles | `ICommandHandler<TCommand>` | |
 | `INotification` | Compiles | `IEvent`; `IIntegrationEvent` if other services must receive it | |
@@ -119,7 +119,7 @@ If you are on 13.x or later without a licence and the migration will take a whil
 <PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0" />
 ```
 
-`Sinew.Compat.MediatR` depends on `Sinew`, which contains the source generator. Every project that contains handlers must reference it (directly or through a project reference that flows the package), so that the generator runs there. Contract-only projects that used `MediatR.Contracts` reference `Sinew.Abstractions` instead.
+**Remove the `MediatR` package reference** (and `MediatR.Contracts`) when you add `Sinew.Compat.MediatR`: the compat package declares the `MediatR` namespace itself, so both together do not compile or load. `Sinew.Compat.MediatR` depends on `Sinew`, which contains the source generator. Every project that contains handlers must reference it (directly or through a project reference that flows the package), so that the generator runs there. Contract-only projects that used `MediatR.Contracts` reference `Sinew.Abstractions` instead.
 
 ::: warning One or the other per process
 The compatibility package defines the MediatR-shaped types in the `MediatR` namespace, so it cannot be referenced alongside the real MediatR package in the same project or process. Services migrate one at a time; during the migration some services run MediatR 12.5.0 and others run Sinew, which is fine because they do not share in-process types.

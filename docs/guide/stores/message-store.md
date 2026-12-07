@@ -21,6 +21,19 @@ A store takes every time decision (due rows, claim expiry, lease expiry, purge) 
 
 Saga records are keyed by tenant, saga type and correlation ID, and keep completed instances as tombstones. The design's `ISagaStore` is folded into `IStoreTransaction` here, so saga writes join the same transaction as the outbox and inbox without an ambient unit of work. See the assumptions page for the decision.
 
+## The SPI and how it may change
+
+The types a store, a transport or a wire profile author implements or receives are the service provider interface (SPI). They live in `Sinew.Messaging`; there is no separate abstractions package. They are public and frozen like the rest of the API at 1.0, with one rule for growth ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)): **the SPI grows only by new optional interfaces and new `init` members. An existing interface never gains a member or changes a signature.**
+
+| Area | Types |
+|---|---|
+| Store | `IMessageStore`, `IStoreTransaction`, `ILeaseStore`, and the records they exchange: `OutboxMessage`, `ClaimedOutboxMessage`, `OutboxClaim`, `InboxEntry`, `InboxOutcome`, `SagaKey`, `SagaRecord`, `SagaStatus`, `SagaConflictException`, `Lease` |
+| Optional store capabilities (tested with `is`) | `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore`, `IOutboxBacklogStore` and their records (`ReceiptKey`, `ReceiptClaim`, `RecurringRecord`, `QuarantineEntry`, `QuarantineRecord`, `QuarantineQuery`, `OutboxBacklog`) |
+| Transport | `ITransport`, the sender and receiver interfaces, `IMessageSink`, `IReceivedMessage`, the envelope and settlement records, `TransportCapabilities`, and the optional `IFaultReportingReceiver` and `IBacklogReportingReceiver` |
+| Wire and keys | `IWireProfile`, `IContractCodec<T>`, `IMessageKeyProvider` |
+
+What the rule means for an implementer: a library release can add a capability by adding an interface that your store or transport may also implement. The library tests for it and behaves as before when it is missing, so an implementation compiled against 1.0 keeps working. Adding a property to a record gives it a default that means "as before". See [retention](/guide/messaging/retention) for an example of an optional store interface.
+
 ## In-memory store
 
 `InMemoryMessageStore` implements the contract in process, for tests and local development. Nothing survives the process. Its transactions buffer writes and apply them at commit, a second transaction that records the same inbox key waits for the first, and saga versions are checked both when the write is made and at commit. It is thread-safe.

@@ -349,7 +349,7 @@ I could not do any of these: they need your GitHub and nuget.org accounts. The s
 
 Facts about the repository that shape this:
 
-- `.github/workflows/release.yml` runs on any pushed tag matching `v*`. It does not check which branch the tagged commit is on.
+- `.github/workflows/release.yml` runs on any pushed tag matching `v*`. Since `wt/behaviour` its `test` job fails unless the tagged commit is an ancestor of `origin/$RELEASE_BRANCH` (set to `develop` in the workflow's `env`; change it when the release branch is decided, item 8). Before that change it did not check.
 - Its `publish` job uses `environment: nuget` and reads `secrets.NUGET_API_KEY`. It runs `dotnet nuget push ... --skip-duplicate`.
 - The `publish` job comment says the environment has required reviewers. If the environment does not exist when the workflow first runs, GitHub creates it **with no protection and no secrets** (documented). Create it first.
 - The repository owner and name used in the docs are `thomas-tran/sinew`. I do not know whether the repository is public or which plan it is on; rulesets and some environment rules depend on that.
@@ -460,20 +460,20 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 |---|---|---|---|---|---|---|
 | 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: pending |
 | 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: pending |
-| 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No | Accepted 2026-12-07. Wording (ADR paragraph for the init-only rule): pending |
-| 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No | Accepted 2026-12-07. Wording (page naming the SPI types): pending |
+| 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No | Accepted 2026-12-07. Wording: Done (ADR [P1](../adr/P1-public-api-shape-rules-for-1-0.md), decision 1, branch `wt/behaviour`) |
+| 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (SPI section on the store contract page and ADR P1, decision 2, branch `wt/behaviour`) |
 | 1.5 | Third-party types (C) | Accept, add the major-version rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (rule added to SUPPORT.md) |
-| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes | Accepted 2026-12-07. Wording: Done (D1 corrected in the review). Rename code: pending. D3 and D4 doc lines: pending |
-| 2 | Quarantine auth and tenancy | Operator-only, add `Tenant` filter | S to M | Yes (decision) | No | Accepted 2026-12-07. Wording: Done (guide marks unbuilt parts, F1 row). `Tenant` filter code: pending |
-| 3 | Unreadable outbox row | Fail loudly plus per-shard isolation; quarantine later | S to M | No | Yes (docs are wrong) | Accepted 2026-12-07. Wording: Done (failure matrix). Per-shard isolation code and runbook: pending |
+| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes | Accepted 2026-12-07. Wording: Done (D1 corrected in the review). Rename code: pending (stream A). D3 and D4 doc lines: Done (`from-mediatr.md`, `packages.md`, branch `wt/behaviour`) |
+| 2 | Quarantine auth and tenancy | Operator-only, add `Tenant` filter | S to M | Yes (decision) | No | Accepted 2026-12-07. Wording: Done (guide marks unbuilt parts, F1 row). `Tenant` filter code: Done (`QuarantineQuery.Tenant` in the in-memory, PostgreSQL and EF Core stores, conformance case `Quarantine_list_filters_by_tenant`, branch `wt/behaviour`) |
+| 3 | Unreadable outbox row | Fail loudly plus per-shard isolation; quarantine later | S to M | No | Yes (docs are wrong) | Accepted 2026-12-07. Wording: Done (failure matrix). Per-shard isolation code and runbook: Done (relay isolates the shard, log 102, `sinew.relay.shard.failures`, `sinew.relay.shards.failing`, [runbook](../guide/operations/outbox-runbook.md), branch `wt/behaviour`) |
 | 4 | Clock skew | Document, add a skew probe | S, then M | No | No | Accepted 2026-12-07. Wording: Done (tolerance documented). Probe deferred to 1.1 |
 | 5 | Replay after inbox window | Keep the inbox; fix in the transaction later | S | No | No | Accepted 2026-12-07. Wording: Done (replay paragraph in the quarantine guide) |
-| 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No | Accepted 2026-12-07. Wording: Done (Accepted status everywhere, M9 AOT text). `VerifyOnStartup` code and guide text: pending |
+| 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No | Accepted 2026-12-07. Wording: Done (Accepted status everywhere, M9 AOT text). `VerifyOnStartup` code and guide text: Done (default `true`, ADR M9 section 8 and owner answers, key-vault guide, branch `wt/behaviour`) |
 | 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done except `engineering-standards.md` (owner's file) |
 | 8 | SUPPORT.md | Keep 12 months, reword | S | No | Yes (gate 10) | Accepted 2026-12-07. Done |
-| 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F3 limit and the F9 build notice: pending (code) |
-| 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: pending (code) |
-| 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action |
+| 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F9 build notice: Done (stderr line before a project build, help text, branch `wt/behaviour`). F3 limit: pending (code, not in `wt/behaviour`) |
+| 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: Done (`IsAotCompatible` false, no `aot` tag, `AotClaimTests` lists it as not claiming, branch `wt/behaviour`) |
+| 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action. Tag-on-branch check in `release.yml`: Done (`RELEASE_BRANCH`, `develop` until the owner names the release branch, branch `wt/behaviour`) |
 
 ## Where this page contradicts other pages
 
