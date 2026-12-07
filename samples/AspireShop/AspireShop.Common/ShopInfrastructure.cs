@@ -62,7 +62,7 @@ public static partial class ShopInfrastructure
             configure(messaging);
 
             messaging.UseHost();
-            messaging.UseRetention(retention => ConfigureRetention(retention, builder.Configuration.GetSection("Shop:Retention")));
+            messaging.UseRetention(retention => ConfigureRetention(retention, builder.Configuration));
         });
 
         builder.Services.AddHealthChecks()
@@ -92,13 +92,18 @@ public static partial class ShopInfrastructure
     }
     // #endregion message-keys
 
+    /// <summary>How long the inbox recognises a duplicate: <c>Shop:Retention:Inbox</c>, 14 days by default. The saga tombstone uses it too.</summary>
+    public static TimeSpan InboxWindow(IConfiguration configuration) =>
+        configuration.GetValue("Shop:Retention:Inbox", TimeSpan.FromDays(14));
+
     // #region retention-settings
-    private static void ConfigureRetention(RetentionOptions retention, IConfigurationSection section)
+    private static void ConfigureRetention(RetentionOptions retention, IConfiguration configuration)
     {
+        var section = configuration.GetSection("Shop:Retention");
         // Ages are measured on the store's clock. The inbox window must outlast the longest redelivery the queue can make; Storage
         // Queues messages here never expire, so the window is a trade-off between table size and how late a duplicate may arrive.
         retention.SentOutbox = section.GetValue("SentOutbox", TimeSpan.FromDays(7));
-        retention.Inbox = section.GetValue("Inbox", TimeSpan.FromDays(14));
+        retention.Inbox = InboxWindow(configuration);
         retention.ResolvedQuarantine = section.GetValue("ResolvedQuarantine", TimeSpan.FromDays(90));
         retention.Interval = section.GetValue("Interval", TimeSpan.FromMinutes(5));
     }

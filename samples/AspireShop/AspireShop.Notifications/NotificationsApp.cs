@@ -33,9 +33,7 @@ public static class NotificationsApp
             .AddPolicy(ReadPolicy, policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "notifications.read"));
 
         // The timeout is minutes in a real shop and seconds in the end-to-end test, so it is configuration, not a constant.
-        var settings = new OrderSagaSettings(
-            builder.Configuration.GetValue("Shop:Saga:OrderTimeout", TimeSpan.FromMinutes(15)),
-            builder.Configuration.GetValue("Shop:Notifications:FeedbackDelay", TimeSpan.FromDays(3)));
+        var settings = OrderSagaSettings.From(builder.Configuration);
         builder.Services.AddSingleton(settings);
         builder.Services.AddSinew();
 
