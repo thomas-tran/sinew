@@ -3,7 +3,7 @@
 A service that calls yours with a Microsoft Entra app-only token (client credentials, no signed-in user) should arrive as a service caller named by its application ID. This page describes the option that does that for `Sinew.AspNetCore` routes, and its report-only mode for rolling an allowlist out without breaking callers.
 
 ::: info Status
-Built and tested with simulated claims (a test authentication handler that sets claims from a header) on `net10.0` and `net11.0`. It was not run against a real Entra tenant, and no real token was parsed. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Proposed.
+Built and tested with simulated claims (a test authentication handler that sets claims from a header) on `net10.0` and `net11.0`. It was not run against a real Entra tenant, and no real token was parsed. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Accepted.
 :::
 
 ## Why the default mapping is not enough

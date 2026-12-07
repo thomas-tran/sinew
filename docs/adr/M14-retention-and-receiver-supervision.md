@@ -1,6 +1,6 @@
 # M14: Retention, observability gauges and receiver supervision
 
-**Status:** Proposed. Not accepted by the product owner · **Roadmap:** 0.2 (retention), 0.3 (audit of replay), 0.7 (observability remainder) · **Scope:** `Sinew.Messaging` (store SPI, hosting, telemetry), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Testing.Conformance`, the guide pages [Retention](/guide/messaging/retention), [Consumer host](/guide/messaging/consumer-host) and [Messaging telemetry](/guide/messaging/telemetry)
+**Status:** Accepted by the product owner on 2026-12-07; implemented. Retention is off unless configured · **Roadmap:** 0.2 (retention), 0.3 (audit of replay), 0.7 (observability remainder) · **Scope:** `Sinew.Messaging` (store SPI, hosting, telemetry), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Testing.Conformance`, the guide pages [Retention](/guide/messaging/retention), [Consumer host](/guide/messaging/consumer-host) and [Messaging telemetry](/guide/messaging/telemetry)
 
 ## Context
 
@@ -110,3 +110,16 @@ Ordering of messages across a restart is the broker's: the dead receiver's unset
 4. Is sampling the backlog from every relay instance acceptable, or should one instance be elected?
 5. The producer name that a wire profile writes is not shown on the producing span. Is an additive member on `IWireProfile` wanted?
 6. Not verified: any real broker, a SQL Server edition other than LocalDB, a delete run against a table of millions of rows, the fault path of the Storage Queues receiver, Native AOT of the new code.
+
+## Risks accepted and how each is mitigated
+
+Accepted on 2026-12-07. 
+| Risk | Mitigation and why it is enough | Residual |
+|---|---|---|
+| Retention deletes data permanently | Nothing is deleted unless configured, except expired receipts that a claim already ignores. The inbox window has a one-hour minimum checked at host start, and the conformance kit tests that nothing inside the window is deleted, including the boundary and an open transaction. Deletes are bounded per cycle and skip locked rows, so several instances cannot collide | A window shorter than the broker's redelivery horizon lets a duplicate run. The guide says to size it above the longest redelivery delay |
+| Replay after retention can rerun a message whose inbox record was deleted | The guide says to replay inside the window. Replay goes through the inbox on purpose, so the dedupe check still protects a replay inside the window | A replay outside the window may run the handler again. Whether replay should skip the inbox check is review item 2 and needs a product decision |
+| The replay actor is recorded, not authenticated | The service requires a non-blank actor and logs it. The application owns the caller's identity, so authenticating belongs to the layer that has the user; doing it in the store layer would couple it to one identity system | Treat the actor as an audit note, not proof |
+| A row sent before `sent_at` existed is deleted slightly early | It is counted from `due_at`, which is earlier than the true send time by the relay delay. Only rows older than the configured age are affected, and an upgrade test covers it | At most the relay delay of early deletion for rows from before the upgrade |
+| SQL Server key-range locks make a retention delete wait next to an in-flight inbox record | It waits and proceeds and never deletes the key in doubt, so correctness holds and only latency changes. The guide states it | Tested on LocalDB only |
+| A store or transport that cannot report backlog gives no gauge value | The absence is the honest value: reporting zero would hide a failure. The docs say to use the maximum across instances | Dashboards must treat a missing value as unknown |
+| A receiver that faults is restarted for ever | Backoff doubles up to a maximum and resets after a healthy period, the health check shows the state, and a failed first start still fails the host so a bad configuration is not hidden | No give-up count exists. Alert on `sinew.receiver.restarts` |

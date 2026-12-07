@@ -305,7 +305,7 @@ Full reasoning, options and the not-verified list: [ADR M9](../adr/M9-azure-key-
 - **The README badge now says "Native AOT: dispatch and messaging"** instead of "ready", because the EF Core store, the testing kit and the MediatR compatibility package do not claim it.
 ## Implementation, roadmap 1.9 direct publish, telemetry and Entra app-only callers (decisions taken while building; review against the design)
 
-Full reasoning and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), Proposed.
+Full reasoning and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), Accepted.
 
 - **Direct publish is its own interface plus a per-route switch**, not a flag on `PublishAsync`, because `PublishAsync(evt, ct)` has no options parameter. The brief says "per-route or per-call"; both exist.
 - **A delayed message is refused by a direct publish.** The brief does not say. Sending it at once would contradict the caller, and nothing can hold it.
@@ -364,7 +364,7 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **The Storage Queues lost-lock test was green when first written.** It characterises behaviour the transport already had, so it did not drive any change.
 - **Not verified:** Service Bus, Native AOT and trimming of the new code, any benchmark, behaviour of the PostgreSQL partial unique index under heavy concurrent rejection beyond the conformance cases.
 
-## Batch processing and ordered consumption (ADR M13, Proposed)
+## Batch processing and ordered consumption (ADR M13, Accepted)
 
 - **The batch is the atomic unit; isolation reruns each message alone.** A failing batch of N costs up to N + 1 handler runs. Chosen over a transaction per message because a batch handler exists to do one bulk write.
 - **Batches are per tenant.** The handler runs as one tenant's workload caller. With many tenants the shared receiver slots make batches close by time more often.

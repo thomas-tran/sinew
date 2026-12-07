@@ -3,7 +3,7 @@
 A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
 
 ::: info Status
-Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a command-line replay and a circuit breaker. Nothing here ran against a real broker other than Azure Storage Queues' in-process behaviour tests. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), proposed and not accepted.
+Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a command-line replay and a circuit breaker. Nothing here ran against a real broker other than Azure Storage Queues' in-process behaviour tests. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), accepted on 2026-12-07.
 :::
 
 ## The order

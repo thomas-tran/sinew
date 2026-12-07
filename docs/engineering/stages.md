@@ -207,7 +207,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 
 ## Azure Service Bus transport and Azure Functions adapter (roadmap 1.8, M12)
 
-Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) (Proposed). Guides: [Azure Service Bus](../guide/transports/azure-service-bus.md), [Azure Functions trigger](../guide/transports/azure-functions.md). Built on `wt/servicebus`, not merged.
+Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) (Accepted). Guides: [Azure Service Bus](../guide/transports/azure-service-bus.md), [Azure Functions trigger](../guide/transports/azure-functions.md). Built and merged.
 
 ### Built and tested
 
@@ -348,7 +348,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 
 ## String identity and wire profiles (roadmap 1.6)
 
-Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md). User page: [wire profiles and interop](../guide/messaging/wire-profiles-and-interop.md). Built on `wt/interop-1-6`, not merged.
+Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md). User page: [wire profiles and interop](../guide/messaging/wire-profiles-and-interop.md). Built and merged.
 
 ### Built and tested
 
@@ -382,7 +382,7 @@ Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md).
 
 ## Direct publish, messaging telemetry and Entra app-only callers (roadmap 1.9)
 
-Decisions and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), **Proposed** (not accepted by the product owner). User pages: [direct publish](../guide/messaging/direct-publish.md), [messaging telemetry](../guide/messaging/telemetry.md), [Entra app-only callers](../guide/security/entra-app-only.md). Built on `wt/publish-telemetry`, not merged.
+Decisions and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md), **Accepted** on 2026-12-07. User pages: [direct publish](../guide/messaging/direct-publish.md), [messaging telemetry](../guide/messaging/telemetry.md), [Entra app-only callers](../guide/security/entra-app-only.md). Built and merged.
 
 ### Built and tested
 
@@ -415,7 +415,7 @@ Decisions and options: [ADR M11](../adr/M11-direct-publish-and-messaging-telemet
 
 ## Consumer lifecycle (roadmap 1.7 and 0.3)
 
-Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-policies.md), **Proposed**. User page: [consumer lifecycle](../guide/messaging/consumer-lifecycle.md). 
+Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-policies.md), **Accepted** on 2026-12-07. User page: [consumer lifecycle](../guide/messaging/consumer-lifecycle.md). 
 
 ### Built and tested
 
@@ -445,7 +445,7 @@ See the report of the build that produced this section; the commands are `dotnet
 
 ## Batch processing and ordered consumption (roadmap 2.1 and 2.2)
 
-Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch-processing-and-ordered-consumption.md), **Proposed**. User pages: [batch processing](../guide/messaging/batch-processing.md), [ordered processing](../guide/messaging/ordered-processing.md).
+Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch-processing-and-ordered-consumption.md), **Accepted** on 2026-12-07. User pages: [batch processing](../guide/messaging/batch-processing.md), [ordered processing](../guide/messaging/ordered-processing.md).
 
 ### Built and tested
 
@@ -479,7 +479,7 @@ See the report of the build that produced this section. **Not verified:** any re
 
 ## Retention, observability gauges and receiver supervision (roadmap 0.2, 0.3 and 0.7)
 
-Decisions and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.md), **Proposed**. User pages: [retention](../guide/messaging/retention.md), [consumer host](../guide/messaging/consumer-host.md#receiver-restart), [messaging telemetry](../guide/messaging/telemetry.md). Built on `wt/retention`, not merged.
+Decisions and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.md), **Accepted** on 2026-12-07. User pages: [retention](../guide/messaging/retention.md), [consumer host](../guide/messaging/consumer-host.md#receiver-restart), [messaging telemetry](../guide/messaging/telemetry.md). Built and merged.
 
 ### Built and tested
 

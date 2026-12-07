@@ -3,7 +3,7 @@
 A message crosses a process boundary, so a trace has to cross it too, and an operator has to find one message by an identifier. This page lists what the messaging spans carry, where the trace context travels on the broker, and what a log entry written while a message is handled carries. The general setup is on the [observability](/guide/observability) page.
 
 ::: info Status
-Built and tested in memory on `net10.0` and `net11.0`. No trace was followed through a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Proposed.
+Built and tested in memory on `net10.0` and `net11.0`. No trace was followed through a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Accepted.
 :::
 
 ## Span tags

@@ -1,6 +1,6 @@
 # M13: Batch processing and ordered consumption
 
-**Status:** Proposed. Not accepted by the product owner · **Roadmap:** 2.1 (batch processing), 2.2 (partitioned sequential messaging) · **Scope:** `Sinew.Messaging` (consumer, hosting, telemetry, transport contracts), `Sinew.Transport.InMemory`, `Sinew.Testing.Conformance`, the guide pages [Batch processing](/guide/messaging/batch-processing) and [Ordered processing](/guide/messaging/ordered-processing)
+**Status:** Accepted by the product owner on 2026-12-07; implemented. Ordering is verified on the in-memory transport only · **Roadmap:** 2.1 (batch processing), 2.2 (partitioned sequential messaging) · **Scope:** `Sinew.Messaging` (consumer, hosting, telemetry, transport contracts), `Sinew.Transport.InMemory`, `Sinew.Testing.Conformance`, the guide pages [Batch processing](/guide/messaging/batch-processing) and [Ordered processing](/guide/messaging/ordered-processing)
 
 ## Context
 
@@ -88,3 +88,16 @@ No change was needed for order. The key-to-shard hash is stable, a shard is clai
 - Ordering across several consumer processes, which depends on the transport.
 - Setting `RouteDescriptor.Ordered` from the relay, and `MaxBatchSize` for Storage Queues.
 - Any real broker; the Service Bus adapter is on another branch and was not tried. Native AOT of the new code (`Sinew.Messaging` is already marked compatible, and the new code uses no reflection, but no publish was run here). Any benchmark of batching or ordering cost.
+
+## Risks accepted and how each is mitigated
+
+Accepted on 2026-12-07. 
+| Risk | Mitigation and why it is enough | Residual |
+|---|---|---|
+| Ordering is verified only on the in-memory transport | The host refuses ordered subscriptions on a transport that declares `OrderingModel.None` (Storage Queues), so order is never promised where it cannot hold. Conformance case CK-T06 holds every transport to "refuse or deliver in send order". A random-key, random-failure property test (150 iterations) found a real overtaking bug during the build, now fixed | Service Bus sessions stay unverified until the emulator run in ADR M12 |
+| The relay never sets `RouteDescriptor.Ordered`, so a session transport does not get the flag | Order per key still holds through shard and commit order, and the Service Bus transport takes ordering from the destination mapping, so no adopter is unprotected. A relay property test is mutation-checked | Setting the flag from the host is a listed follow-up |
+| A message scheduled for later does not hold back a same-key message that is due sooner | A test covers it and the guide states it, so it is a documented rule, not a surprise. Ordered users avoid mixing delayed and immediate messages on one key | Mixed use on one key is not ordered |
+| A custom retry-forever policy parks its key and holds slots for ever | The built-in policies always end. Skipping the message would break the order the user asked for, so the behaviour is deliberate. `sinew.ordered.retries` and `sinew.ordered.wait` make a parked key visible | The operator must alert on those metrics |
+| The fault hold (`RetryMaxDelay`) trades overtaking against blocking | It is a named setting with the trade-off in the guide, and it defaults to the retry maximum so it matches the policy | A broker that redelivers later than the hold can still be overtaken |
+| A failing batch costs up to N+1 handler runs, and a database outage multiplies it | Isolation is a setting (`IsolateFailures`, on by default), so a user with expensive handlers turns it off. The inbox makes the reruns safe | The cost is real while the database is down. A circuit breaker is not built |
+| Batch size is checked against `MaxBatchSize`, which Storage Queues leaves unset | An oversize batch is refused at host start where a limit is declared. Storage Queues' 32 per poll is an adapter choice, so an unset limit means a smaller effective batch, not loss | Declaring 32 is a follow-up |

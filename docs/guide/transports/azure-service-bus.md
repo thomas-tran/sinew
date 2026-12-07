@@ -3,7 +3,7 @@
 The Azure Service Bus adapter carries messages on queues and topics with subscriptions. It uses the service's native duplicate detection, dead-letter queue and scheduled delivery, and sessions for per-key order. It signs in with Microsoft Entra ID only.
 
 ::: info Status
-Built and tested against a fake client, not against a real namespace or the Service Bus emulator. The fake is written from the service documentation and passes the transport conformance kit; it can differ from the service. No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Proposed). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
+Built and tested against a fake client, not against a real namespace or the Service Bus emulator. The fake is written from the service documentation and passes the transport conformance kit; it can differ from the service. No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
 :::
 
 ## Capabilities

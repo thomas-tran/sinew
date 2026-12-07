@@ -1,6 +1,6 @@
 # M11: Direct publish, messaging telemetry and Entra app-only callers
 
-**Status:** Proposed (not accepted by the product owner); implemented on `wt/publish-telemetry` · **Roadmap:** item 1.9 and the cheap part of 0.7 in `docs/engineering/roadmap.md` (SG-12 to SG-14 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (direct publisher, trace-context profile, activities, telemetry, event delivery), `Sinew.AspNetCore` (Entra option), the guide pages [direct publish](/guide/messaging/direct-publish), [messaging telemetry](/guide/messaging/telemetry) and [Entra app-only callers](/guide/security/entra-app-only)
+**Status:** Accepted by the product owner on 2026-12-07; implemented. The limits of the Entra option are accepted as documented below · **Roadmap:** item 1.9 and the cheap part of 0.7 in `docs/engineering/roadmap.md` (SG-12 to SG-14 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (direct publisher, trace-context profile, activities, telemetry, event delivery), `Sinew.AspNetCore` (Entra option), the guide pages [direct publish](/guide/messaging/direct-publish), [messaging telemetry](/guide/messaging/telemetry) and [Entra app-only callers](/guide/security/entra-app-only)
 
 ## Context
 
@@ -112,3 +112,14 @@ Not verified: any real broker (Service Bus carries `Diagnostic-Id` in practice, 
 - An operator needs a count of waiting messages: add a store query and the backlog gauges.
 - `IWireProfile` is next changed: let a profile report its producer name, so the producing span can show it.
 - A real Entra deployment shows that the tenant or the roles must be part of the allowlist.
+
+## Risks accepted and how each is mitigated
+
+Accepted on 2026-12-07. 
+| Risk | Mitigation and why it is enough | Residual |
+|---|---|---|
+| The Entra option treats any token without `scp` as app-only and checks no tenant, roles, issuer or audience | The option is opt-in and fails closed: an empty allowlist is refused, a token with neither `azp` nor `appid` is denied, and `idtyp` other than `app` is not app-only. Issuer, audience and tenant are what the ASP.NET Core JWT validation already enforces before the principal exists, so repeating them here would add a second copy that can drift. The guide says it is safe only where Entra is the sole issuer and says to use a route policy for roles | An app with several issuers must add its own policy. Tenant and role checks may follow |
+| Report-only passes unlisted apps | Report-only is a rollout aid. It logs and counts every would-be denial (`sinew.entra.app_only.denied`) so the allowlist can be filled from real traffic before enforcing. The guide says the allowlist protects nothing while it is on | A deployment left in report-only is unprotected. Alert on the counter staying non-zero in production |
+| Without the option, an app-only token with a subject and no `idtyp` maps to a user | A test records this behaviour so any change is deliberate. The option is the fix for adopters who need it. The gap predates this work | Adopters who skip the option keep the old mapping |
+| Business key values on spans can expose personal data | Only identifiers go on spans, never on metric tags. The guide tells users to use opaque keys, and the business key is kept out of log scopes | The framework cannot know whether a key is personal. The contract owner decides |
+| Direct publish has no atomicity, retry or cross-process order, and a retry may duplicate | It is a separate `IDirectPublisher` plus a per-route switch, so nobody gets it by accident. A delayed message is refused. The transport's exception is thrown unwrapped so the caller sees the failure and decides. The docs state it gives no atomicity | Callers that need atomicity must use the outbox |

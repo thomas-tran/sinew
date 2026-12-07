@@ -1,6 +1,6 @@
 # M10: Consumer lifecycle, failure policies and quarantine
 
-**Status:** Proposed. Not accepted by the product owner · **Roadmap:** 1.7 (interop tier), 0.3 (error policies, quarantine and replay) · **Requirements:** SG-08 to SG-11, SG-10 folded into 0.3 · **Scope:** `Sinew.Messaging` (consumer, hosting, stores), `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues` (documentation only), `Sinew.Store.PostgreSql`, `Sinew.Testing.Conformance`, the guide page [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
+**Status:** Accepted by the product owner on 2026-12-07; implemented. Risks and their mitigations are recorded below; no real broker has run it · **Roadmap:** 1.7 (interop tier), 0.3 (error policies, quarantine and replay) · **Requirements:** SG-08 to SG-11, SG-10 folded into 0.3 · **Scope:** `Sinew.Messaging` (consumer, hosting, stores), `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues` (documentation only), `Sinew.Store.PostgreSql`, `Sinew.Testing.Conformance`, the guide page [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
 
 ## Context
 
@@ -121,3 +121,16 @@ Retention, an audit actor on replay and discard, and quarantine in the EF Core s
 - Should `OnSucceeded` skip duplicates? The answer here keeps the hook at least once; adopters who cannot tolerate a repeat will ask.
 - Should a custom failure policy see refusals? Kept final here; a policy that wants to change a `NoHandler` rejection cannot.
 - The audit trail and the CLI are open, and a Service Bus transport must implement `SettleAsync` with real dead-letter reason and description.
+
+## Risks accepted and how each is mitigated
+
+Accepted on 2026-12-07. Each risk was found while building. The mitigation says what limits the harm; the residual says what is left.
+
+| Risk | Mitigation and why it is enough | Residual |
+|---|---|---|
+| `BrokerManaged` can redeliver a poison message for ever when the broker sets no maximum delivery count | It is opt-in and never the default. The default `ExponentialRetry` always ends in a reject. The guide carries a warning, and the Service Bus transport sets a maximum delivery count, so the broker this policy is meant for does dead-letter | A custom broker with no limit still loops. Alert on `sinew.attempt` rising without bound |
+| A hook that outlives the transport's lease runs twice | The consumer renews the lease while hooks run (10 s default) and the guide states the ceiling per transport. `OnSucceeded` is documented as at-least-once, so "make the hook idempotent" is stated where hooks are described | A hook longer than the transport ceiling still repeats. That can be bounded, not prevented |
+| The quarantine table is never trimmed and stores the payload as received | Quarantine is off by default. ADR M14 adds retention for resolved rows, so the growth risk has a control. The guide says the table needs the outbox's access control, and encrypted bodies stay encrypted in it | Plaintext on the wire is plaintext in the table. The operator controls access |
+| Replay and discard had no audit | ADR M14 adds a required actor and resolution note, recorded on the row and logged | The actor is not authenticated (see M14) |
+| A custom policy cannot see refusals (unknown contract, ID conflict) | Refusals are final by design: retrying cannot change the outcome, so letting a policy retry them would only waste attempts | None intended |
+| `SettlementDecision` is binary-incompatible | Nothing has shipped, so no consumer breaks. The change is source-compatible and 1.0 freezes the shape | None before 1.0 |

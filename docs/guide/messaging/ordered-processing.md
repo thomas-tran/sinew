@@ -3,7 +3,7 @@
 Messages that share an ordering key are handled one at a time, in order. Messages with different keys run in parallel. This page covers the consumer side and the relay side, and says where the guarantee stops.
 
 ::: info Status
-Built and tested in memory (unit, host and property tests). Not run against a real broker, and the Service Bus adapter does not exist in this branch. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), proposed and not accepted. Not built: ordering across several consumer processes, parking a key behind a poison message under a policy that never gives up, and ordered batches.
+Built and tested in memory (unit, host and property tests). Not run against a real broker, and the Service Bus transport has run only against a fake client. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: ordering across several consumer processes, parking a key behind a poison message under a policy that never gives up, and ordered batches.
 :::
 
 ## Declare the key

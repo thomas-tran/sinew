@@ -3,7 +3,7 @@
 A batch subscription hands your handler many messages of one contract in one call, and commits their effects together. Use it when the cost is per call, not per message: a bulk insert, a search-index update, a warehouse load.
 
 ::: info Status
-Built and tested in memory (unit, host and property tests). Not run against a real broker. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), proposed and not accepted. Not built: a way to reject one item of a batch from the handler, combining batches with [ordered processing](/guide/messaging/ordered-processing), per-message spans, and discovery of `IBatchHandler<T>` by the source generator.
+Built and tested in memory (unit, host and property tests). Not run against a real broker. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: a way to reject one item of a batch from the handler, combining batches with [ordered processing](/guide/messaging/ordered-processing), per-message spans, and discovery of `IBatchHandler<T>` by the source generator.
 :::
 
 ## Write the handler

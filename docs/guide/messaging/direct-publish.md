@@ -3,7 +3,7 @@
 `PublishAsync` normally writes an integration event to the outbox, in the same transaction as your business write, and a relay sends it later. A service with no database transaction to join, such as a function that reacts to a request and tells another system, gains nothing from that. A direct publish encodes the message, applies the wire profile of its route, sends it through the transport, and returns when the broker has accepted it.
 
 ::: info Status
-Built and tested in memory, on `net10.0` and `net11.0`. No broker transport other than the in-process one and Azure Storage Queues exists, and no direct publish was run against a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Proposed.
+Built and tested in memory, on `net10.0` and `net11.0`. No broker transport other than the in-process one and Azure Storage Queues exists, and no direct publish was run against a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Accepted.
 :::
 
 ## There is no atomicity with a database write

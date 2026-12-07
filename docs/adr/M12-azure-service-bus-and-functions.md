@@ -1,6 +1,6 @@
 # M12: Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter
 
-**Status:** Proposed · **Roadmap:** item 1.8 in `docs/engineering/roadmap.md` (SG-06, SG-07) · **Scope:** `src/Transports/Sinew.Transport.AzureServiceBus`, `src/Transports/Sinew.Transport.AzureFunctions`, `SubscriptionSinks` in `Sinew.Messaging`, tests under `tests/Sinew.Transport.AzureServiceBus.Tests` and `tests/Sinew.Transport.AzureFunctions.Tests`
+**Status:** Accepted by the product owner on 2026-12-07; implemented. Verified against a fake client only; the emulator run is the open verification item · **Roadmap:** item 1.8 in `docs/engineering/roadmap.md` (SG-06, SG-07) · **Scope:** `src/Transports/Sinew.Transport.AzureServiceBus`, `src/Transports/Sinew.Transport.AzureFunctions`, `SubscriptionSinks` in `Sinew.Messaging`, tests under `tests/Sinew.Transport.AzureServiceBus.Tests` and `tests/Sinew.Transport.AzureFunctions.Tests`
 
 ## Context
 
@@ -109,3 +109,17 @@ Name kept parallel to the other transport packages. It is not a transport (it cr
 - Should the host mark routes and subscriptions `Ordered` from contracts, so sessions follow from the contract and not from a transport option?
 - Should the retry copy path be offered for subscriptions through a per-subscription option once the cost of the hold is measured?
 - A per-instance broadcast mode (Service Bus has no native one) is not built.
+
+## Risks accepted and how each is mitigated
+
+Accepted on 2026-12-07. The largest risk is that the transport has only run against a fake client.
+
+| Risk | Mitigation and why it is enough | Residual |
+|---|---|---|
+| The transport has never run against the emulator or a real namespace | The conformance kit (CK-T01 to T05) holds the fake to the same contract as the other transports. The product owner accepted the emulator licence terms on 2026-12-07, so a later step runs the kit against the emulator in a container, gated by an environment variable. The 1.0 notes say which broker behaviour was only emulated | The emulator differs from the service in places. A real-namespace run needs an Azure subscription, so it stays an open gate until the owner supplies one |
+| Existing-topology verification needs the Data Owner role | `ExistingUnchecked` skips the management calls for identities without it, and the failure message names the option. The default stays `Existing`, so a missing entity fails at startup with its name rather than at the first send | In `ExistingUnchecked` a missing entity shows up at first use |
+| A Functions trigger cannot delay retries, so a poison message retries fast until the service's maximum delivery count | The service's own maximum delivery count dead-letters it. The guide says to set it low for triggers and to use the host retry policy for pacing. The adapter abandons at once rather than pretending to delay | Fast retries burn attempts. This is a limit of the trigger model |
+| The Functions adapter never ran in a real host, and auto-complete cannot be detected | The adapter takes the message and actions from the trigger and creates no receiver, so the behaviour at stake is settlement through the actions. The guide states that auto-complete must be off. The emulator step covers the settlement path | A host with auto-complete on can complete before the adapter settles. A host test belongs to the emulator step |
+| The message size limit is an option, not detected, and no claim check exists | An oversize message is refused at staging with the limit in the error, never truncated, so it cannot corrupt silently. The limit defaults to the standard tier | An oversize outbox row stays stuck until the payload shrinks. The claim-check store is planned after 1.0 |
+| A delayed-retry scheduled copy can duplicate a message after a crash | The inbox dedupe absorbs the duplicate, which is the framework's standing answer to at-least-once delivery | Handlers that declare `HandlerIsIdempotent` must be idempotent |
+| The host never marks routes ordered, so sessions need destination mapping | Ordering without a session destination fails at sender or receiver creation and names the option, so it cannot be lost silently | Contract-driven ordering is a follow-up |

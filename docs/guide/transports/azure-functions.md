@@ -3,7 +3,7 @@
 `Sinew.Transport.AzureFunctions` runs the Sinew consumer pipeline for the message an Azure Functions Service Bus trigger delivers. The Functions host owns the receiver, the scaling and the lock renewal while the function runs. The adapter runs validation, the inbox, the handlers and the failure policy once for that message, then settles the message through the `ServiceBusMessageActions` the trigger provides. It creates no receiver of its own.
 
 ::: info Status
-Unit-tested against a fake `ServiceBusMessageActions`. Not run inside a Functions host or against a real namespace. Isolated worker model only. Native AOT is not claimed. The decisions are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Proposed). The queue and topic side is described in [Azure Service Bus](/guide/transports/azure-service-bus).
+Unit-tested against a fake `ServiceBusMessageActions`. Not run inside a Functions host or against a real namespace. Isolated worker model only. Native AOT is not claimed. The decisions are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). The queue and topic side is described in [Azure Service Bus](/guide/transports/azure-service-bus).
 :::
 
 ## Register

@@ -3,7 +3,7 @@
 A message store keeps every outbox row, inbox record and quarantine record until something deletes it. Retention is that something: a loop in the consumer host that deletes in small batches, never inside the inbox dedupe window, and counts what it deleted. It is off until you turn it on, and then only the kinds you set are deleted.
 
 ::: info Status
-Built for the in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stores, with a conformance kit each store passes. Run against real PostgreSQL in Docker and a SQL Server LocalDB, not against a production-sized table. Not built: partitioned tables as an alternative to deleting, a retention window per tenant or per consumer, and a cap on how long one cycle may run in wall-clock time. Decisions: [ADR M14](/adr/M14-retention-and-receiver-supervision), proposed and not accepted.
+Built for the in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stores, with a conformance kit each store passes. Run against real PostgreSQL in Docker and a SQL Server LocalDB, not against a production-sized table. Not built: partitioned tables as an alternative to deleting, a retention window per tenant or per consumer, and a cap on how long one cycle may run in wall-clock time. Decisions: [ADR M14](/adr/M14-retention-and-receiver-supervision), accepted on 2026-12-07.
 :::
 
 ## What is deleted
