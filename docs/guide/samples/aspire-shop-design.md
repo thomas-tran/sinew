@@ -112,7 +112,7 @@ Open the [order sequence diagram](/diagrams/09b-aspire-shop-order-sequence.html)
 10. **The request travels.** The relay in `notifications` sends `StockReservationRequested` to `shop-inventory`.
 11. **Inventory reserves.** `ReserveStockHandler` runs inside the transaction that holds the inbox row. One statement takes the stock (`on_hand = on_hand - n WHERE on_hand >= n`), so two orders cannot take the last unit. It then inserts the reservation and stages `StockReserved`. Inbox row, stock change, reservation and event commit together.
 12. **The answer travels.** The relay in `inventory` sends `StockReserved` to `shop-orders`.
-13. **The saga confirms.** The saga is still `Placed`, so it moves to `Confirmed`, stages `OrderStatusChanged(confirmed)` and `NotificationRequested(order-confirmed)`, schedules `NotificationRequested(feedback-request)` for the feedback delay (3 days), and completes. Completing cancels the pending timeout and keeps the instance as a tombstone for 7 days.
+13. **The saga confirms.** The saga is still `Placed`, so it moves to `Confirmed`, stages `OrderStatusChanged(confirmed)` and `NotificationRequested(order-confirmed)`, schedules `NotificationRequested(feedback-request)` for the feedback delay (3 days), and completes. Completing cancels the pending timeout and keeps the instance as a tombstone for 14 days (the inbox window).
 14. **The status returns.** The relay sends `OrderStatusChanged` to `shop-order-status`. `order-api` handles it in an inbox transaction with `UPDATE ... WHERE status = 'placed'`, so a late or repeated message cannot change a final status.
 15. **The notification.** `NotificationRequested` goes to `shop-notifications`. The batch writer collects up to 50 messages, or what arrived within one second of the first, and writes them with one `INSERT ... unnest(...)` in the batch's transaction, together with the inbox row of every message.
 16. **The shopper reads the result.** `GET /orders/{id}` needs `scope=orders.read`. A resource authorizer then compares the order's owner with the caller. An order of someone else answers 404, the same as an order that does not exist.
@@ -132,7 +132,7 @@ The [failure paths diagram](/diagrams/09c-aspire-shop-failure-paths.html) shows 
 | The SKU is unknown | The handler throws `RejectMessageException("unknown-sku")`. No retry. The consumer writes a quarantine record in its own transaction, then the queue deletes the message. | The record is written before the delete. If the write fails, the message is not rejected and comes back. | Yes |
 | Operator replays | `QuarantineService.ReplayAsync` runs the stored message through the same consumer, with the inbox and the handler. On success the record is `Replayed` and the actor is stored. | Replay is at least once. A crash between the handler's commit and the record update leaves the record active. A second replay finds the inbox row and does not run the handler again. | Yes, before the timeout |
 | No answer by the saga timeout | The `SagaTimeout` message arrives. The saga is still `Placed`, so it cancels (reason `timeout`), publishes the verdict and the cancelled notification, and sends `StockReleaseRequested`. The order shows `cancelled`. | Each step is a handler decision on saved state. A timeout that arrives after the order was decided is ignored. | Yes |
-| The reservation arrives after the cancel (a late replay) | The saga is a tombstone with stage `Cancelled`. It sends `StockReleaseRequested`, so the stock is given back. | The tombstone is kept for 7 days. Release deletes the reservation and returns the stock in one statement, so it is safe twice and safe for an order with no reservation. | No |
+| The reservation arrives after the cancel (a late replay) | The saga is a tombstone with stage `Cancelled`. It sends `StockReleaseRequested`, so the stock is given back. | The tombstone is kept for 14 days, the same as the inbox window. Release deletes the reservation and returns the stock in one statement, so it is safe twice and safe for an order with no reservation. | No |
 | The reservation arrives after the tombstone was purged | The saga's not-found handler sends the release. | `NotFound<StockReserved>` in the saga definition. The message is first retried for a while in case the instance does not exist yet. | No |
 | The saga receiver stops | The `order-saga` health check turns unhealthy. | See the [limits](#limits): nothing restarts it. | No |
 
@@ -184,7 +184,7 @@ Sinew records the actor with the outcome and the time but does not check who it 
 
 A **saga** coordinates a process that spans services. It keeps a small state, reacts to messages, sends new ones, and compensates when something fails. `OrderSaga` has three stages (`Placed`, `Confirmed`, `Cancelled`) and four handlers: `OrderPlaced` starts it, `StockReserved` and `StockReservationFailed` move it, and the timeout cancels it.
 
-Three rules shape the code. Handlers are synchronous and do no I/O: `Send`, `Publish`, `Schedule` and `Complete` only record what to do, and the runtime applies the effects in the transaction that saves the state. Every handler checks the stage first, because replies arrive in any order and late. And a completed saga stays as a tombstone (7 days here), so a late message still finds something to talk to.
+Three rules shape the code. Handlers are synchronous and do no I/O: `Send`, `Publish`, `Schedule` and `Complete` only record what to do, and the runtime applies the effects in the transaction that saves the state. Every handler checks the stage first, because replies arrive in any order and late. And a completed saga stays as a tombstone (14 days here, the inbox window), so a late message still finds something to talk to.
 
 The **timeout** is a message the saga schedules to itself when it starts (`Timeout = settings.Timeout`). It is stored in the outbox with a due time and sent when due. Completing the saga cancels it. The compensation on timeout is the release request: the reservation may still be in the inventory queue or in quarantine, so asking for a release makes the outcome right either way. Read `Notifications/OrderSaga.cs`. Background: [lightweight sagas](/guide/messaging/lightweight-sagas) and [scheduling](/guide/messaging/scheduling).
 
@@ -209,7 +209,7 @@ Without a retention policy Sinew keeps every outbox, inbox and quarantine row fo
 | Resolved quarantine records | 90 days | The record holds who resolved it. Active records are never deleted. |
 | Loop interval | 5 minutes | |
 
-Expired idempotency receipts are deleted too (a Sinew default). Saga tombstones are purged by the host's maintenance loop. The end-to-end test shortens sent-outbox retention to 5 seconds and checks that sent rows disappear. Read `Common/ShopInfrastructure.cs` (`retention-settings`). Background: [retention](/guide/messaging/retention).
+Expired idempotency receipts are deleted too (a Sinew default). Saga tombstones are purged by the host's maintenance loop, 14 days after completion (the same setting as the inbox). The end-to-end test shortens sent-outbox retention to 5 seconds and checks that sent rows disappear. Read `Common/ShopInfrastructure.cs` (`retention-settings`). Background: [retention](/guide/messaging/retention).
 
 ### Access policy and caller kinds
 
@@ -362,7 +362,7 @@ What was not done:
 - The dashboard's traces, metrics and logs pages were not inspected, and no alert listed above was set up.
 - The skip path of the tests without Docker was not run.
 - `net10.0` only. The sample was not built for `net11.0`, and it is not trimmed or published with Native AOT.
-- Sample limits that are by design: the saga receiver is not supervised, `QuarantineService` cannot replay saga messages, and the inbox window (14 days) is longer than the saga tombstone (7 days). Sinew advises a tombstone at least as long as the dedupe window; the sample's not-found handler covers the gap for a late `StockReserved`, not for every message.
+- Sample limits that are by design: the saga receiver is not supervised, `QuarantineService` cannot replay saga messages, and the saga tombstone and the inbox window share one setting (`Shop:Retention:Inbox`, 14 days), because Sinew advises a tombstone at least as long as the dedupe window. `OrderSagaSettings.From` reads it for the saga. Once both are purged, the not-found handler covers a late `StockReserved`, not every message.
 - No performance data of any kind.
 
 ## Related

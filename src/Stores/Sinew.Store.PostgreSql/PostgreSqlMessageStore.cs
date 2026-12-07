@@ -608,7 +608,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         // DO NOTHING instead of a unique violation keeps the transaction usable after a conflict.
         if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
         {
-            throw new SagaConflictException(record.Key, $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' already exists.");
+            throw new SagaConflictException(record.Key, $"Saga {record.Key.SagaType} (correlation ID of {record.Key.CorrelationId.Length} characters) already exists.");
         }
     }
 
@@ -662,14 +662,14 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         {
             if (!await reader.ReadAsync(ct).ConfigureAwait(false))
             {
-                throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' disappeared between the claim and the read. Retry the request.");
+                throw new InvalidOperationException($"Receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters) disappeared between the claim and the read. Retry the request.");
             }
 
             var storedHash = reader.GetFieldValue<byte[]>(0);
             if (storedHash.AsSpan().SequenceEqual(requestHash))
             {
                 return reader.IsDBNull(1)
-                    ? throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.")
+                    ? throw new InvalidOperationException($"Receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters) was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.")
                     : new ReceiptClaim(ReceiptOutcome.Replay, reader.GetFieldValue<byte[]>(1));
             }
 
@@ -684,7 +684,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         var normalized = key with { Tenant = key.Tenant ?? string.Empty };
         if (!_claimedReceipts.Contains(normalized))
         {
-            throw new InvalidOperationException($"This transaction did not claim receipt '{key.Key}' in scope '{key.Scope}'. Call ClaimReceiptAsync first.");
+            throw new InvalidOperationException($"This transaction did not claim a receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters). Call ClaimReceiptAsync first.");
         }
 
         // The row is this transaction's own claim, and nobody else can change it before the transaction ends, so a key match is exact.

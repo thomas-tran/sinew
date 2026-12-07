@@ -212,6 +212,9 @@ internal sealed class KillableStore : IMessageStore
 
     public void Kill() => _dead = true;
 
+    /// <summary>What every call throws once the store is dead. A test sets it to put a known text in the exception.</summary>
+    public Exception DeathCause { get; set; } = new InvalidOperationException("The process is dead.");
+
     public ILeaseStore Leases { get; }
 
     public ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => Alive(() => _inner.BeginTransactionAsync(ct));
@@ -226,7 +229,7 @@ internal sealed class KillableStore : IMessageStore
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => Alive(() => _inner.PurgeSagasAsync(maxRecords, ct));
 
     internal ValueTask<T> Alive<T>(Func<ValueTask<T>> call) =>
-        _dead ? ValueTask.FromException<T>(new InvalidOperationException("The process is dead.")) : call();
+        _dead ? ValueTask.FromException<T>(DeathCause) : call();
 
     private sealed class KillableLeases(ILeaseStore leases, KillableStore owner) : ILeaseStore
     {

@@ -742,7 +742,7 @@ Sinew.Messaging.StoreTransactionAccessor.StoreTransactionAccessor() -> void
 Sinew.Messaging.StoreTransactionAccessor.Use(Sinew.Messaging.IStoreTransaction! transaction) -> System.IDisposable!
 Sinew.Messaging.MessageStoreHealthCheck
 Sinew.Messaging.MessageStoreHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
-Sinew.Messaging.MessageStoreHealthCheck.MessageStoreHealthCheck(Sinew.Messaging.IMessageStore! store) -> void
+Sinew.Messaging.MessageStoreHealthCheck.MessageStoreHealthCheck(Sinew.Messaging.IMessageStore! store, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.MessageStoreHealthCheck!>? logger = null) -> void
 Sinew.Messaging.MessagingHostOptions
 Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.get -> System.TimeSpan
 Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.set -> void
@@ -1375,3 +1375,14 @@ Sinew.Messaging.MessagingHostOptions.BacklogSampleInterval.set -> void
 
 Sinew.Messaging.TransportActivities
 static Sinew.Messaging.TransportActivities.StartSettle(string! destination, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, Sinew.Messaging.SettlementKind kind) -> System.Diagnostics.Activity?
+Sinew.Messaging.EnvelopeLimits
+Sinew.Messaging.EnvelopeLimits.EnvelopeLimits() -> void
+static Sinew.Messaging.EnvelopeLimits.Default.get -> Sinew.Messaging.EnvelopeLimits!
+Sinew.Messaging.EnvelopeLimits.MaxHeaderCount.get -> int
+Sinew.Messaging.EnvelopeLimits.MaxHeaderCount.init -> void
+Sinew.Messaging.EnvelopeLimits.MaxHeaderNameLength.get -> int
+Sinew.Messaging.EnvelopeLimits.MaxHeaderNameLength.init -> void
+Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.get -> int
+Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.init -> void
+static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, Sinew.Messaging.EnvelopeLimits! limits, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
+static Sinew.Messaging.CloudEventsWireProfile.Create(Sinew.Messaging.EnvelopeLimits! limits) -> Sinew.Messaging.CloudEventsWireProfile!

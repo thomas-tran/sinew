@@ -28,6 +28,9 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
 
 - The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.
 - Envelope version 1 changed in place to use string IDs before any release; the PostgreSQL schema is at version 3 and older versions fail with a message telling you to drop the schema.
+- Exception messages from the receipt and saga stores and from the saga host no longer include idempotency keys, receipt scopes or saga correlation IDs; they give lengths (threat model F6). `SagaConflictException.Key` still carries the key for code.
+- The CloudEvents header parser refuses a message with more than 256 headers, a header name over 256 characters or a header value over 8192 characters (quarantined as `InvalidEnvelope`). `EnvelopeLimits` and `CloudEventsWireProfile.Create` change the limits (threat model F3).
+- `MessageStoreHealthCheck` no longer attaches the caught exception to its result; it reports the exception type name and logs the exception (event 350). The constructor takes an optional `ILogger<MessageStoreHealthCheck>`.
 
 ### Not included
 

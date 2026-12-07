@@ -374,6 +374,21 @@ public class CheckoutSagaTests
     }
 
     [Fact]
+    public async Task The_rejection_of_a_message_without_an_instance_does_not_quote_the_correlation_id()
+    {
+        // F6: the description goes to the broker's dead-letter reason and the quarantine record; the ID may be a business identifier.
+        await using var orders = new Orders();
+        var orderId = NewOrder();
+        var message = orders.Make(new StockReserved(orderId));
+        orders.Shop.Time.Advance(TimeSpan.FromMinutes(3));
+
+        var decision = await orders.DeliverSerializedAsync(message);
+
+        Assert.Equal(SettlementKind.Reject, decision.Kind);
+        Assert.DoesNotContain(orderId.ToString(), decision.Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_redelivered_reply_changes_the_saga_once_even_without_the_inbox()
     {
         await using var orders = new Orders(o => o.Dedupe = DedupeStrategies.HandlerIsIdempotent);

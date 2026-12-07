@@ -1,6 +1,7 @@
 using System;
 using System.Text.Json.Serialization;
 using AspireShop.Common;
+using Microsoft.Extensions.Configuration;
 using Sinew.Messaging;
 
 namespace AspireShop.Notifications;
@@ -20,7 +21,19 @@ internal sealed partial class OrderSagaJson : JsonSerializerContext
 
 /// <param name="Timeout">How long an order may stay unanswered by the inventory before the saga cancels it.</param>
 /// <param name="FeedbackDelay">How long after confirmation the feedback request is sent.</param>
-public sealed record OrderSagaSettings(TimeSpan Timeout, TimeSpan FeedbackDelay);
+/// <param name="TombstoneRetention">How long a completed saga is kept. See <see cref="From"/>.</param>
+public sealed record OrderSagaSettings(TimeSpan Timeout, TimeSpan FeedbackDelay, TimeSpan TombstoneRetention)
+{
+    /// <summary>
+    /// Reads the settings. The tombstone lives as long as the inbox window: a duplicate the inbox still recognises must find the
+    /// tombstone (Sinew advises "at least as long as the dedupe window" on <c>SagaDefinition.Retention</c>). The window is
+    /// configurable, so the saga reads the same setting as the retention loop instead of repeating a number.
+    /// </summary>
+    public static OrderSagaSettings From(IConfiguration configuration) => new(
+        configuration.GetValue("Shop:Saga:OrderTimeout", TimeSpan.FromMinutes(15)),
+        configuration.GetValue("Shop:Notifications:FeedbackDelay", TimeSpan.FromDays(3)),
+        ShopInfrastructure.InboxWindow(configuration));
+}
 
 // #region order-saga
 /// <summary>
@@ -99,7 +112,7 @@ public sealed class OrderSaga(OrderSagaSettings settings) : Saga<OrderSagaState>
         {
             // Starting an instance stages a SagaTimeout due after this time. Completing the saga cancels it.
             Timeout = settings.Timeout,
-            Retention = TimeSpan.FromDays(7),
+            Retention = settings.TombstoneRetention,
         }
         .StartedBy<OrderPlaced>(static m => m.OrderId.ToString("D"), static (saga, m) => saga.Handle(m))
         .Handles<StockReserved>(static m => m.OrderId.ToString("D"), static (saga, m) => saga.Handle(m))

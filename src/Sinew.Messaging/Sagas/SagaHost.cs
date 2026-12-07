@@ -366,7 +366,8 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         }
 
         runtime.Telemetry.SagaNotFound(Name, "quarantined");
-        throw new RejectMessageException("SagaNotFound", $"Saga {key.SagaType} '{key.CorrelationId}' does not exist and the message cannot start one.");
+        // Only the length: the correlation ID may be a business identifier, and this text becomes a dead-letter reason (threat model F6).
+        throw new RejectMessageException("SagaNotFound", $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) does not exist and the message cannot start one.");
     }
 
 }

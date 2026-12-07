@@ -5,46 +5,20 @@ Sinew runs in any .NET generic host. This page covers three hosting shapes that 
 ## Aspire
 
 ::: warning Status
-`Sinew.Aspire` and `WithSinewTopology()` are a design and are not built. What exists is the [Aspire shop sample](/guide/samples/aspire-shop), which starts PostgreSQL and Azurite and three Sinew services from a plain AppHost, with no Sinew hosting package. `AddSinewInstrumentation()` below is also not built: the sample subscribes with `AddMeter("Sinew")` and `AddSource("Sinew")`.
+Not built: the `Sinew.Aspire` package, `WithSinewTopology()` and `AddSinewInstrumentation()`. Sinew has no Aspire hosting package and nothing reads a route manifest to declare broker entities from an AppHost. What exists is the [Aspire shop sample](/guide/samples/aspire-shop): a plain AppHost that starts PostgreSQL and Azurite and three Sinew services. Everything below is code from that sample, which is compiled with the solution.
 :::
 
-`Sinew.Aspire` is a hosting integration for the AppHost project. It wires the infrastructure your services need (PostgreSQL, Kafka, RabbitMQ, the Service Bus emulator) and provisions the broker topology from each service's manifest, so `dotnet run` on the AppHost gives you a working e-commerce system.
+The AppHost uses only Aspire's own hosting packages. It declares the infrastructure, then each service with the connection strings it needs. The services read those connection strings from configuration, so the same code runs outside the AppHost with the settings given another way.
 
-### Quick start
+<<< @/../samples/AspireShop/AspireShop.AppHost/Program.cs#apphost-infrastructure{csharp}
 
-```csharp
-// Shop.AppHost/Program.cs
-var builder = DistributedApplication.CreateBuilder(args);
+<<< @/../samples/AspireShop/AspireShop.AppHost/Program.cs#apphost-services{csharp}
 
-var postgres   = builder.AddPostgres("pg").WithDataVolume();
-var ordersDb   = postgres.AddDatabase("Orders");
-var stockDb    = postgres.AddDatabase("Inventory");
-var kafka      = builder.AddKafka("Kafka").WithKafkaUI();
-var serviceBus = builder.AddAzureServiceBus("ServiceBus").RunAsEmulator();
+### Telemetry and health checks
 
-builder.AddProject<Projects.Shop_Orders_Api>("orders")
-       .WithReference(ordersDb).WithReference(kafka).WithReference(serviceBus)
-       .WithSinewTopology();
+Sinew publishes one `ActivitySource` and one `Meter`, both named `Sinew`. There is no Sinew call that subscribes to them; the ServiceDefaults project of the sample adds `AddSource("Sinew")` to the tracer and `AddMeter("Sinew")` to the meter provider, and maps the health endpoints. The Sinew health checks are registered by hand in the shared messaging setup, as shown on the [observability](/guide/observability#health-checks) page.
 
-builder.AddProject<Projects.Shop_Inventory_Worker>("inventory")
-       .WithReference(stockDb).WithReference(kafka)
-       .WithSinewTopology();
-
-builder.Build().Run();
-```
-
-Aspire injects connection strings under the resource names, which match the `ConnectionStringName` values in each service's `Sinew` section (`Orders`, `Kafka`, `ServiceBus`). Nothing in the services changes between Aspire and production.
-
-`WithSinewTopology()` reads the project's manifest and declares what it needs: Kafka topics and consumer groups, Service Bus queues, topics and subscriptions on the emulator resource, RabbitMQ exchanges and queues. This is the development-only provisioning path; production topology comes from `dotnet sinew topology`.
-
-Add the instrumentation once in your ServiceDefaults project, and dispatches, relay sends and consumer spans appear in the Aspire dashboard:
-
-```csharp
-// Shop.ServiceDefaults/Extensions.cs, inside ConfigureOpenTelemetry
-builder.Services.AddOpenTelemetry()
-    .WithTracing(t => t.AddSinewInstrumentation())
-    .WithMetrics(m => m.AddSinewInstrumentation());
-```
+<<< @/../samples/AspireShop/AspireShop.ServiceDefaults/ServiceDefaultsExtensions.cs#service-defaults{csharp}
 
 ### Emulator limits
 
@@ -54,7 +28,7 @@ Local emulators are not production brokers. Know what they cannot test:
 |---|---|---|
 | Azure Service Bus emulator | Messages capped at 256 KB | Claim-check thresholds differ from Premium (up to 100 MB); test large payloads against real Service Bus |
 | Azure Service Bus emulator | No Microsoft Entra ID; connection-string authentication only | Managed identity and per-transport identity are tested against real Service Bus |
-| Azure Service Bus emulator | Entities declared up front; quotas on entity counts | Keep the development topology small; `WithSinewTopology()` declares only what the manifest lists |
+| Azure Service Bus emulator | Entities declared up front; quotas on entity counts | Keep the development topology small |
 | Kafka container | Single broker | Partition rebalancing and replication behaviour need a multi-broker cluster |
 | Database containers | No CDC configuration by default | Use signal relay locally (T1 defaults) unless you are testing CDC |
 

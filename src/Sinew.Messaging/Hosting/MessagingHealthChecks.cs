@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging;
 
@@ -73,16 +74,24 @@ public sealed class MessageStoreHealthCheck : IHealthCheck
 {
     /// <summary>Creates the check.</summary>
     /// <param name="store">The message store.</param>
-    public MessageStoreHealthCheck(IMessageStore store)
+    /// <param name="logger">Receives the exception when the store cannot be reached. Resolved from dependency injection. Without one the exception is not recorded anywhere.</param>
+    public MessageStoreHealthCheck(IMessageStore store, ILogger<MessageStoreHealthCheck>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        _logger = logger;
     }
 
     private readonly IMessageStore _store;
+    private readonly ILogger<MessageStoreHealthCheck>? _logger;
 
     /// <inheritdoc />
-    /// <remarks>Opens a transaction and rolls it back, which needs a working connection without writing anything.</remarks>
+    /// <remarks>
+    /// Opens a transaction and rolls it back, which needs a working connection without writing anything. A failure is reported with a
+    /// fixed description and the exception type name, and the exception itself is logged and not attached: a driver error can quote the
+    /// connection string, and a response writer that prints <see cref="HealthCheckResult.Exception"/> would send it to whoever can
+    /// call the health endpoint.
+    /// </remarks>
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         try
@@ -102,7 +111,20 @@ public sealed class MessageStoreHealthCheck : IHealthCheck
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            return HealthCheckResult.Unhealthy("The message store is not reachable.", ex);
+            if (_logger is not null)
+            {
+                HealthLog.StoreUnreachable(_logger, ex);
+            }
+
+            return HealthCheckResult.Unhealthy(
+                "The message store is not reachable.",
+                data: new Dictionary<string, object> { ["failure"] = ex.GetType().Name });
         }
     }
+}
+
+internal static partial class HealthLog
+{
+    [LoggerMessage(EventId = 350, Level = LogLevel.Warning, Message = "The message store health check could not open a transaction.")]
+    public static partial void StoreUnreachable(ILogger logger, Exception exception);
 }

@@ -66,14 +66,51 @@ public static class CloudEventsHeaders
         return headers;
     }
 
-    /// <summary>Parses an envelope from received headers. Unknown <c>ce_</c> extensions and broker headers are ignored.</summary>
+    /// <summary>Parses an envelope from received headers with the <see cref="EnvelopeLimits.Default"/> limits. Unknown <c>ce_</c> extensions and broker headers are ignored.</summary>
     /// <param name="headers">The raw headers of a received message.</param>
     /// <param name="header">The envelope when the method returns <see langword="true"/>.</param>
     /// <param name="error">What is wrong when the method returns <see langword="false"/>.</param>
     /// <returns><see langword="true"/> when the headers describe a valid envelope.</returns>
-    public static bool TryRead(IReadOnlyDictionary<string, string> headers, [NotNullWhen(true)] out EnvelopeHeader? header, [NotNullWhen(false)] out string? error)
+    public static bool TryRead(IReadOnlyDictionary<string, string> headers, [NotNullWhen(true)] out EnvelopeHeader? header, [NotNullWhen(false)] out string? error) =>
+        TryRead(headers, EnvelopeLimits.Default, out header, out error);
+
+    /// <summary>Parses an envelope from received headers. Unknown <c>ce_</c> extensions and broker headers are ignored.</summary>
+    /// <param name="headers">The raw headers of a received message.</param>
+    /// <param name="limits">The size limits. A message over a limit is refused; nothing is truncated.</param>
+    /// <param name="header">The envelope when the method returns <see langword="true"/>.</param>
+    /// <param name="error">What is wrong when the method returns <see langword="false"/>. It never contains a header name or value.</param>
+    /// <returns><see langword="true"/> when the headers describe a valid envelope.</returns>
+    public static bool TryRead(IReadOnlyDictionary<string, string> headers, EnvelopeLimits limits, [NotNullWhen(true)] out EnvelopeHeader? header, [NotNullWhen(false)] out string? error)
     {
         ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(limits);
+
+        header = null;
+
+        // The count is checked before anything is copied, so a message with a million headers costs one comparison.
+        if (headers.Count > limits.MaxHeaderCount)
+        {
+            error = "The message has " + headers.Count.ToString(CultureInfo.InvariantCulture) + " headers; the limit is "
+                + limits.MaxHeaderCount.ToString(CultureInfo.InvariantCulture) + ".";
+            return false;
+        }
+
+        foreach (var (name, value) in headers)
+        {
+            if (name.Length > limits.MaxHeaderNameLength)
+            {
+                error = "A header name is " + name.Length.ToString(CultureInfo.InvariantCulture) + " characters; the limit is "
+                    + limits.MaxHeaderNameLength.ToString(CultureInfo.InvariantCulture) + ".";
+                return false;
+            }
+
+            if (value.Length > limits.MaxHeaderValueLength)
+            {
+                error = "A header value is " + value.Length.ToString(CultureInfo.InvariantCulture) + " characters; the limit is "
+                    + limits.MaxHeaderValueLength.ToString(CultureInfo.InvariantCulture) + ".";
+                return false;
+            }
+        }
 
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         var propagated = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -154,6 +154,18 @@ You cannot set the tenant through a header. To act for another tenant, a `System
 
 Because the envelope is CloudEvents, non-.NET services can produce and consume Sinew messages directly. For services still on MassTransit or NServiceBus, envelope mappers (`Sinew.Interop.*`) translate their headers in both directions during a migration. Raw JSON without an envelope is accepted from producers that cannot set headers, with the type taken from the route.
 
+## Header size limits
+
+A sender controls every header of a message, so the receiver checks sizes before it builds the envelope. `EnvelopeLimits` holds three limits, and the defaults are far above what Sinew writes (about 25 headers, short values):
+
+| Limit | Default | Counts |
+|---|---|---|
+| `MaxHeaderCount` | 256 | All headers of the message, envelope attributes and propagated headers together |
+| `MaxHeaderNameLength` | 256 | Characters (UTF-16 code units) in one header name |
+| `MaxHeaderValueLength` | 8192 | Characters in one header value |
+
+Identifiers (message, correlation and causation ID, business key) keep their own limit of 128 characters. To change the limits, give the consumer a profile made with `CloudEventsWireProfile.Create(new EnvelopeLimits { ... })` through `UseWireProfile`. Limits apply to messages read from a transport. Sinew does not stop a sender from staging a header over the limit; the receiver quarantines that message. A refused message is counted like any other `InvalidEnvelope` rejection. There is no separate metric. The plain-properties profile in `Sinew.Interop` has no size limits of its own.
+
 ## Failure behaviour
 
 | Problem | Behaviour |
@@ -163,6 +175,7 @@ Because the envelope is CloudEvents, non-.NET services can produce and consume S
 | Tenant not served by this consumer, or unknown or suspended | Quarantined |
 | `expiresat` in the past | Quarantined as `Expired` |
 | Missing required CloudEvents attribute | Quarantined as `InvalidEnvelope` |
+| More headers, a longer header name or a longer header value than the limits below | Quarantined as `InvalidEnvelope`; the reason gives the size and the limit, never the name or value |
 | Reserved header set in `PublishOptions.Headers` | `ArgumentException` at publish |
 | Credential header allowlisted for propagation | Startup error |
 
