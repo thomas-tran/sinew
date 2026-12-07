@@ -178,11 +178,21 @@ internal sealed class ServiceBusTopology(
         }
     }
 
-    private ServiceBusTopologyException ManagementFailure(Entity entity, Exception inner) => new(
+    private ServiceBusTopologyException ManagementFailure(Entity entity, Exception inner) =>
+        inner is ArgumentException ? RejectedSetting(entity, inner) : new(
+            entity.Path,
+            $"Service Bus {entity.Description} in namespace '{fullyQualifiedNamespace}' could not be checked: {inner.Message} " +
+            "The check uses the management API, which needs the 'Azure Service Bus Data Owner' role (or a custom role with the management actions) for the identity. " +
+            $"Grant it for the deployment check, or set {nameof(AzureServiceBusOptions.Topology)} to {nameof(ServiceBusTopologyMode.ExistingUnchecked)} to skip the check and learn of a missing entity from the first send or receive.",
+            inner);
+
+    // The administration client turns a 400 from the service into an ArgumentException that carries the service's text. A missing role is
+    // a 401 or 403 and never takes this path, so naming the role here would send the reader to the wrong place.
+    private ServiceBusTopologyException RejectedSetting(Entity entity, Exception inner) => new(
         entity.Path,
-        $"Service Bus {entity.Description} in namespace '{fullyQualifiedNamespace}' could not be checked: {inner.Message} " +
-        "The check uses the management API, which needs the 'Azure Service Bus Data Owner' role (or a custom role with the management actions) for the identity. " +
-        $"Grant it for the deployment check, or set {nameof(AzureServiceBusOptions.Topology)} to {nameof(ServiceBusTopologyMode.ExistingUnchecked)} to skip the check and learn of a missing entity from the first send or receive.",
+        $"Service Bus {entity.Description} in namespace '{fullyQualifiedNamespace}' was rejected by the service: {inner.Message} " +
+        $"A setting in {nameof(AzureServiceBusOptions)} is outside what this namespace accepts (the emulator, for one, allows a duplicate detection window of at most 5 minutes). " +
+        $"Change the setting, or create the entity yourself and set {nameof(AzureServiceBusOptions.Topology)} to {nameof(ServiceBusTopologyMode.Existing)}.",
         inner);
 
     private static void CheckSessions(Entity entity, ServiceBusDestination destination, bool entityRequiresSession)
@@ -191,7 +201,7 @@ internal sealed class ServiceBusTopology(
         {
             throw new ServiceBusTopologyException(
                 entity.Path,
-                $"Service Bus {entity.Description} requires sessions, but destination '{destination.Destination}' is not configured for them. The service refuses a message without a session ID, and a receiver that is not a session receiver gets nothing. " +
+                $"Service Bus {entity.Description} requires sessions, but destination '{destination.Destination}' is not configured for them. The service refuses a message without a session ID, and a receiver that is not a session receiver fails with an InvalidOperationException (seen on the emulator). " +
                 "Map the destination with requiresSession: true, which uses the ordering key as the session ID.");
         }
 
