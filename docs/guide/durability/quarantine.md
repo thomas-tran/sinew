@@ -172,6 +172,10 @@ Replays are long-running operations. Each returns an operation ID you can poll (
 
 **Replay order.** Within one selection, entries are replayed in original message-ID order (UUIDv7, so creation order). Keep this in mind when replaying several message types for the same order.
 
+### What replay guarantees
+
+Replay is effectively once for store effects inside the inbox window, and at least once outside it. A message that was quarantined after a failure has no inbox record, because the handler's transaction and the inbox record roll back together, so the first replay runs the handler. The inbox check matters in one case: the handler committed, the process died before the quarantine entry was resolved, and the entry is replayed again. Inside the retention window the inbox reports a duplicate and the handler does not run twice. After the window (at least one hour, set by the retention options) the handler can run again. A message with an expiry cannot be replayed once it has expired, because replay goes through the same `Expired` check.
+
 ## Discard
 
 Discard marks entries `Discarded`. It requires a reason and is always audited. The entry and its payload are kept until retention expires, so a discard can be reviewed later; it cannot be undone into a replay.

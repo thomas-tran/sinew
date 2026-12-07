@@ -456,28 +456,30 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 
 ## Summary table
 
-| # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release |
-|---|---|---|---|---|---|
-| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes |
-| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes |
-| 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No |
-| 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No |
-| 1.5 | Third-party types (C) | Accept, add the major-version rule | S | Yes | No |
-| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes |
-| 2 | Quarantine auth and tenancy | Operator-only, add `Tenant` filter | S to M | Yes (decision) | No |
-| 3 | Unreadable outbox row | Fail loudly plus per-shard isolation; quarantine later | S to M | No | Yes (docs are wrong) |
-| 4 | Clock skew | Document, add a skew probe | S, then M | No | No |
-| 5 | Replay after inbox window | Keep the inbox; fix in the transaction later | S | No | No |
-| 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No |
-| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) |
-| 8 | SUPPORT.md | Keep 12 months, reword | S | No | Yes (gate 10) |
-| 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes |
-| 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes |
-| 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes |
+| # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release | Status |
+|---|---|---|---|---|---|---|
+| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: pending |
+| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: pending |
+| 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No | Accepted 2026-12-07. Wording (ADR paragraph for the init-only rule): pending |
+| 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No | Accepted 2026-12-07. Wording (page naming the SPI types): pending |
+| 1.5 | Third-party types (C) | Accept, add the major-version rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (rule added to SUPPORT.md) |
+| 1.6 | Renames D1, D2 | Rename to `SenderDescriptor`, `ITransportSender` | M | Yes | Yes | Accepted 2026-12-07. Wording: Done (D1 corrected in the review). Rename code: pending. D3 and D4 doc lines: pending |
+| 2 | Quarantine auth and tenancy | Operator-only, add `Tenant` filter | S to M | Yes (decision) | No | Accepted 2026-12-07. Wording: Done (guide marks unbuilt parts, F1 row). `Tenant` filter code: pending |
+| 3 | Unreadable outbox row | Fail loudly plus per-shard isolation; quarantine later | S to M | No | Yes (docs are wrong) | Accepted 2026-12-07. Wording: Done (failure matrix). Per-shard isolation code and runbook: pending |
+| 4 | Clock skew | Document, add a skew probe | S, then M | No | No | Accepted 2026-12-07. Wording: Done (tolerance documented). Probe deferred to 1.1 |
+| 5 | Replay after inbox window | Keep the inbox; fix in the transaction later | S | No | No | Accepted 2026-12-07. Wording: Done (replay paragraph in the quarantine guide) |
+| 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No | Accepted 2026-12-07. Wording: Done (Accepted status everywhere, M9 AOT text). `VerifyOnStartup` code and guide text: pending |
+| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done except `CLAUDE.md` (owner's file) |
+| 8 | SUPPORT.md | Keep 12 months, reword | S | No | Yes (gate 10) | Accepted 2026-12-07. Done |
+| 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F3 limit and the F9 build notice: pending (code) |
+| 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: pending (code) |
+| 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action |
 
 ## Where this page contradicts other pages
 
 These are facts I found that differ from existing text. I did not change those files.
+
+Status 2026-12-07 (branch `wt/doc-claims`): the wording of items 1 to 11 below is corrected in the files named. Item 1 and 2 in `public-api-review.md`; item 3 in `public-api-review.md` (D1 and the counts); item 4 in `failure-behaviour.md`; item 5 in the threat model (F2) and the HTTP guide; item 6 in `stages.md`, `roadmap.md`, `v1-plan.md`, the key-vault guide and ADR M9; item 7 in `choosing.md` and the architecture copies; item 8 (Validation) in `stages.md`, with the project-file change still pending; item 9 in `stages.md`; item 10 in `SECURITY.md` and `SUPPORT.md`; item 11 in the quarantine guide.
 
 1. `public-api-review.md` A5 says no sample uses `SagaHost`. `samples/AspireShop/AspireShop.Notifications/OrderSagaService.cs` does.
 2. `public-api-review.md` A1 does not mention that the engine type is in the documented validator pattern.
