@@ -10,7 +10,7 @@ namespace Sinew.Repository.Tests;
 /// </summary>
 internal static partial class DependencyLicences
 {
-    /// <summary>SPDX identifiers the project accepts without a written justification (CLAUDE.md, dependencies and licences).</summary>
+    /// <summary>SPDX identifiers the project accepts without a written justification (engineering-standards.md, dependencies and licences).</summary>
     public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MPL-2.0",

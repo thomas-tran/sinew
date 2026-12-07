@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. This page is the short version; `CLAUDE.md` holds the full engineering and QA standards and applies to human contributors too.
+Thank you for helping. This page is the short version; `docs/engineering/engineering-standards.md` holds the full engineering and QA standards and applies to human contributors too.
 
 ## Before you start
 
@@ -59,7 +59,7 @@ A push that changes only documentation (`docs/**`, any `*.md` file, `LICENSE`) s
 - One concern per pull request, with tests that fail without the change.
 - Public API changes update the `PublicAPI.Unshipped.txt` file and the docs page that describes the behaviour.
 - Keep the build warning-free. Fix a warning; suppress it only with a comment that names the guarantee.
-- Code follows the clean-code section of `CLAUDE.md`: small methods, intention-revealing names, comments that explain why.
+- Code follows the clean-code section of `docs/engineering/engineering-standards.md`: small methods, intention-revealing names, comments that explain why.
 - Generator output changes update the snapshots: run the generator tests with `SINEW_UPDATE_SNAPSHOTS=1` and review the diff.
 
 ## Commits

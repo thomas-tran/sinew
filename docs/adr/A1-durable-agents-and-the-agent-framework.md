@@ -28,5 +28,5 @@ Microsoft Agent Framework (MAF) released a harness (single in-process agent with
 ## Limits and open questions
 
 - Nothing here is built. No claim in the docs may say otherwise until it is.
-- Confirm licences, versions and AOT status of `Microsoft.Agents.*`, `Microsoft.DurableTask.*` and the MCP SDK before adding any reference (CLAUDE.md, Dependencies and licences).
+- Confirm licences, versions and AOT status of `Microsoft.Agents.*`, `Microsoft.DurableTask.*` and the MCP SDK before adding any reference (engineering-standards.md, Dependencies and licences).
 - Durable Task Scheduler is an Azure service; testing it needs the emulator or a subscription. The other clouds would need their own workflow engine (Temporal) behind the same bridge interface.

@@ -429,3 +429,7 @@ cov/
 artifacts/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# Local AI assistant instructions (kept out of the repository)
+CLAUDE.md
+.claude/

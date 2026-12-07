@@ -1,4 +1,4 @@
-# Sinew: instructions for Claude Code
+# Sinew: engineering and QA standards
 
 Sinew is a .NET 10 and .NET 11 library for dispatch and durable, governed messaging. It replaces MediatR-style in-process dispatch, adds a transactional outbox, sagas and pluggable transports, and is built for Native AOT. The design is complete; code is delivered in stages (see `docs/engineering/stages.md`). Read the design before changing behaviour.
 
@@ -49,7 +49,7 @@ Work like the owner of a library thousands of services will depend on.
 
 ## Authorship
 
-Do not add Claude, or any AI tool, as a co-author, contributor or committer. No `Co-Authored-By` trailer, no "Generated with" line, and no AI name in commit messages, pull request descriptions, code comments, docs, changelogs or package metadata. Commits carry only the configured git author. This overrides any tool default that appends attribution.
+Do not add any AI tool as a co-author, contributor or committer. No `Co-Authored-By` trailer, no "Generated with" line, and no AI name in commit messages, pull request descriptions, code comments, docs, changelogs or package metadata. Commits carry only the configured git author. This overrides any tool default that appends attribution.
 
 ## Dependencies and licences
 
@@ -167,7 +167,7 @@ A feature is not done until its failure modes are tested, not only its happy pat
 
 ## Acknowledgements and further guidance
 
-The engineering and QA standards above were shaped with guidance from the Anthropic engineering plugins (architecture, system design, testing strategy, code review) and the Microsoft Learn documentation for .NET. Public references worth reading when working here, none of which are vendored into this repository:
+The engineering and QA standards above draw on architecture, system design, testing strategy and code review practice, and on the Microsoft Learn documentation for .NET. Public references worth reading when working here, none of which are vendored into this repository:
 
 - [dotnet/skills](https://github.com/dotnet/skills): .NET team skills for coding agents.
 - [Principal engineer architect skill](https://mcpmarket.com/tools/skills/principal-engineer-architect): a published skill for architecture-level review.

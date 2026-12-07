@@ -225,9 +225,9 @@ Also decide: accept the catalog-in-configuration model (decision 1 in the ADR). 
 
 ## 7. Licence exceptions (threat model F13)
 
-Sources: [dependency-licences.md](dependency-licences.md), `build/licence-allowlist.json`, `CLAUDE.md` lines 54 to 60.
+Sources: [dependency-licences.md](dependency-licences.md), `build/licence-allowlist.json`, `engineering-standards.md` lines 54 to 60.
 
-**Question.** `CLAUDE.md` says no commercial or source-available licence "in any project" and allows MIT, Apache-2.0, BSD, MPL-2.0 and similar OSI-approved. Which exceptions do you accept?
+**Question.** `engineering-standards.md` says no commercial or source-available licence "in any project" and allows MIT, Apache-2.0, BSD, MPL-2.0 and similar OSI-approved. Which exceptions do you accept?
 
 **Why before 1.0.** Release gate 3 says every dependency meets the rule. The allowlist holds the exceptions with notes "pending an owner decision".
 
@@ -244,14 +244,14 @@ Not verified by me: the upstream DispatchR licence text and the claim that no pa
 
 | Option | Consequence |
 |---|---|
-| A. Accept, and change the rule's wording | The rule says what is true: shipped packages and everything they depend on must be OSI-approved; test, sample and benchmark tooling may use Microsoft's free-to-use terms if listed in the allowlist with a justification. Edit `CLAUDE.md`, `dependency-licences.md`, the v1-plan gate 3 line. No code |
+| A. Accept, and change the rule's wording | The rule says what is true: shipped packages and everything they depend on must be OSI-approved; test, sample and benchmark tooling may use Microsoft's free-to-use terms if listed in the allowlist with a justification. Edit `engineering-standards.md`, `dependency-licences.md`, the v1-plan gate 3 line. No code |
 | B. Replace the coverage tool with an MIT one and keep SQL Server tests | Coverage tooling for the Microsoft Testing Platform from another vendor would be needed. I believe `coverlet` has such an extension but did not verify. CI line 39 and the test-plan page change. The two native SQL Server packages stay, because they come with the SQL Server EF provider |
 | C. Remove the SQL Server provider from tests and the sample | Removes the two native packages. Also removes the only SQL Server verification (LocalDB) of the EF Core store, which 1.0 claims to support. Not recommended |
 | D. Remove DispatchR from the benchmarks | Loses one comparison row |
 
 **Recommendation: A, plus confirm the PostgreSQL licence counts as BSD-family (it is OSI-approved), and accept DispatchR after someone reads its LICENSE file.** Reason: none of these ships, none costs money, and replacing them removes real verification (coverage, SQL Server) to satisfy a sentence. The SBOM from `release.yml` lists test-only packages too and shows the licence as `NOASSERTION`, so say in the release notes that closed-source Microsoft tooling is used in tests.
 
-**Cost.** S. Files: `CLAUDE.md` (the owner's file; I did not edit it), `docs/engineering/dependency-licences.md`, `build/licence-allowlist.json` justification text, `docs/engineering/v1-plan.md` gate 3. **If deferred.** `LicenceTests` still passes because the allowlist exists, but gate 3 stays "met only by exception" and any reader of `CLAUDE.md` finds the rule broken.
+**Cost.** S. Files: `engineering-standards.md` (the owner's file; I did not edit it), `docs/engineering/dependency-licences.md`, `build/licence-allowlist.json` justification text, `docs/engineering/v1-plan.md` gate 3. **If deferred.** `LicenceTests` still passes because the allowlist exists, but gate 3 stays "met only by exception" and any reader of `engineering-standards.md` finds the rule broken.
 
 ---
 
@@ -469,7 +469,7 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 | 4 | Clock skew | Document, add a skew probe | S, then M | No | No | Accepted 2026-12-07. Wording: Done (tolerance documented). Probe deferred to 1.1 |
 | 5 | Replay after inbox window | Keep the inbox; fix in the transaction later | S | No | No | Accepted 2026-12-07. Wording: Done (replay paragraph in the quarantine guide) |
 | 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No | Accepted 2026-12-07. Wording: Done (Accepted status everywhere, M9 AOT text). `VerifyOnStartup` code and guide text: pending |
-| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done except `CLAUDE.md` (owner's file) |
+| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done except `engineering-standards.md` (owner's file) |
 | 8 | SUPPORT.md | Keep 12 months, reword | S | No | Yes (gate 10) | Accepted 2026-12-07. Done |
 | 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F3 limit and the F9 build notice: pending (code) |
 | 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: pending (code) |

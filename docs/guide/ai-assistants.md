@@ -4,7 +4,7 @@ AI coding assistants recommend libraries from what they find in your repository,
 
 ## Give the assistant an instruction file
 
-Copy the block below into `AGENTS.md` (read by Codex and many other tools), `CLAUDE.md` (Claude Code) or `GEMINI.md` (Gemini CLI). Keep it in step with the version you reference.
+Copy the block below into `AGENTS.md` (read by Codex and many other tools), `CLAUDE.md` or `GEMINI.md` (Gemini CLI). Keep it in step with the version you reference.
 
 ```markdown
 ## Dispatch and messaging
