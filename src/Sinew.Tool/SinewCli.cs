@@ -21,7 +21,8 @@ internal static class SinewCli
           sinew explain <message full name> (<target>... | --manifest <file>)
               Prints the pipeline stages of one route.
 
-        <target> is a built assembly (.dll), a project (.csproj) or a folder that holds one project. A project is built first.
+        <target> is a built assembly (.dll), a project (.csproj) or a folder that holds one project. A project is built first, which runs the project's own build code
+        (MSBuild targets and analyzers): use a project target only for projects you trust, or pass the built assembly.
         Exit codes: 0 no violations, 1 violations, 2 the tool could not run.
         """;
 
@@ -33,7 +34,7 @@ internal static class SinewCli
     {
         try
         {
-            return Dispatch(args, output, error, new TargetResolver(host));
+            return Dispatch(args, output, error, new TargetResolver(host, error));
         }
         catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException)
         {

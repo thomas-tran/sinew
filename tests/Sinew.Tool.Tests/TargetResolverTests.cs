@@ -114,8 +114,56 @@ public class TargetResolverTests
         Assert.Contains("--framework", ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ResolveAssembly_when_the_target_is_a_project_says_before_the_build_that_it_runs_the_projects_build_code()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var project = temp.File("Shop.csproj");
+        File.WriteAllText(project, "<Project />");
+        var output = temp.File("Shop.dll");
+        File.WriteAllText(output, string.Empty);
+        var notice = new StringWriter { NewLine = "\n" };
+        var host = new FakeHost { Output = output + Environment.NewLine, OnRun = () => notice.ToString() };
+
+        new TargetResolver(host, notice).ResolveAssembly(project, "Release", framework: null);
+
+        var shownBeforeBuild = host.NoticeAtFirstRun!;
+        Assert.Contains(project, shownBeforeBuild, StringComparison.Ordinal);
+        Assert.Contains("runs the project's build code", shownBeforeBuild, StringComparison.Ordinal);
+        Assert.Contains("built assembly", shownBeforeBuild, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveAssembly_when_the_target_is_a_directory_says_which_project_it_builds()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var project = temp.File("Shop.csproj");
+        File.WriteAllText(project, "<Project />");
+        var output = temp.File("Shop.dll");
+        File.WriteAllText(output, string.Empty);
+        var notice = new StringWriter { NewLine = "\n" };
+
+        new TargetResolver(new FakeHost { Output = output + Environment.NewLine }, notice).ResolveAssembly(temp.DirectoryPath, "Release", framework: null);
+
+        Assert.Contains(project, notice.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveAssembly_when_the_target_is_a_dll_prints_no_build_notice()
+    {
+        var notice = new StringWriter();
+
+        new TargetResolver(new FakeHost(), notice).ResolveAssembly(TestAssembly.Path, "Release", framework: null);
+
+        Assert.Equal(string.Empty, notice.ToString());
+    }
+
     private sealed class FakeHost : IDotNetHost
     {
+        public Func<string>? OnRun { get; init; }
+
+        public string? NoticeAtFirstRun { get; private set; }
+
         public int ExitCode { get; init; }
 
         public string Output { get; init; } = string.Empty;
@@ -124,6 +172,7 @@ public class TargetResolverTests
 
         public HostResult Run(IReadOnlyList<string> arguments)
         {
+            NoticeAtFirstRun ??= OnRun?.Invoke();
             Calls.Add(string.Join(' ', arguments));
             return new HostResult(ExitCode, Output);
         }
