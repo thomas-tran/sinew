@@ -2,7 +2,7 @@
 
 All notable changes to Sinew are recorded here, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the rules for what counts as a breaking change are in [SUPPORT.md](SUPPORT.md).
 
-Nothing has been released. Package versions so far are MinVer preview builds (`0.0.0-preview.0.N`) that were never pushed to NuGet, and the public API files still list everything as unshipped, so any of it can change before 1.0. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
+Nothing has been released. Package versions so far are MinVer preview builds (`0.0.0-preview.0.N`) that were never pushed to NuGet, and the public API is recorded in `PublicAPI.Shipped.txt` but not yet frozen: it freezes when the owner tags the first release candidate, and until that tag is published it can still change. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
 
 ## [Unreleased]
 
@@ -38,6 +38,8 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
   - `BackoffPolicy`, `SagaTimeout` and `JsonContractCodec<T>` are internal. `SagaContracts.TimeoutWireName` stays public and the wire shape is unchanged.
   - `SinewModuleAttribute` and `DispatchScope` are hidden from IntelliSense (`EditorBrowsable(Never)`); generated code still uses them.
   - The constructors of `AzureServiceBusTransport`, `AzureStorageQueuesTransport` and `ServiceBusTriggerAdapter` are internal. Use the registration methods (`UseAzureServiceBus`, `UseAzureStorageQueues`, `AddSinewServiceBusTrigger`). The constructors of `MessageConsumer`, `MessageSerializer`, `MessageStager` and `OutboxRelay` stay public.
+  - `SagaNotFoundContext` has no public constructor; the saga host builds it.
+  - API freeze prepared: the contents of every `PublicAPI.Unshipped.txt` moved to `PublicAPI.Shipped.txt` (265 types, 1892 members in 16 packages), so the analyzers enforce the surface from now on. This freezes the API for the 1.0 line only once the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still move back. The package validation baseline is a switch (`SinewApiBaselineVersion` in `build/Packaging.props`), empty until a version is published ([release mechanics](docs/engineering/release-mechanics.md)). The `byte[]` parameters of `IReceiptTransaction`, `IDedupeStrategy` and `IdempotentExecutor` stay `byte[]` by decision ([public API review](docs/engineering/public-api-review.md), section G).
   - Byte members of `OutboxMessage`, `InboxEntry`, `SagaRecord`, `QuarantineEntry` and `SerializedMessage` are `ReadOnlyMemory<byte>` instead of `byte[]`, as is `OutgoingEnvelope.Payload` already. `ReceiptClaim.Result` and `IdempotencyResult.Result` are `ReadOnlyMemory<byte>?`. Store and transport authors read `.Span` or call `.ToArray()`; a `byte[]` still converts implicitly when you build one of these records.
   - `Sinew.Messaging.RouteDescriptor` is now `SenderDescriptor` and the transport SPI `ISender` is now `ITransportSender`, so neither collides with `Sinew.Infrastructure.RouteDescriptor` or `MediatR.ISender`. The dispatch route types keep their names.
 - The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.

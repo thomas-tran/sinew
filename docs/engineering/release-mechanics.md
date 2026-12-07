@@ -1,0 +1,89 @@
+---
+title: Release mechanics
+description: How the public API freeze and the package validation baseline are set up, and the steps the maintainer follows at each release.
+type: operations
+area: operations
+verified: 9527a57
+---
+
+# Release mechanics
+
+This page covers the two build-level controls that keep the public API from breaking by accident: the `PublicAPI.*.txt` files and package validation against a baseline. The tagging and publishing steps (nuget.org account, prefix reservation, environment, first release candidate) are in [item 11 of the 1.0 decisions](v1-decisions.md); this page does not repeat them.
+
+## Where things stand
+
+- Every `PublicAPI.Unshipped.txt` under `src/` is empty (the `#nullable enable` header only). The whole public surface is in `PublicAPI.Shipped.txt`, 265 types and 1892 members across 16 packages. The analyzers `RS0016` (a public member that is not listed) and `RS0017` (a listed member that no longer exists) fail the build on any difference.
+- Nothing has been published and no tag exists. Until `v1.0.0-rc.1` is on nuget.org the move to `Shipped` can be undone at no cost to any consumer: edit the `Shipped` file directly, or put a `*REMOVED*` line in `Unshipped`.
+- `EnablePackageValidation` is on for every package (`build/Packaging.props`). With no baseline it checks that the target frameworks inside one package expose the same API. It compares with no earlier release, because there is none.
+- The baseline is a switch, `SinewApiBaselineVersion` in `build/Packaging.props`. It is empty now. `PackageValidationBaselineVersion` (the SDK property) is derived from it in that one place and nowhere else.
+
+## The two files, in one change
+
+A public API change is two edits in one commit: the code and a line in `PublicAPI.Unshipped.txt` (the build tells you the exact line). At each release the lines in `Unshipped` move to `Shipped` and `Unshipped` goes back to the header. [`build/public-api.md`](../../build/public-api.md) has the day-to-day procedure. `PublicApiFreezeTests` checks that every `Shipped` file starts with the header and that no line is in both files.
+
+## Setting the baseline after a release
+
+Do this after the version is visible on nuget.org (indexing can take a while), because the next pack downloads it.
+
+1. Open `build/Packaging.props` and put the published version in the empty element:
+
+   ```xml
+   <SinewApiBaselineVersion>1.0.0-rc.1</SinewApiBaselineVersion>
+   ```
+
+   The version must exist on the feed for every package that is packed. It may be a prerelease.
+2. Commit it on its own (`build: validate packages against 1.0.0-rc.1`).
+3. From then on `dotnet pack` fails with an `error CP0002` (or `CP0001`, `CP0003` and so on) when a package removes or changes a public API that the baseline has. Package validation compares the assemblies, so it also catches a change that the `PublicAPI` files were edited to allow. `PublicApiFreezeTests` checks that the value is empty or a plausible version and that no project sets a different one.
+
+Suggested sequence for 1.0:
+
+| After this is published | Set `SinewApiBaselineVersion` to | Why |
+|---|---|---|
+| nothing yet | empty | There is no earlier package. `rc.1` is validated only across target frameworks |
+| `1.0.0-rc.1` | `1.0.0-rc.1` | Release gate 1 says package validation is enabled against rc.1; `rc.2` and `1.0.0` must not break it |
+| `1.0.0` | `1.0.0` | The 1.x line must not break 1.0 |
+| each later release `1.x.y` | `1.x.y` | Compare with the last release, so a break of an API added in 1.2 is caught in 1.3, which a fixed `1.0.0` baseline would miss |
+
+The steps are the same each time: publish, wait for the index, change the one value, commit.
+
+### Trying it without editing a file
+
+A command-line value wins over the file:
+
+```powershell
+dotnet pack src/Sinew.Validation -c Release -p:SinewApiBaselineVersion=1.0.0
+```
+
+This restores that version of every package in the project's graph from nuget.org and compares. It only works for a version that exists.
+
+### A package that was not in the baseline
+
+A package added after the baseline version was published has nothing to compare with, and its restore fails with `NU1101` for the missing baseline package. Clear the baseline in that project until the package's first release has been published:
+
+```xml
+<PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+```
+
+Remove the line when the package is published, and let the next release validate against it. The project property is evaluated after `build/Packaging.props`, so an empty value wins. `Projects_and_other_props_never_set_a_baseline_version` allows an empty value there and nothing else.
+
+### A deliberate break (a new major version)
+
+Package validation exists to stop this. For `2.0.0`: change the code and the `PublicAPI` files, set `SinewApiBaselineVersion` to empty for the `2.0.0` pack, write the migration note and the CHANGELOG entry, and set the baseline to `2.0.0` after it is published. Do not use `ApiCompatGenerateSuppressionFile` to silence a break in a minor or patch release.
+
+## What was verified, and what was not
+
+Verified on 2026-12-08, on a local feed (no package of Sinew exists on nuget.org):
+
+- With `-p:SinewApiBaselineVersion=1.0.0` and `Sinew.Validation`, `Sinew.Abstractions` and `Sinew` packed as `1.0.0` into a folder feed, a `1.1.0` pack of `Sinew.Validation` restored the baseline and passed.
+- After renaming a public method (and writing the `*REMOVED*` line so the analyzers allowed it), the same pack failed with `CP0002` for `net10.0` and for `net11.0`. Without the baseline the same pack succeeded.
+- Restore with `ContinuousIntegrationBuild=true` (locked mode) and the baseline set did not change any `packages.lock.json`, and `dotnet pack --no-build`, which is how `release.yml` packs, still ran the validation.
+- Clearing the baseline in a project makes `PackageValidationBaselineVersion` empty for it (checked by evaluating the property).
+
+To reproduce the local test without touching the global NuGet cache, set `NUGET_PACKAGES` to a scratch folder, pack the packages as `1.0.0` into a folder feed with `-p:MinVerVersionOverride=1.0.0`, and pass a `nuget.config` through `-p:RestoreConfigFile` that adds the folder as a source and maps `Sinew` and `Sinew.*` to it (the repository `nuget.config` maps everything to nuget.org, so an extra source is ignored without a mapping). Never restore a fake `1.0.0` into the real cache: it would shadow the real package for later builds on that machine.
+
+Not verified:
+
+- Only `Sinew.Validation` was compared against a baseline. The other 15 packages with API files use the same property, but none was packed against a baseline.
+- `Sinew.Tool` (a .NET tool, no `lib` folder) and the analyzer and generator assemblies inside the `Sinew` package (under `analyzers/`) were not exercised. Package validation compares `lib` and `ref` assemblies; whether it says anything about those folders was not checked.
+- Nothing was run against nuget.org: there is no published package, and the first real use will also be the first time `release.yml` runs with a baseline.
+- Package validation does not cover the wire format (golden files), the store schema version or the metric and activity names. They have their own tests and rules ([SUPPORT.md](../../SUPPORT.md)).

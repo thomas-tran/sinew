@@ -122,6 +122,10 @@ public sealed class SagaNotFoundContext
 {
     private readonly List<Func<SagaEffectContext, CancellationToken, ValueTask>> _effects = [];
 
+    internal SagaNotFoundContext()
+    {
+    }
+
     internal IReadOnlyList<Func<SagaEffectContext, CancellationToken, ValueTask>> Effects => _effects;
 
     /// <summary>Records a command to send when the handler returns.</summary>

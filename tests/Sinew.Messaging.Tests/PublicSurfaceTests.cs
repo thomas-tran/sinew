@@ -69,4 +69,12 @@ public class PublicSurfaceTests
     {
         Assert.Equal(exists, Messaging.GetType(fullName) is not null);
     }
+
+    // A context the host builds and passes to a user callback has no use outside the host. A public constructor would freeze
+    // "anyone can build one" at 1.0 and hand callers an object that is not tied to any message.
+    [Fact]
+    public void Saga_not_found_context_is_built_by_the_host_only()
+    {
+        Assert.Empty(typeof(SagaNotFoundContext).GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+    }
 }

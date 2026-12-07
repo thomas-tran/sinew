@@ -109,7 +109,7 @@ Facts: `UseAzureServiceBus` takes `Azure.Core.TokenCredential`; the Service Bus 
 
 **If any of 1.1 to 1.6 is deferred.** The type stays as it is for the whole 1.x line. For A2 to A4, A6, A7 and the renames that means permanent noise in IntelliSense and permanent names.
 
-**Overall cost of item 1.** About 3 to 5 days if every recommendation is taken (B1 is most of it). Files: the `PublicAPI.Unshipped.txt` of each affected package, the types above, tests, one ADR ("Public API shape rules for 1.0") and updates to `public-api-review.md`. Then move the files to `Shipped` and set the package-validation baseline version in the build props (the step in [SUPPORT.md](../../SUPPORT.md) "At the 1.0 release").
+**Overall cost of item 1.** About 3 to 5 days if every recommendation is taken (B1 is most of it). Files: the `PublicAPI.Unshipped.txt` of each affected package, the types above, tests, one ADR ("Public API shape rules for 1.0") and updates to `public-api-review.md`. Then move the files to `Shipped` and set the package-validation baseline version in the build props (the step in [SUPPORT.md](../../SUPPORT.md) "Public API and breaking changes"). *Update 2026-12-08:* the files are moved; the baseline cannot be set before a package is published, so it is an empty switch that the maintainer fills in after each release ([release mechanics](release-mechanics.md)).
 
 ---
 
@@ -458,8 +458,8 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 
 | # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release | Status |
 |---|---|---|---|---|---|---|
-| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: Done (A2, A3, A4, A6, A7) |
-| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: Done (record members only; see 1.3) |
+| 1.1 | A2, A3, A4 internal; A7 hide; A1, A5, A8 keep; A6 narrow | Internal for the three, ctor-hide for Azure types | S to M | Yes | Yes | Accepted 2026-12-07. Wording: Done (A1 and A5 corrected in the review). Code: Done (A2, A3, A4, A6, A7). Pre-freeze pass 2026-12-08: one more constructor hidden (`SagaNotFoundContext`), findings F1 to F11 in the review; `Unshipped` files moved to `Shipped` on `wt/api-freeze` |
+| 1.3 | `byte[]` to `ReadOnlyMemory<byte>` (B1) | Convert now | M to L | Yes | Yes | Accepted 2026-12-07. Code: Done (record members only; see 1.3). The four method signatures that still take `byte[]` stay: decided 2026-12-08 ([public API review, section G](public-api-review.md)) |
 | 1.2 | Positional records (B2), options (B3, B4) | Keep, add the init-only rule | S | Yes (rule) | No | Accepted 2026-12-07. Wording: Done (ADR [P1](../adr/P1-public-api-shape-rules-for-1-0.md), decision 1, branch `wt/behaviour`) |
 | 1.4 | SPI package split (A9) | Keep, document, additive rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (SPI section on the store contract page and ADR P1, decision 2, branch `wt/behaviour`) |
 | 1.5 | Third-party types (C) | Accept, add the major-version rule | S | Yes | No | Accepted 2026-12-07. Wording: Done (rule added to SUPPORT.md) |

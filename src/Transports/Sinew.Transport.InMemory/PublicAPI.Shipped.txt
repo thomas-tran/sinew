@@ -1,1 +1,58 @@
 #nullable enable
+Sinew.Transport.InMemory.InMemoryTransport
+Sinew.Transport.InMemory.InMemoryTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
+Sinew.Transport.InMemory.InMemoryTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
+Sinew.Transport.InMemory.InMemoryTransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
+Sinew.Transport.InMemory.InMemoryTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Transport.InMemory.InMemoryTransport.InMemoryTransport(string! name, System.TimeProvider! time, Sinew.Transport.InMemory.InMemoryTransportOptions? options = null) -> void
+Sinew.Transport.InMemory.InMemoryTransport.Name.get -> string!
+Sinew.Transport.InMemory.InMemoryTransport.Rejected.get -> System.Collections.Generic.IReadOnlyList<Sinew.Transport.InMemory.RejectedMessage!>!
+Sinew.Transport.InMemory.InMemoryTransportOptions
+Sinew.Transport.InMemory.InMemoryTransportOptions.InMemoryTransportOptions() -> void
+Sinew.Transport.InMemory.InMemoryTransportOptions.MaxMessageBytes.get -> int
+Sinew.Transport.InMemory.InMemoryTransportOptions.MaxMessageBytes.set -> void
+Sinew.Transport.InMemory.RejectedMessage
+Sinew.Transport.InMemory.RejectedMessage.<Clone>$() -> Sinew.Transport.InMemory.RejectedMessage!
+Sinew.Transport.InMemory.RejectedMessage.Equals(Sinew.Transport.InMemory.RejectedMessage? other) -> bool
+override Sinew.Transport.InMemory.RejectedMessage.Equals(object? obj) -> bool
+override Sinew.Transport.InMemory.RejectedMessage.GetHashCode() -> int
+Sinew.Transport.InMemory.RejectedMessage.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Transport.InMemory.RejectedMessage.Headers.init -> void
+Sinew.Transport.InMemory.RejectedMessage.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Transport.InMemory.RejectedMessage.Payload.init -> void
+Sinew.Transport.InMemory.RejectedMessage.Reason.get -> string!
+Sinew.Transport.InMemory.RejectedMessage.Reason.init -> void
+override Sinew.Transport.InMemory.RejectedMessage.ToString() -> string!
+static Sinew.Transport.InMemory.RejectedMessage.operator !=(Sinew.Transport.InMemory.RejectedMessage? left, Sinew.Transport.InMemory.RejectedMessage? right) -> bool
+static Sinew.Transport.InMemory.RejectedMessage.operator ==(Sinew.Transport.InMemory.RejectedMessage? left, Sinew.Transport.InMemory.RejectedMessage? right) -> bool
+Sinew.Transport.InMemory.InMemoryTransportRegistration
+static Sinew.Transport.InMemory.InMemoryTransportRegistration.UseInMemoryTransport(this Sinew.Messaging.SinewMessagingBuilder! builder, string! name = "memory") -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Transport.InMemory.SettledMessage.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Sinew.Transport.InMemory.SettledMessage.Description.get -> string?
+Sinew.Transport.InMemory.SettledMessage.Description.init -> void
+Sinew.Transport.InMemory.SettledMessage.Properties.init -> void
+Sinew.Transport.InMemory.SettledMessage
+Sinew.Transport.InMemory.RejectedMessage.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, out System.ReadOnlyMemory<byte> Payload, out string! Reason, out string? Description, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties) -> void
+override Sinew.Transport.InMemory.SettledMessage.ToString() -> string!
+Sinew.Transport.InMemory.SettledMessage.Delay.get -> System.TimeSpan?
+Sinew.Transport.InMemory.SettledMessage.Reason.get -> string?
+Sinew.Transport.InMemory.SettledMessage.Kind.get -> Sinew.Messaging.SettlementKind
+static Sinew.Transport.InMemory.SettledMessage.operator !=(Sinew.Transport.InMemory.SettledMessage? left, Sinew.Transport.InMemory.SettledMessage? right) -> bool
+Sinew.Transport.InMemory.SettledMessage.Delay.init -> void
+Sinew.Transport.InMemory.SettledMessage.Reason.init -> void
+static Sinew.Transport.InMemory.SettledMessage.operator ==(Sinew.Transport.InMemory.SettledMessage? left, Sinew.Transport.InMemory.SettledMessage? right) -> bool
+Sinew.Transport.InMemory.SettledMessage.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+override Sinew.Transport.InMemory.SettledMessage.GetHashCode() -> int
+Sinew.Transport.InMemory.SettledMessage.Headers.init -> void
+override Sinew.Transport.InMemory.SettledMessage.Equals(object? obj) -> bool
+Sinew.Transport.InMemory.RejectedMessage.Properties.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Sinew.Transport.InMemory.SettledMessage.Equals(Sinew.Transport.InMemory.SettledMessage? other) -> bool
+Sinew.Transport.InMemory.SettledMessage.<Clone>$() -> Sinew.Transport.InMemory.SettledMessage!
+Sinew.Transport.InMemory.SettledMessage.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, out Sinew.Messaging.SettlementKind Kind, out System.TimeSpan? Delay, out string? Reason, out string? Description, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties) -> void
+Sinew.Transport.InMemory.SettledMessage.Kind.init -> void
+Sinew.Transport.InMemory.RejectedMessage.Properties.init -> void
+Sinew.Transport.InMemory.RejectedMessage.Description.get -> string?
+Sinew.Transport.InMemory.RejectedMessage.Description.init -> void
+Sinew.Transport.InMemory.RejectedMessage.RejectedMessage(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, System.ReadOnlyMemory<byte> Payload, string! Reason, string? Description = null, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties = null) -> void
+Sinew.Transport.InMemory.SettledMessage.SettledMessage(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Headers, Sinew.Messaging.SettlementKind Kind, System.TimeSpan? Delay, string? Reason, string? Description, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? Properties) -> void
+Sinew.Transport.InMemory.InMemoryTransport.Settlements.get -> System.Collections.Generic.IReadOnlyList<Sinew.Transport.InMemory.SettledMessage!>!

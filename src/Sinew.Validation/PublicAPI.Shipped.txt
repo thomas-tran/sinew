@@ -1,1 +1,7 @@
 #nullable enable
+Sinew.Validation.AttributeValidationEngine
+Sinew.Validation.AttributeValidator<TMessage>
+Sinew.Validation.AttributeValidator<TMessage>.AttributeValidator(Sinew.Validation.AttributeValidationEngine! engine) -> void
+Sinew.Validation.AttributeValidator<TMessage>.ValidateAsync(TMessage message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.ValidationResult>
+Sinew.Validation.ValidationServiceCollectionExtensions
+static Sinew.Validation.ValidationServiceCollectionExtensions.AddSinewAttributeValidation(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
