@@ -649,7 +649,7 @@ Known gaps:
 | Features shown | Outbox and relay through `UseHost`, consumer host, retry and quarantine with replay endpoints, scheduled messages, batch handler, encrypted bodies (random development key; Key Vault by configuration only), order saga with a timeout, retention, health checks, `Sinew` traces and metrics, access policies, a resource authorizer, idempotent POST |
 | `tests/AspireShop.Tests` | Six headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, saga timeout, retention. Skipped with the reason when the containers do not start |
 | Library change | `SinewMessagingBuilder.AddSagaTimeouts(destination)` with two tests |
-| Docs | Sample README and the [guide page](../guide/samples/aspire-shop.md) (compiled snippets only, in the sample checker) |
+| Docs | Sample README, the [guide page](../guide/samples/aspire-shop.md) (compiled snippets only, in the sample checker) and the [design page](../guide/samples/aspire-shop-design.md) (architecture, contracts, failure analysis, decisions, with three diagrams in `docs/public/diagrams/09a` to `09c`, no C# fences) |
 
 ### Not built
 

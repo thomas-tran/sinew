@@ -188,6 +188,7 @@ function guideSidebar() {
     { text: 'Diagnostics and CLI', link: '/guide/diagnostics' },
     { text: 'Hosting (Aspire, serverless, modular monolith)', link: '/guide/hosting' },
     { text: 'Aspire shop sample', link: '/guide/samples/aspire-shop' },
+    { text: 'Aspire shop design', link: '/guide/samples/aspire-shop-design' },
     {
       text: 'Reference',
       collapsed: true,
