@@ -141,7 +141,13 @@ public class OrderingPropertyTests
                     Assert.Equal(sent, recorder.Finished[key]);
                 }
 
-                Assert.Equal(0, sink.ActiveKeys);
+                // The recorder counts a message as finished inside the handler; the sink drops the lane a moment later, when the
+                // delivery returns. Asserting at once would race that, so wait for the lanes to drain.
+                while (sink.ActiveKeys != 0)
+                {
+                    Assert.True(guard.Elapsed < TimeSpan.FromSeconds(30), $"{sink.ActiveKeys} lanes were never released.");
+                    await Task.Delay(1, TestContext.Current.CancellationToken);
+                }
             },
             seed: Seed,
             iter: 150);
