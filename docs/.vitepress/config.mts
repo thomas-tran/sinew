@@ -119,7 +119,8 @@ function guideSidebar() {
       text: 'Operations',
       collapsed: false,
       items: [
-        { text: 'Failure behaviour', link: '/guide/operations/failure-behaviour' }
+        { text: 'Failure behaviour', link: '/guide/operations/failure-behaviour' },
+        { text: 'Runbook: blocked outbox shard', link: '/guide/operations/outbox-runbook' }
       ]
     },
     {

@@ -689,5 +689,5 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 - No real broker or database outage; one terminated connection stands in for a database failure.
 - No Storage Queues receive-outage test.
 - No clock-skew guard: nothing detects hosts whose clocks disagree.
-- No quarantine for outbox rows. An unreadable row fails every relay cycle and holds back its shard (characterised by `RelayFailureTests`).
+- No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.
