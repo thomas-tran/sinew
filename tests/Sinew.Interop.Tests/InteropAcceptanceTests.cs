@@ -114,14 +114,14 @@ public sealed class InteropAcceptanceTests : IAsyncDisposable
         public ValueTask RenewLeaseAsync(CancellationToken ct) => default;
     }
 
-    private static PlainPropertiesProfile Profile(TimeProvider time, bool emptyBodyAsObject = false)
+    internal static PlainPropertiesProfile Profile(TimeProvider time, bool emptyBodyAsObject = false)
     {
         var options = new PlainPropertiesOptions { ProducerName = "shop-orders", EmptyBodyAsObject = emptyBodyAsObject };
         options.BusinessKeyProperties.Add("OrderNumber");
         return new PlainPropertiesProfile(options, time);
     }
 
-    private static ContractRegistry Contracts() => new ContractRegistryBuilder()
+    internal static ContractRegistry Contracts() => new ContractRegistryBuilder()
         .Add("orders.order-placed", 1, InteropJsonContext.Default.OrderPlaced, destination: "orders")
         .Add("orders.order-cancelled", 1, InteropJsonContext.Default.OrderCancelled, destination: "orders")
         .Add("orders.nudge-requested", 1, new EmptyCodec<NudgeRequested>(), destination: "orders")

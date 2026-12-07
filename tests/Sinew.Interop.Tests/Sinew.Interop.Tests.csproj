@@ -8,6 +8,14 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sinew.Interop\Sinew.Interop.csproj" />
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureServiceBus\Sinew.Transport.AzureServiceBus.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureFunctions\Sinew.Transport.AzureFunctions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The fake Service Bus namespace is owned by the transport's tests and linked, not copied, so one fake serves both suites. It is a
+         stand-in written from the service documentation, not the broker. -->
+    <Compile Include="..\Sinew.Transport.AzureServiceBus.Tests\Fakes\*.cs" Link="Fakes\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
