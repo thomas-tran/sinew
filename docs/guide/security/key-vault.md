@@ -3,7 +3,7 @@
 `Sinew.Messaging.KeyVault` keeps the data keys for [message-body encryption](/guide/security/encryption) wrapped by an Azure Key Vault key. The message encryption itself does not change: it is still AES-256-GCM in `Sinew.Messaging`. What changes is custody. No one can read a plaintext data key from configuration, a backup or the outbox; the service gets it by asking Key Vault to unwrap it, as a Microsoft Entra ID identity, and each unwrap is an event in Key Vault's audit log.
 
 ::: info Status
-Built and tested against a fake `CryptographyClient`. **Never run against a real Key Vault**: no emulator exists for it, so the real service's behaviour is unverified. The design has not had an independent cryptography review. The decisions, limits and open questions are in [ADR M9](/adr/M9-azure-key-vault-key-provider), which is Proposed, not accepted.
+Built and tested against a fake `CryptographyClient`. **Never run against a real Key Vault**: no emulator exists for it, so the real service's behaviour is unverified. The design has not had an independent cryptography review. The decisions, limits and open questions are in [ADR M9](/adr/M9-azure-key-vault-key-provider), which the product owner accepted on 2026-12-07.
 :::
 
 ::: warning What this does and does not do

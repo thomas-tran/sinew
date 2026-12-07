@@ -119,7 +119,7 @@ Two counters on the `Sinew` meter, documented in the [metrics reference](/refere
 
 ### 9. Package: `Sinew.Messaging.KeyVault`, folder `src/Providers`
 
-The design pages planned one `Sinew.Cloud.Azure` package for the Key Vault provider and the Blob claim-check store. This is a separate package named for what it plugs into, so a service that wants Key Vault does not take the Blob SDK and the reverse. The repository had `Stores` and `Transports` and no folder for providers; `Providers` is new. Dependencies, all Microsoft and MIT: `Azure.Security.KeyVault.Keys` 4.10.2 and `Azure.Identity` 1.21.0. The package is marked `IsAotCompatible`; that covers Sinew's code only, and Native AOT publish with the Azure SDK was not run.
+The design pages planned one `Sinew.Cloud.Azure` package for the Key Vault provider and the Blob claim-check store. This is a separate package named for what it plugs into, so a service that wants Key Vault does not take the Blob SDK and the reverse. The repository had `Stores` and `Transports` and no folder for providers; `Providers` is new. Dependencies, all Microsoft and MIT: `Azure.Security.KeyVault.Keys` 4.10.2 and `Azure.Identity` 1.21.0. The package does not claim Native AOT or trimming (its project file sets no `IsAotCompatible` property), and Native AOT publish with the Azure SDK was not run.
 
 ## Consequences
 

@@ -343,7 +343,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 
 ## Azure Key Vault key provider (M9)
 
-`Sinew.Messaging.KeyVault` supplies message-encryption keys that are wrapped by an Azure Key Vault key. Decisions, limits and what is not verified: [ADR M9](../adr/M9-azure-key-vault-key-provider.md), **Proposed** (not accepted by the product owner). Guide: [Key Vault key provider](../guide/security/key-vault.md).
+`Sinew.Messaging.KeyVault` supplies message-encryption keys that are wrapped by an Azure Key Vault key. Decisions, limits and what is not verified: [ADR M9](../adr/M9-azure-key-vault-key-provider.md), **Accepted** by the product owner on 2026-12-07. Guide: [Key Vault key provider](../guide/security/key-vault.md).
 
 ## String identity and wire profiles (roadmap 1.6)
 
@@ -606,7 +606,7 @@ Known gaps:
 
 | Finding | Action |
 |---|---|
-| Every external action is pinned to a full commit SHA with a version comment (10 distinct action references used 25 times, including `codeql-action` and the composite action) | Kept; `WorkflowTests` fails on a tag or branch reference. **Not verified:** that each SHA is the commit of the tag in its comment (the GitHub API rate limit stopped the check) |
+| Every external action is pinned to a full commit SHA with a version comment (11 distinct action references used 33 times, counted in the workflow files on 2026-12-07) | Kept; `WorkflowTests` fails on a tag or branch reference. Each SHA was checked against the tag in its comment through the GitHub API on 2026-12-07 and all 11 matched (see the not-verified list below). Floating tags can move, so this is a point-in-time check |
 | Container images pulled by the new AOT smoke are pinned by digest | Added |
 | All workflows declare `permissions: contents: read` at the top; `security-events: write`, `pages: write`, `id-token: write` and `contents: write` are per job and each has a reason (CodeQL upload, Pages deploy, the GitHub release) | Kept; `WorkflowTests` fails on a missing top-level block or a write permission at the top |
 | `actions/checkout` kept the token in `.git/config` for later steps, including the `publish` job that holds `contents: write` | `persist-credentials: false` on all 13 checkouts |
@@ -670,7 +670,7 @@ The AppHost was started and every scenario was driven over HTTP: confirmed order
 | Support policy and changelog | `SUPPORT.md`, `CHANGELOG.md`, `SupportPolicyTests` | Structure only |
 | Public API review aid | `docs/engineering/public-api-review.md` | No. Nothing moved to `Shipped` |
 
-**Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, the pinned action SHAs were re-fetched from the GitHub API on 2026-12-07 and all 11 distinct pins matched their tag comment (floating tags such as v4 can move, so this is a point-in-time check).
+**Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, not verified beyond a point-in-time check: the pinned action SHAs were re-fetched from the GitHub API on 2026-12-07 and all 11 distinct pins matched their tag comment (floating tags such as v4 can move).
 
 ## Failure behaviour matrix (release gates 2 and 3)
 
