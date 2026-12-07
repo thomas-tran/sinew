@@ -310,13 +310,16 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var destination = "ck-" + Guid.NewGuid().ToString("N");
-        var sender = await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Ordered = true }, guard.Token);
-        var inbox = new Inbox(_ => SettlementDecision.Complete) { Sender = sender };
+        var inbox = new Inbox(_ => SettlementDecision.Complete);
         var descriptor = new SubscriptionDescriptor { Subscription = "ck", Source = destination, MaxInFlight = 4, Ordered = true };
 
+        // A transport that cannot order may refuse on either side, so both creations are inside the guard.
+        ISender sender;
         IReceiver receiver;
         try
         {
+            sender = await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Ordered = true }, guard.Token);
+            inbox.Sender = sender;
             receiver = await Transport.CreateReceiverAsync(descriptor, inbox, guard.Token);
         }
         catch (NotSupportedException)
