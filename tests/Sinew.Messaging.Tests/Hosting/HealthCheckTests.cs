@@ -1,8 +1,10 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Sinew.Messaging.Tests.Encryption;
 using Sinew.Messaging.Tests.Publishing;
 
 namespace Sinew.Messaging.Tests.Hosting;
@@ -125,7 +127,73 @@ public class HealthCheckTests
         var result = await RunAsync(new MessageStoreHealthCheck(store));
 
         Assert.Equal(HealthStatus.Unhealthy, result.Status);
-        Assert.IsType<InvalidOperationException>(result.Exception);
+        Assert.Contains("not reachable", result.Description, StringComparison.Ordinal);
+    }
+
+    // Failure matrix finding 6. A response writer that prints an entry's Exception or Data would show a connection string, a key or
+    // a payload quoted by a driver error. The check returns a fixed description and logs the exception, where a log policy applies.
+    private const string Secret = "Host=db.internal;Password=hunter2-7f3a91;Key=0xDEADBEEF";
+
+    private static string EverythingAWriterCouldPrint(HealthCheckResult result) =>
+        string.Join(' ', result.Description, result.Exception?.ToString(), string.Join(',', result.Data.Select(d => d.Key + "=" + d.Value)));
+
+    [Fact]
+    public async Task Store_check_does_not_attach_the_exception_or_put_its_text_in_the_result()
+    {
+        var logger = new CapturingLogger<MessageStoreHealthCheck>();
+        var failure = new InvalidOperationException("Cannot connect: " + Secret);
+
+        var result = await RunAsync(new MessageStoreHealthCheck(new FailingStore(failure), logger));
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Null(result.Exception);
+        Assert.DoesNotContain("hunter2", EverythingAWriterCouldPrint(result), StringComparison.Ordinal);
+        Assert.DoesNotContain("DEADBEEF", EverythingAWriterCouldPrint(result), StringComparison.Ordinal);
+        Assert.Equal("InvalidOperationException", result.Data["failure"]);
+    }
+
+    [Fact]
+    public async Task Store_check_logs_the_exception_instead()
+    {
+        var logger = new CapturingLogger<MessageStoreHealthCheck>();
+
+        await RunAsync(new MessageStoreHealthCheck(new FailingStore(new InvalidOperationException("Cannot connect: " + Secret)), logger));
+
+        Assert.Contains(logger.Lines, line => line.Contains("hunter2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Relay_check_with_a_failing_store_does_not_show_the_exception_message()
+    {
+        await using var shared = new SharedInfrastructure();
+        var store = new KillableStore(shared.Store) { DeathCause = new InvalidOperationException("Cannot connect: " + Secret) };
+        await using var app = HostedApp.Create(shared, store: store, subscribe: false, configure: messaging => messaging.UseHost(host => host.RunReceivers = false));
+        await app.StartAsync(Ct);
+        await shared.WithClockAsync(() => app.Relay.GetStatus().LastCycleCompletedAt is not null);
+
+        store.Kill();
+        await shared.WithClockAsync(() => app.Relay.GetStatus().ConsecutiveCycleFailures > 0);
+        var result = await RunAsync(new OutboxRelayHealthCheck(app.Relay));
+        await app.StopAsync(Ct);
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
+        Assert.Null(result.Exception);
+        Assert.DoesNotContain("hunter2", EverythingAWriterCouldPrint(result), StringComparison.Ordinal);
+    }
+
+    private sealed class FailingStore(Exception cause) : IMessageStore
+    {
+        public ILeaseStore Leases => throw cause;
+
+        public ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => ValueTask.FromException<IStoreTransaction>(cause);
+
+        public ValueTask<System.Collections.Generic.IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct) => throw cause;
+
+        public ValueTask<int> MarkSentAsync(System.Collections.Generic.IReadOnlyList<string> messageIds, long fence, CancellationToken ct) => throw cause;
+
+        public ValueTask<int> ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) => throw cause;
+
+        public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => throw cause;
     }
 
     [Fact]

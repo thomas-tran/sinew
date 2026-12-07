@@ -88,7 +88,7 @@ Tests drive a message through every path above (a failed send, a resend, a deliv
 - **Outbox rows have no quarantine.** An unreadable row stops its shard until someone removes it.
 - **Handler exception text is not redacted.** See above.
 - **Side effects outside the handler's transaction.** Sinew cannot make an HTTP call or a second database effectively once. It tells the handler the idempotency key.
-- **Health check exceptions.** A failing health check attaches the exception it caught. Whether the health endpoint you expose shows that exception depends on your response writer; the tests do not check it.
+- **Health check exceptions.** The Sinew checks do not attach an exception to their result and put no exception text in the description or data; the store check logs the exception instead (event 350), and `HealthCheckTests` checks the result for a planted secret. A check you write, or the framework wrapping a check that throws, can still attach one. The logged exception is not redacted.
 - **Other stores and transports.** The failure tests that need a real database run against PostgreSQL. Other stores are covered only by the shared store conformance suite, not by the per-failure tests above.
 
 ## Related

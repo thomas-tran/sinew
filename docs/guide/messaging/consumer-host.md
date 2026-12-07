@@ -51,7 +51,7 @@ A process that is killed does not drain. Its claimed rows stay claimed and its l
 
 ## Health checks
 
-`OutboxRelayHealthCheck` and `MessageStoreHealthCheck` are ordinary `IHealthCheck` types. Register them with `AddCheck<T>`, as the sample does.
+`OutboxRelayHealthCheck` and `MessageStoreHealthCheck` are ordinary `IHealthCheck` types. Register them with `AddCheck<T>`, as the sample does. A failing check never attaches an exception to its result: a driver error can quote a connection string, and a response writer that prints the exception would show it to anyone who can call the endpoint. The store check reports the exception type name in its data and logs the exception (event 350) through the `ILogger<MessageStoreHealthCheck>` it gets from dependency injection; apply your log policy there.
 
 | Check | Unhealthy | Degraded | Healthy |
 |---|---|---|---|

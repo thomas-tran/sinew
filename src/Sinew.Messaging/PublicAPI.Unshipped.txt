@@ -742,7 +742,7 @@ Sinew.Messaging.StoreTransactionAccessor.StoreTransactionAccessor() -> void
 Sinew.Messaging.StoreTransactionAccessor.Use(Sinew.Messaging.IStoreTransaction! transaction) -> System.IDisposable!
 Sinew.Messaging.MessageStoreHealthCheck
 Sinew.Messaging.MessageStoreHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
-Sinew.Messaging.MessageStoreHealthCheck.MessageStoreHealthCheck(Sinew.Messaging.IMessageStore! store) -> void
+Sinew.Messaging.MessageStoreHealthCheck.MessageStoreHealthCheck(Sinew.Messaging.IMessageStore! store, Microsoft.Extensions.Logging.ILogger<Sinew.Messaging.MessageStoreHealthCheck!>? logger = null) -> void
 Sinew.Messaging.MessagingHostOptions
 Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.get -> System.TimeSpan
 Sinew.Messaging.MessagingHostOptions.MaintenanceInterval.set -> void
