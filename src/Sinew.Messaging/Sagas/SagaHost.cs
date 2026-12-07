@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Linq;
@@ -177,20 +178,28 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     {
         for (var attempt = 0; ; attempt++)
         {
+            using var span = MessagingActivities.StartSaga(Name, key.CorrelationId, message is SagaTimeout, attempt);
             try
             {
-                await RunOnceAsync(runtime, context, key, canStart, invoke, message, ct).ConfigureAwait(false);
+                await RunOnceAsync(runtime, context, key, canStart, invoke, message, span, ct).ConfigureAwait(false);
                 return;
             }
             catch (SagaConflictException) when (attempt < runtime.Options.ConflictRetries)
             {
                 // The write that conflicted happens before any message is staged, so the transaction is clean and the handler can run again on the new state.
                 runtime.Telemetry.SagaConflict(Name);
+                span?.SetTag("sinew.saga.outcome", "conflict");
+            }
+            catch (Exception ex)
+            {
+                span?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+                span?.AddException(ex);
+                throw;
             }
         }
     }
 
-    private async ValueTask RunOnceAsync(SagaRuntime runtime, ConsumeContext context, SagaKey key, bool canStart, Action<TSaga> invoke, object message, CancellationToken ct)
+    private async ValueTask RunOnceAsync(SagaRuntime runtime, ConsumeContext context, SagaKey key, bool canStart, Action<TSaga> invoke, object message, Activity? span, CancellationToken ct)
     {
         var transaction = context.Transaction;
         var now = runtime.Time.GetUtcNow();
@@ -204,11 +213,13 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
             if (isTimeout)
             {
                 runtime.Telemetry.SagaStaleTimeout(Name);
+                span?.SetTag("sinew.saga.outcome", "stale-timeout");
                 return;
             }
 
             if (!canStart)
             {
+                span?.SetTag("sinew.saga.outcome", "not-found");
                 await HandleNotFoundAsync(runtime, context, key, message, ct).ConfigureAwait(false);
                 return;
             }
@@ -220,6 +231,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
             if (record.RecentMessageIds.Contains(context.Header.Id))
             {
                 runtime.Telemetry.Duplicate("saga", Name);
+                span?.SetTag("sinew.saga.outcome", "duplicate");
                 return;
             }
 
@@ -227,6 +239,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
                 && (record.Status != SagaStatus.Active || record.Id != timeout.SagaId || record.TimeoutGeneration != timeout.Generation))
             {
                 runtime.Telemetry.SagaStaleTimeout(Name);
+                span?.SetTag("sinew.saga.outcome", "stale-timeout");
                 return;
             }
 
@@ -324,6 +337,8 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         {
             runtime.Telemetry.SagaCompleted(Name);
         }
+
+        span?.SetTag("sinew.saga.outcome", completing ? "completed" : isNew ? "started" : isTimeout ? "timeout" : wasCompleted ? "late" : "continued");
     }
 
     private async ValueTask HandleNotFoundAsync(SagaRuntime runtime, ConsumeContext context, SagaKey key, object message, CancellationToken ct)

@@ -99,14 +99,14 @@ public static class LifecycleSetup
 /// <summary>Resolve what the shipping consumer parked, after the bug that parked it was fixed.</summary>
 public sealed class QuarantineOperations(QuarantineService quarantine)
 {
-    public async Task<int> ReplayBadCarriersAsync(CancellationToken ct)
+    public async Task<int> ReplayBadCarriersAsync(string actor, CancellationToken ct)
     {
         var replayed = 0;
         var parked = await quarantine.ListAsync(new QuarantineQuery { Consumer = "shipping-consumer", Reason = "bad-carrier" }, ct);
         foreach (var record in parked)
         {
-            // Runs the stored message through the consumer that rejected it. Only a handled message resolves the record.
-            if (await quarantine.ReplayAsync(record.Entry.QuarantineId, ct) == ReplayOutcome.Handled)
+            // Runs the stored message through the consumer that rejected it. Only a handled message resolves the record, and it records the actor.
+            if (await quarantine.ReplayAsync(record.Entry.QuarantineId, actor, ct) == ReplayOutcome.Handled)
             {
                 replayed++;
             }
@@ -115,6 +115,6 @@ public sealed class QuarantineOperations(QuarantineService quarantine)
         return replayed;
     }
 
-    public ValueTask<bool> GiveUpAsync(string quarantineId, CancellationToken ct) => quarantine.DiscardAsync(quarantineId, ct);
+    public ValueTask<bool> GiveUpAsync(string quarantineId, string actor, string reason, CancellationToken ct) => quarantine.DiscardAsync(quarantineId, actor, reason, ct);
 }
 // #endregion operate-quarantine

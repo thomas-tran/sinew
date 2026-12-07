@@ -15,7 +15,7 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// slots, and a slot is held from receive until settlement, so no more than MaxInFlight messages are leased at once and a leased
 /// message never waits for a handler.
 /// </summary>
-internal sealed class StorageQueueReceiver : IReceiver
+internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogReportingReceiver
 {
     // The most one Get Messages call returns.
     private const int MaxBatch = 32;
@@ -35,6 +35,7 @@ internal sealed class StorageQueueReceiver : IReceiver
     // Protects _inFlight, the set drain walks to release unfinished messages.
     private readonly object _gate = new();
     private readonly HashSet<Delivery> _inFlight = [];
+    private readonly TaskCompletionSource<Exception> _faulted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? _pump;
 
     public StorageQueueReceiver(
@@ -51,6 +52,15 @@ internal sealed class StorageQueueReceiver : IReceiver
         _hider = hider;
         _slots = new SemaphoreSlim(maxInFlight, maxInFlight);
     }
+
+    /// <inheritdoc />
+    /// <remarks>A failed poll is retried inside the loop and does not complete this. It completes only for a fault the loop cannot retry.</remarks>
+    public Task<Exception> Faulted => _faulted.Task;
+
+    /// <inheritdoc />
+    /// <remarks>The service's approximate message count: it includes messages that are leased to a handler and not yet deleted, and it lags.</remarks>
+    public async ValueTask<long?> GetBacklogAsync(CancellationToken ct) =>
+        (await _queue.GetPropertiesAsync(ct).ConfigureAwait(false)).Value.ApproximateMessagesCount;
 
     private TimeSpan RenewInterval => _options.VisibilityTimeout / 2;
 
@@ -175,6 +185,13 @@ internal sealed class StorageQueueReceiver : IReceiver
         {
             // Stopping is the normal end of the loop.
         }
+#pragma warning disable CA1031 // The loop is dead either way; the host is told so it can replace this receiver.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            StorageQueuesLog.PumpFaulted(_logger, ex, _queue.Name);
+            _faulted.TrySetResult(ex);
+        }
     }
 
     private TimeSpan Double(TimeSpan interval) => TimeSpan.FromTicks(Math.Min(interval.Ticks * 2, _options.MaxPollInterval.Ticks));
@@ -288,11 +305,11 @@ internal sealed class StorageQueueReceiver : IReceiver
             await ApplyAsync(decision).ConfigureAwait(false);
         }
 
-        public ValueTask CompleteAsync(CancellationToken ct) => SettleByHostAsync(DeleteAsync);
+        public ValueTask CompleteAsync(CancellationToken ct) => SettleByHostAsync(DeleteAsync, SettlementKind.Complete);
 
-        public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleByHostAsync(() => ChangeVisibilityAsync(delay));
+        public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleByHostAsync(() => ChangeVisibilityAsync(delay), SettlementKind.RetryLater);
 
-        public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleByHostAsync(() => RejectCoreAsync(reason));
+        public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleByHostAsync(() => RejectCoreAsync(reason), SettlementKind.Reject);
 
         public async ValueTask RenewLeaseAsync(CancellationToken ct)
         {
@@ -316,7 +333,7 @@ internal sealed class StorageQueueReceiver : IReceiver
                 return;
             }
 
-            await SettleAsync(retry ? () => ChangeVisibilityAsync(null) : () => Task.CompletedTask, propagate: false).ConfigureAwait(false);
+            await SettleAsync(retry ? () => ChangeVisibilityAsync(null) : () => Task.CompletedTask, propagate: false, SettlementKind.RetryLater).ConfigureAwait(false);
         }
 
         private async Task HandlerFailedAsync(Exception ex)
@@ -330,7 +347,7 @@ internal sealed class StorageQueueReceiver : IReceiver
             if (TryWinSettlement())
             {
                 StorageQueuesLog.SinkFailed(_receiver._logger, ex, QueueName, MessageId);
-                await SettleAsync(() => Task.CompletedTask, propagate: false).ConfigureAwait(false);
+                await SettleAsync(() => Task.CompletedTask, propagate: false, SettlementKind.Complete).ConfigureAwait(false);
             }
         }
 
@@ -339,13 +356,13 @@ internal sealed class StorageQueueReceiver : IReceiver
             switch (decision.Kind)
             {
                 case SettlementKind.Complete:
-                    await SettleOnceAsync(DeleteAsync).ConfigureAwait(false);
+                    await SettleOnceAsync(DeleteAsync, SettlementKind.Complete).ConfigureAwait(false);
                     break;
                 case SettlementKind.RetryLater:
-                    await SettleOnceAsync(() => ChangeVisibilityAsync(decision.Delay)).ConfigureAwait(false);
+                    await SettleOnceAsync(() => ChangeVisibilityAsync(decision.Delay), SettlementKind.RetryLater).ConfigureAwait(false);
                     break;
                 case SettlementKind.Reject:
-                    await SettleOnceAsync(() => RejectCoreAsync(decision.Reason ?? "Rejected")).ConfigureAwait(false);
+                    await SettleOnceAsync(() => RejectCoreAsync(decision.Reason ?? "Rejected"), SettlementKind.Reject).ConfigureAwait(false);
                     break;
                 case SettlementKind.Deferred:
                     // The lease keeps being renewed until the host settles through the received handle.
@@ -355,27 +372,27 @@ internal sealed class StorageQueueReceiver : IReceiver
             }
         }
 
-        private async Task SettleOnceAsync(Func<Task> operation)
+        private async Task SettleOnceAsync(Func<Task> operation, SettlementKind kind)
         {
             if (TryWinSettlement())
             {
-                await SettleAsync(operation, propagate: false).ConfigureAwait(false);
+                await SettleAsync(operation, propagate: false, kind).ConfigureAwait(false);
             }
         }
 
-        private async ValueTask SettleByHostAsync(Func<Task> operation)
+        private async ValueTask SettleByHostAsync(Func<Task> operation, SettlementKind kind)
         {
             if (!TryWinSettlement())
             {
                 throw new InvalidOperationException("The message was already settled.");
             }
 
-            await SettleAsync(operation, propagate: true).ConfigureAwait(false);
+            await SettleAsync(operation, propagate: true, kind).ConfigureAwait(false);
         }
 
         private bool TryWinSettlement() => Interlocked.Exchange(ref _settled, 1) == 0;
 
-        private async Task SettleAsync(Func<Task> operation, bool propagate)
+        private async Task SettleAsync(Func<Task> operation, bool propagate, SettlementKind kind)
         {
             try
             {
@@ -389,7 +406,17 @@ internal sealed class StorageQueueReceiver : IReceiver
                         return;
                     }
 
-                    await operation().ConfigureAwait(false);
+                    // The consumer's span has ended by now; the settle span joins the message's trace through its propagated context.
+                    using var span = TransportActivities.StartSettle(QueueName, _envelope.Headers, kind);
+                    try
+                    {
+                        await operation().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.GetType().Name);
+                        throw;
+                    }
                 }
                 catch (RequestFailedException ex) when (IsLeaseLost(ex))
                 {

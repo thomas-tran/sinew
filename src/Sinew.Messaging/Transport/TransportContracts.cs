@@ -59,6 +59,32 @@ public interface IReceiver : IAsyncDisposable
     ValueTask StopAsync(DrainOptions drain, CancellationToken ct);
 }
 
+/// <summary>
+/// An <see cref="IReceiver"/> that reports when its delivery loop died on its own. Optional: a receiver that does not implement it is
+/// started once and never restarted by the consumer host, because the host cannot tell that it stopped delivering.
+/// </summary>
+public interface IFaultReportingReceiver : IReceiver
+{
+    /// <summary>
+    /// Completes, with the exception that ended it, when the delivery loop stopped without <see cref="IReceiver.StopAsync"/> having been
+    /// called: the receiver delivers nothing more and the host should replace it. Never completes for a normal stop. A loop that retries
+    /// a transient broker error itself, and keeps running, does not complete it. The task never faults: the exception is its result.
+    /// </summary>
+    Task<Exception> Faulted { get; }
+}
+
+/// <summary>
+/// An <see cref="IReceiver"/> that can say how many messages wait in its source. Optional: without it the consumer backlog gauge
+/// reports nothing for the subscription. Brokers answer this approximately and with delay, so treat the value as a trend, not a count.
+/// </summary>
+public interface IBacklogReportingReceiver : IReceiver
+{
+    /// <summary>The number of messages waiting in the source that this receiver has not received, or <see langword="null"/> when the broker cannot say.</summary>
+    /// <param name="ct">Cancels the query.</param>
+    /// <returns>The approximate backlog.</returns>
+    ValueTask<long?> GetBacklogAsync(CancellationToken ct);
+}
+
 /// <summary>The callback an adapter drives for every delivered message.</summary>
 public interface IMessageSink
 {

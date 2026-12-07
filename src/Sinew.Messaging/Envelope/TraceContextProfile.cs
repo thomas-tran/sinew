@@ -24,6 +24,14 @@ public sealed class TraceContextOptions
     /// <summary>The property that holds the trace state, or <see langword="null"/> to neither send nor read it. Default <c>tracestate</c>.</summary>
     public string? TraceStateProperty { get; set; } = DefaultTraceState;
 
+    /// <summary>
+    /// Carries the W3C <c>baggage</c> of the current <see cref="System.Diagnostics.Activity"/> in the message, and restores it on
+    /// the consumer span, so a handler sees the baggage of the request that staged the message. Baggage is application data that
+    /// crosses the broker to every consumer, whoever they are: set it only for values safe to hand to all of them. At most 8 KiB is
+    /// sent; members beyond that are dropped. Default <see langword="false"/>.
+    /// </summary>
+    public bool PropagateBaggage { get; set; }
+
     internal bool IsDefault =>
         string.Equals(TraceParentProperty, DefaultTraceParent, StringComparison.Ordinal)
         && string.Equals(TraceStateProperty, DefaultTraceState, StringComparison.Ordinal);

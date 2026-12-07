@@ -21,7 +21,7 @@ public sealed class PostgreSqlStoreOptions
 /// other and never claim the same row. Every time-dependent decision uses the <see cref="TimeProvider"/> the store was
 /// created with, passed to PostgreSQL as a parameter.
 /// </summary>
-public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
+public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly TimeProvider _time;
@@ -138,6 +138,7 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         using var command = _dataSource.CreateCommand(_sql.MarkSent);
         command.Parameters.Add(new NpgsqlParameter { ParameterName = "ids", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = ToArray(messageIds) });
         command.Parameters.AddWithValue("fence", fence);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
@@ -164,6 +165,53 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore
         using var command = _dataSource.CreateCommand(_sql.PurgeSagas);
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRecords);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteSentOutboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(_sql.DeleteSentOutbox, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteInboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(_sql.DeleteInbox, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteResolvedQuarantineAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(_sql.DeleteResolvedQuarantine, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    public async ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        using var command = _dataSource.CreateCommand(_sql.DeleteExpiredReceipts);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("max", maxRows);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxBacklog> GetOutboxBacklogAsync(CancellationToken ct)
+    {
+        using var command = _dataSource.CreateCommand(_sql.OutboxBacklog);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            await reader.ReadAsync(ct).ConfigureAwait(false);
+            return new OutboxBacklog(reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1));
+        }
+    }
+
+    // The cutoff is computed here, from the store's clock, and passed as a parameter, like every other time decision of the store.
+    // A row is deleted only when strictly older than the cutoff, so a row exactly at the age is kept.
+    private async ValueTask<int> DeleteOlderThanAsync(string statement, TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(minAge, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        using var command = _dataSource.CreateCommand(statement);
+        command.Parameters.AddWithValue("cutoff", _time.GetUtcNow() - minAge);
+        command.Parameters.AddWithValue("max", maxRows);
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
@@ -243,7 +291,7 @@ internal sealed class Sql
             RETURNING o.message_id, o.tenant, o.message_type, o.contract_version, o.destination, o.topic, o.ordering_key,
                       o.shard, o.envelope, o.payload, o.payload_hash, o.due_at, o.sequence, o.attempts
             """;
-        MarkSent = $"UPDATE {schema}.outbox SET status = 1, claim_until = NULL WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
+        MarkSent = $"UPDATE {schema}.outbox SET status = 1, claim_until = NULL, sent_at = @now WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
         Release = $"UPDATE {schema}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
         Stage = $"""
             INSERT INTO {schema}.outbox (message_id, tenant, message_type, contract_version, destination, topic, ordering_key, shard, envelope, payload, payload_hash, due_at)
@@ -288,14 +336,49 @@ internal sealed class Sql
             VALUES (@id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0)
             ON CONFLICT (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL DO NOTHING
             """;
-        QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at";
+        QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at, resolved_by, resolution_note";
         GetQuarantine = $"SELECT {QuarantineColumns} FROM {schema}.quarantine WHERE quarantine_id = @id";
         ListQuarantine = $"""
             SELECT {QuarantineColumns} FROM {schema}.quarantine
             WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@status::smallint IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id LIMIT @max
             """;
-        ResolveQuarantine = $"UPDATE {schema}.quarantine SET status = @status, resolved_at = @now WHERE quarantine_id = @id AND status = 0";
+        ResolveQuarantine = $"UPDATE {schema}.quarantine SET status = @status, resolved_at = @now, resolved_by = @by, resolution_note = @note WHERE quarantine_id = @id AND status = 0";
+        // Retention. FOR UPDATE SKIP LOCKED in the inner select makes two instances take different rows instead of waiting for each other
+        // or counting a row twice; the outer delete then removes exactly the rows this statement locked.
+        DeleteSentOutbox = $"""
+            WITH doomed AS (
+                SELECT tenant, message_id FROM {schema}.outbox
+                WHERE status = 1 AND COALESCE(sent_at, due_at) < @cutoff
+                ORDER BY COALESCE(sent_at, due_at) LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {schema}.outbox o USING doomed d WHERE o.tenant = d.tenant AND o.message_id = d.message_id
+            """;
+        DeleteInbox = $"""
+            WITH doomed AS (
+                SELECT tenant, consumer, message_id FROM {schema}.inbox
+                WHERE handled_at < @cutoff
+                ORDER BY handled_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {schema}.inbox i USING doomed d WHERE i.tenant = d.tenant AND i.consumer = d.consumer AND i.message_id = d.message_id
+            """;
+        DeleteResolvedQuarantine = $"""
+            WITH doomed AS (
+                SELECT quarantine_id FROM {schema}.quarantine
+                WHERE status <> 0 AND resolved_at < @cutoff
+                ORDER BY resolved_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {schema}.quarantine q USING doomed d WHERE q.quarantine_id = d.quarantine_id
+            """;
+        DeleteExpiredReceipts = $"""
+            WITH doomed AS (
+                SELECT tenant, scope, key FROM {schema}.receipt
+                WHERE expires_at <= @now
+                ORDER BY expires_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {schema}.receipt r USING doomed d WHERE r.tenant = d.tenant AND r.scope = d.scope AND r.key = d.key
+            """;
+        OutboxBacklog = $"SELECT count(*), min(due_at) FROM {schema}.outbox WHERE status = 0 AND due_at <= @now";
         SyncRecurring = $"""
             INSERT INTO {schema}.recurring AS r (name, schedule, next_due, version) VALUES (@name, @schedule, @due, 0)
             ON CONFLICT (name) DO UPDATE SET schedule = EXCLUDED.schedule, next_due = EXCLUDED.next_due, version = r.version + 1
@@ -357,6 +440,16 @@ internal sealed class Sql
     public string ListQuarantine { get; }
 
     public string ResolveQuarantine { get; }
+
+    public string DeleteSentOutbox { get; }
+
+    public string DeleteInbox { get; }
+
+    public string DeleteResolvedQuarantine { get; }
+
+    public string DeleteExpiredReceipts { get; }
+
+    public string OutboxBacklog { get; }
 
     public string SyncRecurring { get; }
 
@@ -670,9 +763,10 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct)
+    public async ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, string resolvedBy, string? note, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+        ArgumentException.ThrowIfNullOrEmpty(resolvedBy);
         if (status == QuarantineStatus.Active)
         {
             throw new ArgumentException("A quarantine record is resolved as Replayed or Discarded, never back to Active.", nameof(status));
@@ -683,6 +777,8 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.AddWithValue("id", quarantineId);
         command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Smallint) { Value = (short)status });
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("by", resolvedBy);
+        command.Parameters.Add(Nullable("note", NpgsqlDbType.Text, note));
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
     }
 
@@ -705,7 +801,9 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
             entry,
             reader.GetFieldValue<DateTimeOffset>(9),
             (QuarantineStatus)reader.GetInt16(10),
-            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11));
+            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
+            reader.IsDBNull(12) ? null : reader.GetString(12),
+            reader.IsDBNull(13) ? null : reader.GetString(13));
     }
 
     /// <inheritdoc />

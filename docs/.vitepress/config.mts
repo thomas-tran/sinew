@@ -85,6 +85,7 @@ function guideSidebar() {
         { text: 'Consumer lifecycle', link: '/guide/messaging/consumer-lifecycle' },
         { text: 'Batch processing', link: '/guide/messaging/batch-processing' },
         { text: 'Ordered processing', link: '/guide/messaging/ordered-processing' },
+        { text: 'Retention', link: '/guide/messaging/retention' },
         { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
         { text: 'Publishing integration events', link: '/guide/messaging/publishing-integration-events' },
         { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },

@@ -120,3 +120,61 @@ public sealed class SqlServerOwnedConformance(SqlServerFixture database) : Owned
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerJoinedConformance(SqlServerFixture database) : JoinedConformance(database);
+
+/// <summary>Runs the quarantine kit against the EF Core store's own transactions (the form a consumer uses to park a rejected message).</summary>
+public abstract class OwnedQuarantineConformance(ITestDatabase database) : QuarantineStoreConformanceTests
+{
+    private TestEnvironment? _environment;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _environment = await TestEnvironment.CreateAsync(database, time);
+        return _environment.Store;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_environment is not null)
+        {
+            await _environment.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
+/// <summary>Runs the retention and backlog kit against the EF Core store.</summary>
+public abstract class OwnedRetentionConformance(ITestDatabase database) : RetentionStoreConformanceTests
+{
+    private TestEnvironment? _environment;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _environment = await TestEnvironment.CreateAsync(database, time);
+        return _environment.Store;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_environment is not null)
+        {
+            await _environment.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlOwnedQuarantineConformance(PostgresFixture database) : OwnedQuarantineConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerOwnedQuarantineConformance(SqlServerFixture database) : OwnedQuarantineConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlOwnedRetentionConformance(PostgresFixture database) : OwnedRetentionConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerOwnedRetentionConformance(SqlServerFixture database) : OwnedRetentionConformance(database);

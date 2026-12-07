@@ -40,6 +40,12 @@ public static class MessagingServiceCollectionExtensions
 
         var hostOptions = builder.BuildHostOptions();
         var subscriptions = builder.Subscriptions;
+        var retention = builder.BuildRetentionOptions();
+        if (retention is not null && hostOptions is null)
+        {
+            throw new InvalidOperationException("UseRetention() needs UseHost(): the retention loop runs as a hosted service.");
+        }
+
         if (hostOptions is null && subscriptions.Count > 0)
         {
             throw new InvalidOperationException("Subscribe(...) needs UseHost(): only the consumer host starts receivers.");
@@ -75,6 +81,8 @@ public static class MessagingServiceCollectionExtensions
         var relayOptions = builder.BuildRelayOptions();
         relayOptions.WireProfiles = wireProfiles;
         var serviceName = builder.ServiceName;
+        var propagateBaggage = builder.BuildPropagateBaggage();
+        services.AddSingleton(new TraceBaggageOption(propagateBaggage));
 
         var stagerOptions = new MessageStagerOptions { Shards = builder.Shards, WireProfiles = wireProfiles };
         var recurringDefinitions = builder.BuildRecurring();
@@ -85,7 +93,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton(wireProfiles);
         services.AddSingleton(sp =>
         {
-            var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>() };
+            var serializerOptions = new MessageSerializerOptions { KeyProvider = sp.GetService<IMessageKeyProvider>(), PropagateBaggage = propagateBaggage };
             if (serviceName is not null)
             {
                 serializerOptions.ServiceName = serviceName;
@@ -137,7 +145,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {
-            AddHost(services, hostOptions, subscriptions);
+            AddHost(services, hostOptions, subscriptions, retention);
         }
 
         return services;
@@ -145,17 +153,24 @@ public static class MessagingServiceCollectionExtensions
 
     // Registration order is start order and the reverse is stop order: maintenance, relay, then receivers. On stop the receivers
     // drain first, so the follow-up messages their handlers staged are still sent by the relay's final cycle.
-    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions)
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention)
     {
         services.AddSingleton(options);
+        services.AddSingleton(sp => new ReceiverMonitor(sp.GetRequiredService<MessagingTelemetry>()));
         if (options.RunMaintenance)
         {
             services.AddSingleton<IHostedService, MaintenanceHostedService>();
+            if (retention is not null)
+            {
+                services.AddSingleton(retention);
+                services.AddSingleton<IHostedService, RetentionHostedService>();
+            }
         }
 
         if (options.RunRelay)
         {
             services.AddSingleton<IHostedService, RelayHostedService>();
+            services.AddSingleton<IHostedService, OutboxBacklogSampler>();
         }
 
         if (options.RunReceivers && subscriptions.Count > 0)

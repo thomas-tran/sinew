@@ -19,6 +19,7 @@ public sealed class SinewMessagingBuilder
     private readonly List<Action<RelayOptions>> _relay = [];
     private readonly List<SubscriptionRegistration> _subscriptions = [];
     private MessagingHostOptions? _host;
+    private RetentionOptions? _retention;
     private readonly List<RecurringDefinition> _recurring = [];
     private readonly List<Action<IdempotencyOptions>> _idempotency = [];
     private readonly List<Action<RecurringOptions>> _recurringOptions = [];
@@ -289,6 +290,28 @@ public sealed class SinewMessagingBuilder
         return this;
     }
 
+    /// <summary>
+    /// Deletes rows the store keeps only for a while, in the maintenance loop of the host: outbox rows already sent, inbox records
+    /// past the dedupe window, resolved quarantine records and expired idempotency receipts. Off unless called, and then only the
+    /// kinds set in <paramref name="configure"/> (expired receipts, which changes no behaviour, are on by default). Needs
+    /// <see cref="UseHost"/> and a store that implements <see cref="IRetentionStore"/>. See <see cref="RetentionOptions"/> for what each
+    /// setting risks, in particular the inbox window.
+    /// </summary>
+    /// <param name="configure">Sets which kinds are deleted, how old they must be, and the batch size and interval.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder UseRetention(Action<RetentionOptions>? configure = null)
+    {
+        _retention ??= new RetentionOptions();
+        configure?.Invoke(_retention);
+        return this;
+    }
+
+    internal RetentionOptions? BuildRetentionOptions()
+    {
+        _retention?.Validate();
+        return _retention;
+    }
+
     internal ContractRegistry BuildContracts() => _contracts.Build();
 
     internal MessagingHostOptions? BuildHostOptions()
@@ -297,7 +320,11 @@ public sealed class SinewMessagingBuilder
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(host.ShutdownTimeout, TimeSpan.Zero, nameof(MessagingHostOptions.ShutdownTimeout));
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.MaintenanceInterval, TimeSpan.Zero, nameof(MessagingHostOptions.MaintenanceInterval));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.BacklogSampleInterval, TimeSpan.Zero, nameof(MessagingHostOptions.BacklogSampleInterval));
             ArgumentOutOfRangeException.ThrowIfLessThan(host.SagaPurgeBatchSize, 1, nameof(MessagingHostOptions.SagaPurgeBatchSize));
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.ReceiverRestartMinDelay, TimeSpan.Zero, nameof(MessagingHostOptions.ReceiverRestartMinDelay));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ReceiverRestartMaxDelay, host.ReceiverRestartMinDelay, nameof(MessagingHostOptions.ReceiverRestartMaxDelay));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ReceiverHealthyAfter, TimeSpan.Zero, nameof(MessagingHostOptions.ReceiverHealthyAfter));
         }
 
         return _host;
@@ -366,6 +393,17 @@ public sealed class SinewMessagingBuilder
         ArgumentNullException.ThrowIfNull(configure);
         _traceContext.Add(configure);
         return this;
+    }
+
+    internal bool BuildPropagateBaggage()
+    {
+        var traceContext = new TraceContextOptions();
+        foreach (var configure in _traceContext)
+        {
+            configure(traceContext);
+        }
+
+        return traceContext.PropagateBaggage;
     }
 
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)

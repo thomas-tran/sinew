@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
+using System.Linq;
 
 namespace Sinew.Messaging;
 
@@ -31,6 +32,10 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _sagaLate;
     private readonly Counter<long> _sagaNotFound;
     private readonly Counter<long> _relayResent;
+    private readonly Counter<long> _retentionDeleted;
+    private readonly Counter<long> _receiverRestarts;
+    private readonly UpDownCounter<long> _consumerInFlight;
+    private readonly Counter<long> _retentionFailures;
     private readonly Histogram<long> _relayBatchSize;
     private readonly Histogram<double> _relaySendDuration;
     private readonly Histogram<double> _relayLatency;
@@ -68,6 +73,10 @@ internal sealed class MessagingTelemetry
         _sagaLate = meter.CreateCounter<long>("sinew.saga.late_messages", "{message}", "Messages handled on a completed saga's tombstone.");
         _sagaNotFound = meter.CreateCounter<long>("sinew.saga.not_found", "{message}", "Messages that found no saga instance, per result.");
         _relayResent = meter.CreateCounter<long>("sinew.relay.resent", "{message}", "Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted: the store does not record it.");
+        _retentionDeleted = meter.CreateCounter<long>("sinew.retention.deleted", "{row}", "Rows the retention loop deleted, per kind: outbox (sent rows), inbox, quarantine (resolved records) or receipt (expired).");
+        _retentionFailures = meter.CreateCounter<long>("sinew.retention.failures", "{failure}", "Retention runs of one kind that threw (store outage, deadlock). The next interval tries again.");
+        _receiverRestarts = meter.CreateCounter<long>("sinew.receiver.restarts", "{restart}", "Receivers the consumer host replaced after their delivery loop died, per consumer. A restart that itself failed is counted once, when the receiver is running again.");
+        _consumerInFlight = meter.CreateUpDownCounter<long>("sinew.consumer.in_flight", "{message}", "Deliveries a consumer is handling right now, from the envelope check to the settlement decision.");
         _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
         _relayLatency = meter.CreateHistogram<double>("sinew.relay.latency", "s", "Time from staging to the broker accepting the message. Measured from the envelope time, which is set at staging, not at commit.");
@@ -143,6 +152,59 @@ internal sealed class MessagingTelemetry
 
     public void RelayResent(long count, int shard) =>
         _relayResent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void RetentionDeleted(string kind, long rows) =>
+        _retentionDeleted.Add(rows, new KeyValuePair<string, object?>("sinew.kind", kind));
+
+    public void ConsumerInFlight(string consumer, int delta) =>
+        _consumerInFlight.Add(delta, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    /// <summary>Publishes the last sampled outbox backlog. No value is reported before the first sample.</summary>
+    public void ObserveOutboxBacklog(Func<OutboxBacklogSample?> sample)
+    {
+        _meter.CreateObservableGauge(
+            "sinew.outbox.backlog",
+            () => sample() is { } s ? [new Measurement<long>(s.Pending)] : Array.Empty<Measurement<long>>(),
+            "{message}",
+            "Outbox rows due and not yet sent, as of the last sample. Rows scheduled for later are not counted. Every instance that samples reports the same number: take the max, not the sum.");
+        _meter.CreateObservableGauge(
+            "sinew.outbox.oldest_age",
+            () => sample() is { } s ? [new Measurement<double>(s.OldestAgeSeconds)] : Array.Empty<Measurement<double>>(),
+            "s",
+            "Seconds the oldest due, unsent outbox row has been waiting past its due time, as of the last sample; 0 when none waits.");
+    }
+
+    /// <summary>Publishes the last sampled backlog of each consumer whose transport can report it.</summary>
+    public void ObserveConsumerBacklog(Func<IReadOnlyList<KeyValuePair<string, long>>> sample) =>
+        _meter.CreateObservableGauge(
+            "sinew.consumer.backlog",
+            () => sample().Select(c => new Measurement<long>(c.Value, new KeyValuePair<string, object?>("sinew.consumer", c.Key))).ToArray(),
+            "{message}",
+            "Messages waiting in the source of a consumer, as of the last sample. Approximate: the broker counts, with delay. Reported only for transports that implement IBacklogReportingReceiver.");
+
+    public void ReceiverRestarted(string consumer) =>
+        _receiverRestarts.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
+    /// <summary>Publishes whether each receiver of this host is running, as a gauge read by the collector.</summary>
+    public void ObserveReceivers(Func<IReadOnlyList<ReceiverStatus>> status) =>
+        _meter.CreateObservableGauge(
+            "sinew.receiver.running",
+            () =>
+            {
+                var statuses = status();
+                var measurements = new Measurement<long>[statuses.Count];
+                for (var i = 0; i < measurements.Length; i++)
+                {
+                    measurements[i] = new Measurement<long>(statuses[i].State == ReceiverState.Running ? 1 : 0, new KeyValuePair<string, object?>("sinew.consumer", statuses[i].Consumer));
+                }
+
+                return measurements;
+            },
+            "{receiver}",
+            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, or stopped.");
+
+    public void RetentionFailed(string kind) =>
+        _retentionFailures.Add(1, new KeyValuePair<string, object?>("sinew.kind", kind));
 
     public void RelayBatchSent(string destination, int size, double seconds)
     {

@@ -91,6 +91,10 @@ Roadmap 0.3 and the v1 plan mark quarantine as 1.0 scope, so it is built, in the
 - Quarantine in the EF Core store.
 - Parking a key so later messages for the same ordering key wait. Roadmap 0.3's "other messages on the shard continue" is met for a rejected message (the consumer returns and the next message is handled); a message that is retried still holds its place in the broker's order, as before.
 
+::: warning Later changes
+Retention, an audit actor on replay and discard, and quarantine in the EF Core store were built afterwards: see [ADR M14](/adr/M14-retention-and-receiver-supervision). Where this ADR says they are not built, M14 supersedes it.
+:::
+
 ## Consequences
 
 **Cost.** A rejected message adds one transaction (one insert) when quarantine is on. Nothing changes on the success path except one allocation when `OnSucceeded` is set (the context) and a renewal task for its duration. There are no benchmarks in this change; no performance claim is made.

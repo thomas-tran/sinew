@@ -99,6 +99,9 @@ public sealed class RejectMessageException : Exception
 /// <summary>Settings for <see cref="MessageConsumer"/>.</summary>
 public sealed class MessageConsumerOptions
 {
+    // Set from TraceContextOptions.PropagateBaggage by the host; a consumer built by hand does not restore baggage.
+    internal bool PropagateBaggage { get; set; }
+
     /// <summary>The consumer name. A message is handled once per name, so two services (or two handlers of one event) use different names.</summary>
     public required string Name { get; set; }
 
@@ -336,6 +339,20 @@ public sealed partial class MessageConsumer : IMessageSink
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
+        _telemetry.ConsumerInFlight(_options.Name, 1);
+        try
+        {
+            return await HandleDeliveryAsync(envelope, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _telemetry.ConsumerInFlight(_options.Name, -1);
+        }
+    }
+
+    private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, CancellationToken ct)
+    {
+
         var started = _time.GetTimestamp();
         if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
         {
@@ -345,7 +362,7 @@ public sealed partial class MessageConsumer : IMessageSink
         var header = received.Header;
 
         // The span starts before any check that can refuse, so a refused message is visible in the trace too.
-        using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount);
+        using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount, _options.PropagateBaggage);
         var decoded = await _serializer.DeserializeAsync(header, received.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
         {

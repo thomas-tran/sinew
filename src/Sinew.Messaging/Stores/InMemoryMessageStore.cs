@@ -12,7 +12,7 @@ namespace Sinew.Messaging;
 /// waits for the first transaction to end, and saga writes are checked against the committed version. Nothing survives the
 /// process.
 /// </summary>
-public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
+public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
 {
     private readonly TimeProvider _time;
 
@@ -99,9 +99,11 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
         lock (_gate)
         {
             var marked = 0;
+            var now = _time.GetUtcNow();
             foreach (var row in Fenced(messageIds, fence))
             {
                 row.Status = RowStatus.Sent;
+                row.SentAt = now;
                 marked++;
             }
 
@@ -149,6 +151,114 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
             return new ValueTask<int>(expired.Count);
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteSentOutboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        RequireRetentionArguments(minAge, maxRows, ct);
+        var cutoff = _time.GetUtcNow() - minAge;
+        lock (_gate)
+        {
+            var doomed = _outbox.Where(r => r.Status == RowStatus.Sent && r.SentAt < cutoff).Take(maxRows).ToList();
+            foreach (var row in doomed)
+            {
+                _outbox.Remove(row);
+            }
+
+            return new ValueTask<int>(doomed.Count);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteInboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        RequireRetentionArguments(minAge, maxRows, ct);
+        var cutoff = _time.GetUtcNow() - minAge;
+        lock (_gate)
+        {
+            // A key an open transaction reserved is not in _inbox yet, so it is out of reach here, as an uncommitted row is in a database.
+            var doomed = _inbox.Where(i => i.Value.HandledAt < cutoff).Select(i => i.Key).Take(maxRows).ToList();
+            foreach (var key in doomed)
+            {
+                _inbox.Remove(key);
+            }
+
+            return new ValueTask<int>(doomed.Count);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteResolvedQuarantineAsync(TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        RequireRetentionArguments(minAge, maxRows, ct);
+        var cutoff = _time.GetUtcNow() - minAge;
+        lock (_gate)
+        {
+            var doomed = _quarantine
+                .Where(q => q.Value.Status != QuarantineStatus.Active && q.Value.ResolvedAt < cutoff)
+                .Select(q => q.Key)
+                .Take(maxRows)
+                .ToList();
+            foreach (var id in doomed)
+            {
+                _quarantine.Remove(id);
+            }
+
+            return new ValueTask<int>(doomed.Count);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            var expired = _receipts.Where(r => r.Value.ExpiresAt <= now && !_openReceiptClaims.ContainsKey(r.Key)).Select(r => r.Key).Take(maxRows).ToList();
+            foreach (var key in expired)
+            {
+                _receipts.Remove(key);
+            }
+
+            return new ValueTask<int>(expired.Count);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<OutboxBacklog> GetOutboxBacklogAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var now = _time.GetUtcNow();
+        lock (_gate)
+        {
+            long pending = 0;
+            DateTimeOffset? oldest = null;
+            foreach (var row in _outbox)
+            {
+                if (row.Status != RowStatus.Ready || row.CancelledBy is not null || row.Message.DueAt > now)
+                {
+                    continue;
+                }
+
+                pending++;
+                if (oldest is null || row.Message.DueAt < oldest)
+                {
+                    oldest = row.Message.DueAt;
+                }
+            }
+
+            return new ValueTask<OutboxBacklog>(new OutboxBacklog(pending, oldest));
+        }
+    }
+
+    private static void RequireRetentionArguments(TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(minAge, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ct.ThrowIfCancellationRequested();
     }
 
     /// <inheritdoc />
@@ -233,6 +343,8 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
         public RowStatus Status { get; set; }
 
+        public DateTimeOffset? SentAt { get; set; }
+
         public string? ClaimOwner { get; set; }
 
         public long? ClaimFence { get; set; }
@@ -250,7 +362,9 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
     private readonly record struct InboxKey(string Tenant, string Consumer, string MessageId);
 
-    private sealed record StoredInbox(byte[] Hash);
+    private sealed record StoredInbox(byte[] Hash, DateTimeOffset HandledAt);
+
+    private sealed record PendingInbox(byte[] Hash, DateTimeOffset HandledAt);
 
     private sealed record StoredReceipt(byte[] Hash, byte[]? Result, DateTimeOffset ExpiresAt);
 
@@ -281,7 +395,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
         private readonly List<OutboxMessage> _staged = [];
         private readonly List<Row> _cancelled = [];
-        private readonly Dictionary<InboxKey, byte[]> _inbox = [];
+        private readonly Dictionary<InboxKey, PendingInbox> _inbox = [];
         private readonly Dictionary<InboxKey, TaskCompletionSource> _reservations = [];
         private readonly Dictionary<SagaKey, (SagaRecord Record, int? ExpectedVersion, bool IsInsert)> _sagaWrites = [];
         private bool _done;
@@ -332,7 +446,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 ct.ThrowIfCancellationRequested();
                 if (_inbox.TryGetValue(key, out var own))
                 {
-                    return Compare(own, entry, key);
+                    return Compare(own.Hash, entry, key);
                 }
 
                 Task? wait = null;
@@ -352,7 +466,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                         var reservation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                         store._openReservations[key] = reservation;
                         _reservations[key] = reservation;
-                        _inbox[key] = entry.PayloadHash;
+                        _inbox[key] = new PendingInbox(entry.PayloadHash, store._time.GetUtcNow());
                         return InboxOutcome.Recorded;
                     }
                 }
@@ -614,9 +728,10 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
             }
         }
 
-        public ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, CancellationToken ct)
+        public ValueTask<bool> ResolveQuarantineAsync(string quarantineId, QuarantineStatus status, string resolvedBy, string? note, CancellationToken ct)
         {
             ArgumentException.ThrowIfNullOrEmpty(quarantineId);
+            ArgumentException.ThrowIfNullOrEmpty(resolvedBy);
             if (status == QuarantineStatus.Active)
             {
                 throw new ArgumentException("A quarantine record is resolved as Replayed or Discarded, never back to Active.", nameof(status));
@@ -634,7 +749,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
 
                 store._quarantineResolvingHeldBy[quarantineId] = this;
                 _heldQuarantineIds.Add(quarantineId);
-                _pendingQuarantine[quarantineId] = current with { Status = status, ResolvedAt = store._time.GetUtcNow() };
+                _pendingQuarantine[quarantineId] = current with { Status = status, ResolvedAt = store._time.GetUtcNow(), ResolvedBy = resolvedBy, ResolutionNote = note };
                 return new ValueTask<bool>(true);
             }
         }
@@ -701,9 +816,10 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                         store._outbox.Add(new Row(message with { Tenant = message.Tenant }, ++store._sequence));
                     }
 
-                    foreach (var (key, hash) in _inbox)
+                    foreach (var (key, pending) in _inbox)
                     {
-                        store._inbox[key] = new StoredInbox(hash);
+                        // A replaced hash keeps the time of the first delivery, as the database stores do: the dedupe window counts from it.
+                        store._inbox[key] = new StoredInbox(pending.Hash, store._inbox.TryGetValue(key, out var first) ? first.HandledAt : pending.HandledAt);
                     }
 
                     foreach (var (key, pending) in _pendingReceipts)
@@ -763,7 +879,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore
                 return InboxOutcome.IdConflict;
             }
 
-            _inbox[key] = received.PayloadHash;
+            _inbox[key] = new PendingInbox(received.PayloadHash, _inbox.TryGetValue(key, out var own) ? own.HandledAt : store._inbox[key].HandledAt);
             return InboxOutcome.Replaced;
         }
 

@@ -65,6 +65,43 @@ internal sealed class SqlServerDialect : StoreDialect
                 INSERT INTO {S}.schema_version (component, version, applied_at) VALUES ('messaging', @version, @now)
             """;
         PurgeSagas = $"DELETE TOP (@max) FROM {S}.saga WHERE status = 1 AND purge_after <= @now";
+        AddQuarantine = $"""
+            INSERT INTO {S}.quarantine (quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status)
+            SELECT @id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0
+            WHERE @message_id IS NULL
+               OR NOT EXISTS (SELECT 1 FROM {S}.quarantine WITH (UPDLOCK, HOLDLOCK) WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id AND status = 0)
+            """;
+        // READPAST: under the default READ COMMITTED a plain read waits for every transaction that is staging a row. Skipping those rows is
+        // what is wanted: a row that is not committed is not part of the backlog yet.
+        OutboxBacklog = $"SELECT COUNT_BIG(*), MIN(due_at) FROM {S}.outbox WITH (READPAST) WHERE status = 0 AND due_at <= @now";
+        ListQuarantine = $"""
+            SELECT TOP (@max) {QuarantineColumns} FROM {S}.quarantine
+            WHERE (@consumer IS NULL OR consumer = @consumer) AND (@reason IS NULL OR reason = @reason) AND (@status IS NULL OR status = @status)
+            ORDER BY quarantined_at, quarantine_id
+            """;
+        // READPAST skips rows another statement has locked; UPDLOCK makes this statement lock the rows it selects, so the delete cannot
+        // be raced. A row sent before sent_at existed counts from due_at (the two branches keep the sent_at index usable for new rows).
+        DeleteSentOutbox = $"""
+            WITH doomed AS (
+                SELECT TOP (@max) tenant, message_id FROM {S}.outbox WITH (ROWLOCK, UPDLOCK, READPAST)
+                WHERE status = 1 AND ((sent_at IS NOT NULL AND sent_at < @cutoff) OR (sent_at IS NULL AND due_at < @cutoff))
+                ORDER BY COALESCE(sent_at, due_at))
+            DELETE FROM doomed
+            """;
+        DeleteInbox = $"""
+            WITH doomed AS (
+                SELECT TOP (@max) tenant, consumer, message_id FROM {S}.inbox WITH (ROWLOCK, UPDLOCK, READPAST)
+                WHERE handled_at < @cutoff
+                ORDER BY handled_at)
+            DELETE FROM doomed
+            """;
+        DeleteResolvedQuarantine = $"""
+            WITH doomed AS (
+                SELECT TOP (@max) quarantine_id FROM {S}.quarantine WITH (ROWLOCK, UPDLOCK, READPAST)
+                WHERE status <> 0 AND resolved_at < @cutoff
+                ORDER BY resolved_at)
+            DELETE FROM doomed
+            """;
         Claim = $"""
             DECLARE @lock int;
             EXEC @lock = sys.sp_getapplock @Resource = @lock_name, @LockMode = N'Shared', @LockOwner = N'Transaction', @LockTimeout = {LockTimeoutMilliseconds};
@@ -92,6 +129,18 @@ internal sealed class SqlServerDialect : StoreDialect
     public override string AcquireLease { get; }
 
     public override string PurgeSagas { get; }
+
+    public override string AddQuarantine { get; }
+
+    public override string ListQuarantine { get; }
+
+    public override string OutboxBacklog { get; }
+
+    public override string DeleteSentOutbox { get; }
+
+    public override string DeleteInbox { get; }
+
+    public override string DeleteResolvedQuarantine { get; }
 
     public override string StampVersion { get; }
 
@@ -213,11 +262,19 @@ internal sealed class SqlServerDialect : StoreDialect
                 claim_until      datetimeoffset NULL,
                 attempts         int            NOT NULL CONSTRAINT outbox_attempts_default DEFAULT 0,
                 last_error       nvarchar(max)  NULL,
+                sent_at          datetimeoffset NULL,
                 stage_ordinal    bigint         NOT NULL CONSTRAINT outbox_ordinal_default DEFAULT 0,
                 CONSTRAINT outbox_message_unique PRIMARY KEY CLUSTERED (tenant, message_id)
             );
             ALTER TABLE {{S}}.outbox SET (LOCK_ESCALATION = DISABLE);
         END;
+
+        -- Added after the first layout of this schema version: a database created earlier gets the column here. The index goes through
+        -- EXEC because a batch that names a column the table does not have yet fails to compile, before the ALTER above it has run.
+        IF COL_LENGTH(N'{{S}}.outbox', N'sent_at') IS NULL
+            ALTER TABLE {{S}}.outbox ADD sent_at datetimeoffset NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.outbox') AND name = N'outbox_sent')
+            EXEC(N'CREATE INDEX outbox_sent ON {{S}}.outbox (sent_at) WHERE status = 1');
 
         -- Filtered, because a UNIQUE constraint on SQL Server treats all NULLs as one value, and many rows wait with no sequence.
         IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.outbox') AND name = N'outbox_sequence_unique')
@@ -236,6 +293,35 @@ internal sealed class SqlServerDialect : StoreDialect
                 handled_at   datetimeoffset NOT NULL,
                 CONSTRAINT inbox_pk PRIMARY KEY NONCLUSTERED (tenant, consumer, message_id)
             );
+
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.inbox') AND name = N'inbox_handled')
+            CREATE INDEX inbox_handled ON {{S}}.inbox (handled_at);
+
+        -- Messages a consumer refused, parked until an operator replays or discards them. status: 0 active, 1 replayed, 2 discarded. The
+        -- filtered unique index stops a message redelivered before its settlement from being parked twice while it is active.
+        IF OBJECT_ID(N'{{S}}.quarantine', N'U') IS NULL
+            CREATE TABLE {{S}}.quarantine (
+                quarantine_id   nvarchar(128)  {{Bin}} NOT NULL CONSTRAINT quarantine_pk PRIMARY KEY,
+                tenant          nvarchar(128)  {{Bin}} NOT NULL CONSTRAINT quarantine_tenant_default DEFAULT N'',
+                consumer        nvarchar(256)  {{Bin}} NOT NULL,
+                message_id      nvarchar(128)  {{Bin}} NULL,
+                reason          nvarchar(256)  NOT NULL,
+                description     nvarchar(max)  NULL,
+                delivery_count  int            NOT NULL,
+                envelope        varbinary(max) NOT NULL,
+                payload         varbinary(max) NOT NULL,
+                quarantined_at  datetimeoffset NOT NULL,
+                status          smallint       NOT NULL CONSTRAINT quarantine_status_default DEFAULT 0,
+                resolved_at     datetimeoffset NULL,
+                resolved_by     nvarchar(256)  NULL,
+                resolution_note nvarchar(max)  NULL
+            );
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.quarantine') AND name = N'quarantine_active_message')
+            CREATE UNIQUE INDEX quarantine_active_message ON {{S}}.quarantine (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL;
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.quarantine') AND name = N'quarantine_listing')
+            CREATE INDEX quarantine_listing ON {{S}}.quarantine (quarantined_at, quarantine_id);
+        IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'{{S}}.quarantine') AND name = N'quarantine_resolved')
+            CREATE INDEX quarantine_resolved ON {{S}}.quarantine (resolved_at) WHERE status <> 0;
 
         -- The inbox and saga keys can exceed the 900 bytes a clustered index allows, so their primary keys are nonclustered (limit 1,700 bytes).
         -- recent_message_ids is a JSON array of message IDs.

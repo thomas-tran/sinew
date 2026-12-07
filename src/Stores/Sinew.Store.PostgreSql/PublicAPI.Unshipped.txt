@@ -44,4 +44,10 @@ const Sinew.Store.PostgreSql.PostgreSqlSchema.CurrentVersion = 3 -> int
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.GetQuarantineAsync(string! quarantineId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.AddQuarantineAsync(Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.ListQuarantineAsync(Sinew.Messaging.QuarantineQuery! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
-Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.DeleteExpiredReceiptsAsync(int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.DeleteInboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.DeleteResolvedQuarantineAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.DeleteSentOutboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.GetOutboxBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxBacklog>
+Sinew.Store.PostgreSql.PostgreSqlStoreTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, string! resolvedBy, string? note, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>

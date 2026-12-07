@@ -9,6 +9,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging;
 
+/// <summary>Whether the service propagates W3C baggage (<see cref="TraceContextOptions.PropagateBaggage"/>), for the consumers the host builds.</summary>
+internal sealed record TraceBaggageOption(bool Enabled);
+
 /// <summary>A subscription as configured on the builder.</summary>
 internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null)
 {
@@ -63,37 +66,59 @@ internal sealed class RelayHostedService(OutboxRelay relay, MessagingHostOptions
 
 /// <summary>
 /// Starts a receiver for every subscription and stops them together. A stop waits for handlers in flight up to the shutdown timeout,
-/// then cancels them; their transactions roll back and the broker redelivers those messages.
+/// then cancels them; their transactions roll back and the broker redelivers those messages. A receiver whose delivery loop dies later
+/// is replaced with backoff (see <see cref="SupervisedReceiver"/>).
 /// </summary>
 internal sealed class ReceiverHostedService(
     IServiceProvider services,
     ITransport transport,
     IReadOnlyList<SubscriptionRegistration> subscriptions,
-    MessagingHostOptions options) : IHostedService
+    MessagingHostOptions options) : IHostedService, IDisposable
 {
-    private readonly List<IReceiver> _receivers = [];
+    private readonly List<SupervisedReceiver> _receivers = [];
+    private readonly ConsumerBacklogs _backlogs = new();
+    private CancellationTokenSource? _sampling;
+    private Task? _sampler;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await SubscriptionConsumers.RequireQuarantineSupportAsync(services, subscriptions, cancellationToken).ConfigureAwait(false);
+        var monitor = services.GetRequiredService<ReceiverMonitor>();
+        var telemetry = services.GetRequiredService<MessagingTelemetry>();
+        var time = services.GetRequiredService<TimeProvider>();
+        var logger = services.GetService<ILoggerFactory>()?.CreateLogger<SupervisedReceiver>();
         try
         {
             foreach (var subscription in subscriptions)
             {
                 RequireTransportCanHold(subscription);
+                // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
                 var sink = SubscriptionConsumers.CreateSink(services, subscription);
-                var receiver = await transport.CreateReceiverAsync(
-                    new SubscriptionDescriptor
-                    {
-                        Subscription = subscription.Consumer,
-                        Source = subscription.Destination,
-                        MaxInFlight = subscription.MaxInFlight,
-                        Ordered = subscription.Options.OrderedByKey,
-                    },
-                    sink,
-                    cancellationToken).ConfigureAwait(false);
+                var descriptor = new SubscriptionDescriptor
+                {
+                    Subscription = subscription.Consumer,
+                    Source = subscription.Destination,
+                    MaxInFlight = subscription.MaxInFlight,
+                    Ordered = subscription.Options.OrderedByKey,
+                };
+                var receiver = new SupervisedReceiver(
+                    subscription.Consumer,
+                    ct => transport.CreateReceiverAsync(descriptor, sink, ct),
+                    options,
+                    monitor,
+                    telemetry,
+                    time,
+                    logger);
                 _receivers.Add(receiver);
                 await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (options.BacklogSampleInterval > TimeSpan.Zero)
+            {
+                telemetry.ObserveConsumerBacklog(_backlogs.Snapshot);
+                _sampling = new CancellationTokenSource();
+                var stopSampling = _sampling.Token;
+                _sampler = Task.Run(() => SampleBacklogsAsync(time, logger, stopSampling), CancellationToken.None);
             }
         }
         catch
@@ -120,6 +145,8 @@ internal sealed class ReceiverHostedService(
         }
     }
 
+    public void Dispose() => _sampling?.Dispose();
+
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         try
@@ -133,14 +160,63 @@ internal sealed class ReceiverHostedService(
         }
     }
 
+    // One query per receiver per interval, and only for transports that implement IBacklogReportingReceiver.
+    private async Task SampleBacklogsAsync(TimeProvider time, ILogger? logger, CancellationToken stop)
+    {
+        try
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                foreach (var receiver in _receivers.ToArray())
+                {
+                    try
+                    {
+                        if (await receiver.GetBacklogAsync(stop).ConfigureAwait(false) is { } backlog)
+                        {
+                            _backlogs.Set(receiver.Consumer, backlog);
+                        }
+                    }
+                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        if (logger is not null)
+                        {
+                            BacklogLog.ConsumerSampleFailed(logger, ex, receiver.Consumer);
+                        }
+                    }
+                }
+
+                await Task.Delay(options.BacklogSampleInterval, time, stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // Stopping is the normal end of the loop.
+        }
+    }
+
     private async Task StopReceiversAsync(TimeSpan timeout, CancellationToken ct)
     {
+        if (_sampling is not null && _sampler is not null)
+        {
+            await _sampling.CancelAsync().ConfigureAwait(false);
+            await _sampler.ConfigureAwait(false);
+            _sampling.Dispose();
+            _sampling = null;
+            _sampler = null;
+        }
+
         var receivers = _receivers.ToArray();
         _receivers.Clear();
         await Task.WhenAll(receivers.Select(async receiver =>
         {
             await receiver.StopAsync(new DrainOptions(timeout, RetryUnfinished: true), ct).ConfigureAwait(false);
-            await receiver.DisposeAsync().ConfigureAwait(false);
+            receiver.Dispose();
         })).ConfigureAwait(false);
     }
 }
@@ -314,6 +390,7 @@ internal static class SubscriptionConsumers
                 QuarantineRejected = options.QuarantineRejected,
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
                 IsolateBatchFailures = subscription.Batch?.Options.IsolateFailures ?? true,
+                PropagateBaggage = services.GetRequiredService<TraceBaggageOption>().Enabled,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());

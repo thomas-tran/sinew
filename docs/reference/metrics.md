@@ -228,6 +228,14 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 | `sinew.quarantine.resolved` | Counter | {message} | `sinew.resolution` (`replayed`, `discarded`) | Consumer lifecycle, `QuarantineService`. Counted when a record is resolved. Replaces the designed `sinew.quarantine.replayed` for now |
 | `sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` | Counter | {saga}, {timeout}, {conflict}, {message} | `sinew.saga` | [Sagas](/guide/messaging/lightweight-sagas) |
 | `sinew.saga.not_found` | Counter | {message} | `sinew.saga`, `result` (`retried`, `ignored`, `quarantined`) | Sagas |
+| `sinew.retention.deleted` | Counter | {row} | `sinew.kind` (`outbox`, `inbox`, `quarantine`, `receipt`) | [Retention](/guide/messaging/retention). Counted per batch |
+| `sinew.retention.failures` | Counter | {failure} | `sinew.kind` | Retention. A kind threw; the next interval tries again |
+| `sinew.receiver.restarts` | Counter | {restart} | `sinew.consumer` | [Consumer host](/guide/messaging/consumer-host#receiver-restart). A receiver whose delivery loop died was replaced |
+| `sinew.receiver.running` | Observable gauge | {receiver} | `sinew.consumer` | Consumer host. 1 while delivering; 0 while starting, being replaced or stopped |
+| `sinew.consumer.in_flight` | Up-down counter | {message} | `sinew.consumer` | Consumer. Deliveries being handled now, from the envelope check to the decision |
+| `sinew.consumer.backlog` | Observable gauge | {message} | `sinew.consumer` | Consumer host. Messages waiting in the source, sampled every `BacklogSampleInterval`. Only for transports that implement `IBacklogReportingReceiver` (Storage Queues: the approximate count, which includes leased messages and lags) |
+| `sinew.outbox.backlog` | Observable gauge | {message} | none | Outbox. Rows due and not sent, sampled by an instance that runs the relay. Every sampling instance reports the same value: take the max, not the sum. No value for a store without `IOutboxBacklogStore` |
+| `sinew.outbox.oldest_age` | Observable gauge | s | none | Outbox. How long the oldest due unsent row has waited past its due time; 0 when none |
 
 ## Related
 

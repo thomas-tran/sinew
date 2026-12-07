@@ -25,4 +25,7 @@ internal static partial class StorageQueuesLog
 
     [LoggerMessage(EventId = 306, Level = LogLevel.Warning, Message = "The handler for message {MessageId} in queue {Queue} failed before settling. The message returns when its lease lapses.")]
     public static partial void SinkFailed(ILogger logger, Exception exception, string queue, string messageId);
+
+    [LoggerMessage(EventId = 330, Level = LogLevel.Error, Message = "The polling loop of queue {Queue} died with an unexpected error and delivers nothing more. The host replaces the receiver.")]
+    public static partial void PumpFaulted(ILogger logger, Exception exception, string queue);
 }

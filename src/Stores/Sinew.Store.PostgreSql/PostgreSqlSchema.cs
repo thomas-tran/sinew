@@ -61,7 +61,8 @@ public static partial class PostgreSqlSchema
             -- Message IDs are text, not uuid: an ID is an opaque string of at most 128 characters on the wire. The saga "id" stays a uuid:
             -- it names an instance and never travels.
             -- One row per staged message. "sequence" orders rows within a shard and is NULL until the staging transaction commits.
-            -- Rows stay after sending (status 1) until retention removes them.
+            -- Rows stay after sending (status 1) until retention removes them; "sent_at" is when the relay marked the row sent, which is
+            -- what the retention age counts from. It is NULL on rows sent before the column existed; retention counts those from due_at.
             CREATE TABLE IF NOT EXISTS {{s}}.outbox (
                 sequence         bigint      NULL,
                 message_id       text        NOT NULL,
@@ -82,11 +83,26 @@ public static partial class PostgreSqlSchema
                 claim_until      timestamptz NULL,
                 attempts         integer     NOT NULL DEFAULT 0,
                 last_error       text        NULL,
+                sent_at          timestamptz NULL,
                 CONSTRAINT outbox_message_unique UNIQUE (tenant, message_id),
                 CONSTRAINT outbox_sequence_unique UNIQUE (sequence)
             );
             CREATE INDEX IF NOT EXISTS outbox_ready ON {{s}}.outbox (shard, sequence) WHERE status = 0;
             CREATE INDEX IF NOT EXISTS outbox_message_id ON {{s}}.outbox (message_id);
+
+            -- Columns added after the first layout of this schema version. CREATE TABLE IF NOT EXISTS keeps an older table as it is, so a
+            -- database created earlier gets them here. Each ALTER is guarded: ALTER TABLE takes an exclusive lock even when the column
+            -- exists, and this script runs on every start.
+            DO $do$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{{schema}}' AND table_name = 'outbox' AND column_name = 'sent_at') THEN
+                    ALTER TABLE {{s}}.outbox ADD COLUMN sent_at timestamptz NULL;
+                END IF;
+            END
+            $do$;
+            -- Lets retention find the oldest sent rows without scanning the table. The index covers sent rows only, so the live part of the
+            -- outbox pays nothing for it.
+            CREATE INDEX IF NOT EXISTS outbox_sent ON {{s}}.outbox ((COALESCE(sent_at, due_at))) WHERE status = 1;
 
             -- Why the sequence is assigned at commit. A sequence taken at insert orders rows by when each transaction staged, but the
             -- relay sees rows in the order the transactions commit, so a later sequence can become visible before an earlier one. The
@@ -125,6 +141,8 @@ public static partial class PostgreSqlSchema
                 handled_at   timestamptz NOT NULL,
                 PRIMARY KEY (tenant, consumer, message_id)
             );
+            -- Lets retention find records past the dedupe window.
+            CREATE INDEX IF NOT EXISTS inbox_handled ON {{s}}.inbox (handled_at);
 
             CREATE TABLE IF NOT EXISTS {{s}}.saga (
                 tenant               text        NOT NULL DEFAULT '',
@@ -161,7 +179,8 @@ public static partial class PostgreSqlSchema
             -- Messages a consumer refused, parked until an operator replays or discards them. "payload" is stored as received, so an
             -- encrypted payload stays encrypted. The partial unique index is the duplicate check: a message redelivered after its
             -- quarantine was written but not its settlement is not quarantined twice, while it is active. Rows with no message_id
-            -- (an unreadable envelope) are not constrained. Resolved rows stay: retention of them is not built. status: 0 active, 1 replayed, 2 discarded.
+            -- (an unreadable envelope) are not constrained. status: 0 active, 1 replayed, 2 discarded. A resolved row keeps who resolved it and the
+            -- time, the audit trail, and stays until retention deletes it (never an active row).
             CREATE TABLE IF NOT EXISTS {{s}}.quarantine (
                 quarantine_id  text        PRIMARY KEY,
                 tenant         text        NOT NULL DEFAULT '',
@@ -174,8 +193,21 @@ public static partial class PostgreSqlSchema
                 payload        bytea       NOT NULL,
                 quarantined_at timestamptz NOT NULL,
                 status         smallint    NOT NULL DEFAULT 0,
-                resolved_at    timestamptz NULL
+                resolved_at    timestamptz NULL,
+                resolved_by    text        NULL,
+                resolution_note text       NULL
             );
+            DO $do$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{{schema}}' AND table_name = 'quarantine' AND column_name = 'resolved_by') THEN
+                    ALTER TABLE {{s}}.quarantine ADD COLUMN resolved_by text NULL;
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{{schema}}' AND table_name = 'quarantine' AND column_name = 'resolution_note') THEN
+                    ALTER TABLE {{s}}.quarantine ADD COLUMN resolution_note text NULL;
+                END IF;
+            END
+            $do$;
+            CREATE INDEX IF NOT EXISTS quarantine_resolved ON {{s}}.quarantine (resolved_at) WHERE status <> 0;
             CREATE UNIQUE INDEX IF NOT EXISTS quarantine_active_message ON {{s}}.quarantine (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL;
             CREATE INDEX IF NOT EXISTS quarantine_listing ON {{s}}.quarantine (quarantined_at, quarantine_id);
 

@@ -22,7 +22,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// Every time-dependent decision uses the <see cref="TimeProvider"/> the store was created with, passed as a parameter.
 /// </remarks>
 /// <typeparam name="TContext">The application's context type. Its model must call <see cref="SinewModelBuilderExtensions.AddSinewMessaging"/>.</typeparam>
-public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
+public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
     where TContext : DbContext
 {
     private readonly IServiceScopeFactory _scopes;
@@ -100,8 +100,9 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
     public async ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
+        var now = _time.GetUtcNow();
         return await RunAsync(
-            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.MarkSent, command => command.With("fence", DbType.Int64, fence), ct),
+            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.MarkSent, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
             ct).ConfigureAwait(false);
     }
 
@@ -122,6 +123,65 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore
         return await RunAsync(async (dialect, connection) =>
         {
             var command = Db.Command(connection, null, dialect.PurgeSagas).WithTime("now", now).With("max", DbType.Int32, maxRecords);
+            await using (command.ConfigureAwait(false))
+            {
+                return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteSentOutboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(dialect => dialect.DeleteSentOutbox, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteInboxAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(dialect => dialect.DeleteInbox, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    public ValueTask<int> DeleteResolvedQuarantineAsync(TimeSpan minAge, int maxRows, CancellationToken ct) =>
+        DeleteOlderThanAsync(dialect => dialect.DeleteResolvedQuarantine, minAge, maxRows, ct);
+
+    /// <inheritdoc />
+    /// <remarks>This store keeps no idempotency receipts, so there is nothing to delete and the answer is always 0.</remarks>
+    public ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ct.ThrowIfCancellationRequested();
+        return new ValueTask<int>(0);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxBacklog> GetOutboxBacklogAsync(CancellationToken ct)
+    {
+        var now = _time.GetUtcNow();
+        return await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.OutboxBacklog).WithTime("now", now);
+            await using (command.ConfigureAwait(false))
+            {
+                var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    await reader.ReadAsync(ct).ConfigureAwait(false);
+
+                    // count(*) is a bigint on PostgreSQL and an int on SQL Server.
+                    return new OutboxBacklog(Convert.ToInt64(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1));
+                }
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    // The cutoff comes from the store's clock and is passed as a parameter, like every other time decision. A row is deleted only when
+    // strictly older than the cutoff, so a row exactly at the age is kept.
+    private async ValueTask<int> DeleteOlderThanAsync(Func<StoreDialect, string> statement, TimeSpan minAge, int maxRows, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(minAge, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        var cutoff = _time.GetUtcNow() - minAge;
+        return await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, statement(dialect)).WithTime("cutoff", cutoff).With("max", DbType.Int32, maxRows);
             await using (command.ConfigureAwait(false))
             {
                 return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
