@@ -27,10 +27,13 @@ jobs:
       - run: dotnet build Sinew.slnx -c Release --no-restore
       - name: Test
         shell: bash
+        env:
+          SINEW_ACCEPT_MSSQL_EULA: ${{ runner.os == 'Linux' && 'Y' || '' }}
         run: |
           set -o pipefail
           # Windows runners cannot run the Linux containers (PostgreSQL, Azurite) the integration tests start, so they run on Ubuntu only.
-          # The SQL Server tests run in sqlserver.yml against the runner's SQL Server Express.
+          # The SQL Server tests run on Ubuntu in the Microsoft SQL Server Linux container. SINEW_ACCEPT_MSSQL_EULA=Y below records the
+          # repository owner's acceptance (2026-12-07) of the SQL Server licence terms for that image, which is used for tests only.
           filter=""
           if [ "$RUNNER_OS" = "Windows" ]; then filter='--filter-not-trait Category=Integration'; fi
           dotnet test --solution Sinew.slnx -c Release --no-build $filter --coverage --coverage-output-format cobertura --results-directory artifacts/test-results 2>&1 | tee test-output.log
