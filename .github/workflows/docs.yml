@@ -3,9 +3,9 @@ name: Docs
 on:
   push:
     branches: [main, develop]
-    paths: [docs/**, samples/**, tests/DocSamples.Tests/**, .github/workflows/docs.yml]
+    paths: [docs/**, "**/*.md", LICENSE, samples/**, tests/DocSamples.Tests/**, tests/Sinew.Repository.Tests/**, .github/workflows/docs.yml]
   pull_request:
-    paths: [docs/**, samples/**, tests/DocSamples.Tests/**, .github/workflows/docs.yml]
+    paths: [docs/**, "**/*.md", LICENSE, samples/**, tests/DocSamples.Tests/**, tests/Sinew.Repository.Tests/**, .github/workflows/docs.yml]
   workflow_dispatch:
 
 permissions:
@@ -39,8 +39,22 @@ jobs:
         with:
           path: docs/.vitepress/dist
 
+  # Some repository tests read text files (README, CHANGELOG, SUPPORT, SECURITY, the docs sidebar and claims). ci.yml skips
+  # documentation-only changes, so those tests run here instead. Tests that need packed packages skip without SINEW_PACKAGES_DIR.
+  repository-text-checks:
+    name: Repository text checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # MinVer reads tags
+      - uses: ./.github/actions/setup
+      - run: dotnet test --project tests/Sinew.Repository.Tests -c Release
+
   deploy:
-    needs: build
+    needs: [build, repository-text-checks]
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10

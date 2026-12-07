@@ -50,6 +50,10 @@ Set `SINEW_PACKAGES_DIR_REPEAT` to a second pack of the same commit (after delet
 
 `LicenceTests` (in `tests/Sinew.Repository.Tests`) reads the licence of every package in the lock files from the NuGet cache and fails on anything that is not MIT, Apache-2.0, BSD or MPL-2.0 unless `build/licence-allowlist.json` records a justified exception. Run `dotnet restore Sinew.slnx` first. Details and the current findings: [docs/engineering/dependency-licences.md](docs/engineering/dependency-licences.md).
 
+## What runs when
+
+A push that changes only documentation (`docs/**`, any `*.md` file, `LICENSE`) skips the build and test matrix and CodeQL. The Docs workflow runs instead: the docs build, the sample check and the repository text checks (README, changelog, support policy, sidebar). A change to any other file runs everything. If you ever require checks on pull requests, remember that a workflow skipped by path filters leaves its required check pending, so use a combined status job first.
+
 ## Pull requests
 
 - One concern per pull request, with tests that fail without the change.
