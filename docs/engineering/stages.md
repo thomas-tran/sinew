@@ -616,7 +616,7 @@ Known gaps:
 | `dependency-review.yml` only checked severity, while `CLAUDE.md` says it fails on a disallowed licence | `deny-licenses` for the licences the project forbids. A package with no licence data (`NOASSERTION`) is still not caught, and an allow-list was not used because the npm packages of the docs site would need the full list. **Not verified:** the action ran with this input |
 | `release.yml` pushed packages without checking them | The `test` job now runs the package checks; `publish` needs it. The `nuget` environment still requires a reviewer; whether it also restricts tags to a protected pattern is a repository setting that is not in the files |
 | `pull_request_target` and `workflow_run` are not used; `ci.yml` triggers on `pull_request`, so fork code gets no secrets | Kept; guarded by `WorkflowTests` |
-| Not done: an egress-restricting runner hardening step, SBOM generation, package signing, build provenance attestation | Open, gate 9 of the 1.0 plan |
+| Not done: an egress-restricting runner hardening step. SBOM and build provenance attestation are now in `release.yml` (see Release readiness below); packages are deliberately not author-signed | Open, gate 9 of the 1.0 plan |
 | String identity (SG-01, SG-02) | Message, correlation and causation IDs are `string` from `StageOptions` to the inbox and the saga and scheduler boundaries. 1 to 128 UTF-16 code units, no control characters, refused at staging with the limit in the message and never truncated; the default is a UUIDv7 in canonical text form. Envelope version 1 changed in place (golden files updated) |
 | Stores | PostgreSQL schema version 3 (`message_id`, `recent_message_ids`, `timeout_id` as text; older versions fail with a "drop the schema" message). EF Core already used text, with a binary collation on SQL Server, and now has an ordinal change-tracker comparer for the outbox keys. The in-memory store enforces a unique (tenant, message ID) at commit. Kit cases CK_S20 (exact, case-sensitive IDs), CK_S21 (unique in tenant), CK_S22 and CK_S23 (inbox replace) |
 | Business key (SG-02) | `BusinessKey(Name, Value)`, `[BusinessKey]` on a property, `StageOptions.BusinessKey`, inherited by messages a handler stages, `ConsumeContext.BusinessKey`, span tags `sinew.business_key.name` and `.value`, envelope attributes `businesskeyname` and `businesskey`. `claimcheck` pointer attribute (carried, never resolved) |
@@ -660,3 +660,15 @@ Known gaps:
 ### Verification status (2026-12-07, Windows 11, Docker Desktop)
 
 The AppHost was started and every scenario was driven over HTTP: confirmed order, stock reserved once, an idempotent repeat, a quarantined unknown SKU replayed to confirmed, an order cancelled with the reason `timeout`, a 404 for another user's order, 401 without credentials and 400 without a key. The six end-to-end tests passed in repeated runs. **Not verified:** a Linux run of the AppHost, any cloud, a real storage account, the dashboard's trace and metric pages, the skip path when Docker is missing, `net11.0`. The AppHost lock file is per platform (`RestoreLockedMode=false`); see the sample README.
+
+## Release readiness (gates 1, 3, 9 and 10)
+
+| Item | Where | Automated |
+|---|---|---|
+| Threat model, draft | `docs/engineering/threat-model.md` (14 findings F1 to F14) | No. Written, not independently reviewed. F5 fixed (`SagaState` setters internal, `SagaStateShapeTests`) |
+| Dependency licence check | `tests/Sinew.Repository.Tests/LicenceTests.cs`, `build/licence-allowlist.json`, `docs/engineering/dependency-licences.md` | Yes, offline, from the NuGet cache. Fails in CI if a package is missing from the cache. Found three closed-source Microsoft packages and one package with no licence data |
+| SBOM and provenance attestation | `release.yml`: SPDX SBOM from `sbom-tool` (pinned in `.config/dotnet-tools.json`); `attest` job (`id-token` and `attestations` write on that job only) attests the packages and the SBOM before `publish` | Yes, on `v*` tags only. **Never run**: the workflow has not been triggered. Owner decision 2026-12-07: no author signing; consumers use `gh attestation verify` |
+| Support policy and changelog | `SUPPORT.md`, `CHANGELOG.md`, `SupportPolicyTests` | Structure only |
+| Public API review aid | `docs/engineering/public-api-review.md` | No. Nothing moved to `Shipped` |
+
+**Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, the pinned action SHAs were re-fetched from the GitHub API on 2026-12-07 and all 11 distinct pins matched their tag comment (floating tags such as v4 can move, so this is a point-in-time check).

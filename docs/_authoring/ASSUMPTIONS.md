@@ -432,3 +432,5 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **Development sign-in is a header** (`X-Demo-Claims`), registered only when the environment is `Development`. It is a stand-in, not authentication.
 - **Keys and the Azurite account key are random per run** and are never written to a file.
 - **Not verified:** a Linux run of the AppHost, a cloud run, a real storage account, Service Bus, Key Vault, `net11.0`, the dashboard pages (traces, metrics), and the test skip path without Docker.
+
+- **Release readiness (gates 1, 3, 9, 10):** the 12-month window for security fixes in `SUPPORT.md` is a proposal, not a decision. The Npgsql licence (PostgreSQL licence) is allowlisted as BSD-equivalent; the owner has not confirmed that. Closed-source Microsoft packages that only reach test and build graphs are allowlisted with a justification and flagged as a rule violation to decide. The threat model has had no independent review.

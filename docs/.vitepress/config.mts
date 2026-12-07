@@ -183,6 +183,17 @@ function guideSidebar() {
         { text: 'Cells and regions', link: '/guide/hyperscale/cells-and-regions' }
       ]
     },
+    {
+      text: 'Project and releases',
+      collapsed: true,
+      items: [
+        { text: 'Versions, support and changes', link: '/guide/support' },
+        { text: 'Changelog', link: 'https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md' },
+        { text: 'Threat model', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md' },
+        { text: 'Public API review', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/public-api-review.md' },
+        { text: 'Dependency licences', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md' }
+      ]
+    },
     { text: 'Testing', link: '/guide/testing' },
     { text: 'Observability', link: '/guide/observability' },
     { text: 'Diagnostics and CLI', link: '/guide/diagnostics' },

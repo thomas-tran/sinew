@@ -570,10 +570,8 @@ static Sinew.Messaging.SagaRecord.operator !=(Sinew.Messaging.SagaRecord? left, 
 static Sinew.Messaging.SagaRecord.operator ==(Sinew.Messaging.SagaRecord? left, Sinew.Messaging.SagaRecord? right) -> bool
 Sinew.Messaging.SagaState
 Sinew.Messaging.SagaState.Id.get -> System.Guid
-Sinew.Messaging.SagaState.Id.set -> void
 Sinew.Messaging.SagaState.SagaState() -> void
 Sinew.Messaging.SagaState.Version.get -> int
-Sinew.Messaging.SagaState.Version.set -> void
 Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Active = 0 -> Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Completed = 1 -> Sinew.Messaging.SagaStatus

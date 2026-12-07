@@ -69,7 +69,7 @@ Business data; messages (including personal data); idempotency receipts and dedu
 | E3 | Elevation | Confused deputy in nested calls | Explicit caller context; elevation only via `AsSystem(reason)` on routes that accept `System`; always audited | None significant |
 | E4 | Elevation | Deserialization gadget attack | No type names on the wire; manifest allowlist; source-generated codecs; no type-name-based polymorphism | None significant |
 | E5 | Elevation | Operator replays into another tenant or route | Operator role scoped to tenant and route; replay passes the same contract and tenant checks | Over-scoped operator roles |
-| E6 | Elevation | Supply-chain compromise | Pinned dependencies, signed packages, SBOM; adapters and generators are build-time references only | Upstream compromise before detection |
+| E6 | Elevation | Supply-chain compromise | Locked restore, pinned actions, SBOM and build provenance attestation (packages are not author-signed; nuget.org signs on upload); adapters and generators are build-time references only | Upstream compromise before detection |
 | E7 | Elevation | Over-privileged workload identity | Least-privilege roles per route: producers send only, consumers receive only; relay and consumers can use separate identities | Convenience-driven broad roles |
 
 ## Algorithms

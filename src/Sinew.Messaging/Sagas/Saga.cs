@@ -6,14 +6,14 @@ using System.Threading.Tasks;
 
 namespace Sinew.Messaging;
 
-/// <summary>The base of a saga's state document. The framework sets <see cref="Id"/> and <see cref="Version"/>; the rest is yours.</summary>
+/// <summary>The base of a saga's state document. The framework owns <see cref="Id"/> and <see cref="Version"/> (handlers cannot assign them); the rest is yours.</summary>
 public abstract class SagaState
 {
     /// <summary>The instance ID, assigned when the instance starts.</summary>
-    public Guid Id { get; set; }
+    public Guid Id { get; internal set; }
 
     /// <summary>The stored version this state was loaded at. Zero for a new instance.</summary>
-    public int Version { get; set; }
+    public int Version { get; internal set; }
 }
 
 /// <summary>The message a saga schedules to itself when its timeout is due. Register it with <see cref="SagaContracts.AddSagaTimeouts"/>.</summary>

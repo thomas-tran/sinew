@@ -1,0 +1,57 @@
+{
+  "exceptions": [
+    {
+      "package": "Npgsql",
+      "license": "PostgreSQL",
+      "justification": "The PostgreSQL licence is an OSI-approved permissive licence in the BSD/MIT family (copyright notice and disclaimer, no copyleft, no fee). Npgsql is the only PostgreSQL driver for .NET and is a runtime dependency of Sinew.Store.PostgreSql. Reviewed 2026-12-07 against https://github.com/npgsql/npgsql/blob/main/LICENSE. Treated as BSD-equivalent; the owner has not yet confirmed that."
+    },
+    {
+      "package": "Npgsql.EntityFrameworkCore.PostgreSQL",
+      "license": "PostgreSQL",
+      "justification": "Same PostgreSQL licence as Npgsql. Used only by the EF Core store tests and the EfCoreShop sample, never by a shipped package. Reviewed 2026-12-07."
+    },
+    {
+      "package": "DispatchR.Mediator",
+      "license": "UNKNOWN (no licence metadata)",
+      "justification": "The 2.3.1 nuspec carries no licence element, but the upstream repository LICENSE (github.com/hasanxdev/DispatchR) is MIT, verified 2026-12-07. Benchmark comparison baseline only; it never ships in a package."
+    },
+    {
+      "package": "DispatchR.Mediator.Abstractions",
+      "license": "UNKNOWN (no licence metadata)",
+      "justification": "Same as DispatchR.Mediator: no licence element in the 2.3.1 nuspec, MIT in the upstream repository, verified 2026-12-07. Benchmarks only."
+    },
+    {
+      "package": "Microsoft.Testing.Extensions.CodeCoverage",
+      "license": "LicenseRef-Microsoft-Software-License-Terms",
+      "justification": "Proprietary Microsoft terms ('Microsoft .NET Library'): closed source, free to use to develop and test, no fee or revenue threshold. It is a test-time coverage collector in every test project and never ships. It does not meet the MIT/Apache/BSD/MPL rule in CLAUDE.md, so keeping it is an owner decision; an MIT alternative for the Microsoft Testing Platform would replace it."
+    },
+    {
+      "package": "Microsoft.Data.SqlClient.SNI.runtime",
+      "license": "LicenseRef-Microsoft-Software-License-Terms",
+      "justification": "Native SQL Server network library, distributed by Microsoft as a binary under 'Microsoft Software License Terms' (use and redistribution with your application; not open source). Transitive of Microsoft.Data.SqlClient, which only the EF Core store tests and the EfCoreShop sample reference through the SQL Server EF provider. No shipped Sinew package depends on it. Owner decision to keep."
+    },
+    {
+      "package": "Microsoft.Identity.Client.NativeInterop",
+      "license": "LicenseRef-Microsoft-Software-License-Terms",
+      "justification": "Native interop library of the Microsoft Authentication Library under Microsoft Software License Terms (not open source), pulled in through Microsoft.Data.SqlClient. Referenced only by the EF Core store tests and the EfCoreShop sample, not by a shipped package. Owner decision to keep."
+    },
+    {
+      "package": "Microsoft.NETCore.Platforms",
+      "version": "1.1.0",
+      "license": "UNKNOWN (legacy licenseUrl http://go.microsoft.com/fwlink/?LinkId=329770)",
+      "justification": "Old .NET package whose nuspec only links the legacy .NET Library licence page. The code is from dotnet/corefx, now dotnet/runtime, which is MIT (GitHub licence API, 2026-12-07). Reaches the build through the netstandard2.0 targets of Sinew.Abstractions and the generator and analyzer projects; it contains only runtime-graph metadata."
+    },
+    {
+      "package": "NETStandard.Library",
+      "version": "2.0.3",
+      "license": "UNKNOWN (legacy licenseUrl https://github.com/dotnet/standard/blob/master/LICENSE.TXT)",
+      "justification": "The nuspec links dotnet/standard LICENSE.TXT; that repository is MIT (GitHub licence API, 2026-12-07). Reference-assembly metapackage for the netstandard2.0 targets."
+    },
+    {
+      "package": "System.Security.Cryptography.ProtectedData",
+      "version": "4.5.0",
+      "license": "UNKNOWN (legacy licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT)",
+      "justification": "The nuspec links the dotnet/corefx LICENSE.TXT; corefx moved into dotnet/runtime, which is MIT (GitHub licence API, 2026-12-07). Transitive through the Azure SDK packages, so it reaches consumers of the Azure transports and the Key Vault provider."
+    }
+  ]
+}

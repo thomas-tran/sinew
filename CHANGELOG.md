@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to Sinew are recorded here, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the rules for what counts as a breaking change are in [SUPPORT.md](SUPPORT.md).
+
+Nothing has been released. Package versions so far are MinVer preview builds (`0.0.0-preview.0.N`) that were never pushed to NuGet, and the public API files still list everything as unshipped, so any of it can change before 1.0. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
+
+## [Unreleased]
+
+### Added
+
+- **Dispatch core** (`Sinew`, `Sinew.Abstractions`): commands, queries and events through `IDispatcher`, a generated pipeline per message (admission, access guard, validation, resource authorizer, behaviors, hooks), parallel and sequential event publishing, `DispatchResult<T>` for expected failures, telemetry. The local path with no behaviors allocates nothing (allocation gate, Release only).
+- **Source generator and analyzers** (`Sinew.Generators`, `Sinew.Analyzers`): handler discovery, routes, module registration, handler lifetimes, open-generic handlers, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0201`, and a code fix that writes a handler stub.
+- **Access control**: caller kinds, `[Access]` policies, fail-closed defaults (a missing caller, kind, evaluator or route denies), resource authorizers, and `Sinew.AspNetCore` entry adapters including an Entra app-only option.
+- **Route manifest and CLI** (`Sinew.Tool`, `dotnet sinew`): `manifest`, `manifest check` against a committed baseline, and `explain`. CI compares the `GettingStarted` sample with its baseline.
+- **Messaging core** (`Sinew.Messaging`): CloudEvents-based envelope (version 1, golden-file tested), contract registry with an allowlist, transactional outbox and relay with commit-order sequencing, consumer host with inbox deduplication, error policies and failure hooks, store-backed quarantine and replay, scheduling and recurring schedules, idempotency receipts, lightweight sagas, batch processing, ordered consumption per key, retention jobs, receiver supervision, health checks, direct publish, and string message, correlation and causation IDs with a business key.
+- **Wire profiles and interop** (`Sinew.Interop`): the plain-properties profile for brokers shared with other systems, and an acceptance suite that loads recordings an adopter supplies. The fixtures shipped with it are synthetic; no recording from a real system has been run.
+- **Stores**: in-memory, PostgreSQL (`Sinew.Store.PostgreSql`, Npgsql) and EF Core (`Sinew.Store.EntityFrameworkCore`, SQL Server and PostgreSQL providers, joins the application's `DbContext` transaction).
+- **Transports**: in-memory, Azure Service Bus (including existing-topology mode), the Azure Functions Service Bus trigger adapter, and Azure Storage Queues.
+- **Message-body encryption**: AES-256-GCM with associated data that binds message ID, contract, version, tenant and key ID; configuration and static key providers; an Azure Key Vault provider (`Sinew.Messaging.KeyVault`) with a bounded unwrapped-key cache.
+- **Observability**: `sinew.*` metrics, activities with W3C trace context in the envelope, messaging gauges, and low-cardinality tags (listed in `docs/reference/metrics.md`).
+- **Testing kit**: `Sinew.Testing` (`TestHost`, `FakeDispatcher`) and `Sinew.Testing.Conformance`, the store and transport conformance suites every adapter runs.
+- **MediatR compatibility** (`Sinew.Compat.MediatR`): requests, handlers, `ISender` and notification publisher selection, for migration. Not full MediatR parity; the page lists what is missing.
+- **Repository and release engineering**: package lock files with locked restore in CI, actions pinned to commit SHAs with read-only default tokens, a reproducible-build check (two clean packs compared), package content and metadata tests, a consumer smoke test from the packed packages, Native AOT and trimmed publishes of the samples, CodeQL, dependency review, and a licence check of every dependency (`build/licence-allowlist.json` records the exceptions).
+- **Release pipeline**: the release workflow writes an SPDX SBOM and a build provenance attestation (GitHub artifact attestations, keyless) for the packages and the SBOM. It has never run.
+- **Documentation**: guides, design pages, ADRs M1 to M14, compiled samples, a threat model ([docs/engineering/threat-model.md](docs/engineering/threat-model.md)), a public API review aid, and this changelog and support policy.
+
+### Changed
+
+- The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.
+- Envelope version 1 changed in place to use string IDs before any release; the PostgreSQL schema is at version 3 and older versions fail with a message telling you to drop the schema.
+
+### Not included
+
+These are designed, documented as planned, and not built: Cosmos DB and DynamoDB stores, Kafka, RabbitMQ and cloud-provider transports other than Azure Service Bus and Storage Queues, a claim-check blob store, `[PersonalData]` classification and redaction, AWS KMS and Google Cloud KMS providers, a monitoring UI, SourceLink, author-signed packages (see [SUPPORT.md](SUPPORT.md)), and any benchmark or soak figure for messaging.
+
+### Security
+
+- No independent security review has been done. The threat model lists what a reviewer should look at first.
+- Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
+
+[Unreleased]: https://github.com/thomas-tran/sinew/commits/develop
