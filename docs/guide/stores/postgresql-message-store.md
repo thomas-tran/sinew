@@ -6,7 +6,7 @@
 
 <<< @/../tests/Sinew.Store.PostgreSql.Tests/PostgreSqlSamples.cs#open-store{csharp}
 
-`PostgreSqlSchema.EnsureAsync` creates the schema, tables and indexes if they do not exist and records the schema version. It takes an advisory lock, so several instances can start at once. It refuses to run against a database whose recorded version is newer than the package supports, or is the pre-release version 1 (a layout no release used; drop the schema and start again). `PostgreSqlSchema.Script(schema)` returns the same idempotent SQL for review or for a migration tool. The schema name must be a plain identifier; anything else throws.
+`PostgreSqlSchema.EnsureAsync` creates the schema, tables and indexes if they do not exist and records the schema version. It takes an advisory lock, so several instances can start at once. It refuses to run against a database whose recorded version is newer than the package supports, or is the pre-release version 1 (a layout no release used; drop the schema and start again). `PostgreSqlSchema.Script(schema)` returns the same idempotent SQL for review or for a migration tool; the script for the default schema is committed as `scripts/sql/postgresql-store.sql`. A schema belongs to one store: the call refuses a schema that the EF Core store has already used, so give each store its own schema name. The schema name must be a plain identifier; anything else throws.
 
 The package takes an `NpgsqlDataSource`, so connection string, pooling, TLS and authentication are yours. Time is read from the `TimeProvider` you pass and sent to PostgreSQL as a parameter; the store never calls `now()` for decisions.
 
@@ -30,7 +30,7 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 | `inbox` | Primary key `(tenant, consumer, message_id)` with the payload hash. The key is the dedupe check. |
 | `saga` | Primary key `(tenant, saga_type, correlation_id)`, with version, status, state bytes, recent message IDs, timeout ID and generation, completion and purge times. |
 | `lease` | One row per resource with owner, fencing token and expiry. |
-| `schema_version` | The applied schema version. |
+| `schema_version` | The applied schema version, and the row that records which store owns the schema. |
 
 Sent outbox rows stay in the table unless you turn on [retention](/guide/messaging/retention), which also deletes inbox and resolved quarantine records and expired receipts.
 
@@ -56,5 +56,5 @@ The PostgreSQL-specific cases cover concurrent idempotent schema creation, ident
 ## Not built yet
 
 - CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning.
-- Migrations beyond the idempotent create script (the schema version is 2; version 1 was a development layout and has no upgrade).
+- Migrations beyond the idempotent create script (the schema version is 3; versions 1 and 2 were development layouts and have no upgrade).
 - Other databases. SQL Server, Cosmos DB, DynamoDB and the EF Core store are planned.

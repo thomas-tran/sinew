@@ -26,7 +26,6 @@
     "design/envelope-and-codecs.md",
     "design/index.md",
     "design/manifest.md",
-    "design/message-store-schema.md",
     "design/multi-tenancy.md",
     "design/relay.md",
     "design/sagas.md",

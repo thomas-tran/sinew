@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 
 namespace Sinew.Repository.Tests;
 
@@ -138,6 +140,54 @@ public class PackageContentTests
             stream.ReadExactly(magic);
             Assert.True(magic.SequenceEqual("BSJB"u8.ToArray()), $"{entry.FullName} is not a portable PDB (a portable PDB starts with BSJB).");
         }
+    }
+
+    // The DDL scripts are embedded resources with explicit names (ADR M15). A store that cannot load its script fails at start, so the
+    // packed assembly, not only the build output, must carry them.
+    private static readonly Dictionary<string, string[]> EmbeddedScripts = new(StringComparer.Ordinal)
+    {
+        ["Sinew.Store.PostgreSql"] = ["Sinew.Store.PostgreSql.schema.sql"],
+        ["Sinew.Store.EntityFrameworkCore"] = ["Sinew.Store.EntityFrameworkCore.postgresql.schema.sql", "Sinew.Store.EntityFrameworkCore.sqlserver.schema.sql"],
+    };
+
+    [Fact]
+    public void Store_packages_carry_their_schema_scripts_as_embedded_resources_in_every_assembly()
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var stores = Nupkgs.Select(PackedPackages.Open).Where(p => EmbeddedScripts.ContainsKey(p.Id)).ToList();
+        Assert.Equal(EmbeddedScripts.Count, stores.Count);
+        foreach (var package in stores)
+        {
+            var assemblies = package.Under("lib/").Where(e => e.EndsWith($"/{package.Id}.dll", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(assemblies);
+            foreach (var assembly in assemblies)
+            {
+                var resources = ManifestResourceNames(package.File, assembly);
+                foreach (var expected in EmbeddedScripts[package.Id])
+                {
+                    Assert.True(resources.Contains(expected), $"{assembly} has no embedded resource '{expected}'. It has: {string.Join(", ", resources)}.");
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> ManifestResourceNames(string packageFile, string entry)
+    {
+        using var zip = ZipFile.OpenRead(packageFile);
+        using var stream = new MemoryStream();
+        using (var source = zip.GetEntry(entry)!.Open())
+        {
+            source.CopyTo(stream);
+        }
+
+        stream.Position = 0;
+        using var pe = new PEReader(stream);
+        var reader = pe.GetMetadataReader();
+        return reader.ManifestResources.Select(h => reader.GetString(reader.GetManifestResource(h).Name)).ToHashSet(StringComparer.Ordinal);
     }
 
     [Fact]

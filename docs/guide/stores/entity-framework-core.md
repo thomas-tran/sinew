@@ -47,7 +47,7 @@ A `MessageConsumer` handler receives an `EfCoreStoreTransaction<TContext>` as `c
 
 The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, a sequence object and filtered indexes on SQL Server, binary collations on key columns. The model therefore maps them but excludes them from migrations, and the package owns the DDL. Pick one:
 
-**At start-up.** `EfCoreSchema.EnsureAsync` runs the script, records the schema version and refuses a database whose version is newer than the package knows. It takes a lock, so several instances can start at once.
+**At start-up.** `EfCoreSchema.EnsureAsync` runs the script, records the schema version and refuses a database whose version is newer than the package knows. It also refuses a schema that the PostgreSQL ADO.NET store (`Sinew.Store.PostgreSql`) has used, because the two stores share the default schema name and the trigger name but not the layout; give each its own schema. It takes a lock, so several instances can start at once.
 
 <<< @/../samples/EfCoreShop/ShopDb.cs#create-schema{csharp}
 
@@ -57,7 +57,7 @@ The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, 
 
 Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: neither produces the trigger, sequence or indexes the store depends on. The tests read every mapped column of every table, so the model and the script cannot drift apart unnoticed.
 
-The schema version is 1. There is no upgrade path yet, because no release exists.
+The schema version is 1. There is no upgrade path yet, because no release exists. The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
 
 ## Ordering
 
@@ -87,7 +87,7 @@ Limits that follow:
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
 | `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. Needed only with `QuarantineRejected`; add it in your migration. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
-| `schema_version` | `component` | The applied version. |
+| `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 
 Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox and saga primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
 

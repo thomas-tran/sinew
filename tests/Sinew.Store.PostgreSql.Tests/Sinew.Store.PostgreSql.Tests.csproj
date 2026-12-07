@@ -20,4 +20,8 @@
     <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\SqlGolden.cs" Link="SqlGolden.cs" />
+  </ItemGroup>
+
 </Project>

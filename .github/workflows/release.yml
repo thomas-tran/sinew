@@ -116,6 +116,6 @@ jobs:
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
       - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json scripts/sql/*.sql
         env:
           GH_TOKEN: ${{ github.token }}

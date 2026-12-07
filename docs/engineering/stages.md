@@ -302,7 +302,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 |---|---|
 | Model | `modelBuilder.AddSinewMessaging(schema)` maps outbox, inbox, saga and lease, excluded from EF Core migrations. `UseSinewMessaging()` on the options builder |
 | Store | `EfCoreMessageStore<TContext>` (`IMessageStore`, `ILeaseStore`); `Join(context)` returns `EfCoreStoreTransaction<TContext>`, which stages through the change tracker so the next `SaveChanges` writes the outbox row with the business rows; `UseEntityFrameworkCore<TContext>()` registers it |
-| Schema | `EfCoreSchema.Script`, `EnsureAsync`, `CurrentVersion` (1): idempotent script, schema lock, version check. Message IDs and keys are text; SQL Server key columns use a BIN2 collation |
+| Schema | `EfCoreSchema.Script`, `EnsureAsync`, `CurrentVersion` (1): idempotent script (an embedded `.sql` resource, see [SQL assets](#sql-assets-adr-m15)), schema lock, version check. Message IDs and keys are text; SQL Server key columns use a BIN2 collation |
 | Commit order | PostgreSQL: deferred trigger and advisory lock, numbering all of a transaction's rows in staging order. SQL Server: `sp_getapplock` plus `sp_sequence_get_range` in a step run just before COMMIT by a `DbTransactionInterceptor`; claims take the lock in shared mode |
 | Sample | `samples/EfCoreShop`: place an order and publish in one `SaveChanges`; relay; inventory consumer reserves once. Run by `EfCoreShopSampleTests` on both providers |
 | Tests | 142 per target framework in `Sinew.Store.EntityFrameworkCore.Tests`: the whole conformance kit (CK-S01 to CK-S19) in owned and joined form on both providers, joined-transaction cases, schema cases, the sample |
@@ -692,3 +692,27 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 - Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
 - No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.
+
+## SQL assets (ADR M15)
+
+Decisions and options: [ADR M15](../adr/M15-sql-assets.md), **Accepted** on 2026-12-07; implemented. User and design pages: [message store schema](../design/message-store-schema.md), [PostgreSQL message store](../guide/stores/postgresql-message-store.md), [Entity Framework Core store](../guide/stores/entity-framework-core.md).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Embedded scripts | The three schema scripts are `.sql` embedded resources with explicit names, loaded by an internal `SqlAssets` class in each store assembly. Tokens `{{schema}}`, `{{qschema}}`, `{{bin}}`; the schema name is validated before substitution. `Script()` and `EfCoreSchema.Script` are unchanged public API. DML stays in C# |
+| Golden scripts | `scripts/sql/*.sql` for the default schema, with a README. Drift, leftover-token and resource-presence tests (also against the packed assembly); `SINEW_UPDATE_SQL=1` rewrites them. `.gitattributes` pins `*.sql` to LF. The release workflow attaches them to the release (never run) |
+| Hardening | Dialect constructors validate the schema name. The EF Core scripts have the guarded quarantine `ALTER` statements, with an upgrade test on PostgreSQL and SQL Server |
+| One store per schema | Owner rows `store.npgsql` and `store.efcore` in `schema_version`; each store refuses a schema that holds the other's, before committing. The `messaging` version row is unchanged |
+| Docs | `docs/design/message-store-schema.md` rewritten to match the shipped DDL; the PostgreSQL store guide says schema version 3 |
+
+### Not built
+
+- A migration runner and numbered upgrade scripts (the rule for after the first release is in the ADR).
+- Scripts for any schema name other than the default are rendered, not committed.
+- A shared loader assembly: the two store assemblies each carry a small copy of the loader.
+
+### Verification status (2026-12-08, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6 and SQL Server 2022)
+
+Native AOT publish of `samples/MessagingAot` with the CI command: no warnings; the executable ran its checks without services and against PostgreSQL, loading the embedded script in native code. Details and limits are in the ADR. Not run: Linux, the trimmed non-AOT publish, the .NET 11 runtime for the AOT sample.

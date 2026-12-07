@@ -72,6 +72,16 @@ public static class EfCoreSchema
                     await stamp.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
 
+                var other = Db.Command(connection, transaction, dialect.CountAdoOwner);
+                await using (other.ConfigureAwait(false))
+                {
+                    if (Convert.ToInt64(await other.ExecuteScalarAsync(ct).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) > 0)
+                    {
+                        // The script above ran in this transaction; leaving it uncommitted keeps the other store's trigger function as it was.
+                        throw new InvalidOperationException($"The '{dialect.Schema}' schema belongs to the Sinew PostgreSQL store (Sinew.Store.PostgreSql), whose tables and outbox trigger differ from this store's. Use a different schema name for the EF Core store.");
+                    }
+                }
+
                 var read = Db.Command(connection, transaction, dialect.ReadVersion);
                 await using (read.ConfigureAwait(false))
                 {

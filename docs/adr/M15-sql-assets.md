@@ -3,12 +3,12 @@ title: "M15: Where the SQL lives"
 description: Decision to move schema DDL to embedded SQL resources and keep DML in C#.
 type: design
 area: durability
-verified: 3ba3b98
+verified: 9527a57
 ---
 
 # M15: Where the SQL lives
 
-**Status:** Accepted by the product owner on 2026-12-07; not yet implemented · **Roadmap:** 1.0 hardening · **Scope:** `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` (PostgreSQL and SQL Server dialects), docs and release assets
+**Status:** Accepted by the product owner on 2026-12-07; implemented · **Roadmap:** 1.0 hardening · **Scope:** `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` (PostgreSQL and SQL Server dialects), docs and release assets
 
 ## Context
 
@@ -74,23 +74,32 @@ Nothing has been released (see `CHANGELOG.md`), so the layout can change without
 
 **Follow-ups, in scope for this ADR**
 
-- Give each store its own `schema_version.component` value (for example `messaging.efcore`), or document and enforce "one store per schema". Today both PostgreSQL stores use the same default schema `sinew`, the same function and trigger name `outbox_assign_sequence` and `component = 'messaging'`, with versions 3 and 1. Pointing both at one schema would let the later `CREATE OR REPLACE FUNCTION` overwrite the other store's trigger body, and the Npgsql store would reject an EF-created database as a pre-release layout.
-- Validate the schema name inside the dialect constructors, not only in their callers.
-- Add the guarded quarantine ALTERs to the EF scripts, so the pattern matches the Npgsql script before the first release.
-- Fix `docs/guide/stores/postgresql-message-store.md`, which says schema version 2 where the code is 3.
-- Rewrite or retire `docs/design/message-store-schema.md`, which describes an earlier partitioned design that does not match the shipped DDL.
+- Give each store its own `schema_version.component` value (for example `messaging.efcore`), or document and enforce "one store per schema". Today both PostgreSQL stores use the same default schema `sinew`, the same function and trigger name `outbox_assign_sequence` and `component = 'messaging'`, with versions 3 and 1. Pointing both at one schema would let the later `CREATE OR REPLACE FUNCTION` overwrite the other store's trigger body, and the Npgsql store would reject an EF-created database as a pre-release layout. **Done as "one store per schema", enforced** (see "Implementation notes").
+- Validate the schema name inside the dialect constructors, not only in their callers. **Done.**
+- Add the guarded quarantine ALTERs to the EF scripts, so the pattern matches the Npgsql script before the first release. **Done**, with an upgrade test on both providers.
+- Fix `docs/guide/stores/postgresql-message-store.md`, which says schema version 2 where the code is 3. **Done.**
+- Rewrite or retire `docs/design/message-store-schema.md`, which describes an earlier partitioned design that does not match the shipped DDL. **Rewritten** to describe the shipped scripts.
+
+## Implementation notes
+
+- The three scripts are `Sql/postgresql-store.sql` (Npgsql store) and `Sql/efcore-postgresql.sql`, `Sql/efcore-sqlserver.sql` (EF Core store). The resource names are `Sinew.Store.PostgreSql.schema.sql`, `Sinew.Store.EntityFrameworkCore.postgresql.schema.sql` and `Sinew.Store.EntityFrameworkCore.sqlserver.schema.sql`. Each package has its own internal `SqlAssets` loader; no shared assembly was added for it.
+- The loader validates the schema name, replaces the three tokens of the Decision section, normalises CRLF to LF, and throws if any opening double brace remains in the output.
+- The move was checked for equivalence: the rendered text for two schema names matched the text the C# raw strings produced before the move, apart from one trailing newline.
+- Goldens are in `scripts/sql`. A test rewrites them when `SINEW_UPDATE_SQL=1` is set. The release workflow attaches them to the GitHub release.
+- **One store per schema, enforced.** The follow-up allowed either distinct `component` values or a documented rule. Distinct version components would have changed the `messaging` row that `SchemaTests`, `PostgreSqlStoreTests`, `PostgreSqlOutboxOrderTests` and `PostgreSqlSchemaUpgradeTests` read and write, and the brief for this change kept those tests unchanged. Instead each store stamps an owner row next to the `messaging` version row (`store.npgsql` or `store.efcore`) and, in the same transaction, refuses a schema that holds the other's owner row. The check runs before the version check, so the refusal names the real cause, and the uncommitted transaction leaves the other store's trigger function as it was. A database created before the owner rows existed gets its row on the next start. The `messaging` version row and the Npgsql "pre-release layout" guard are unchanged.
+- The EF Core scripts gained the guarded ALTERs for `quarantine.resolved_by` and `quarantine.resolution_note`.
 
 ## Verification
 
-- Publish `samples/MessagingAot` natively. Resource loading through `GetManifestResourceStream` is expected to be trim and AOT safe, but it was not verified when this ADR was written. **If the publish warns or fails, this decision does not merge.** The EF Core package is not AOT and has no such constraint.
+- **AOT gate: passed.** `dotnet publish samples/MessagingAot -c Release -o artifacts/aot-messaging` (the CI command) on 2026-12-08, SDK 11.0.100 with the `net10.0` target, Windows x64, ILCompiler 10.0.15: exit code 0 and no warning lines (no `IL2xxx` or `IL3xxx`). The first attempt failed at the link step because `vswhere.exe` was not on `PATH` (a machine setting, after native code generation had finished); adding the Visual Studio Installer folder to `PATH` fixed it, with no change to the repository. The published executable then passed all its checks without services, and with PostgreSQL 17.6 from the CI image digest, where `PostgreSqlSchema.EnsureAsync` loaded the embedded script in native code and the store ran end to end. Not run: Linux, and the trimmed non-AOT publish.
 - `SchemaTests` and `PostgreSqlSchemaUpgradeTests` run unchanged and stay green.
-- New tests: golden render per dialect, no unreplaced tokens, resource present in the packed assembly (extend `PackageContentTests`).
+- New tests: golden render per dialect, no unreplaced tokens, resource present in the assembly and in the packed assembly (`PackageContentTests`), dialect constructor validation, guarded quarantine ALTERs, owner rows and the refusal of the other store's schema, and the quarantine column upgrade on PostgreSQL and SQL Server.
 
 ## Risks accepted and how each is mitigated
 
 | Risk | Mitigation and why it is enough | Residual |
 |---|---|---|
-| Resource lookup is not AOT-safe in practice | The AOT publish of the sample is a merge gate, and a failed check stops the work | None if the gate passes |
+| Resource lookup is not AOT-safe in practice | The AOT publish of the sample is a merge gate, and a failed check stops the work | None: the gate passed (see Verification) |
 | The rendered script differs from what runs | The golden test renders through the same loader the stores use | Scripts for a non-default schema name are rendered, not committed |
 | A script and the model drift apart | The existing test that reads every column of the model against the DDL keeps running | A column used only in DML that no test reads |
 | Line endings change the executed text | `.gitattributes` pins LF and the golden test normalises endings | None intended |
