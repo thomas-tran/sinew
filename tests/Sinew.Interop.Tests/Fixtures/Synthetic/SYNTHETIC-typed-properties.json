@@ -1,0 +1,26 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message whose version and order number are numbers and whose timestamp is an AMQP timestamp, not text.",
+  "message": {
+    "messageId": "FUL-2026-78",
+    "subject": "Fulfilment.ShipmentDispatched",
+    "contentType": "application/json",
+    "properties": {
+      "MessageType": "Fulfilment.ShipmentDispatched",
+      "ContractVersion": 1,
+      "Timestamp": { "type": "timestamp", "value": "2026-12-05T11:30:00.123Z" },
+      "Producer": "fulfilment-erp",
+      "OrderNumber": 1001
+    },
+    "body": "{\"orderNumber\":\"1001\",\"carrier\":\"DHL\"}"
+  },
+  "expect": {
+    "outcome": "accepted",
+    "contract": "Fulfilment.ShipmentDispatched",
+    "version": 1,
+    "messageId": "FUL-2026-78",
+    "time": "2026-12-05T11:30:00.123Z",
+    "businessKey": { "name": "OrderNumber", "value": "1001" }
+  }
+}

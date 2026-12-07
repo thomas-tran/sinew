@@ -1,0 +1,16 @@
+{
+  "_comment": "Copy to profile.json and change the names to the ones your system uses. Every key is optional; a missing key keeps the default of PlainPropertiesOptions.",
+  "messageIdProperty": "MessageId",
+  "messageTypeProperty": "MessageType",
+  "correlationIdProperty": "CorrelationId",
+  "causationIdProperty": "CausationId",
+  "timeProperty": "Timestamp",
+  "producerProperty": "Producer",
+  "contractVersionProperty": "ContractVersion",
+  "tenantProperty": null,
+  "claimCheckProperty": "ClaimCheck",
+  "unknownProducer": "unknown",
+  "emptyBodyAsObject": false,
+  "typeSources": ["MessageTypeProperty", "NativeSubject"],
+  "businessKeyProperties": []
+}

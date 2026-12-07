@@ -1,0 +1,21 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message with no MessageId property: the broker's own message ID is the identity.",
+  "message": {
+    "messageId": "native-id-7",
+    "correlationId": "native-corr-7",
+    "contentType": "application/json",
+    "properties": {
+      "MessageType": "Fulfilment.ShipmentDispatched"
+    },
+    "body": "{\"orderNumber\":\"SO-7\",\"carrier\":\"DHL\"}"
+  },
+  "expect": {
+    "outcome": "accepted",
+    "contract": "Fulfilment.ShipmentDispatched",
+    "messageId": "native-id-7",
+    "correlationId": "native-corr-7",
+    "source": "unknown"
+  }
+}

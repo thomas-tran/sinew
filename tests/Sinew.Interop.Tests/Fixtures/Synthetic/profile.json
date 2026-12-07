@@ -1,0 +1,4 @@
+{
+  "_comment": "SYNTHETIC profile settings: the neutral defaults of PlainPropertiesOptions plus the names the invented example contract uses. Not taken from any real system.",
+  "businessKeyProperties": ["OrderNumber"]
+}

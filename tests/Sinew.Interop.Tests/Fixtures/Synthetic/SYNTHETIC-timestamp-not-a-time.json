@@ -1,0 +1,18 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message whose timestamp property is not a time: refused.",
+  "message": {
+    "messageId": "FUL-2026-81",
+    "contentType": "application/json",
+    "properties": {
+      "MessageType": "Fulfilment.ShipmentDispatched",
+      "Timestamp": "yesterday"
+    },
+    "body": "{}"
+  },
+  "expect": {
+    "outcome": "rejected",
+    "failureContains": "not a timestamp"
+  }
+}

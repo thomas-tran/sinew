@@ -66,7 +66,7 @@ Streams already running (consumer host, EF Core store, idempotency, encryption, 
 
 ## Acceptance tests
 
-An interop suite, `Sinew.Interop.Tests`, with these cases from the brief: golden messages in both directions, filter routing on the message-type property, the dead-letter contract, "complete last" ordering, one receiver under the Functions host, and a low-code consumer reading a Sinew message including the empty body. The brief asks that fixtures be **recorded from a real existing system**. Sinew cannot record them; the adopter needs to supply the recordings. Until then the suite uses clearly labelled synthetic fixtures built from the brief's example contract, and the report says that no real recording has been tested.
+An interop suite, `Sinew.Interop.Tests`, with these cases from the brief: golden messages in both directions, filter routing on the message-type property, the dead-letter contract, "complete last" ordering, one receiver under the Functions host, and a low-code consumer reading a Sinew message including the empty body. The brief asks that fixtures be **recorded from a real existing system**. Sinew cannot record them; the adopter needs to supply the recordings. Until then the suite uses clearly labelled synthetic fixtures built from the brief's example contract, and the report says that no real recording has been tested. The suite is built, with a fixtures folder and loader for recordings: see [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 
 ## What is not verified
 

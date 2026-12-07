@@ -509,6 +509,38 @@ Decisions and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.m
 
 See the report of the build that produced this section. The commands are `dotnet build Sinew.slnx -c Release`, `dotnet test --solution Sinew.slnx -c Release`, `node docs/scripts/check-samples.mjs` and `GITHUB_ACTIONS=true dotnet restore Sinew.slnx`. **Not verified:** any real broker, a SQL Server edition other than LocalDB, deletion on a table of millions of rows, Native AOT of the new code, any benchmark.
 
+## Interop acceptance suite (roadmap 1.10)
+
+Built on `wt/interop-acceptance`, not merged. User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md). **Every fixture is synthetic and no message recorded from a real system has been tested.**
+
+### Built and tested
+
+| Item | Detail |
+|---|---|
+| Golden messages in both directions | `BrokerGoldenMessageTests`: a non-Sinew SDK reader sees plain string properties, subject, correlation ID, JSON body and no `ce_*` or `sinew.*` property; the `{}` body rule on and off; a partner-written message is read and completed; ID, correlation ID and business key survive the trip through the transport |
+| Subscription-filter routing | `SubscriptionFilterRoutingTests` with `SqlFilterPredicate`, a SQL-filter-style evaluator **in the test project** (not the broker's; 30 cases in `SqlFilterPredicateTests`). The fake namespace has no filters |
+| Dead-letter contract and complete-last ordering | `BrokerSettlementTests` (receiver over the fake namespace) and `FunctionsAdapterAcceptanceTests` (adapter over a recording actions object): reason, description and properties; unknown contract, no handler, refusal, retries exhausted, invalid envelope; `OnSucceeded` runs while the message is locked; nothing runs after settlement |
+| One receiver under Functions | A worker with `RunReceivers = false` opens no receiver on the fake client and settles only through the actions; a control with receivers on does open one |
+| Fixture folders and loader | `Fixtures/Synthetic` (7 files named `SYNTHETIC-*`), `Fixtures/Recorded` (empty, with a README and `profile.example.json`), `RecordedFixtureTests` (skips with a reason while the folder is empty), `FixtureLoaderTests` (the loader finds, renames, refuses and fails as documented). `SINEW_INTEROP_RECORDED_DIR` adds a folder |
+| Tests | `Sinew.Interop.Tests`: 109 per target framework (108 run, 1 skipped: the recorded-fixture placeholder), up from 35. One new defect test in `Sinew.Transport.AzureServiceBus.Tests` |
+| Package changes | `Sinew.Interop.Tests` now references the Service Bus transport and the Functions adapter and links the transport tests' fake files. Its lock file changed. No new package; every package was already pinned |
+
+Most tests **characterise** behaviour of tiers 1.6 to 1.8 and passed when first written; the page says so per case.
+
+### Found by the tests
+
+- **A typed timestamp application property lost its time.** `ServiceBusMessageMapping` converted a `DateTime` or `DateTimeOffset` with `Convert.ToString`, giving month-first text with no fraction and no zone. A plain-properties timestamp written as an AMQP timestamp lost its milliseconds and an offset was not converted to UTC. Fixed to round-trip UTC text; seen failing in `ReceiverTests` and in the golden-message tests first.
+
+### Not built
+
+- Any recording from a real system, a run against the Service Bus emulator or a namespace, and a run in a Functions host.
+- A fixture format for the write direction: a recorded fixture checks the profile's read side only (no payload decode, no handler, no check of what Sinew writes against a partner's rules).
+- Handlers in the Functions worker test (handler discovery needs the generator, which the interop project does not reference), so that test shows who settled, with a `NoHandler` rejection.
+
+### Verification status (2026-12-07, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop running)
+
+`dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passed on `net10.0` and `net11.0`: 4830 tests, 0 failed, 266 skipped (package, environment-gated and the recorded-fixture placeholder). The interop project was run six times in a row without a failure. **Not verified:** a real recording, the emulator, a real namespace, a Functions host, the broker's own filter evaluation.
+
 ## Production hardening
 
 Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.
