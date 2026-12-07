@@ -265,6 +265,24 @@ public sealed class TopologyTests
     }
 
     [Fact]
+    public async Task A_management_call_the_service_rejects_for_a_setting_names_the_setting_and_does_not_blame_the_role()
+    {
+        // The administration client reports a 400 from the service as an ArgumentException that carries the service's text. The
+        // emulator answers this way for a duplicate detection window above 5 minutes (observed in EmulatorTopologyTests); a missing
+        // role is a 401 or 403 and reads differently, so advice about the role would send the reader to the wrong place.
+        await using var harness = new ServiceBusHarness(o => o.Topology = ServiceBusTopologyMode.CreateMissing);
+        harness.Administration.FailWith = new ArgumentException("SubCode=40000. The value supplied must be between 00:00:05 and 00:05:00.", "DuplicateDetectionHistoryTimeWindow");
+
+        var error = await Assert.ThrowsAsync<ServiceBusTopologyException>(async () => await harness.SenderAsync("orders"));
+
+        Assert.Equal("orders", error.EntityName);
+        Assert.Contains("rejected", error.Message, StringComparison.Ordinal);
+        Assert.Contains("DuplicateDetectionHistoryTimeWindow", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Data Owner", error.Message, StringComparison.Ordinal);
+        Assert.IsType<ArgumentException>(error.InnerException);
+    }
+
+    [Fact]
     public async Task A_verified_entity_is_not_read_again_by_the_next_sender_or_receiver()
     {
         await using var harness = new ServiceBusHarness();

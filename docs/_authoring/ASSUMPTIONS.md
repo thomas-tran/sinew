@@ -436,3 +436,12 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **Not verified:** a Linux run of the AppHost, a cloud run, a real storage account, Service Bus, Key Vault, `net11.0`, the dashboard pages (traces, metrics), and the test skip path without Docker.
 
 - **Release readiness (gates 1, 3, 9, 10):** the 12-month window for security fixes in `SUPPORT.md` is a proposal, not a decision. The Npgsql licence (PostgreSQL licence) is allowlisted as BSD-equivalent; the owner has not confirmed that. Closed-source Microsoft packages that only reach test and build graphs are allowlisted with a justification and flagged as a rule violation to decide. The threat model has had no independent review.
+
+
+## Service Bus emulator run
+- **The emulator tests are opt-in and live in a nightly workflow, not the default build.** The suite takes about four minutes plus image pulls, and it has not run on a hosted runner often enough to call reliable. `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y` is the owner's licence acceptance of 2026-12-07 for the emulator and SQL Server images, which are pinned by tag (digests are in the fixture's comments).
+- **Testcontainers.ServiceBus 4.17.0 (MIT) starts the containers.** The SQL Server password is generated per run and exists only for the throwaway container.
+- **The emulator's limits shape the tests, not the transport:** a duplicate window of at most 5 minutes, 50 queues and 50 topics (so tests delete what they create), `Config.json` read only at start (so tests create entities through the management API).
+- **A management setting the service rejects (HTTP 400, an `ArgumentException` from the SDK) is reported as a rejected setting**, not as a missing role. Other management failures still name the Data Owner role. Whether the 403 quota error also gets role advice was not checked.
+- **`SqlFilterPredicate` matches property names case-insensitively over received messages** because the emulator does; string values stay case-sensitive. The real service was not checked.
+- **Not verified:** a real namespace, Entra ID sign-in, 401 and 403 exception types, the `UseAzureServiceBusEmulator` registration, `CancelScheduledMessageAsync` (it did not cancel in the emulator in one probe), throughput, a Functions host.

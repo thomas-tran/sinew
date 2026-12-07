@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Azure.Messaging.ServiceBus;
@@ -17,8 +18,9 @@ namespace Sinew.Interop.Tests;
 /// parentheses, <c>IN (...)</c>, <c>LIKE</c> with <c>%</c> and <c>_</c>, <c>IS [NOT] NULL</c>, <c>EXISTS(name)</c>, string literals in single
 /// quotes (<c>''</c> escapes a quote), integer and decimal literals, <c>TRUE</c> and <c>FALSE</c>, user properties by name or in
 /// square brackets, and the system properties <c>sys.Label</c>, <c>sys.CorrelationId</c>, <c>sys.MessageId</c> and
-/// <c>sys.ContentType</c>. A comparison with a missing property is false (not an error). Property names are matched exactly; whether the
-/// broker matches them case-insensitively was not checked, so a predicate here uses the exact configured name.
+/// <c>sys.ContentType</c>. A comparison with a missing property is false (not an error). A lookup function decides how names match; over a
+/// <see cref="ServiceBusReceivedMessage"/> they match case-insensitively, because the Service Bus emulator does (EmulatorFilterRoutingTests;
+/// the real service is not checked). String values still compare case-sensitively.
 /// </remarks>
 internal sealed class SqlFilterPredicate
 {
@@ -41,7 +43,7 @@ internal sealed class SqlFilterPredicate
         "sys.CorrelationId" => message.CorrelationId,
         "sys.MessageId" => message.MessageId,
         "sys.ContentType" => message.ContentType,
-        _ => message.ApplicationProperties.TryGetValue(name, out var value) ? value : null,
+        _ => message.ApplicationProperties.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value,
     });
 
     public bool Matches(Func<string, object?> lookup) => _predicate(lookup);

@@ -8,9 +8,8 @@ using Sinew.Transport.AzureServiceBus.Tests.Fakes;
 namespace Sinew.Transport.AzureServiceBus.Tests;
 
 /// <summary>
-/// The transport conformance kit against the in-memory fake namespace, not against Service Bus: no Service Bus emulator image was
-/// available when this was written (see <see cref="ServiceBusEmulatorConformance"/> for the run against the emulator). It shows the
-/// adapter keeps the transport contract over the SDK's client types; it says nothing about the real service's behaviour.
+/// The transport conformance kit against the in-memory fake namespace, not against Service Bus or its emulator (see
+/// <see cref="ServiceBusEmulatorConformance"/> for the run against the emulator). It shows the adapter keeps the transport contract over the SDK's client types; it says nothing about the real service's behaviour.
 /// The fake's entities are created through the adapter in <see cref="ServiceBusTopologyMode.CreateMissing"/> mode, which also
 /// exercises creation.
 /// </summary>
