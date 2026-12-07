@@ -76,6 +76,8 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Testcontainers.Azurite (MIT, same release train as Testcontainers.PostgreSql) starts the Azurite storage emulator for the Storage Queues tests. Tests only. -->
     <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
+    <!-- Testcontainers.ServiceBus (MIT, same release train) starts the Azure Service Bus emulator and its SQL Server backend for the Service Bus tests, only when the person running the tests accepts the emulator and SQL Server licence terms (see ServiceBusEmulatorFixture). Tests only. -->
+    <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
