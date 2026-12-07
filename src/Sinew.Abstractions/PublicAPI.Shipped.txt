@@ -1,1 +1,110 @@
 #nullable enable
+Sinew.AccessAttribute
+Sinew.AccessAttribute.AccessAttribute() -> void
+Sinew.AccessAttribute.Callers.get -> Sinew.CallerKinds
+Sinew.AccessAttribute.Callers.set -> void
+Sinew.AccessAttribute.Policy.get -> string?
+Sinew.AccessAttribute.Policy.set -> void
+Sinew.CallerKind
+Sinew.CallerKind.Agent = 4 -> Sinew.CallerKind
+Sinew.CallerKind.Device = 5 -> Sinew.CallerKind
+Sinew.CallerKind.Service = 1 -> Sinew.CallerKind
+Sinew.CallerKind.System = 3 -> Sinew.CallerKind
+Sinew.CallerKind.User = 0 -> Sinew.CallerKind
+Sinew.CallerKind.Workload = 2 -> Sinew.CallerKind
+Sinew.CallerKinds
+Sinew.CallerKinds.Agent = 16 -> Sinew.CallerKinds
+Sinew.CallerKinds.All = Sinew.CallerKinds.User | Sinew.CallerKinds.Service | Sinew.CallerKinds.Workload | Sinew.CallerKinds.System | Sinew.CallerKinds.Agent | Sinew.CallerKinds.Device -> Sinew.CallerKinds
+Sinew.CallerKinds.Device = 32 -> Sinew.CallerKinds
+Sinew.CallerKinds.None = 0 -> Sinew.CallerKinds
+Sinew.CallerKinds.Service = 2 -> Sinew.CallerKinds
+Sinew.CallerKinds.System = 8 -> Sinew.CallerKinds
+Sinew.CallerKinds.User = 1 -> Sinew.CallerKinds
+Sinew.CallerKinds.Workload = 4 -> Sinew.CallerKinds
+Sinew.DispatchFailedException
+Sinew.DispatchFailedException.DispatchFailedException(Sinew.DispatchProblem! problem) -> void
+Sinew.DispatchFailedException.Kind.get -> Sinew.FailureKind
+Sinew.DispatchFailedException.Problem.get -> Sinew.DispatchProblem!
+Sinew.DispatchProblem
+Sinew.DispatchProblem.Code.get -> string!
+Sinew.DispatchProblem.Detail.get -> string?
+Sinew.DispatchProblem.DispatchProblem(Sinew.FailureKind kind, string! code, string? detail = null, System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>? errors = null) -> void
+Sinew.DispatchProblem.Errors.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string![]!>?
+Sinew.DispatchProblem.Kind.get -> Sinew.FailureKind
+Sinew.DispatchProblem.Status.get -> int
+Sinew.DispatchResult<T>
+Sinew.DispatchResult<T>.DispatchResult() -> void
+Sinew.DispatchResult<T>.Failure.get -> Sinew.FailureKind?
+Sinew.DispatchResult<T>.IsSuccess.get -> bool
+Sinew.DispatchResult<T>.Problem.get -> Sinew.DispatchProblem?
+Sinew.DispatchResult<T>.Value.get -> T?
+Sinew.FailureKind
+Sinew.FailureKind.Conflict = 4 -> Sinew.FailureKind
+Sinew.FailureKind.Denied = 1 -> Sinew.FailureKind
+Sinew.FailureKind.Error = 5 -> Sinew.FailureKind
+Sinew.FailureKind.Invalid = 2 -> Sinew.FailureKind
+Sinew.FailureKind.NotFound = 3 -> Sinew.FailureKind
+Sinew.FailureKind.Shed = 0 -> Sinew.FailureKind
+Sinew.ICallerContext
+Sinew.ICallerContext.ActingFor.get -> string?
+Sinew.ICallerContext.Claims.get -> System.Collections.Generic.IReadOnlyList<System.Security.Claims.Claim!>!
+Sinew.ICallerContext.Deadline.get -> System.DateTimeOffset?
+Sinew.ICallerContext.Kind.get -> Sinew.CallerKind
+Sinew.ICallerContext.ServiceId.get -> string?
+Sinew.ICallerContext.Tenant.get -> string?
+Sinew.ICallerContext.UserId.get -> string?
+Sinew.ICommand
+Sinew.ICommand<TResult>
+Sinew.ICommandHandler<TCommand, TResult>
+Sinew.ICommandHandler<TCommand, TResult>.HandleAsync(TCommand command, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.ICommandHandler<TCommand>
+Sinew.ICommandHandler<TCommand>.HandleAsync(TCommand command, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.IDispatcher
+Sinew.IDispatcher.PublishAsync<TEvent>(TEvent evt, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.IDispatcher.SendAsync(Sinew.ICommand! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Sinew.IDispatcher.SendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.IDispatcher.SendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.IDispatcher.TrySendAsync(Sinew.ICommand! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<Sinew.Unit>>
+Sinew.IDispatcher.TrySendAsync<TResult>(Sinew.ICommand<TResult>! command, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+Sinew.IDispatcher.TrySendAsync<TResult>(Sinew.IQuery<TResult>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Sinew.DispatchResult<TResult>>
+Sinew.IEvent
+Sinew.IEventHandler<TEvent>
+Sinew.IEventHandler<TEvent>.HandleAsync(TEvent evt, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.IMessage
+Sinew.IQuery<TResult>
+Sinew.IQueryHandler<TQuery, TResult>
+Sinew.IQueryHandler<TQuery, TResult>.HandleAsync(TQuery query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<TResult>
+Sinew.PublishStrategy
+Sinew.PublishStrategy.Parallel = 1 -> Sinew.PublishStrategy
+Sinew.PublishStrategy.Sequential = 0 -> Sinew.PublishStrategy
+Sinew.PublishStrategyAttribute
+Sinew.PublishStrategyAttribute.PublishStrategyAttribute(Sinew.PublishStrategy strategy) -> void
+Sinew.PublishStrategyAttribute.Strategy.get -> Sinew.PublishStrategy
+Sinew.Unit
+Sinew.Unit.Equals(Sinew.Unit other) -> bool
+Sinew.Unit.Unit() -> void
+override Sinew.Unit.Equals(object? obj) -> bool
+override Sinew.Unit.GetHashCode() -> int
+override Sinew.Unit.ToString() -> string!
+static Sinew.Unit.operator !=(Sinew.Unit left, Sinew.Unit right) -> bool
+static Sinew.Unit.operator ==(Sinew.Unit left, Sinew.Unit right) -> bool
+Sinew.IStreamQuery<TItem>
+Sinew.IStreamQueryHandler<TQuery, TItem>
+Sinew.IStreamQueryHandler<TQuery, TItem>.HandleAsync(TQuery query, System.Threading.CancellationToken ct) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.IDispatcher.StreamAsync<TItem>(Sinew.IStreamQuery<TItem>! query, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<TItem>!
+Sinew.IIntegrationEvent
+Sinew.MessageAttribute
+Sinew.MessageAttribute.MessageAttribute(string! name) -> void
+Sinew.MessageAttribute.Name.get -> string!
+Sinew.MessageAttribute.Version.get -> int
+Sinew.MessageAttribute.Version.set -> void
+Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Scoped = 0 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Singleton = 1 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetime.Transient = 2 -> Sinew.HandlerLifetime
+Sinew.HandlerLifetimeAttribute
+Sinew.HandlerLifetimeAttribute.HandlerLifetimeAttribute(Sinew.HandlerLifetime lifetime) -> void
+Sinew.HandlerLifetimeAttribute.Lifetime.get -> Sinew.HandlerLifetime
+Sinew.BusinessKeyAttribute.Name.get -> string?
+Sinew.BusinessKeyAttribute
+Sinew.BusinessKeyAttribute.BusinessKeyAttribute(string? name = null) -> void

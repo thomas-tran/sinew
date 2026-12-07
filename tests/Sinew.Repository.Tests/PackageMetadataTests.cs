@@ -77,16 +77,5 @@ public class PackageMetadataTests
         Assert.Contains("GITHUB_ACTIONS", File.ReadAllText(RepositoryRoot.Combine("Directory.Build.props")), StringComparison.Ordinal);
     }
 
-    // Decided for 1.0: the API baseline is the first release, so there is nothing to compare against before it exists.
-    // Set PackageValidationBaselineVersion in build/Packaging.props with the 1.0 release and delete this test then.
-    [Fact]
-    public void Package_validation_has_no_baseline_before_1_0()
-    {
-        foreach (var file in RepositoryRoot.Files("*.csproj").Concat(RepositoryRoot.Files("*.props")).Concat(RepositoryRoot.Files("*.targets")))
-        {
-            Assert.DoesNotContain("PackageValidationBaselineVersion", File.ReadAllText(file), StringComparison.Ordinal);
-        }
-    }
-
     private static string Value(XDocument document, string name) => document.Descendants(name).Select(e => e.Value.Trim()).FirstOrDefault() ?? string.Empty;
 }

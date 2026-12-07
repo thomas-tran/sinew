@@ -1,14 +1,16 @@
 # Public API review aid
 
-Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files move to `Shipped` only after a review that looks for members that are more visible than intended. This page is the input to that review. It lists what is public, flags what looks too visible, and gives a recommendation for each flag. **It moves nothing to `Shipped`.** The one exception to "no code changed" is B5 (`SagaState` setters made `internal`, a small unshipped change with a test). The owner decides every other item.
+Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files move to `Shipped` only after a review that looks for members that are more visible than intended. This page is the input to that review and records its outcome.
 
-Generated on 2026-12-07 from the 16 `PublicAPI.Unshipped.txt` files at commit `3f9166e` plus the changes on `wt/release-readiness` (only B5 touches the API). 267 public types, 1907 members. The tables below came from a script that reads those files and the sources; the judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+**Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
+
+Counts refreshed on 2026-12-08 from the 16 `PublicAPI.Shipped.txt` files: 265 public types, 1892 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
-- Everything is unshipped, so any item can still change without a breaking-change cost. After the move to `Shipped`, a removal or signature change breaks package validation ([SUPPORT.md](../../SUPPORT.md)).
+- Until rc.1 is tagged and published, any item can still change without a breaking-change cost (edit `Shipped` directly, or use a `*REMOVED*` line in `Unshipped`). After that, a removal or signature change breaks package validation ([SUPPORT.md](../../SUPPORT.md)).
 - "Used by" comes from a word match of the type name in other projects, so a common name can over-count and a use through a base type or a variable of `var` type is still found by its declaration. Test projects other than the type's own count as a use only to show who depends on it; whether a test needs a type to be public is a different question (`Sinew.Messaging` and `Sinew` already grant `InternalsVisibleTo` to their own test projects).
-- Status 2026-12-07 (branch `wt/api-shape`): decisions A2, A3, A4, A6, A7, B1, D1 and D2 are implemented. The findings table and the per-package rows below keep the review's counts and member lists from before those changes, with a note on each affected row; `PublicAPI.Unshipped.txt` is the current list.
+- Decisions A2, A3, A4, A6, A7, B1, B5, D1 and D2 were implemented on 2026-12-07 (merged to `develop`). The findings tables keep the original evidence with a "Done" note. The per-package tables below are refreshed for them, and section F lists what the 2026-12-08 pass found.
 - Recommendations: **Keep** (looks right, with the reason), **Hide** (keep public, add `EditorBrowsable(Never)`), **Internal?** (no use found that needs it public), **Review** (a design question), **Owner** (a decision with a cost the owner should weigh).
 
 ## Findings
@@ -27,13 +29,13 @@ Ordered by what I would look at first. Confidence says how sure I am that the it
 | A6 | Public constructors of DI-resolved services: `MessageConsumer`, `MessageSerializer`, `MessageStager`, `OutboxRelay`, `AzureServiceBusTransport`, `AzureStorageQueuesTransport`, `ServiceBusTriggerAdapter`, `SubscriptionSinks`, `ReceiverMonitor` | Each constructor parameter becomes a frozen signature at 1.0; adding a dependency later is a breaking change. Several samples reference these types (by hand or from DI, not checked per sample) | Where the registration method covers every supported use, make the constructor internal. Keep those a sample proves manual wiring for. **Done (decision A6):** the constructors of `AzureServiceBusTransport`, `AzureStorageQueuesTransport` and `ServiceBusTriggerAdapter` are internal, with `InternalsVisibleTo` for their test projects and `Sinew.Interop.Tests`; those of `MessageConsumer`, `MessageSerializer`, `MessageStager` and `OutboxRelay` stay public | Medium |
 | A7 | `SinewModuleAttribute`, `DispatchScope` (Sinew) | Generator-facing, but not `EditorBrowsable(Never)` like `Route`, `EventRoute`, `RouteSupport`, `StreamRoute` | **Done: hidden** with `EditorBrowsable(Never)` (decision A7) | High |
 | A8 | `Sinew.Infrastructure.AccessLevel`, `RouteKind`, `RouteDescriptor` | Read by `Sinew.Tool` and the manifest; visible in IntelliSense | Keep visible, or give the tool `InternalsVisibleTo` (already granted) and hide | Low |
-| A9 | Store, transport and wire-profile SPI: `IMessageStore`, `IStoreTransaction`, `ILeaseStore`, `IRetentionStore`, `IOutboxBacklogStore`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `ITransport`, `IReceiver`, `ISender`, `IWireProfile`, `IFaultReportingReceiver`, `IBacklogReportingReceiver` and their records | Public because stores and transports are separate packages. `Sinew.Messaging` alone has 137 types and about 1,200 members to freeze at 1.0, and much of it is SPI that application code never touches (not counted per type) | Say in the docs which types are SPI. Option: move the SPI to its own package before 1.0. Cost: a package split and more churn now | High that it is large; the split is an owner decision |
+| A9 | Store, transport and wire-profile SPI: `IMessageStore`, `IStoreTransaction`, `ILeaseStore`, `IRetentionStore`, `IOutboxBacklogStore`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `ITransport`, `IReceiver`, `ISender`, `IWireProfile`, `IFaultReportingReceiver`, `IBacklogReportingReceiver` and their records | Public because stores and transports are separate packages. `Sinew.Messaging` alone has 135 types and about 1,200 members to freeze at 1.0, and much of it is SPI that application code never touches (not counted per type) | Say in the docs which types are SPI. Option: move the SPI to its own package before 1.0. Cost: a package split and more churn now | High that it is large; the split is an owner decision |
 
 ### B. Mutable shapes and shapes that will not grow safely
 
 | # | Item | Evidence | Recommendation | Confidence |
 |---|---|---|---|---|
-| B1 | `byte[]` properties on records: `OutboxMessage` (3), `InboxEntry`, `SagaRecord`, `SerializedMessage` (2), `QuarantineEntry` (2), `ReceiptClaim`, `IdempotencyResult` | A record's `Equals` and `==` compare array references, not contents; and the arrays are mutable after a store returns them. The quarantine payload is the stored message, so a buggy store or caller can alter it in memory | `ReadOnlyMemory<byte>`. Changes every store, so decide now or never. **Done (decision B1):** the members listed are `ReadOnlyMemory<byte>`; `ReceiptClaim.Result` and `IdempotencyResult.Result` are `ReadOnlyMemory<byte>?` because absence is meaningful. Method parameters that carry a hash or result (`IReceiptTransaction.ClaimReceiptAsync`, `CompleteReceiptAsync`, `IDedupeStrategy.BeginAsync`, `IdempotentExecutor.ExecuteAsync`) are not record members and stay `byte[]` | High on the issue; medium on whether it is worth the churn |
+| B1 | `byte[]` properties on records: `OutboxMessage` (3), `InboxEntry`, `SagaRecord`, `SerializedMessage` (2), `QuarantineEntry` (2), `ReceiptClaim`, `IdempotencyResult` | A record's `Equals` and `==` compare array references, not contents; and the arrays are mutable after a store returns them. The quarantine payload is the stored message, so a buggy store or caller can alter it in memory | `ReadOnlyMemory<byte>`. Changes every store, so decide now or never. **Done (decision B1):** the members listed are `ReadOnlyMemory<byte>`; `ReceiptClaim.Result` and `IdempotencyResult.Result` are `ReadOnlyMemory<byte>?` because absence is meaningful. Method parameters that carry a hash or result (`IReceiptTransaction.ClaimReceiptAsync`, `CompleteReceiptAsync`, `IDedupeStrategy.BeginAsync`, `IdempotentExecutor.ExecuteAsync`) are not record members and stay `byte[]`: decided on 2026-12-08, reasoning in section G | High on the issue; medium on whether it is worth the churn |
 | B2 | Positional records likely to gain members: `OutgoingEnvelope` (13 parameters), `TransportCapabilities` (about 11), `SettlementDecision`, `FailureDecision`, `FailureContext`, `QuarantineRecord`, `WireOutput`, `OutboxClaim`, `InboxEntry`, `RecurringRecord` | Adding a parameter to a positional record changes the constructor and `Deconstruct`: a binary and source break. `SettlementDecision` already grew twice during the build. `TransportCapabilities` and `OutgoingEnvelope` are written by third-party transport authors | `init` properties (some `required`) or factory methods for the types that third parties construct. Keep positional only for small stable value types such as `ContractKey` | High |
 | B3 | Option classes with public setters (about 20 types, more than 100 setters) | Standard options pattern. Not checked per type: whether each consumer copies the values at construction, so a change after startup is ignored rather than racing. `EntraAppOnly` does copy (verified) | Keep. Check each one copies, or document "set before the host starts" | Medium |
 | B4 | `MessageConsumerOptions` and `SubscriptionOptions` | Both carry dedupe, delivery attempts, retry delays, failure policy, hooks and quarantine flag (12 to 13 setters each) | One shared base or a nested options object, so they cannot drift | Medium |
@@ -65,9 +67,47 @@ Ordered by what I would look at first. Confidence says how sure I am that the it
 ### E. Not judged
 
 - Member-level visibility (for example a public method that could be an explicit interface implementation). The tables stop at the type.
-- The `Sinew.Testing.Conformance` abstract test classes (six types, 135 members): shipped as a package on purpose, so adapter authors can run them.
+- The `Sinew.Testing.Conformance` abstract test classes (six types, 136 members): shipped as a package on purpose, so adapter authors can run them.
 - `Sinew.Analyzers`, `Sinew.Analyzers.CodeFixes`, `Sinew.Generators` and `Sinew.Tool` have no public API files (the generator's output is pinned by snapshot tests).
 
+
+### F. Pre-freeze review of the PublicAPI files (2026-12-08)
+
+What was checked: every entry of the 16 files was read, in full for the 15 smaller packages and by type and constructor for `Sinew.Messaging` (record bookkeeping lines skipped); `EditorBrowsable` was searched in `src/`; suspicious types were opened in the source; a reflection scan ran over the assemblies that loaded (unsealed public classes, public fields, array and concrete-collection properties, async method names, `CancellationToken` position). Nothing else was checked: no member bodies, no XML text, and the assemblies that depend on Azure, Npgsql, EF Core, xUnit or ASP.NET types did not load in the script, so those packages got the text review only. Severity is for the 1.0 freeze, not for security. Rows without a severity are checks that found nothing.
+
+| # | Item | Evidence | Severity | Confidence | Outcome |
+|---|---|---|---|---|---|
+| F1 | `SagaNotFoundContext` had an implicit public constructor | The host builds it (`SagaHost.HandleNotFoundAsync`) and passes it to a not-found handler; no test, sample or guide constructs one. A caller could build an object tied to no message | Low | High | **Fixed.** Constructor internal, line removed from the API file, test `Saga_not_found_context_is_built_by_the_host_only` (seen failing first) |
+| F2 | `PostgreSqlSchema.Quote(string)` is public | An identifier-quoting helper with validation rules. Used by `PostgreSqlMessageStore` and by `Sinew.Store.PostgreSql.Tests` only; no sample, guide or other package references it, and the project grants no `InternalsVisibleTo`. Freezing it freezes its validation rules | Medium | High that nobody outside needs it; medium that the owner wants it hidden (an adopter writing SQL against the same schema might use it) | **Not changed.** The store projects are being edited by the SQL extraction work ([ADR M15](../adr/M15-sql-assets.md)), and this method sits in the file they move. Decide before rc.1: make it internal and add `InternalsVisibleTo` for the test project, or keep it on purpose and document it. If M15 changes public members of `PostgreSqlSchema` or `EfCoreSchema`, the two store `Shipped` files must be updated in the same merge |
+| F3 | `MessageConsumerOptions.IsolateBatchFailures` and `BatchOptions.IsolateFailures` name one setting two ways | `HostedServices.cs` copies one into the other. Guides and samples use both names | Low | High | **Not changed.** A rename touches docs, samples and tests and is free only until rc.1. Recommendation: leave it; the prefix distinguishes the consumer-level flag from the subscription-level one, and a reader meets each name in its own context. Owner may align the names now |
+| F4 | `PostgreSqlMessageStore.Join(...)` returns `IStoreTransaction`; `EfCoreMessageStore<T>.Join(...)` returns the concrete `EfCoreStoreTransaction<T>` | Inconsistent return types for the same idea. `PostgreSqlStoreTransaction.Connection` and `.Transaction` are public but reachable from `Join` only through a cast | Low | Medium (the guide only needs `Join` to return something that joins) | **Not changed** (store project, M15 in flight). Changing the return type to the concrete class is source compatible for callers, so it can also wait for 1.1 |
+| F5 | Public types with no public constructor: `AzureServiceBusTransport`, `AzureStorageQueuesTransport`, `ServiceBusTriggerAdapter`, `SubscriptionSinks`, `ReceiverMonitor` | Decision A6 made the constructors internal; the types stay public because DI hands them out and a public signature takes them (`ReceiversHealthCheck(ReceiverMonitor)`, `HandleAsync` on the adapter). Their public instance members (`PrepareTopologyAsync`, `Capabilities`, `CreateReceiverAsync`, `Snapshot`) are frozen too. `PrepareTopologyAsync` is called only by an internal startup check and is named in one exception summary, not in a guide | Low | High | Kept. Recorded so the owner knows the freeze covers these members |
+| F6 | Generator-facing types and members without `EditorBrowsable(Never)` | Searched `src/`: hidden are `Route*`, `EventRoute*`, `StreamRoute`, `RouteSupport`, `DispatchScope`, `SinewRouteAttribute`, `SinewModuleAttribute`, `IPipeline`, `MediatRPipeline`, the `Next<,>` constructor and `AddSinewRoute` / `AddSinewEventRoute`. Visible by decision A8: `RouteDescriptor`, `AccessLevel`, `RouteKind` | None found | High | No change |
+| F7 | `AzureServiceBusRegistration.UseAzureServiceBusEmulator` is a development helper in a production package | Takes a connection string and an optional administration connection string. Documented in `docs/guide/transports/azure-service-bus.md` | Low | Medium | Kept; removing it later is a major-version change, so the name is now permanent |
+| F8 | Static holder classes are named two ways: `...Registration` (`PostgreSqlMessagingRegistration`, `InMemoryTransportRegistration`, `AzureServiceBusRegistration`, `KeyVaultRegistration`, `AzureFunctionsRegistration`, `EfCoreMessagingRegistration`, `AzureStorageQueuesRegistration`) and `...Extensions` (`ServiceCollectionExtensions`, `MessagingServiceCollectionExtensions`, `AspNetCoreServiceCollectionExtensions`, `ValidationServiceCollectionExtensions`, `SinewEndpointRouteBuilderExtensions`, `SinewDbContextOptionsExtensions`, `SinewModelBuilderExtensions`) | Callers use the extension methods, so the class name does not show in application code. The method names are consistent (`Use...` on `SinewMessagingBuilder`, `Add...` on `IServiceCollection`) | Low | High | **Not changed.** Cosmetic; a rename is free only until rc.1 |
+| F9 | `Sinew.Testing.TestHost.StartAsync` takes no `CancellationToken` although the standards say every async API does | It completes synchronously (it only builds a service provider); 64 call sites | Low | High | **Not changed.** Nothing to cancel; adding an optional last parameter later is source compatible |
+| F10 | `PublicAPI.Shipped.txt` of `Sinew.Messaging` carries `~override ...Equals(object obj)` and `~override ...ToString()` lines for 15 record structs | The analyzer writes the compiler-generated overrides of records without nullable annotations (`~`). The build passes with 0 warnings | Info | High | No change |
+| F11 | `Sinew.Interop/PublicAPI.Unshipped.txt` had no `#nullable enable` header (its `Shipped` file had) | One header in either file is enough for the analyzer | Info | High | Gone with the move: every file has the header now |
+
+The reflection scan found no unsealed public class, no public instance field and no `List<>` or `Dictionary<>` property in the assemblies that loaded. Methods without an `Async` suffix are the generator helpers (`RouteSupport.ToUnit`, `IPipeline.InvokeStage`, hidden) and the MediatR compatibility members that keep MediatR's names. `KeyVaultKeyProviderOptions.MaxCacheLifetime` is a `static readonly TimeSpan` field because `TimeSpan` cannot be a constant; it is the only public field.
+
+### G. Decision: the remaining `byte[]` parameters (2026-12-08)
+
+**Question.** After B1, four public signatures still take `byte[]` while the record members next to them are `ReadOnlyMemory<byte>`: `IReceiptTransaction.ClaimReceiptAsync(..., byte[] requestHash, ...)`, `IReceiptTransaction.CompleteReceiptAsync(..., byte[] result, ...)`, `IDedupeStrategy.BeginAsync(..., byte[] payloadHash, ...)` and `IdempotentExecutor.ExecuteAsync(..., byte[] requestHash, Func<CancellationToken, ValueTask<byte[]?>> work, ...)`. Convert them as well, or keep them?
+
+**Decision: keep all four as `byte[]`.** Confidence medium to high; the cost of being wrong is small and the interfaces cannot change after 1.0 (decision 2 of [P1](../adr/P1-public-api-shape-rules-for-1-0.md)), so this is a deliberate, one-way choice.
+
+Reasons.
+
+1. **B1's defect does not apply to a parameter.** B1 moved record members because a record compares arrays by reference and a store hands back arrays that the caller can still change while the record lives. A parameter is used during the call and not kept: the PostgreSQL store passes it to a command parameter, the in-memory store copies it with `Clone()` in both `ClaimReceiptAsync` and `CompleteReceiptAsync`, and the consumer computes the hash itself (`PayloadHash.Compute`) and does not read it again after `BeginAsync`. No record, no equality, no retention.
+2. **`ReadOnlyMemory<byte>` would not remove the aliasing either.** It is a view over the same array. The one thing it adds is passing a slice without `ToArray()`, and every caller passes a 16-byte hash from `PayloadHash.Compute` (which returns an array the caller owns) or the result bytes it has just produced.
+3. **`default` is a valid value of `ReadOnlyMemory<byte>`.** A caller that forgets to compute `requestHash` would pass an empty hash, and two empty hashes compare equal, so the request-mismatch check would silently never fire. With `byte[]` every store fails at once with `ArgumentNullException`. The fix (reject an empty hash) is new behaviour that every store and every third-party store would have to repeat.
+4. **The `work` delegate would break callers.** Its `null` result means "the work declined, roll back". Changing the return type to `ValueTask<ReadOnlyMemory<byte>?>` breaks any non-async lambda written `ct => new ValueTask<byte[]?>(bytes)`, because there is no conversion between the two `ValueTask` types. This follows from the C# conversion rules; I did not compile the change. The typed overload (`ExecuteAsync<TRequest, TResult>`), which most callers use, is unaffected either way.
+5. **The inconsistency is real but cosmetic and one-directional.** A claim returns the stored result as `ReadOnlyMemory<byte>?`, and nobody feeds that value back into `CompleteReceiptAsync`; the bytes that go in come from the work that just ran. Outputs that the caller owns (`PayloadHash.Compute`, `EnvelopeFormat.Write`) correctly stay `byte[]`.
+
+What this gives up: slicing without a copy of a small hash, and a uniform byte type across the idempotency and dedupe surface. If a third-party store author asks, or a benchmark shows the copy matters, the route is a new optional interface (P1 decision 2) or 2.0.
+
+Not verified: the allocation cost of the current shape was not measured (no benchmark covers receipts or dedupe), no third-party store author was consulted, and the conversion was not prototyped.
 
 ## Per package
 
@@ -75,7 +115,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Abstractions
 
-28 types, 81 members (`src/Sinew.Abstractions/PublicAPI.Unshipped.txt`).
+28 types, 81 members (`src/Sinew.Abstractions/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -110,14 +150,14 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew
 
-34 types, 110 members (`src/Sinew/PublicAPI.Unshipped.txt`).
+34 types, 110 members (`src/Sinew/PublicAPI.Shipped.txt`).
 
 **Area: Infrastructure**
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `Infrastructure.AccessLevel` | enum | 2 | src 3, tests 2 |  | Review | Enum of the route descriptor; visible in IntelliSense. Needed by the tool; hide only if the tool reads it through IVT. |
-| `Infrastructure.DispatchScope` | sealed class | 3 | src 1 |  | Hide | Generator-facing (internal ctor, passed to routes); not hidden from IntelliSense like `Route` and `EventRoute`. Done: hidden with `EditorBrowsable(Never)`. |
+| `Infrastructure.DispatchScope` | sealed class | 3 | src 1 |  | Done | Generator-facing (internal ctor, passed to routes); not hidden from IntelliSense like `Route` and `EventRoute`. Done: hidden with `EditorBrowsable(Never)`. |
 | `Infrastructure.EventRoute` | abstract class | 1 | src 1 |  |  |  |
 | `Infrastructure.EventRoute<TEvent>` | abstract class | 3 | src 1 |  |  |  |
 | `Infrastructure.Route` | abstract class | 1 | src 6, samples 1, tests 6 |  |  |  |
@@ -156,14 +196,14 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `IValidator<TMessage>` | interface | 1 | src 3, samples 3, tests 4 |  |  |  |
 | `Next<TMessage, TResult>` | readonly struct | 3 | src 3, samples 1, bench, tests 5 |  |  |  |
 | `ServiceCollectionExtensions` | static class | 3 | src 1, tests 2 |  |  |  |
-| `SinewModuleAttribute` | sealed class | 2 | nothing |  | Hide | Emitted by the generator into consumer assemblies, so it must stay public, but it has no `EditorBrowsable(Never)` unlike the other generator-facing types. Done: hidden with `EditorBrowsable(Never)`. |
+| `SinewModuleAttribute` | sealed class | 2 | nothing |  | Done | Emitted by the generator into consumer assemblies, so it must stay public, but it has no `EditorBrowsable(Never)` unlike the other generator-facing types. Done: hidden with `EditorBrowsable(Never)`. |
 | `SinewOptions` | sealed class | 5 | src 2, tests 2 | set 2 | Keep | Options pattern. `MaxNestingDepth` rejects values below 1 in its setter. |
 | `UseAttribute` | sealed class | 4 | src 1 | set 1 | Keep | Attribute named argument. |
 | `ValidationResult` | readonly struct | 6 | src 2, samples 3, tests 6 | coll 1 | Review | `Errors` is a read-only dictionary of `string[]`; the arrays are mutable by the caller. |
 
 ### Sinew.AspNetCore
 
-3 types, 10 members (`src/Sinew.AspNetCore/PublicAPI.Unshipped.txt`).
+3 types, 10 members (`src/Sinew.AspNetCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -173,7 +213,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Validation
 
-3 types, 3 members (`src/Sinew.Validation/PublicAPI.Unshipped.txt`).
+3 types, 3 members (`src/Sinew.Validation/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -183,7 +223,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Compat.MediatR
 
-18 types, 31 members (`src/Sinew.Compat.MediatR/PublicAPI.Unshipped.txt`).
+18 types, 31 members (`src/Sinew.Compat.MediatR/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -208,7 +248,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Messaging
 
-137 types, 1234 members (`src/Sinew.Messaging/PublicAPI.Unshipped.txt`).
+135 types, 1221 members (`src/Sinew.Messaging/PublicAPI.Shipped.txt`).
 
 **Area: Consumer**
 
@@ -223,8 +263,8 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `DedupeDecision` | enum | 3 | own tests only |  |  |  |
 | `DedupeStrategies` | static class | 3 | samples 1 |  |  |  |
 | `FailureAction` | enum | 2 | tests 1 |  |  |  |
-| `FailureContext` | readonly record struct | 17 | tests 1 | pos 5 | Review | Positional `record struct`; same growth risk. |
-| `FailureDecision` | readonly record struct | 18 | samples 1, tests 1 | pos 4 | Review | Positional `record struct`; same growth risk. |
+| `FailureContext` | readonly record struct | 19 | tests 1 | pos 5 | Review | Positional `record struct`; same growth risk. |
+| `FailureDecision` | readonly record struct | 20 | samples 1, tests 1 | pos 4 | Review | Positional `record struct`; same growth risk. |
 | `FailurePolicies` | static class | 3 | samples 1, tests 2 |  |  |  |
 | `IBatchHandler<T>` | interface | 1 | own tests only |  |  |  |
 | `IDedupeStrategy` | interface | 1 | own tests only |  |  |  |
@@ -244,7 +284,6 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `ContractRegistry` | sealed class | 2 | tests 2 |  | Keep | Frozen at build. |
 | `ContractRegistryBuilder` | partial class | 4 | tests 4 |  |  |  |
 | `IContractCodec<T>` | interface | 3 | tests 1 |  |  |  |
-| `JsonContractCodec<T>` | sealed class | 4 | nothing |  | Internal? | Constructed only by `ContractRegistryBuilder`; public only if a custom `Add(..., codec)` is a supported scenario. `IContractCodec<T>` is the extension point. Done: internal. |
 
 **Area: Encryption**
 
@@ -260,10 +299,11 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
-| `BusinessKey` | readonly record struct | 11 | src 1, samples 1, tests 1 |  |  |  |
-| `CloudEventsHeaders` | static class | 2 | src 1, tests 3 |  |  |  |
-| `CloudEventsWireProfile` | sealed class | 5 | own tests only |  |  |  |
-| `ContractKey` | readonly record struct | 14 | src 3, tests 4 |  |  |  |
+| `BusinessKey` | readonly record struct | 13 | src 1, samples 1, tests 1 |  |  |  |
+| `CloudEventsHeaders` | static class | 3 | src 1, tests 3 |  |  |  |
+| `CloudEventsWireProfile` | sealed class | 6 | own tests only |  |  |  |
+| `ContractKey` | readonly record struct | 15 | src 3, tests 4 |  |  |  |
+| `EnvelopeLimits` | sealed class | 8 | not measured |  |  | Added after the 2026-12-07 inventory (envelope header limits, item 9 of [v1-decisions](v1-decisions.md)). `init` properties only. |
 | `EnvelopeFormat` | static class | 6 | src 1, samples 1, tests 2 |  |  |  |
 | `EnvelopeHeader` | sealed record | 40 | src 2, tests 3 |  |  |  |
 | `IWireProfile` | interface | 4 | src 1 |  |  |  |
@@ -283,9 +323,9 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `ReceiverMonitor` | sealed class | 1 | own tests only |  | Review | Internal ctor; public only because `ReceiversHealthCheck` takes it in a public ctor. |
 | `ReceiversHealthCheck` | sealed class | 2 | samples 1 |  |  |  |
 | `ReceiverState` | enum | 4 | own tests only |  |  |  |
-| `ReceiverStatus` | readonly record struct | 17 | own tests only | pos 5 |  |  |
+| `ReceiverStatus` | readonly record struct | 19 | own tests only | pos 5 |  |  |
 | `RetentionOptions` | sealed class | 16 | samples 1, tests 1 | set 7 | Keep | Options pattern; 7 setters. |
-| `SinewMessagingBuilder` | sealed class | 20 | src 6, samples 3, tests 2 | set 2 |  |  |
+| `SinewMessagingBuilder` | sealed class | 21 | src 6, samples 3, tests 2 | set 2 |  |  |
 | `SubscriptionOptions` | sealed class | 25 | own tests only | set 12 | Review | 12 setters; duplicates most of `MessageConsumerOptions`. |
 | `SubscriptionSinks` | sealed class | 1 | src 1, tests 1 |  | Review | Internal ctor; public only so `Sinew.Transport.AzureFunctions` can resolve it. First-party packages could use `InternalsVisibleTo` as `Sinew` does for `Sinew.Messaging`; the cost is that a third-party adapter cannot. |
 
@@ -294,8 +334,8 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `IdempotencyOptions` | sealed class | 5 | src 1 | set 2 |  |  |
-| `IdempotencyResult` | readonly record struct | 11 | src 1, tests 1 | coll 1 |  | Done: `Result` is `ReadOnlyMemory<byte>?`. |
-| `IdempotencyResult<T>` | readonly record struct | 11 | src 1, tests 1 |  |  |  |
+| `IdempotencyResult` | readonly record struct | 13 | src 1, tests 1 |  |  | Done: `Result` is `ReadOnlyMemory<byte>?`. |
+| `IdempotencyResult<T>` | readonly record struct | 13 | src 1, tests 1 |  |  |  |
 | `IdempotencyStatus` | enum | 5 | src 1, samples 1, tests 1 |  |  |  |
 | `IdempotentExecutor` | sealed class | 3 | src 1, samples 1, tests 1 |  |  |  |
 
@@ -303,12 +343,11 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
-| `BackoffPolicy` | sealed class | 2 | own tests only |  | Internal? | Used only by `OutboxRelay`; no other package, sample or benchmark references it. Done: internal. |
 | `IDirectPublisher` | interface | 1 | samples 1, tests 1 |  |  |  |
 | `MessageStager` | sealed class | 4 | samples 4, tests 4 |  | Review | Public ctor; four samples reference it (by hand or from DI, not checked). |
 | `MessageStagerOptions` | sealed class | 5 | tests 2 | set 2 |  |  |
 | `OutboxRelay` | sealed class | 4 | samples 3, tests 6 |  | Review | Public ctor; three samples reference it (by hand or from DI, not checked). |
-| `RelayCycleResult` | readonly record struct | 13 | nothing |  |  |  |
+| `RelayCycleResult` | readonly record struct | 15 | nothing |  |  |  |
 | `RelayOptions` | sealed class | 21 | tests 3 | set 10 | Review | 10 setters including `WireProfiles`, a mutable class. Options pattern. |
 | `StoreTransactionAccessor` | sealed class | 3 | src 2, samples 2, tests 1 |  |  |  |
 
@@ -316,12 +355,12 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
-| `DeserializeResult` | readonly record struct | 9 | own tests only |  |  |  |
+| `DeserializeResult` | readonly record struct | 11 | own tests only |  |  |  |
 | `MessageSerializer` | sealed class | 5 | samples 3, tests 4 |  | Review | Public ctor; resolved from DI in `src`. Three samples reference it; whether by hand or from DI was not checked. |
 | `MessageSerializerOptions` | sealed class | 7 | tests 4 | set 3 |  |  |
 | `PayloadHash` | static class | 2 | src 3, tests 2 |  |  |  |
 | `RejectReason` | static class | 12 | samples 1, tests 4 |  |  |  |
-| `SerializedMessage` | sealed record | 19 | own tests only | coll 2, pos 5 | Owner | `byte[]` payload and hash on a record; same issue. Done: `ReadOnlyMemory<byte>`. |
+| `SerializedMessage` | sealed record | 19 | own tests only | pos 5 | Done | `byte[]` payload and hash on a record; same issue. Done: `ReadOnlyMemory<byte>`. |
 | `StageOptions` | sealed record | 32 | samples 1, tests 2 |  |  |  |
 | `TransportActivities` | static class | 1 | src 2 |  | Keep | Used by transports in other packages (`StartSettle`). |
 
@@ -333,11 +372,10 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `SagaContracts` | static class | 2 | own tests only |  |  |  |
 | `SagaDefinition<TSaga, TState>` | sealed class | 10 | own tests only | set 2 |  |  |
 | `SagaHost` | sealed class | 3 | src 0, samples 1, tests 3 |  | Keep | Public ctor and `Add`. Nothing in `src` registers it, but `samples/AspireShop` and the doc-sample tests construct it by hand. Decided: keep public; manual wiring is the supported route until a registration method exists. |
-| `SagaNotFoundContext` | sealed class | 3 | nothing |  |  |  |
+| `SagaNotFoundContext` | sealed class | 2 | nothing |  | Done | Done: the constructor is internal (F1); the host builds it. |
 | `SagaNotFoundException` | sealed class | 2 | nothing |  | Keep | Thrown by the runtime; callers may want to catch it. |
 | `SagaOptions` | sealed class | 7 | own tests only | set 3 |  |  |
-| `SagaState` | abstract class | 5 | own tests only | set 2 | Review | Public setters on `Id` and `Version`. The runtime takes the stored version from the record, but it reads `state.Id` when it builds the saved record and the timeout message (`SagaHost.cs`), so a handler that assigns `Id` changes where the state is saved. Use `internal set`. |
-| `SagaTimeout` | sealed record | 17 | nothing | pos 4 | Internal? | Users never construct it; `SagaContracts.AddSagaTimeouts` registers it. The wire name stays in `SagaContracts.TimeoutWireName`. Done: internal; `SagaContracts.TimeoutWireName` stays public. |
+| `SagaState` | abstract class | 3 | own tests only |  | Done | Done: the `Id` and `Version` setters are internal (B5). The runtime reads `state.Id` when it saves, so a public setter would let a handler change where the state is saved. |
 
 **Area: Scheduling**
 
@@ -348,7 +386,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `RecurringOptions` | sealed class | 7 | nothing | set 3 |  |  |
 | `RecurringSchedule` | sealed class | 4 | samples 1, tests 1 |  |  |  |
 | `RecurringScheduler` | sealed class | 4 | samples 1, tests 1 |  |  |  |
-| `ScheduledMessageId` | readonly record struct | 10 | samples 1, tests 1 |  |  |  |
+| `ScheduledMessageId` | readonly record struct | 11 | samples 1, tests 1 |  |  |  |
 
 **Area: Stores**
 
@@ -357,7 +395,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `ClaimedOutboxMessage` | sealed record | 15 | src 2, tests 2 |  |  |  |
 | `ILeaseStore` | interface | 3 | src 2, tests 2 |  |  |  |
 | `IMessageStore` | interface | 6 | src 3, samples 3, tests 2 |  | Owner | The store SPI. Public because stores are separate packages, which freezes it at 1.0 with the record types it uses. Say so in the docs, or split the SPI into its own package. |
-| `InboxEntry` | sealed record | 19 | src 3, tests 1 | coll 1, pos 5 | Owner | `byte[] PayloadHash` on a record; same equality and mutability issue. Done: `ReadOnlyMemory<byte>`. |
+| `InboxEntry` | sealed record | 19 | src 3, tests 1 | pos 5 | Done | `byte[] PayloadHash` on a record; same equality and mutability issue. Done: `ReadOnlyMemory<byte>`. |
 | `InboxOutcome` | enum | 4 | src 3, tests 1 |  |  |  |
 | `InMemoryMessageStore` | sealed class | 15 | tests 2 |  | Keep | Useful in tests; used by tests in five projects. |
 | `IOutboxBacklogStore` | interface | 1 | src 3 |  |  |  |
@@ -367,20 +405,20 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `IRetentionStore` | interface | 4 | src 3 |  |  |  |
 | `IStoreTransaction` | interface | 7 | src 3, samples 1, tests 2 |  | Owner | Store SPI; see `IMessageStore`. |
 | `Lease` | sealed record | 17 | src 2 | pos 4 |  |  |
-| `OutboxBacklog` | readonly record struct | 11 | src 2 |  |  |  |
+| `OutboxBacklog` | readonly record struct | 13 | src 2 |  |  |  |
 | `OutboxClaim` | sealed record | 19 | src 3, tests 2 | pos 5 |  |  |
-| `OutboxMessage` | sealed record | 32 | src 3, tests 2 | coll 3 | Owner | Three `byte[]` properties on a record: record equality compares array references, and the arrays are mutable after the store returns them. `ReadOnlyMemory<byte>` would fix both but changes every store. Done: `ReadOnlyMemory<byte>`. |
-| `QuarantineEntry` | sealed record | 26 | src 3 | coll 2 | Owner | `byte[]` envelope and payload on a record; the payload is stored as received, so this is also where an encrypted payload sits at rest. Done: `ReadOnlyMemory<byte>`. |
-| `QuarantineQuery` | sealed record | 16 | src 3, samples 1 |  |  |  |
+| `OutboxMessage` | sealed record | 32 | src 3, tests 2 |  | Done | Three `byte[]` properties on a record: record equality compares array references, and the arrays are mutable after the store returns them. `ReadOnlyMemory<byte>` would fix both but changes every store. Done: `ReadOnlyMemory<byte>`. |
+| `QuarantineEntry` | sealed record | 26 | src 3 |  | Done | `byte[]` envelope and payload on a record; the payload is stored as received, so this is also where an encrypted payload sits at rest. Done: `ReadOnlyMemory<byte>`. |
+| `QuarantineQuery` | sealed record | 18 | src 3, samples 1 |  |  |  |
 | `QuarantineRecord` | sealed record | 21 | src 3 | pos 6 | Review | Positional record, 6 parameters; a new field is a breaking constructor change. |
 | `QuarantineStatus` | enum | 3 | src 3 |  |  |  |
-| `ReceiptClaim` | readonly record struct | 11 | src 1 | coll 1 |  | Done: `Result` is `ReadOnlyMemory<byte>?`. |
-| `ReceiptKey` | readonly record struct | 13 | src 2 |  |  |  |
+| `ReceiptClaim` | readonly record struct | 13 | src 1 |  |  | Done: `Result` is `ReadOnlyMemory<byte>?`. |
+| `ReceiptKey` | readonly record struct | 15 | src 2 |  |  |  |
 | `ReceiptOutcome` | enum | 3 | src 2 |  |  |  |
 | `RecurringRecord` | sealed record | 19 | src 2 | pos 5 |  |  |
 | `SagaConflictException` | sealed class | 2 | src 3 |  |  |  |
-| `SagaKey` | readonly record struct | 13 | src 3, tests 1 |  |  |  |
-| `SagaRecord` | sealed record | 30 | src 3, tests 1 | coll 1 | Owner | `byte[] State` on a record; same issue. Done: `ReadOnlyMemory<byte>`. |
+| `SagaKey` | readonly record struct | 15 | src 3, tests 1 |  |  |  |
+| `SagaRecord` | sealed record | 30 | src 3, tests 1 |  | Done | `byte[] State` on a record; same issue. Done: `ReadOnlyMemory<byte>`. |
 | `SagaStatus` | enum | 2 | src 3 |  |  |  |
 
 **Area: Transport**
@@ -395,13 +433,13 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `IncomingEnvelope` | sealed class | 23 | src 6, samples 3, tests 6 |  |  |  |
 | `IReceivedMessage` | interface | 5 | src 4, tests 2 |  |  |  |
 | `IReceiver` | interface | 2 | src 4, samples 2, tests 5 |  |  |  |
-| `ISender` | interface | 1 | src 6, tests 5 |  |  |  Done: renamed to `ITransportSender` (the MediatR compat type keeps its name). |
 | `ITransport` | interface | 4 | src 4, samples 1, tests 6 |  | Owner | Transport SPI; frozen at 1.0. |
 | `OrderingModel` | enum | 4 | src 4, tests 3 |  |  |  |
-| `OutgoingEnvelope` | readonly record struct | 33 | src 4, tests 5 | pos 13 | Owner | Positional `record struct` with 13 parameters, built by the stager and read by every transport. Likely to grow; a new parameter breaks every caller and `Deconstruct` user. Prefer init properties or a factory. |
-| `RouteDescriptor` | sealed record | 20 | src 8, samples 1, tests 7 |  | Rename | Decided: rename to `SenderDescriptor`. Same simple name as `Sinew.Infrastructure.RouteDescriptor`; a `using` of both namespaces is ambiguous. Used by the manifest and the tool, so it is not generator-only. Done: renamed to `SenderDescriptor`. |
+| `OutgoingEnvelope` | readonly record struct | 35 | src 4, tests 5 | pos 13 | Owner | Positional `record struct` with 13 parameters, built by the stager and read by every transport. Likely to grow; a new parameter breaks every caller and `Deconstruct` user. Prefer init properties or a factory. |
+| `ITransportSender` | interface | 1 | src 6, tests 5 |  | Done | Renamed from `ISender` (D2). The MediatR compat type keeps its name. |
 | `SendBatchException` | sealed class | 2 | src 2, tests 2 |  |  |  |
-| `SettlementDecision` | readonly record struct | 22 | src 5, samples 3, tests 6 | pos 5 | Owner | Positional `record struct` (5 parameters) that grew twice during the build (description, properties). Prefer factory methods only. |
+| `SenderDescriptor` | sealed record | 20 | src 8, samples 1, tests 7 |  | Done | Renamed from `RouteDescriptor` (D1); the name no longer clashes with `Sinew.Infrastructure.RouteDescriptor`. |
+| `SettlementDecision` | readonly record struct | 24 | src 5, samples 3, tests 6 | pos 5 | Owner | Positional `record struct` (5 parameters) that grew twice during the build (description, properties). Prefer factory methods only. |
 | `SettlementKind` | enum | 4 | src 4, samples 1, tests 3 |  |  |  |
 | `SettlementModel` | enum | 3 | src 3, tests 3 |  |  |  |
 | `SubscriptionDescriptor` | sealed record | 26 | src 4, samples 3, tests 6 |  |  |  |
@@ -409,7 +447,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Interop
 
-3 types, 38 members (`src/Sinew.Interop/PublicAPI.Unshipped.txt`).
+3 types, 38 members (`src/Sinew.Interop/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -419,7 +457,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Messaging.KeyVault
 
-4 types, 19 members (`src/Providers/Sinew.Messaging.KeyVault/PublicAPI.Unshipped.txt`).
+4 types, 19 members (`src/Providers/Sinew.Messaging.KeyVault/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -430,7 +468,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.PostgreSql
 
-5 types, 46 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Unshipped.txt`).
+5 types, 46 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -442,7 +480,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.EntityFrameworkCore
 
-7 types, 39 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Unshipped.txt`).
+7 types, 39 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -456,7 +494,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Transport.InMemory
 
-5 types, 52 members (`src/Transports/Sinew.Transport.InMemory/PublicAPI.Unshipped.txt`).
+5 types, 52 members (`src/Transports/Sinew.Transport.InMemory/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -468,38 +506,38 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Transport.AzureServiceBus
 
-5 types, 42 members (`src/Transports/Sinew.Transport.AzureServiceBus/PublicAPI.Unshipped.txt`).
+5 types, 41 members (`src/Transports/Sinew.Transport.AzureServiceBus/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `AzureServiceBusOptions` | sealed class | 28 | tests 1 | set 12 | Keep | Options pattern; 12 setters. Exposes no Azure type. |
 | `AzureServiceBusRegistration` | static class | 2 | own tests only | ext 1 | Review | `UseAzureServiceBus` takes an `Azure.Core.TokenCredential`. Expected, but ties the signature to Azure.Core. |
-| `AzureServiceBusTransport` | sealed class | 7 | tests 2 | ext 1 | Review | Public ctor takes `ServiceBusClient` and `ServiceBusAdministrationClient`. Registration (`UseAzureServiceBus`) already covers normal use; making the ctor internal would keep the Azure types to the registration methods. Done: the constructor is internal. |
+| `AzureServiceBusTransport` | sealed class | 6 | tests 2 | ext 1 | Done | Public ctor takes `ServiceBusClient` and `ServiceBusAdministrationClient`. Registration (`UseAzureServiceBus`) already covers normal use; making the ctor internal would keep the Azure types to the registration methods. Done: the constructor is internal. |
 | `ServiceBusTopologyException` | sealed class | 2 | own tests only |  |  |  |
 | `ServiceBusTopologyMode` | enum | 3 | samples 1 |  |  |  |
 
 ### Sinew.Transport.AzureFunctions
 
-2 types, 4 members (`src/Transports/Sinew.Transport.AzureFunctions/PublicAPI.Unshipped.txt`).
+2 types, 3 members (`src/Transports/Sinew.Transport.AzureFunctions/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `AzureFunctionsRegistration` | static class | 1 | nothing |  |  |  |
-| `ServiceBusTriggerAdapter` | sealed class | 3 | samples 1, tests 2 | ext 2 | Review | Azure SDK and Functions worker types in the signature (`ServiceBusReceivedMessage`, `ServiceBusMessageActions`): inevitable for a trigger adapter, but a major version of either package becomes a Sinew major. Done: the constructor is internal. |
+| `ServiceBusTriggerAdapter` | sealed class | 2 | samples 1, tests 2 | ext 2 | Done | Azure SDK and Functions worker types in the signature (`ServiceBusReceivedMessage`, `ServiceBusMessageActions`): inevitable for a trigger adapter, but a major version of either package becomes a Sinew major. Done: the constructor is internal. |
 
 ### Sinew.Transport.AzureStorageQueues
 
-3 types, 24 members (`src/Transports/Sinew.Transport.AzureStorageQueues/PublicAPI.Unshipped.txt`).
+3 types, 23 members (`src/Transports/Sinew.Transport.AzureStorageQueues/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `AzureStorageQueuesOptions` | sealed class | 16 | own tests only | set 7, coll 1 | Review | `QueueNames` is a mutable `IDictionary`, and 7 setters. Options pattern. |
 | `AzureStorageQueuesRegistration` | static class | 2 | nothing | ext 1 | Review | `UseAzureStorageQueues` takes the same factory; Azure types in the signature. |
-| `AzureStorageQueuesTransport` | sealed class | 6 | samples 2 | ext 1 | Review | Public ctor takes a `Func<QueueClientOptions, QueueServiceClient>`; two samples use it. Done: the constructor is internal. |
+| `AzureStorageQueuesTransport` | sealed class | 5 | samples 2 | ext 1 | Done | Public ctor takes a `Func<QueueClientOptions, QueueServiceClient>`; two samples use it. Done: the constructor is internal. |
 
 ### Sinew.Testing
 
-4 types, 39 members (`src/Sinew.Testing/PublicAPI.Unshipped.txt`).
+4 types, 39 members (`src/Sinew.Testing/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -510,11 +548,11 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Testing.Conformance
 
-6 types, 135 members (`src/Sinew.Testing.Conformance/PublicAPI.Unshipped.txt`).
+6 types, 136 members (`src/Sinew.Testing.Conformance/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
-| `QuarantineStoreConformanceTests` | abstract class | 22 | tests 3 |  |  |  |
+| `QuarantineStoreConformanceTests` | abstract class | 23 | tests 3 |  |  |  |
 | `ReceiptStoreConformanceTests` | abstract class | 16 | tests 2 |  |  |  |
 | `RecurringStoreConformanceTests` | abstract class | 14 | tests 2 |  |  |  |
 | `RetentionStoreConformanceTests` | abstract class | 27 | tests 3 |  |  |  |
@@ -529,10 +567,10 @@ The owner decided every item on 2026-12-07; the outcomes are in [v1-decisions.md
 2. Whether the store and transport SPI stay inside `Sinew.Messaging` (A9).
 3. Whether `byte[]` on records (B1) and positional records (B2) are worth a change before the freeze. These two have the largest cost after 1.0.
 4. Name changes D1 and D2.
-5. Then, and only then, move the files to `Shipped` and set the package-validation baseline.
+5. Then, and only then, move the files to `Shipped` and set the package-validation baseline. **Done on `wt/api-freeze` (2026-12-08):** the files are moved; the baseline stays empty until a version is published, with a documented switch ([release mechanics](release-mechanics.md)). Open before rc.1: F2 in section F needs a decision; F3, F4 and F8 are optional and are free to change only until rc.1.
 
 ## What this review did not do
 
-- No reflection-based comparison between the PublicAPI files and the built assemblies; the analyzers `RS0016` and `RS0017` already enforce that equality at build time.
+- No full reflection-based comparison between the PublicAPI files and the built assemblies; the analyzers `RS0016` and `RS0017` already enforce that equality at build time. The 2026-12-08 pass ran a reflection scan only over the assemblies that loaded (see section F); the ones that reference Azure, Npgsql, EF Core, xUnit or ASP.NET assemblies did not load in the script, so they got the text review only.
 - No check that XML documentation exists for every member (`GenerateDocumentationFile` is on and a grep of the props files finds no CS1591 suppression, so a missing comment would be a build warning; the Release build has none).
 - The "Used by" counts are a text match, not a symbol analysis.

@@ -2,8 +2,9 @@
 
 Every project under `src/` tracks its public surface in two files next to the project file:
 
-- `PublicAPI.Shipped.txt`: the surface of a released version. Empty until the first release. Never edited by hand
-  except by the release step below.
+- `PublicAPI.Shipped.txt`: the surface frozen for release. It holds the whole 1.0 surface from the API freeze
+  (2026-12-08). Never edited by hand except by the release step below, or before the first release candidate is
+  published, when nothing outside the repository can depend on it.
 - `PublicAPI.Unshipped.txt`: everything added since the last release.
 
 The `Microsoft.CodeAnalysis.PublicApiAnalyzers` package turns a difference into a build error: `RS0016` for a public
@@ -21,8 +22,10 @@ to the platform owners, so adding a public member is always a reviewed act.
 ## Release
 
 When a version ships, move the contents of `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` and leave the first
-file empty. After that, removing or changing a shipped line is a breaking change: `EnablePackageValidation` in
-`build/Packaging.props` compares each package with the previous version and fails the pack.
+file with only its `#nullable enable` header. After that, removing or changing a shipped line is a breaking change:
+`EnablePackageValidation` in `build/Packaging.props` compares each package with the version named in
+`SinewApiBaselineVersion` and fails the pack. That value is empty until a version is published; setting it after each
+release is in `docs/engineering/release-mechanics.md`.
 
 ## Not tracked
 
