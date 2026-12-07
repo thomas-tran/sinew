@@ -4,6 +4,10 @@ Written 2026-12-07 against `develop` at `61da414`. This page is for the product 
 
 Nothing here changes product code. The recommendations are mine. Where I checked something in the code I name the file. Where I did not check, I say so.
 
+## Owner decision, 2026-12-07
+
+The product owner accepted every recommendation in this pack, as written. The work is tracked in three streams: API shape (visibility, renames, `ReadOnlyMemory<byte>`), behaviour (quarantine authorisation and tenancy, `VerifyOnStartup` default, outbox shard isolation, envelope size limit, a tag-on-branch check in the release workflow) and wording (the contradictions listed in the items, AOT claims, licence rule, support window, documented limits for F2, F7 and F9). The clock-skew probe and the opt-in outbox quarantine are deferred to 1.1 as the pack recommends. Items 11 (release mechanics) need the owner to act and are listed in the item.
+
 ## How to use this page
 
 - Start with the summary table at the end. It has one line per item.
