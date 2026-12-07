@@ -1274,3 +1274,5 @@ Sinew.Messaging.TransportCapabilities.MaxBatchSize.get -> int?
 Sinew.Messaging.TransportCapabilities.MaxBatchSize.init -> void
 Sinew.Messaging.SubscriptionOptions.OrderedByKey.get -> bool
 Sinew.Messaging.SubscriptionOptions.OrderedByKey.set -> void
+Sinew.Messaging.SubscriptionSinks
+Sinew.Messaging.SubscriptionSinks.For(string! consumer) -> Sinew.Messaging.IMessageSink!

@@ -379,3 +379,15 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **The relay never sets `RouteDescriptor.Ordered`.** Order per key holds through the shard and commit order, but a transport that needs the flag (sessions) does not get it.
 - **A scheduled message is ordered by due time**, not staging order.
 - **Not verified:** any real broker, Service Bus, Native AOT of the new code, benchmarks.
+## Service Bus transport and Functions adapter (roadmap 1.8)
+- **Sessions come from the destination mapping** (`requiresSession`), because the consumer host never sets `Ordered` on routes or subscriptions. A transport cannot learn that a destination needs ordering from the host today.
+- **The default topology mode is `Existing`**: nothing is created, and a host start fails with the entity name when one is missing. Creating is opt-in (`CreateMissing`).
+- **`ExistingUnchecked` exists** because reading entity settings needs the Data Owner role (or management actions), which a send and receive identity does not have.
+- **`UseAzureServiceBusEmulator` is the only connection-string entry point** and refuses a string without `UseDevelopmentEmulator=true`.
+- **Delayed retry**: queues send a scheduled copy under a new message ID (duplicate detection would drop the old ID); subscriptions and sessions hold the lock. The copy carries `sinew.origin-message-id` and `sinew.redeliveries`; header names starting `sinew.` are refused on send.
+- **No time to live is set on sent messages**, as for Storage Queues.
+- **`MaxMessageBytes` is an option** (256 KiB), not read from the namespace tier.
+- **Package placement**: `src/Transports`, next to the other transports, not `src/Providers` as the brief said.
+- **The Functions adapter drops retry delays** (abandon at once) and refuses `Deferred`; it needs auto-complete off, which it cannot detect. `SubscriptionSinks` was added to `Sinew.Messaging` so a host without receivers gets the same consumer.
+- **Azure.Messaging.ServiceBus 7.20.1 is pinned**, although 7.21.0 exists; 7.20.1 is what was restored and tested.
+- **Not verified:** the emulator (including its management port), a real namespace, a Functions host, Native AOT.

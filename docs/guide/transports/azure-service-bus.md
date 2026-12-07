@@ -1,197 +1,123 @@
 # Azure Service Bus
 
-The Azure Service Bus adapter carries remote commands on queues and integration events on topics, with sessions for per-key order, native scheduling, duplicate detection and a dead-letter queue. Use it for commands with one consumer, such as `AuthorizePayment` and `VoidPayment`, and for moderate-volume events with filtered subscribers. For streams above roughly 20,000 messages per second per service, use [Kafka](/guide/transports/kafka) or [Event Hubs](/guide/transports/azure-event-hubs) instead.
+The Azure Service Bus adapter carries messages on queues and topics with subscriptions. It uses the service's native duplicate detection, dead-letter queue and scheduled delivery, and sessions for per-key order. It signs in with Microsoft Entra ID only.
 
-## Quick start
+::: info Status
+Built and tested against a fake client, not against a real namespace or the Service Bus emulator. The fake is written from the service documentation and passes the transport conformance kit; it can differ from the service. No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Proposed). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
+:::
 
-```bash
-dotnet add package Sinew.Transport.AzureServiceBus
-```
+## Capabilities
 
-```json
-{
-  "ConnectionStrings": {
-    "Payments": "Server=tcp:shop-payments.database.windows.net;Database=payments;Authentication=Active Directory Default",
-    "ServiceBus": "shop-prod.servicebus.windows.net"
-  },
-  "Sinew": {
-    "ServiceName": "payments",
-    "Store": { "Provider": "SqlServer", "ConnectionStringName": "Payments" },
-    "Transports": {
-      "commands": { "Provider": "AzureServiceBus", "ConnectionStringName": "ServiceBus" }
-    },
-    "Routes": { "payments.*": "commands" }
-  }
-}
-```
-
-```csharp
-[Message("payments.authorize-payment", Version = 1)]
-public sealed record AuthorizePayment([property: OrderingKey] Guid OrderId, decimal Amount) : ICommand;
-
-public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageContext message, IDispatcher dispatcher)
-    : ICommandHandler<AuthorizePayment>
-{
-    public async ValueTask HandleAsync(AuthorizePayment cmd, CancellationToken ct)
-    {
-        var auth = await gateway.AuthorizeAsync(cmd.OrderId, cmd.Amount, message.IdempotencyKey, ct);
-        await dispatcher.PublishAsync(new PaymentAuthorized(cmd.OrderId, auth.Id), ct);
-    }
-}
-```
-
-The checkout saga in Orders sends `AuthorizePayment`; the relay puts it on the `payments-commands` queue; Payments consumes it, and `PaymentAuthorized` goes to the `payments` topic, where the Orders subscription feeds the saga.
-
-## When to use it
-
-| Good fit | Poor fit |
+| Capability | Azure Service Bus |
 |---|---|
-| Commands with one consumer and per-message settlement | Hundreds of thousands of messages per second per service |
-| Per-key order across competing consumers (sessions) | Long replay of history (Service Bus does not keep consumed messages) |
-| Filtered fan-out to a handful of subscribers | Payloads above 100 MB (use claim check) |
-| Native scheduling and duplicate detection | Cross-cloud deployments without Azure identity |
+| Topics and fan-out | Yes. A topic with one subscription per consumer name |
+| Ordering | Per session, only for destinations you map with `requiresSession` |
+| Duplicate detection | Native, when the entity has it on; the transport checks it matches your window. The consumer's inbox stays the authority |
+| Dead-letter queue | Native. A rejected message carries its reason, description and properties |
+| Delayed delivery | Native scheduling |
+| Lease renewal | Yes, message lock or session lock |
+| Message size | 256 KiB by default (Standard tier). Premium allows more: set `MaxMessageBytes` yourself, the adapter does not detect the tier |
+| Broker-side filtering | No. Each subscription receives every message of its topic |
+| Consumer modes | Competing only. No per-instance broadcast |
 
-## Authentication
+## Register the transport
 
-| Environment | Connection string value | Credential |
-|---|---|---|
-| AKS, Container Apps, Functions, App Service | `shop-prod.servicebus.windows.net` (namespace only) | `DefaultAzureCredential`: managed identity or AKS workload identity |
-| User-assigned managed identity | Namespace only, plus `ManagedIdentityClientId` | That identity |
-| Developer laptop against Azure | Namespace only | Your Azure CLI or Visual Studio sign-in |
-| Service Bus emulator | Full connection string with `UseDevelopmentEmulator=true` | Shared access key (the emulator has no Entra ID) |
-| Outside Azure (EKS, GKE) | Namespace only | Workload identity federation configured for `DefaultAzureCredential`, or pass a `TokenCredential` in code |
+`UseAzureServiceBus` takes the namespace host name, never a connection string, and signs in with `DefaultAzureCredential` unless you pass a credential. That is the managed identity in Azure and your own account on a workstation. The identity needs **Azure Service Bus Data Sender** and **Azure Service Bus Data Receiver** on the entities, and **Azure Service Bus Data Owner** for the management calls described below.
 
-When the connection string contains only a namespace host name, the adapter authenticates with Microsoft Entra ID. Shared access keys are for the emulator and for tests; in production, grant the workload the `Azure Service Bus Data Sender` role on the entities it sends to and `Azure Service Bus Data Receiver` on those it reads. Pass your own credential when the default chain does not fit:
+A destination is a queue of the same name unless you map it. Map a topic and its subscriptions to receive events on several consumers.
 
-```csharp
-o.AddTransport("commands", t => t.UseAzureServiceBus("ServiceBus", sb =>
-{
-    sb.Credential = new WorkloadIdentityCredential();
-}));
+<<< @/../samples/DocSamples/ServiceBus.cs#register-service-bus{csharp}
+
+The messages are ordinary Sinew contracts:
+
+<<< @/../samples/DocSamples/ServiceBus.cs#payment-contract{csharp}
+
+Resolve `AzureServiceBusTransport` (also registered as `ITransport`) to subscribe, as for the other transports.
+
+## Existing topology (the default)
+
+The adapter creates nothing unless you ask. In the default mode, `Existing`, a hosted service reads every configured queue, topic and subscription when the host starts. A missing one stops the start with its name, and nothing is created.
+
+<<< @/../samples/DocSamples/ServiceBus.cs#existing-topology{csharp}
+
+The failure reads like this:
+
+```text
+Service Bus queue 'payments' does not exist in namespace 'contoso-prod.servicebus.windows.net'. The transport is in Existing mode and creates nothing. Create it, or set Topology to CreateMissing for an environment where the application may create entities.
 ```
+
+The check also refuses settings that would break the transport: sessions on the entity that do not match your mapping, duplicate detection off (or a window shorter than the one you configured) when you configured one, and a lock duration shorter than twice `LockRenewInterval`. Each message names the entity and the option.
+
+**The check needs the management API.** Reading an entity's settings needs `Azure Service Bus Data Owner`, or a custom role with the management actions. An identity that may only send and receive fails the check, and the error says so. Either grant the role for the check, or turn the check off:
+
+<<< @/../samples/DocSamples/ServiceBus.cs#unchecked-topology{csharp}
+
+In `ExistingUnchecked` no management call is made, and a missing entity shows at the first send or receive.
+
+### Creating entities
+
+`CreateMissing` creates what is missing with the settings you give, and checks what exists without changing it. It needs `Azure Service Bus Data Owner`. Use it for development namespaces. For production, create the entities in your infrastructure code, because settings such as sessions cannot be changed on an existing queue.
+
+<<< @/../samples/DocSamples/ServiceBus.cs#create-missing{csharp}
+
+## Ordering with sessions
+
+Service Bus orders messages per session. Map a destination with `requiresSession: true`, and the message's ordering key becomes its session ID. A session is served by one handler at a time, so messages with one key are handled in the order they were sent, while different keys run in parallel up to `MaxInFlight`.
+
+<<< @/../samples/DocSamples/ServiceBus.cs#sessions{csharp}
+
+Rules:
+
+- The queue must have been created with sessions. The check refuses a mismatch either way.
+- A message sent to a session destination without an ordering key fails, with its index, as `SendBatchException`.
+- A key is at most 128 characters, the service limit for session IDs.
+- A route or subscription that asks for ordering on a destination without sessions fails when the sender or receiver is created, and names `requiresSession`.
+- Today the consumer host does not mark routes ordered from contracts. Ordering comes from the mapping, and nothing else turns it on.
+- A session that has no message for `SessionIdleTimeout` is released, so another session can be served.
 
 ## Options
 
-| Key | Default | Meaning |
+| Option | Default | Meaning |
 |---|---|---|
-| `ConnectionStringName` | Required | Namespace host name, or a full connection string for the emulator |
-| `ManagedIdentityClientId` | None | Client ID of a user-assigned managed identity |
-| `Tier` | `Standard` | `Standard` or `Premium`. Sets the default `MaxMessageBytes` and whether large messages are allowed |
-| `Sessions` | `Auto` | `Auto` uses sessions for ordered routes; `Always`; `Never` (ordered routes then need `.Sharded(n)`) |
-| `LockDuration` | `00:01:00` | Peek-lock duration on provisioned entities, at most 5 minutes |
-| `DuplicateDetectionWindow` | `00:10:00` | Broker window on provisioned entities, 20 s–7 days. `null` turns detection off |
-| `MaxDeliveryCount` | `10` | Broker delivery count before native dead-lettering. Set above your retry budget so the framework decides first |
-| `PrefetchCount` | `0` | Messages fetched ahead of processing. Keep low on ordered routes |
-| Common keys | See [transports](/guide/transports/) | `AutoProvision`, `MaxMessageBytes`, `ScheduleHandOffWindow`, `MaxLeaseRenewal` |
+| `Topology` | `Existing` | `Existing`, `CreateMissing` or `ExistingUnchecked` |
+| `LockDuration` | 1 minute | The lock the adapter expects (checked) or creates with |
+| `LockRenewInterval` | 20 seconds | How often the lock is renewed while a handler runs. The lock must last at least twice this |
+| `MaxLockRenewal` | 30 minutes | The longest a message is held. After that the handler is cancelled and the message returns. Also the longest retry delay held on a subscription or session |
+| `MaxDeliveryCount` | 10 | Used when creating entities |
+| `DuplicateDetectionWindow` | none | When set, entities must have duplicate detection on with at least this window, and the transport declares native deduplication |
+| `MaxMessageBytes` | 256 KiB | The size the transport declares; the SDK enforces the real limit when batching |
+| `PrefetchCount` | 0 | Passed to the receiver. Prefetched messages hold their lock, so keep it low |
+| `ReceiveWait` | 5 seconds | How long one receive call waits |
+| `SessionIdleTimeout` | 5 seconds | How long a session waits for its next message |
+| `MinFailureBackoff`, `MaxFailureBackoff` | 500 ms, 30 seconds | Backoff after a failed receive |
 
-## Topology mapping
+## What the adapter does
 
-| Logical element | Service Bus entity |
-|---|---|
-| Remote command family `payments` | Queue `payments-commands` |
-| Integration event family `payments` | Topic `payments` |
-| Subscribing service `orders` | Subscription `orders` on topic `payments`, with a correlation filter on the message type |
-| Ordered route | Session-enabled queue or subscription; session ID = ordering key |
-| Topic template `pricing.{Region}.{Category}` | Topic `pricing`; the resolved topic in the `Subject` property |
-| `[Subscribe("pricing.au.*")]` | Subscription with a SQL filter on `Subject` (`sys.Label LIKE 'pricing.au.%'`); exact patterns use a correlation filter |
-| Broadcast to all instances | Auto-delete subscription per instance |
-| Sharded route `.Sharded(8)` | Queues `<name>-00` … `<name>-07`, each with one active consumer |
+- **Send.** A batch is built with the SDK's batch, which knows the service's size limit, and split when it does not fit. A failure leaves the earlier batches sent and reports the first message of the failed batch and all later ones as `SendBatchException`. A message that cannot fit alone fails with its size; claim check, the planned remedy, does not exist yet, so **an outbox row that can never fit blocks its shard.** A timeout may leave a batch accepted in whole or part. The entity's duplicate detection and the consumer's inbox absorb the resend.
+- **Headers.** Envelope headers travel as application properties, as text. A header name that starts with `sinew.` is refused on send: those names are the transport's own.
+- **Scheduling.** A delivery time in the future becomes the scheduled enqueue time. No time to live is set.
+- **Receive.** At most `MaxInFlight` messages are handled at once, and the adapter fetches only as many as there are free slots. While a handler runs the lock is renewed. If renewal fails because the lock is gone, the handler's token is cancelled and `sinew.consumer.lease.lost` is counted.
+- **Reject.** The message is dead-lettered with the reason, the description and the properties the settlement decision carries.
+- **Retry with a delay.** The service has no delayed abandon. On a queue without sessions the adapter sends a scheduled copy under a new message ID and completes the original. The copy has a new ID because duplicate detection would drop a repeat of the old one even after completion. The consumer still sees the first message's ID, and its delivery count keeps growing. If the process dies between scheduling and completing, the message is delivered twice; the inbox absorbs it. On a subscription or a session the adapter keeps the message locked for the delay and then abandons it, because a copy cannot be sent to one subscription and would change order. **This occupies a `MaxInFlight` slot for the delay and is limited by `MaxLockRenewal`; a longer delay is refused.**
+- **Retry without a delay** abandons at once.
+- **Handler failure.** A sink that throws before settling has its message abandoned.
+- **Stop.** Fetching stops, handlers get the drain time, then they are cancelled and unfinished messages are abandoned at once or left to their lock, as `DrainOptions` says.
 
-Envelope fields map to message properties using the CloudEvents AMQP binding: `MessageId` is the Sinew message ID, `SessionId` the ordering key, `Subject` the resolved topic, and the remaining CloudEvents attributes and extensions (tenant, causation ID, expiry) are application properties. Trace context travels in `traceparent`.
+## What fails at startup
 
-## Ordering and sessions
+- A namespace that looks like a connection string or URL.
+- Topic templates and patterns, consumer modes other than competing, and ordering without a session destination.
+- A handler timeout longer than `MaxLockRenewal`, `MaxInFlight` below 1, inconsistent options.
+- A missing entity or a mismatched setting in `Existing` mode (host start), as above.
 
-When a route is ordered (an `[OrderingKey]` on the message or an `o.Ordering` rule), the adapter uses a session-enabled entity and sets the session ID to the ordering key. Service Bus then delivers each session to one receiver at a time, and the consumer host runs one in-flight message per key on top.
+## The emulator
 
-Retries keep the order. When `AuthorizePayment` for order 42 fails with a transient error, the framework schedules the retry in the store, parks key 42 and completes the broker message. Later messages for order 42 wait in the parked lane; other sessions keep flowing. It does not abandon the message, because repeated abandons count toward `MaxDeliveryCount` and would dead-letter it outside the framework's error policy. See [partitioning](/guide/messaging/partitioning) for parking and poison policies.
+The Service Bus emulator has no Microsoft Entra ID, so `UseAzureServiceBusEmulator(connectionString)` exists for it. It accepts only a connection string that contains `UseDevelopmentEmulator=true`, so a real namespace's key cannot be configured through it. The emulator's documentation describes a management endpoint on a separate port for the administration client, so the method takes a second connection string for it. **The emulator was not run for this release**: its image is a download with its own licence terms, which were not accepted here, so neither the conformance kit nor the topology checks have run against it.
 
-## Delayed delivery and scheduling
+## Not built
 
-Service Bus supports scheduled messages, so the adapter reports `NativeDelayedDelivery`. The store still owns the schedule: `ScheduleAsync(new SendCartReminder(cartId), TimeSpan.FromHours(1), ct)` writes an outbox row with a due time, and `CancelScheduledAsync` removes it in the same transaction as the order. The relay hands the message to Service Bus with a scheduled enqueue time once it is within `ScheduleHandOffWindow` (5 minutes by default). A cancellation after hand-off also cancels the broker's scheduled message by sequence number.
-
-Retries from `ThenSchedule(...)` follow the same path.
-
-## Duplicate detection
-
-On Standard and Premium, duplicate detection drops a second send with the same `MessageId` inside the window (20 seconds to 7 days, default 10 minutes). Because the relay always resends the original message ID after a crash, this removes most relay duplicates before they reach a consumer.
-
-It is an optimisation. The consumer's dedupe record (inbox row by default) stays the authority, because broker detection does not cover redelivery after a lost lock, replay from the dead-letter queue, or sends outside the window.
-
-## Dead letters and quarantine
-
-The framework quarantines a message when retries run out, when the contract is unknown, or when authorization fails. The database quarantine is the record you browse, replay and discard with `dotnet sinew quarantine`. The adapter also reads the native dead-letter sub-queue, so messages that Service Bus dead-letters on its own (delivery count exceeded, TTL expired) appear in quarantine with the broker's reason.
-
-Set `MaxDeliveryCount` above the total attempts your error policy makes inline, so that Service Bus does not dead-letter a message the framework still intends to retry.
-
-## Long handlers
-
-Peek-lock duration is at most 5 minutes (default 1 minute). The adapter renews the lock before it expires for as long as the handler runs, up to `MaxLeaseRenewal` (30 minutes by default). If renewal fails, the handler's token is cancelled, the transaction rolls back and the message is redelivered; the lease-lost metric increments. For work longer than `MaxLeaseRenewal`, split it or hand it to a [workflow](/guide/workflows).
-
-## Message size and claim check
-
-| Tier | Limit |
-|---|---|
-| Standard | 256 KB |
-| Premium | 1 MB by default, up to 100 MB over AMQP |
-| Emulator | 256 KB |
-
-The claim-check threshold is `MaxMessageBytes`, which defaults to the tier limit. Payloads above it go to Blob Storage and the envelope carries the reference; see [claim check](/guide/durability/claim-check). Leave headroom for application properties: a `PlaceOrder`-sized message is far below the limit, but an `OrderPlaced` with hundreds of lines and encryption overhead may not be.
-
-## Multi-tenancy
-
-| Option | How |
-|---|---|
-| Shared namespace (default) | Tenant travels in the envelope; consumers check it against the tenants their identity may serve |
-| Namespace per tenant | The tenant catalog gives the tenant's `ServiceBus` connection; the relay and consumers use it for that tenant |
-| Topic per tenant | Avoided: entity counts grow with tenants |
-
-With tenancy on, the tenant is part of every idempotency, dedupe, ordering and saga key, so a session ID becomes `<tenant>:<orderId>`.
-
-## Local development
-
-The Service Bus emulator runs in a container and is wired by Aspire:
-
-```csharp
-// AppHost
-var serviceBus = builder.AddAzureServiceBus("ServiceBus").RunAsEmulator();
-builder.AddProject<Projects.Payments>("payments").WithReference(serviceBus);
-```
-
-Emulator limits that matter:
-
-- Messages are capped at 256 KB, so Premium-sized payloads and claim-check thresholds cannot be tested against it.
-- It has no Entra ID. The identity path, role assignments and namespace-only connection strings are tested against a real namespace.
-- Entities must exist before use. `AutoProvision` creates them on startup in Development; with the Aspire integration, `WithSinewTopology()` declares them from the manifest instead.
-
-## Failure behaviour
-
-| Failure | Behaviour |
-|---|---|
-| Namespace unavailable or throttled | Relay backs off; outbox rows stay Ready. Consumers reconnect with backoff |
-| Lock lost | Handler cancelled, transaction rolled back, message redelivered; the dedupe record absorbs a late commit |
-| Session lock lost | All in-flight messages for that session are cancelled; the session is picked up by another receiver |
-| Delivery count exceeded at the broker | Native dead-letter; mirrored into quarantine |
-| Entity missing in production | Startup fails with the entity name and the topology export command |
-
-## Testing
-
-Use the in-memory transport for feature tests and `host.StubTransport("commands")` to keep Kafka real while replacing Service Bus. Run a small suite against a real namespace in CI for identity, Premium size limits and session behaviour, because the emulator covers neither identity nor large messages.
-
-## Limits
-
-| Limit | Value |
-|---|---|
-| Lock duration | Max 5 minutes, default 1 minute; renewed by the adapter |
-| Duplicate detection window | 20 s–7 days, default 10 minutes, Standard and Premium |
-| Message size | 256 KB Standard; Premium 1 MB default, up to 100 MB over AMQP |
-| Ordering | Per session; startup rejects ordered routes when `Sessions` is `Never` and the route is not sharded |
-| Topic filtering | Broker-side, correlation or SQL filters on `Subject` |
-
-## Related
-
-- [Transports overview](/guide/transports/)
-- [Azure reference architecture](/guide/cloud/azure)
-- [Partitioned sequential processing](/guide/messaging/partitioning)
-- [Scheduling](/guide/messaging/scheduling)
-- [Quarantine](/guide/durability/quarantine)
-- [Topics and broadcast](/guide/messaging/topics-and-broadcast)
+- Claim check for oversize messages.
+- Topic filters and rules, and per-instance broadcast.
+- Detecting the namespace tier for `MaxMessageBytes`.
+- Marking routes ordered from contracts, so that sessions follow from the contract.
+- A run against the emulator or a real namespace, Entra ID sign-in, throughput and cost figures, Native AOT.

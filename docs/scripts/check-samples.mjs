@@ -25,6 +25,8 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'messaging', 'consumer-host.md'),
     join(root, 'guide', 'stores', 'entity-framework-core.md'),
     join(root, 'guide', 'transports', 'azure-storage-queues.md'),
+    join(root, 'guide', 'transports', 'azure-service-bus.md'),
+    join(root, 'guide', 'transports', 'azure-functions.md'),
     join(root, 'guide', 'security', 'encryption.md'),
     join(root, 'guide', 'security', 'key-vault.md'),
     join(root, 'guide', 'messaging', 'scheduling.md'),

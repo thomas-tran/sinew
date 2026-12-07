@@ -16,6 +16,8 @@
     <Project Path="src/Providers/Sinew.Messaging.KeyVault/Sinew.Messaging.KeyVault.csproj" />
     <Project Path="src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj" />
     <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureFunctions/Sinew.Transport.AzureFunctions.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureServiceBus/Sinew.Transport.AzureServiceBus.csproj" />
     <Project Path="src/Transports/Sinew.Transport.AzureStorageQueues/Sinew.Transport.AzureStorageQueues.csproj" />
     <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
   </Folder>
@@ -34,6 +36,8 @@
     <Project Path="tests/Sinew.Repository.Tests/Sinew.Repository.Tests.csproj" />
     <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
     <Project Path="tests/Sinew.Validation.Tests/Sinew.Validation.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureFunctions.Tests/Sinew.Transport.AzureFunctions.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureServiceBus.Tests/Sinew.Transport.AzureServiceBus.Tests.csproj" />
     <Project Path="tests/Sinew.Transport.AzureStorageQueues.Tests/Sinew.Transport.AzureStorageQueues.Tests.csproj" />
     <Project Path="tests/Sinew.Transport.InMemory.Tests/Sinew.Transport.InMemory.Tests.csproj" />
     <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />

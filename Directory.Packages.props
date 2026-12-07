@@ -41,6 +41,10 @@
     <!-- Azure.Security.KeyVault.Keys and Azure.Identity (Microsoft, MIT): the first-party Key Vault key client (CryptographyClient wraps and unwraps data keys) and DefaultAzureCredential (managed identity). Needed by Sinew.Messaging.KeyVault; no other package covers the service. -->
     <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <!-- Azure.Messaging.ServiceBus (Microsoft, MIT): the first-party Service Bus client. Needed by Sinew.Transport.AzureServiceBus; no other package covers the service. -->
+    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
+    <!-- Microsoft.Azure.Functions.Worker.Extensions.ServiceBus (Microsoft, MIT): defines ServiceBusMessageActions, the settlement object the isolated-worker trigger hands to a function. Needed by Sinew.Transport.AzureFunctions. -->
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
