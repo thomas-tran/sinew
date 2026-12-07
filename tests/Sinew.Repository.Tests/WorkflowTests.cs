@@ -113,6 +113,78 @@ public partial class WorkflowTests
     }
 
     [Fact]
+    public void Release_is_triggered_only_by_version_tags()
+    {
+        var lines = Lines(".github/workflows/release.yml");
+        var on = Array.FindIndex(lines, l => l.StartsWith("on:", StringComparison.Ordinal));
+        var permissions = Array.FindIndex(lines, l => l.StartsWith("permissions:", StringComparison.Ordinal));
+        var trigger = lines[(on + 1)..permissions].Where(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith('#')).Select(l => l.Trim()).ToList();
+
+        Assert.Equal(["push:", "tags: [\"v*\"]"], trigger);
+    }
+
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void No_workflow_creates_or_pushes_a_tag_or_a_commit(string workflow)
+    {
+        foreach (var line in Lines(workflow).Where(l => !l.TrimStart().StartsWith('#')))
+        {
+            Assert.DoesNotContain("git tag", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("git push", line, StringComparison.Ordinal);
+        }
+    }
+
+    // docs.yml deploys to GitHub Pages, which needs id-token: write for that one deploy job; it never writes attestations.
+    [Theory]
+    [MemberData(nameof(Workflows))]
+    public void Only_the_release_attest_job_may_write_attestations_and_only_it_and_Pages_may_request_an_OIDC_token(string workflow)
+    {
+        var lines = Lines(workflow);
+        var grants = lines.Select((l, i) => (l, i)).Where(t => !t.l.TrimStart().StartsWith('#') && (t.l.Contains("id-token: write", StringComparison.Ordinal) || t.l.Contains("attestations: write", StringComparison.Ordinal))).ToList();
+
+        if (workflow == ".github/workflows/docs.yml")
+        {
+            Assert.DoesNotContain(grants, g => g.l.Contains("attestations", StringComparison.Ordinal));
+            return;
+        }
+
+        if (workflow != ".github/workflows/release.yml")
+        {
+            Assert.Empty(grants);
+            return;
+        }
+
+        var attest = Array.FindIndex(lines, l => l.StartsWith("  attest:", StringComparison.Ordinal));
+        var next = lines.Select((l, i) => (l, i)).Where(t => t.i > attest && JobKey().IsMatch(t.l)).Select(t => t.i).DefaultIfEmpty(lines.Length).Min();
+
+        Assert.Equal(2, grants.Count);
+        Assert.All(grants, g => Assert.InRange(g.i, attest, next));
+    }
+
+    [Fact]
+    public void Release_attests_the_packages_and_the_SBOM_before_anything_is_published()
+    {
+        var text = File.ReadAllText(RepositoryRoot.Combine(".github/workflows/release.yml"));
+        var lines = Lines(".github/workflows/release.yml");
+        var publish = Array.FindIndex(lines, l => l.StartsWith("  publish:", StringComparison.Ordinal));
+
+        Assert.Contains("actions/attest-build-provenance@", text, StringComparison.Ordinal);
+        Assert.Contains("artifacts/packages/*.nupkg", text, StringComparison.Ordinal);
+        Assert.Contains("artifacts/sbom/sinew.spdx.json", text, StringComparison.Ordinal);
+        Assert.Equal("    needs: [test, attest]", lines[publish + 1]);
+    }
+
+    [Fact]
+    public void The_SBOM_tool_is_pinned_to_an_exact_version_in_the_tool_manifest()
+    {
+        var manifest = File.ReadAllText(RepositoryRoot.Combine(".config/dotnet-tools.json"));
+
+        Assert.Matches(""""
+            "microsoft\.sbom\.dotnettool"\s*:\s*\{\s*"version"\s*:\s*"\d+\.\d+\.\d+"
+            """", manifest);
+    }
+
+    [Fact]
     public void Dependabot_updates_the_actions_in_the_workflows_and_in_the_composite_action()
     {
         var text = File.ReadAllText(RepositoryRoot.Combine(".github/dependabot.yml"));
