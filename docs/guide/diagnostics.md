@@ -151,6 +151,13 @@ Most rules offer a code fix. The [analyzer reference](/reference/analyzers) list
 - Admin commands fail with 401/403 if the token lacks the `Sinew.Operator` policy; nothing is changed.
 - `explain` and `manifest` need a project that builds; they report build errors and exit `2`.
 
+## Limits and security considerations
+
+- **The CLI can run your project's build.** When the target is a `.csproj` or a folder that holds one, `sinew` runs `dotnet build` on it and then `dotnet msbuild` to find the output path. That executes the project's MSBuild targets and analyzers, which is code from the project. Point the tool only at a project you would build anyway. Opening an untrusted project here is the same as building it.
+- **The safe route is a built assembly.** When the target is an assembly, `sinew` reads its metadata with `System.Reflection.Metadata` and does not load or run it.
+- **A visible notice and help text are not built yet.** The tool does not print a warning before it builds, and its help does not say this. This page is the only place the limit is written down for now.
+- **The manifest is a description, not proof.** Any assembly can contain a forged manifest. Do not use the tool's output as an authorization decision.
+
 ## Related
 
 - [Manifest and CI gate](/guide/security/manifest)

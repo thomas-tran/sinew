@@ -273,6 +273,12 @@ Assert.Single(host.Published<OrderPlaced>(), e => e.OrderId == receipt.OrderId);
 
 For the HTTP mapping itself (status codes, headers, ProblemDetails), use `WebApplicationFactory<Program>` and replace the store and transports with in-memory ones through `AddSinew` overrides. See [testing](/guide/testing).
 
+## Limits and security considerations
+
+- **Caller kind is decided by a fixed rule.** For a token that the Entra app-only policy does not handle, a token with a `sub` claim and no `idtyp=app` claim becomes a `User`. Anything else becomes a `Service`, identified by `client_id`, `azp`, `appid` or `sub`. So a service token from another identity provider that carries `sub` is treated as a user. If a route allows only services, or treats users differently, that token is treated as a user.
+- **There is no public mapper.** The mapping class is internal, and the endpoint helper sets the caller itself from the validated token, replacing one set earlier. If your provider issues service tokens with `sub`, add an `idtyp` claim with the value `app` to them (in an authentication handler or a claims transformation). A public hook may be added in a later minor release.
+- **Only an authenticated principal counts.** Headers, the body and route values never set the caller. A request with no usable token has no caller, and the route denies it.
+
 ## Related
 
 - [Access policy and caller identity](/guide/security/access)

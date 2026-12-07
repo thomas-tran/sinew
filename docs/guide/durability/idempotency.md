@@ -372,6 +372,12 @@ public async Task Retried_PlaceOrder_returns_the_first_receipt()
 
 The conformance kit runs the same scenarios against every store and transport adapter, including concurrent duplicate API commands and relay kills between send and mark.
 
+## Limits and security considerations
+
+- **Stored results are not encrypted.** `IdempotentExecutor` stores the bytes your work function returns, as returned. It does not use the message key provider, and it does this even when the message that caused the work was encrypted. Anyone who can read the receipt table can read the results. Encrypt inside the work function, or return no personal data (return an ID and look the data up). An opt-in result protector may be added after 1.0; it does not exist now.
+- **Keys can appear in exception messages.** Exceptions from the executor include the correlation and receipt keys. If a key is a business identifier, check what your logging does with exception text.
+- **A receipt expires with its window.** After the window (24 hours by default), the same key runs the work again.
+
 ## Related
 
 - [Durable messaging](/guide/durability/)

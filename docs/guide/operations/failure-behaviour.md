@@ -36,7 +36,7 @@ In the guarantee column, "at least once" means the message can arrive again, and
 | Clock skew on scheduled messages | Due times are compared with the clock of whichever process asks. A relay clock ahead sends early by the skew; one behind sends late by the skew and loses nothing. A consumer clock ahead of `ExpiresIn` rejects the message as `Expired` | At least once | Nothing: skew is not detected | Run NTP on every host. Treat scheduled times as accurate to the skew between hosts |
 | Relay clock far ahead of the lease length | The relay can take a lease another relay still holds, so a row can be sent twice. The inbox still handles it once | At least once delivery, effectively once effect | `sinew.relay.lease.lost`, `sinew.duplicates` | Keep clock skew well under `LeaseTtl` |
 | A connection dies inside a staging transaction | The publish fails to the caller and both the business row and the event roll back together | Nothing sent | The exception at the call site | Retry the request |
-| An outbox row cannot be decoded | Characterised as a **limit**: the cycle throws on every run, and the rows behind it in the same shard are not sent. There is no outbox quarantine yet | Rows behind it are delayed without limit | Log 101 on every cycle, relay check unhealthy | Remove or repair the row in the outbox table by hand. This needs a product fix |
+| An outbox row cannot be decoded | Characterised as a **limit**: the cycle throws on every run. The relay visits shards in order and stops at the first one that throws, so the bad row's shard is not served and **every shard after it is not served either**. Shards before it still run, but slow down because the loop backs off after each failed cycle. The other rows in the claimed batch stay claimed until the claim lapses. There is no outbox quarantine yet. (A fix that isolates the failure to one shard is planned; until it ships, this is what happens. The test uses one shard and so does not show the effect on other shards) | Rows in the bad shard and in every later shard are delayed without limit | Log 101 on every cycle, relay check unhealthy | Remove or repair the row in the outbox table by hand. A row written by a newer build (envelope version above the relay's) is not corrupt: upgrade the relay instead. This needs a product fix |
 
 ## Tests behind each row
 
@@ -79,13 +79,32 @@ Tests drive a message through every path above (a failed send, a resend, a deliv
 - Span attributes do include `[BusinessKey]` values, as documented. Metric tags never include a message ID, ordering key or business key.
 - A handler's own exception message is logged and traced as the handler wrote it. If your handler puts a secret in an exception message, it will be in the log. Sinew does not rewrite exception text.
 
+## Clock skew tolerance
+
+Sinew does not use the database clock. Every lease, claim and due decision uses the `TimeProvider` of the host that makes the call, and the store passes that time to SQL as a parameter (the PostgreSQL store has no SQL `now()`). Two hosts with different clocks can therefore disagree about whether a lease is still live or a message is due. Nothing detects this.
+
+What skew does:
+
+- **Scheduled messages.** A relay whose clock is ahead sends a message early by the skew. A relay whose clock is behind sends it late by the skew and loses nothing.
+- **Leases and claims.** The relay lease and the outbox claim both last `LeaseTtl`, which is 30 seconds by default, and the relay renews the lease on every cycle. A relay whose clock is ahead of the lease holder by more than the remaining lifetime of the lease sees it as expired and can take it. Both relays then send the same rows. The copies carry one message ID and the inbox handles the message once, so the effect is a duplicate send, not a duplicate effect.
+- **Expiry.** A consumer whose clock is ahead of a message's `ExpiresAt` rejects it as `Expired`.
+
+What to do:
+
+- Run NTP (or the cloud provider's time service) on every host that runs a relay or a consumer.
+- Keep the maximum skew between any two hosts at or below **one sixth of `LeaseTtl`: 5 seconds with the default 30 seconds**. The reasoning: a steal needs a skew larger than the lease's remaining life. Right after a renewal that is nearly the whole `LeaseTtl`, but a relay that is backing off or busy renews late (the relay backoff reaches 30 seconds, as long as the lease), so the remaining life can be much shorter. A sixth leaves room for that. Never allow more than a quarter of `LeaseTtl`, which is the level at which the planned skew probe would report a problem.
+- If you change `LeaseTtl`, change the limit with it, in the same ratio. A shorter `LeaseTtl` makes the limit tighter.
+- Treat scheduled times as accurate only to the skew between hosts.
+
+Not built: a check that compares a host clock with the database clock, a warning, or a health-check state for skew. It is planned for 1.1 as an optional store interface. Until then, monitor clock offset with your platform's tools.
+
 ## What is not covered
 
 - **No real broker or database outage.** The in-memory transport, a fake Service Bus broker, Azurite and a PostgreSQL container are used. A real outage on Azure Service Bus, a real storage account or a database that fails over has not been tested. PostgreSQL failure is simulated by terminating one connection, not by stopping the server.
 - **Storage Queues receive outage.** Settle failure is tested; a failed receive is not.
 - **Soak and chaos.** Each test injects one fault once. Release gate 6 (24 hours with injected faults) is separate and not part of this page.
-- **Skew is not detected or guarded.** No check compares host clocks. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox).
-- **Outbox rows have no quarantine.** An unreadable row stops its shard until someone removes it.
+- **Skew is not detected or guarded.** No check compares host clocks. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox). See [Clock skew tolerance](#clock-skew-tolerance) for the limit to keep.
+- **Outbox rows have no quarantine.** An unreadable row stops its own shard and every shard after it, because the relay stops its cycle at the first failing shard. It stays that way until someone removes the row.
 - **Handler exception text is not redacted.** See above.
 - **Side effects outside the handler's transaction.** Sinew cannot make an HTTP call or a second database effectively once. It tells the handler the idempotency key.
 - **Health check exceptions.** A failing health check attaches the exception it caught. Whether the health endpoint you expose shows that exception depends on your response writer; the tests do not check it.
