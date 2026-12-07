@@ -6,9 +6,19 @@ Quarantine is where a message goes when it cannot be processed and retrying will
 What is built is smaller than this page describes. Built: `QuarantineRejected` on a subscription, the `quarantine` table in the in-memory and PostgreSQL stores, and `QuarantineService` with `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync`. Replay runs the stored message through the consumer that rejected it, with the dedupe record kept. Not built: `MapQuarantineEndpoints`, `IQuarantineOperations`, the CLI, fingerprints and grouping, the `KeyParked` and `Replaying` states, rate-limited replay and the three `Sinew.Quarantine.*` policies. A built example with hand-written admin endpoints is in the [Aspire shop design](/guide/samples/aspire-shop-design#quarantine-and-replay).
 :::
 
+## What is built today: access
+
+`QuarantineService` is an operator API with no authorization. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` do not check who calls them, they see entries of every tenant, and the `actor` string you pass is recorded as given, not authenticated. Protect the endpoint or tool that calls the service, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does with an authorization policy of its own. If one service holds several tenants and each tenant has its own administrators, read the entry with `GetAsync`, compare its `Tenant`, and only then replay or discard.
+
+The rest of this page mixes built and planned behaviour. Sections that describe planned behaviour start with a "Not built" box. The `Sinew.Quarantine.*` policies named there are not defined by Sinew today. Plan on them only as a design.
+
 Use this page to set up quarantine operations for a service and to learn how replay behaves. Retry policies that decide *when* a message is quarantined are on the [error handling page](/guide/handlers/error-handling).
 
 ## Quick start
+
+::: warning Not built
+Everything in this quick start is a design target. `MapQuarantineEndpoints`, the `Sinew.Quarantine.*` policies and `dotnet sinew quarantine` do not exist yet. Today, call `QuarantineService` from your own endpoint or tool and protect it yourself.
+:::
 
 Quarantine is always on for durable routes. To operate it, expose the admin endpoints behind access policies and use the CLI.
 
@@ -74,6 +84,10 @@ The quarantine table lives in the consumer's own store, next to the inbox, so a 
 
 ## Browsing
 
+::: warning Not built
+`IQuarantineOperations` is not built. Use `QuarantineService.ListAsync` and `GetAsync`; they apply no access policy and no audit.
+:::
+
 From code, inject `IQuarantineOperations`. It applies the same access policies and audit as the endpoints.
 
 ```csharp
@@ -94,6 +108,10 @@ public sealed class QuarantineDashboard(IQuarantineOperations quarantine)
 
 ## Grouping by fingerprint
 
+::: warning Not built
+Fingerprints, grouping and the `quarantine` CLI commands are not built.
+:::
+
 A gateway outage can quarantine thousands of `AuthorizePayment` messages. You want one line, not thousands. The fingerprint is the exception type plus the top stack frame in your code, so all messages that failed the same way share one.
 
 ```bash
@@ -113,6 +131,8 @@ c9e2204a         2  IdConflict        payments.void-payment        —          
 ## Replay
 
 Replay runs a quarantined message through the **same consumer that failed**, inside the consuming service, with its original message ID. It does not republish to the broker, so other subscribers of the topic are not affected.
+
+The `Replaying` state, rate-limited replay and replay by fingerprint in the text below are not built; replay by entry through `QuarantineService.ReplayAsync` is.
 
 What replay does, in order:
 
@@ -152,6 +172,10 @@ Replays are long-running operations. Each returns an operation ID you can poll (
 
 **Replay order.** Within one selection, entries are replayed in original message-ID order (UUIDv7, so creation order). Keep this in mind when replaying several message types for the same order.
 
+### What replay guarantees
+
+Replay is effectively once for store effects inside the inbox window, and at least once outside it. A message that was quarantined after a failure has no inbox record, because the handler's transaction and the inbox record roll back together, so the first replay runs the handler. The inbox check matters in one case: the handler committed, the process died before the quarantine entry was resolved, and the entry is replayed again. Inside the retention window the inbox reports a duplicate and the handler does not run twice. After the window (at least one hour, set by the retention options) the handler can run again. A message with an expiry cannot be replayed once it has expired, because replay goes through the same `Expired` check.
+
 ## Discard
 
 Discard marks entries `Discarded`. It requires a reason and is always audited. The entry and its payload are kept until retention expires, so a discard can be reviewed later; it cannot be undone into a replay.
@@ -165,12 +189,20 @@ Use `Discard()` as an error action when you knowingly drop a message at runtime;
 
 ## Access control and audit
 
+::: warning Not built
+Nothing in this section is built. The three `Sinew.Quarantine.*` policies, `Sinew.Quarantine.ReadPayload`, `AsSystem(reason)`, the audit record and the conformance-kit authorization check are a design for a later release. See "What is built today: access" above for what the service does now.
+:::
+
 - **Three policies**, all required to be defined when the endpoints are mapped: `Sinew.Quarantine.Read`, `Sinew.Quarantine.Replay`, `Sinew.Quarantine.Discard`. Viewing decrypted payloads needs a fourth, `Sinew.Quarantine.ReadPayload`; without it, views show headers and a redacted payload.
 - **Scoped operators.** When tenancy is on, an operator's tenant claim limits what they can see and replay. A platform operator without a tenant claim must call through `AsSystem(reason)`, which is audited.
 - **Audit record** for every replay and discard: actor (user or workload), caller kind, selection, reason, count, outcome per entry, start and end time. Audit records are retained separately from quarantine entries and are not deleted by quarantine retention.
 - **Replay authorization** is part of the conformance kit: a replay request from a caller without the policy, or for another tenant, must be refused.
 
 ## Admin endpoints
+
+::: warning Not built
+`MapQuarantineEndpoints` and the routes below are not built. Write your own endpoints over `QuarantineService`.
+:::
 
 `app.MapQuarantineEndpoints(prefix)` maps these routes. They appear in the [manifest](/guide/security/manifest), so CI sees if a service exposes them.
 

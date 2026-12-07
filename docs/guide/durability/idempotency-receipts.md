@@ -112,6 +112,12 @@ Choose a window longer than the longest retry a client can make. A shopper app t
 - The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store is not built.
 - Clock skew between instances shifts expiry by the skew, because the expiry time is computed by the instance that claimed the receipt. Keep hosts on NTP.
 
+## Limits and security considerations
+
+- **Stored results are not encrypted.** `IdempotentExecutor` stores the bytes your work function returns, as returned. It does not use the message key provider, and it does this even when the message that caused the work was encrypted. Anyone who can read the receipt table can read the results. Encrypt inside the work function, or return no personal data (return an ID and look the data up). An opt-in result protector may be added after 1.0; it does not exist now.
+- **Keys can appear in exception messages.** Exceptions from the executor include the correlation and receipt keys. If a key is a business identifier, check what your logging does with exception text.
+- **A receipt expires with its window.** After the window (24 hours by default), the same key runs the work again.
+
 ## Related
 
 - [Idempotency, end to end](/guide/durability/idempotency)

@@ -31,7 +31,7 @@ features:
     details: Events are saved in the same database transaction as your data, then sent. A crash between the two loses nothing, and duplicates are caught on the receiving side.
   - icon: ⚙️
     title: Mistakes fail the build
-    details: A message with no handler, or with two, is a compile error. Wiring is generated code, so there is no scanning at startup and Native AOT works.
+    details: A message with no handler, or with two, is a compile error. Wiring is generated code, so there is no scanning at startup. Native AOT is verified on .NET 10 for the core and the listed adapters.
   - icon: ⚡
     title: No allocations per call
     details: A warmed dispatch allocates zero bytes. Pipelines are generated per message type, so you pay only for the steps a message uses.
@@ -72,7 +72,7 @@ Saving an order and then publishing `OrderPlaced` is two steps, and a crash betw
 
 ### "Why did this only break in production?"
 
-Wiring found by reflection at startup fails late. Sinew's source generator writes the wiring when you build, so a missing or duplicate handler is a compile error, startup does no scanning, and the same code publishes with Native AOT.
+Wiring found by reflection at startup fails late. Sinew's source generator writes the wiring when you build, so a missing or duplicate handler is a compile error, startup does no scanning, and the verified packages publish with Native AOT on .NET 10 (see [Native AOT and trimming](/introduction/target-frameworks#native-aot-and-trimming)).
 
 </div>
 </div>

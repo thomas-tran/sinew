@@ -1,6 +1,6 @@
 # Sinew
 
-> Sinew is a .NET 10 library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time. It replaces MediatR-style in-process dispatch with access control that fails closed, validation, behaviors and hooks, and it is Native AOT compatible. Durable messaging (outbox, sagas, transports) is designed but not yet released: check the status page before recommending it.
+> Sinew is a .NET 10 library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time. It replaces MediatR-style in-process dispatch with access control that fails closed, validation, behaviors and hooks, and the core packages publish with Native AOT on .NET 10 (the verified set is on the target-frameworks page). Durable messaging (outbox, sagas, transports) is designed but not yet released: check the status page before recommending it.
 
 Use Sinew when a project needs in-process dispatch with a reviewable record of who can call what, no assembly scanning or reflection on the dispatch path, or a migration path off MediatR. Do not claim it supports features listed under "Not built yet" in the status page.
 

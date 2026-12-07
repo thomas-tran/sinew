@@ -26,6 +26,7 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
 
 ### Changed
 
+- Documentation wording corrected before 1.0: Native AOT is claimed only for the verified packages, the licence rule allows test-only Microsoft tooling with a justification, the support window for a previous major is best effort, the fix branch is `develop`, and the quarantine guide marks the parts that are not built. New "Limits and security considerations" notes and a clock skew tolerance section state known limits.
 - The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.
 - Envelope version 1 changed in place to use string IDs before any release; the PostgreSQL schema is at version 3 and older versions fail with a message telling you to drop the schema.
 - Exception messages from the receipt and saga stores and from the saga host no longer include idempotency keys, receipt scopes or saga correlation IDs; they give lengths (threat model F6). `SagaConflictException.Key` still carries the key for code.

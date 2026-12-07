@@ -97,6 +97,8 @@ The entry adapter that receives the input sets the `CallerContext` before dispat
 
 Nested dispatch inherits the caller and the remaining deadline. A handler for `PlaceOrder` that sends `RecalculateCartTotals` does so as the same shopper.
 
+The HTTP mapping from a token to `User` or `Service` is a fixed rule with a known limit for tokens from non-Entra providers: see [Limits and security considerations](/guide/http#limits-and-security-considerations).
+
 A background job that dispatches without setting a caller is denied. Create one explicitly:
 
 ```csharp

@@ -156,7 +156,7 @@ On .NET 11 the codec also understands C# 15 union types and closed hierarchies n
 
 ## Native AOT and trimming
 
-Native AOT and trimming are verified on `net10.0` only: CI publishes the samples with Native AOT and runs them, with warnings as errors. There is no Native AOT or trimmed run on `net11.0` yet, so do not assume it. Which packages were checked, and on which paths, is in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening). In your service:
+Native AOT and trimming are verified on .NET 10 for these packages: Sinew, Sinew.Abstractions, Sinew.Messaging, Sinew.Transport.InMemory, Sinew.Store.PostgreSql, Sinew.Transport.AzureStorageQueues and Sinew.AspNetCore. Each was published with Native AOT and run by a sample in this repository (`samples/GettingStarted`, `samples/MessagingAot`, `samples/ShopApi`), with warnings as errors. Not verified: .NET 11, the Azure Service Bus transport, the Azure Functions adapter, the Key Vault provider, Sinew.Interop and Sinew.Validation. The EF Core store does not support Native AOT. Which paths were checked is in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening). In your service:
 
 ```xml
 <PropertyGroup>
