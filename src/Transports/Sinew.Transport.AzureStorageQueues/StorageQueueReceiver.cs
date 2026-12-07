@@ -305,11 +305,11 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
             await ApplyAsync(decision).ConfigureAwait(false);
         }
 
-        public ValueTask CompleteAsync(CancellationToken ct) => SettleByHostAsync(DeleteAsync);
+        public ValueTask CompleteAsync(CancellationToken ct) => SettleByHostAsync(DeleteAsync, SettlementKind.Complete);
 
-        public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleByHostAsync(() => ChangeVisibilityAsync(delay));
+        public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => SettleByHostAsync(() => ChangeVisibilityAsync(delay), SettlementKind.RetryLater);
 
-        public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleByHostAsync(() => RejectCoreAsync(reason));
+        public ValueTask RejectAsync(string reason, CancellationToken ct) => SettleByHostAsync(() => RejectCoreAsync(reason), SettlementKind.Reject);
 
         public async ValueTask RenewLeaseAsync(CancellationToken ct)
         {
@@ -333,7 +333,7 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
                 return;
             }
 
-            await SettleAsync(retry ? () => ChangeVisibilityAsync(null) : () => Task.CompletedTask, propagate: false).ConfigureAwait(false);
+            await SettleAsync(retry ? () => ChangeVisibilityAsync(null) : () => Task.CompletedTask, propagate: false, SettlementKind.RetryLater).ConfigureAwait(false);
         }
 
         private async Task HandlerFailedAsync(Exception ex)
@@ -347,7 +347,7 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
             if (TryWinSettlement())
             {
                 StorageQueuesLog.SinkFailed(_receiver._logger, ex, QueueName, MessageId);
-                await SettleAsync(() => Task.CompletedTask, propagate: false).ConfigureAwait(false);
+                await SettleAsync(() => Task.CompletedTask, propagate: false, SettlementKind.Complete).ConfigureAwait(false);
             }
         }
 
@@ -356,13 +356,13 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
             switch (decision.Kind)
             {
                 case SettlementKind.Complete:
-                    await SettleOnceAsync(DeleteAsync).ConfigureAwait(false);
+                    await SettleOnceAsync(DeleteAsync, SettlementKind.Complete).ConfigureAwait(false);
                     break;
                 case SettlementKind.RetryLater:
-                    await SettleOnceAsync(() => ChangeVisibilityAsync(decision.Delay)).ConfigureAwait(false);
+                    await SettleOnceAsync(() => ChangeVisibilityAsync(decision.Delay), SettlementKind.RetryLater).ConfigureAwait(false);
                     break;
                 case SettlementKind.Reject:
-                    await SettleOnceAsync(() => RejectCoreAsync(decision.Reason ?? "Rejected")).ConfigureAwait(false);
+                    await SettleOnceAsync(() => RejectCoreAsync(decision.Reason ?? "Rejected"), SettlementKind.Reject).ConfigureAwait(false);
                     break;
                 case SettlementKind.Deferred:
                     // The lease keeps being renewed until the host settles through the received handle.
@@ -372,27 +372,27 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
             }
         }
 
-        private async Task SettleOnceAsync(Func<Task> operation)
+        private async Task SettleOnceAsync(Func<Task> operation, SettlementKind kind)
         {
             if (TryWinSettlement())
             {
-                await SettleAsync(operation, propagate: false).ConfigureAwait(false);
+                await SettleAsync(operation, propagate: false, kind).ConfigureAwait(false);
             }
         }
 
-        private async ValueTask SettleByHostAsync(Func<Task> operation)
+        private async ValueTask SettleByHostAsync(Func<Task> operation, SettlementKind kind)
         {
             if (!TryWinSettlement())
             {
                 throw new InvalidOperationException("The message was already settled.");
             }
 
-            await SettleAsync(operation, propagate: true).ConfigureAwait(false);
+            await SettleAsync(operation, propagate: true, kind).ConfigureAwait(false);
         }
 
         private bool TryWinSettlement() => Interlocked.Exchange(ref _settled, 1) == 0;
 
-        private async Task SettleAsync(Func<Task> operation, bool propagate)
+        private async Task SettleAsync(Func<Task> operation, bool propagate, SettlementKind kind)
         {
             try
             {
@@ -406,7 +406,17 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
                         return;
                     }
 
-                    await operation().ConfigureAwait(false);
+                    // The consumer's span has ended by now; the settle span joins the message's trace through its propagated context.
+                    using var span = TransportActivities.StartSettle(QueueName, _envelope.Headers, kind);
+                    try
+                    {
+                        await operation().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.GetType().Name);
+                        throw;
+                    }
                 }
                 catch (RequestFailedException ex) when (IsLeaseLost(ex))
                 {

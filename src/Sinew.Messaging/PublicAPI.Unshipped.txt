@@ -1338,3 +1338,6 @@ Sinew.Messaging.IBacklogReportingReceiver
 Sinew.Messaging.IBacklogReportingReceiver.GetBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<long?>
 Sinew.Messaging.MessagingHostOptions.BacklogSampleInterval.get -> System.TimeSpan
 Sinew.Messaging.MessagingHostOptions.BacklogSampleInterval.set -> void
+
+Sinew.Messaging.TransportActivities
+static Sinew.Messaging.TransportActivities.StartSettle(string! destination, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, Sinew.Messaging.SettlementKind kind) -> System.Diagnostics.Activity?

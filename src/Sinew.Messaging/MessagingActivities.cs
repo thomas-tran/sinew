@@ -138,6 +138,29 @@ internal static class MessagingActivities
         return activity;
     }
 
+    /// <summary>
+    /// Starts the span of one saga step, a child of the process span of the message it handles. One span per attempt: a concurrency
+    /// conflict ends the span with outcome <c>conflict</c> and the retry starts another. <see langword="null"/> without a listener.
+    /// </summary>
+    public static Activity? StartSaga(string saga, string correlationId, bool isTimeout, int attempt)
+    {
+        if (!Source.HasListeners())
+        {
+            return null;
+        }
+
+        var activity = Source.StartActivity("saga " + saga, ActivityKind.Internal);
+        if (activity is not null)
+        {
+            activity.SetTag("sinew.saga", saga);
+            activity.SetTag("sinew.saga.correlation_id", correlationId);
+            activity.SetTag("sinew.saga.trigger", isTimeout ? "timeout" : "message");
+            activity.SetTag("sinew.attempt", attempt + 1);
+        }
+
+        return activity;
+    }
+
     /// <summary>The baggage of the current activity as a W3C <c>baggage</c> header value, or <see langword="null"/> when there is none.</summary>
     public static string? CurrentBaggage()
     {
@@ -222,5 +245,44 @@ internal static class MessagingActivities
 
         context = default;
         return false;
+    }
+}
+
+/// <summary>
+/// Lets a transport adapter put the broker call that settles a message into the message's trace. The consumer decides how to settle
+/// and returns; the adapter makes the call, after the consumer's span has ended, so the span is started here from the message's
+/// propagated trace context and shares its trace with the publish and process spans.
+/// </summary>
+public static class TransportActivities
+{
+    /// <summary>Starts the span of settling one message with the broker. <see langword="null"/> while no listener is attached.</summary>
+    /// <param name="destination">The queue or subscription name the message came from.</param>
+    /// <param name="headers">The headers of the delivered message, which carry the <c>traceparent</c>.</param>
+    /// <param name="kind">How the message is settled.</param>
+    /// <returns>The span, to dispose when the broker call returns, or <see langword="null"/>.</returns>
+    public static Activity? StartSettle(string destination, IReadOnlyDictionary<string, string> headers, SettlementKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(headers);
+        if (!SinewTelemetry.ActivitySource.HasListeners())
+        {
+            return null;
+        }
+
+        var parent = default(ActivityContext);
+        if (headers.TryGetValue(MessagingActivities.TraceParent, out var traceParent))
+        {
+            headers.TryGetValue(MessagingActivities.TraceState, out var traceState);
+            ActivityContext.TryParse(traceParent, traceState, isRemote: true, out parent);
+        }
+
+        var activity = SinewTelemetry.ActivitySource.StartActivity("settle " + destination, ActivityKind.Consumer, parent);
+        if (activity is not null)
+        {
+            activity.SetTag("messaging.operation.type", "settle");
+            activity.SetTag("messaging.destination.name", destination);
+            activity.SetTag("sinew.settlement", kind.ToString().ToLowerInvariant());
+        }
+
+        return activity;
     }
 }

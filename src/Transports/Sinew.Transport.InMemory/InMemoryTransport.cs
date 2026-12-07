@@ -587,6 +587,7 @@ public sealed class InMemoryTransport : ITransport
 
             private void Apply(SettlementDecision decision)
             {
+                using var span = TransportActivities.StartSettle(receiver._transport.Name, entry.Headers, decision.Kind);
                 receiver._transport.Record(entry, decision);
                 switch (decision.Kind)
                 {
