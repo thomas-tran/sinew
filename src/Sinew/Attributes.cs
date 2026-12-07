@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace Sinew;
 
@@ -39,6 +40,8 @@ public sealed class UseAttribute : Attribute
 }
 
 /// <summary>Marks an assembly as containing Sinew routes. Emitted by the source generator.</summary>
+/// <remarks>Public because generated code in the user's assembly applies it; hidden from IntelliSense because no one writes it by hand.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
 public sealed class SinewModuleAttribute : Attribute
 {

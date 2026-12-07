@@ -10,7 +10,8 @@ namespace Sinew.Messaging;
 /// use no reflection and are safe for trimming and Native AOT.
 /// </summary>
 /// <typeparam name="T">The message type.</typeparam>
-public sealed class JsonContractCodec<T> : IContractCodec<T>
+/// <remarks>Internal because the registry builder creates it; a custom codec implements <see cref="IContractCodec{T}"/> instead.</remarks>
+internal sealed class JsonContractCodec<T> : IContractCodec<T>
     where T : notnull
 {
     private readonly JsonTypeInfo<T> _typeInfo;

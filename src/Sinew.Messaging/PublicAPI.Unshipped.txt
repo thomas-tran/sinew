@@ -1,7 +1,4 @@
 #nullable enable
-Sinew.Messaging.BackoffPolicy
-Sinew.Messaging.BackoffPolicy.BackoffPolicy(System.TimeSpan initial, System.TimeSpan max, System.Func<double>? jitter = null) -> void
-Sinew.Messaging.BackoffPolicy.DelayAfter(int failures) -> System.TimeSpan
 Sinew.Messaging.ClaimedOutboxMessage
 Sinew.Messaging.ClaimedOutboxMessage.<Clone>$() -> Sinew.Messaging.ClaimedOutboxMessage!
 Sinew.Messaging.ClaimedOutboxMessage.Attempts.get -> int
@@ -259,11 +256,6 @@ Sinew.Messaging.IncomingEnvelope.Payload.get -> System.ReadOnlyMemory<byte>
 Sinew.Messaging.IncomingEnvelope.Payload.init -> void
 Sinew.Messaging.IncomingEnvelope.Received.get -> Sinew.Messaging.IReceivedMessage!
 Sinew.Messaging.IncomingEnvelope.Received.init -> void
-Sinew.Messaging.JsonContractCodec<T>
-Sinew.Messaging.JsonContractCodec<T>.ContentType.get -> string!
-Sinew.Messaging.JsonContractCodec<T>.Decode(System.Buffers.ReadOnlySequence<byte> payload) -> T
-Sinew.Messaging.JsonContractCodec<T>.Encode(T message, System.Buffers.IBufferWriter<byte>! output) -> void
-Sinew.Messaging.JsonContractCodec<T>.JsonContractCodec(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo) -> void
 Sinew.Messaging.Lease
 Sinew.Messaging.Lease.<Clone>$() -> Sinew.Messaging.Lease!
 Sinew.Messaging.Lease.Deconstruct(out string! Resource, out string! Owner, out long FencingToken, out System.DateTimeOffset ExpiresAt) -> void
@@ -575,24 +567,6 @@ Sinew.Messaging.SagaState.Version.get -> int
 Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Active = 0 -> Sinew.Messaging.SagaStatus
 Sinew.Messaging.SagaStatus.Completed = 1 -> Sinew.Messaging.SagaStatus
-Sinew.Messaging.SagaTimeout
-Sinew.Messaging.SagaTimeout.<Clone>$() -> Sinew.Messaging.SagaTimeout!
-Sinew.Messaging.SagaTimeout.CorrelationId.get -> string!
-Sinew.Messaging.SagaTimeout.CorrelationId.init -> void
-Sinew.Messaging.SagaTimeout.Deconstruct(out string! SagaType, out string! CorrelationId, out System.Guid SagaId, out int Generation) -> void
-Sinew.Messaging.SagaTimeout.Equals(Sinew.Messaging.SagaTimeout? other) -> bool
-override Sinew.Messaging.SagaTimeout.Equals(object? obj) -> bool
-Sinew.Messaging.SagaTimeout.Generation.get -> int
-Sinew.Messaging.SagaTimeout.Generation.init -> void
-override Sinew.Messaging.SagaTimeout.GetHashCode() -> int
-Sinew.Messaging.SagaTimeout.SagaId.get -> System.Guid
-Sinew.Messaging.SagaTimeout.SagaId.init -> void
-Sinew.Messaging.SagaTimeout.SagaTimeout(string! SagaType, string! CorrelationId, System.Guid SagaId, int Generation) -> void
-Sinew.Messaging.SagaTimeout.SagaType.get -> string!
-Sinew.Messaging.SagaTimeout.SagaType.init -> void
-override Sinew.Messaging.SagaTimeout.ToString() -> string!
-static Sinew.Messaging.SagaTimeout.operator !=(Sinew.Messaging.SagaTimeout? left, Sinew.Messaging.SagaTimeout? right) -> bool
-static Sinew.Messaging.SagaTimeout.operator ==(Sinew.Messaging.SagaTimeout? left, Sinew.Messaging.SagaTimeout? right) -> bool
 Sinew.Messaging.SendBatchException
 Sinew.Messaging.SendBatchException.FailedIndexes.get -> System.Collections.Generic.IReadOnlyList<int>!
 Sinew.Messaging.SendBatchException.SendBatchException(System.Collections.Generic.IReadOnlyList<int>! failedIndexes, System.Exception! inner) -> void

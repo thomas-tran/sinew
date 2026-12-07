@@ -3,7 +3,8 @@ using System;
 namespace Sinew.Messaging;
 
 /// <summary>Exponential backoff with equal jitter: the delay is spread evenly between half and all of the exponential value.</summary>
-public sealed class BackoffPolicy
+/// <remarks>Internal because only <see cref="OutboxRelay"/> uses it; the public knobs are the relay's backoff options.</remarks>
+internal sealed class BackoffPolicy
 {
     private readonly TimeSpan _initial;
     private readonly TimeSpan _max;
