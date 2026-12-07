@@ -4,6 +4,10 @@ Sinew runs in any .NET generic host. This page covers three hosting shapes that 
 
 ## Aspire
 
+::: warning Status
+`Sinew.Aspire` and `WithSinewTopology()` are a design and are not built. What exists is the [Aspire shop sample](/guide/samples/aspire-shop), which starts PostgreSQL and Azurite and three Sinew services from a plain AppHost, with no Sinew hosting package. `AddSinewInstrumentation()` below is also not built: the sample subscribes with `AddMeter("Sinew")` and `AddSource("Sinew")`.
+:::
+
 `Sinew.Aspire` is a hosting integration for the AppHost project. It wires the infrastructure your services need (PostgreSQL, Kafka, RabbitMQ, the Service Bus emulator) and provisions the broker topology from each service's manifest, so `dotnet run` on the AppHost gives you a working e-commerce system.
 
 ### Quick start

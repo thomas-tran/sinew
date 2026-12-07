@@ -17,7 +17,7 @@ app.MapHealthChecks("/health/live",  new() { Predicate = c => c.Tags.Contains("l
 app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
 ```
 
-`AddSinewInstrumentation()` subscribes to the `Sinew` `ActivitySource` and `Meter`. With Aspire's service defaults, telemetry goes to the Aspire dashboard with no extra code; see [hosting](/guide/hosting).
+`AddSinewInstrumentation()` subscribes to the `Sinew` `ActivitySource` and `Meter`. It is not built yet: today call `AddSource("Sinew")` on the tracer and `AddMeter("Sinew")` on the meter provider, as the [Aspire shop sample](/guide/samples/aspire-shop) does. `AddHealthChecks().AddSinew()` is not built either; the sample registers `OutboxRelayHealthCheck`, `MessageStoreHealthCheck` and `ReceiversHealthCheck` one by one. With Aspire's service defaults, telemetry goes to the Aspire dashboard with no extra code; see [hosting](/guide/hosting).
 
 ## How it works
 
