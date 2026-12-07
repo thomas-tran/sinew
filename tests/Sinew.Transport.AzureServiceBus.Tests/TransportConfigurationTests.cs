@@ -107,7 +107,7 @@ public sealed class TransportConfigurationTests
         await using var harness = Plain();
 
         var error = await Assert.ThrowsAsync<NotSupportedException>(async () => await harness.Transport.CreateSenderAsync(
-            new RouteDescriptor { Route = "orders", Destination = "orders", TopicTemplate = "orders.{region}" }, Ct));
+            new SenderDescriptor { Route = "orders", Destination = "orders", TopicTemplate = "orders.{region}" }, Ct));
 
         Assert.Contains("topic template", error.Message, StringComparison.OrdinalIgnoreCase);
     }

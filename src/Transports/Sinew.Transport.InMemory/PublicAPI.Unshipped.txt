@@ -2,7 +2,7 @@
 Sinew.Transport.InMemory.InMemoryTransport
 Sinew.Transport.InMemory.InMemoryTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
 Sinew.Transport.InMemory.InMemoryTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
-Sinew.Transport.InMemory.InMemoryTransport.CreateSenderAsync(Sinew.Messaging.RouteDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ISender!>
+Sinew.Transport.InMemory.InMemoryTransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
 Sinew.Transport.InMemory.InMemoryTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Sinew.Transport.InMemory.InMemoryTransport.InMemoryTransport(string! name, System.TimeProvider! time, Sinew.Transport.InMemory.InMemoryTransportOptions? options = null) -> void
 Sinew.Transport.InMemory.InMemoryTransport.Name.get -> string!

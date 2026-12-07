@@ -42,7 +42,7 @@ public sealed class ServiceBusEmulatorConformance(ServiceBusEmulatorFixture emul
 
         public TransportCapabilities Capabilities => inner.Capabilities;
 
-        public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct)
+        public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct)
         {
             _destinations.Add(route.Destination);
             return inner.CreateSenderAsync(route, ct);

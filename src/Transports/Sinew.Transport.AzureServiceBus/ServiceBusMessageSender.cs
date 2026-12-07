@@ -16,7 +16,7 @@ namespace Sinew.Transport.AzureServiceBus;
 /// may have been accepted in part or in whole when the error is a timeout, which the consumer's inbox and the entity's duplicate
 /// detection absorb.
 /// </summary>
-internal sealed class ServiceBusMessageSender(ServiceBusSender sender, ServiceBusDestination destination, TimeProvider time) : ISender
+internal sealed class ServiceBusMessageSender(ServiceBusSender sender, ServiceBusDestination destination, TimeProvider time) : ITransportSender
 {
     // The ordering key becomes the session ID, which the service limits to 128 characters.
     private const int MaxSessionIdLength = 128;

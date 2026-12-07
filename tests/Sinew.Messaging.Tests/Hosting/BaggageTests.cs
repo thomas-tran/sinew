@@ -17,7 +17,7 @@ public class BaggageTests
     {
         var rows = await ConsumerHostTests.ClaimAllAsync(shared.Store);
         var row = Assert.Single(rows);
-        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope, out var header, out _));
+        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope.Span, out var header, out _));
         return header.Headers;
     }
 

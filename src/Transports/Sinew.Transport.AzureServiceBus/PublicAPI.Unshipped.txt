@@ -32,7 +32,7 @@ Sinew.Transport.AzureServiceBus.AzureServiceBusRegistration
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
-Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.CreateSenderAsync(Sinew.Messaging.RouteDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ISender!>
+Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.Name.get -> string!
 Sinew.Transport.AzureServiceBus.AzureServiceBusTransport.PrepareTopologyAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask

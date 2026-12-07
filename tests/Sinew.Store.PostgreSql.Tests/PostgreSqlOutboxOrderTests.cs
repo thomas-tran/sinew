@@ -191,8 +191,8 @@ public sealed class PostgreSqlOutboxOrderTests(PostgresFixture postgres) : IAsyn
         Destination = "orders",
         OrderingKey = "order-1",
         Shard = shard,
-        Envelope = [123, 125],
-        Payload = [1, 2, 3],
+        Envelope = new byte[] { 123, 125 },
+        Payload = new byte[] { 1, 2, 3 },
         PayloadHash = PayloadHash.Compute([1, 2, 3]),
         DueAt = _time.GetUtcNow(),
     };

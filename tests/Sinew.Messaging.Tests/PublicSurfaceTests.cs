@@ -30,4 +30,43 @@ public class PublicSurfaceTests
     {
         Assert.Equal("sinew.saga-timeout", SagaContracts.TimeoutWireName);
     }
+
+    // Record equality on a byte[] compares references, and a store hands back arrays the caller can still change. A
+    // ReadOnlyMemory<byte> member keeps the transport side (OutgoingEnvelope.Payload) and the store side consistent.
+    [Theory]
+    [InlineData(typeof(OutboxMessage), nameof(OutboxMessage.Envelope))]
+    [InlineData(typeof(OutboxMessage), nameof(OutboxMessage.Payload))]
+    [InlineData(typeof(OutboxMessage), nameof(OutboxMessage.PayloadHash))]
+    [InlineData(typeof(InboxEntry), nameof(InboxEntry.PayloadHash))]
+    [InlineData(typeof(SagaRecord), nameof(SagaRecord.State))]
+    [InlineData(typeof(QuarantineEntry), nameof(QuarantineEntry.Envelope))]
+    [InlineData(typeof(QuarantineEntry), nameof(QuarantineEntry.Payload))]
+    [InlineData(typeof(SerializedMessage), nameof(SerializedMessage.Payload))]
+    [InlineData(typeof(SerializedMessage), nameof(SerializedMessage.PayloadHash))]
+    public void Record_byte_member_is_ReadOnlyMemory(Type record, string property)
+    {
+        Assert.Equal(typeof(ReadOnlyMemory<byte>), record.GetProperty(property)!.PropertyType);
+    }
+
+    // Absence is meaningful (no result yet, or the work declined), so these stay nullable.
+    [Theory]
+    [InlineData(typeof(ReceiptClaim))]
+    [InlineData(typeof(IdempotencyResult))]
+    public void Record_optional_result_is_nullable_ReadOnlyMemory(Type record)
+    {
+        Assert.Equal(typeof(ReadOnlyMemory<byte>?), record.GetProperty("Result")!.PropertyType);
+    }
+
+    // Sinew.Infrastructure.RouteDescriptor (the manifest, receive-side routes) and MediatR.ISender (Sinew.Compat.MediatR) keep
+    // their names. These are the messaging send side, named so one file can use the manifest API, messaging and a migrated
+    // MediatR handler without an ambiguous reference.
+    [Theory]
+    [InlineData("Sinew.Messaging.SenderDescriptor", true)]
+    [InlineData("Sinew.Messaging.ITransportSender", true)]
+    [InlineData("Sinew.Messaging.RouteDescriptor", false)]
+    [InlineData("Sinew.Messaging.ISender", false)]
+    public void Send_side_type_has_the_non_colliding_name(string fullName, bool exists)
+    {
+        Assert.Equal(exists, Messaging.GetType(fullName) is not null);
+    }
 }

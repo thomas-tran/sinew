@@ -30,7 +30,7 @@ internal sealed class FlakyTransport(ITransport inner) : ITransport
 
     public TransportCapabilities Capabilities => inner.Capabilities;
 
-    public async ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) =>
+    public async ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) =>
         new Sender(await inner.CreateSenderAsync(route, ct), this);
 
     public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
@@ -38,7 +38,7 @@ internal sealed class FlakyTransport(ITransport inner) : ITransport
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 
-    private sealed class Sender(ISender inner, FlakyTransport owner) : ISender
+    private sealed class Sender(ITransportSender inner, FlakyTransport owner) : ITransportSender
     {
         public async ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
         {

@@ -86,7 +86,7 @@ public sealed record StageOptions
 /// <param name="PayloadHash">The XxHash128 of <paramref name="Payload"/>.</param>
 /// <param name="Destination">The logical transport destination.</param>
 /// <param name="DueAt">When the relay may send it.</param>
-public sealed record SerializedMessage(EnvelopeHeader Header, byte[] Payload, byte[] PayloadHash, string Destination, DateTimeOffset DueAt);
+public sealed record SerializedMessage(EnvelopeHeader Header, ReadOnlyMemory<byte> Payload, ReadOnlyMemory<byte> PayloadHash, string Destination, DateTimeOffset DueAt);
 
 /// <summary>The outcome of <see cref="MessageSerializer.Deserialize"/>.</summary>
 public readonly record struct DeserializeResult

@@ -24,7 +24,7 @@ public class LifecycleHostTests
 
     private static async Task SendAsync(HostedApp app, SharedInfrastructure shared, params OutgoingEnvelope[] envelopes)
     {
-        var sender = await shared.Broker.CreateSenderAsync(new RouteDescriptor { Route = "shipping", Destination = "shipping" }, Ct);
+        var sender = await shared.Broker.CreateSenderAsync(new SenderDescriptor { Route = "shipping", Destination = "shipping" }, Ct);
         await sender.SendBatchAsync(envelopes, Ct);
     }
 
@@ -61,7 +61,7 @@ public class LifecycleHostTests
         Assert.Equal(2, shared.Probe.Completed.Count);
         Assert.Equal(0, shared.Measure.Sum("sinew.duplicates"));
         await using var probe = await shared.Store.BeginTransactionAsync(Ct);
-        var inbox = await probe.RecordInboxAsync(new InboxEntry(null, "shipping-consumer", envelope.MessageId, [1]), Ct);
+        var inbox = await probe.RecordInboxAsync(new InboxEntry(null, "shipping-consumer", envelope.MessageId, new byte[] { 1 }), Ct);
         Assert.Equal(InboxOutcome.Recorded, inbox);
     }
 

@@ -36,8 +36,8 @@ internal sealed class StorageQueueHarness : IAsyncDisposable
 
     public AzureStorageQueuesTransport Transport { get; }
 
-    public async Task<ISender> SenderAsync(string queue) =>
-        await Transport.CreateSenderAsync(new RouteDescriptor { Route = queue, Destination = queue }, CancellationToken.None);
+    public async Task<ITransportSender> SenderAsync(string queue) =>
+        await Transport.CreateSenderAsync(new SenderDescriptor { Route = queue, Destination = queue }, CancellationToken.None);
 
     public async Task SendAsync(string queue, params OutgoingEnvelope[] batch) =>
         await (await SenderAsync(queue)).SendBatchAsync(batch, CancellationToken.None);

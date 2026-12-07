@@ -12,7 +12,7 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// <c>i</c> leaves the earlier messages sent and is reported as <see cref="SendBatchException"/> with every index from <c>i</c>,
 /// which is the prefix rule the relay relies on. Sequential sends cost one round trip each; throughput is not measured.
 /// </summary>
-internal sealed class StorageQueueSender(QueueClient queue, TimeProvider time) : ISender
+internal sealed class StorageQueueSender(QueueClient queue, TimeProvider time) : ITransportSender
 {
     // The service drops a message after 7 days by default. Sinew's own expiry, in the envelope, is enforced by the consumer.
     private static readonly TimeSpan NeverExpires = TimeSpan.FromSeconds(-1);

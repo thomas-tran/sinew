@@ -80,11 +80,11 @@ public class EncryptedFlowTests
         await shop.StageAsync(Order(), new StageOptions { Tenant = "seller-42" });
 
         var row = await OnlyOutboxRowAsync(shop);
-        Assert.Equal(-1, row.Payload.AsSpan().IndexOf("SKU-SECRET-1"u8));
-        Assert.Equal(-1, row.Envelope.AsSpan().IndexOf("SKU-SECRET-1"u8));
-        Assert.Equal(-1, row.Payload.AsSpan().IndexOf("sku"u8));
-        Assert.Contains("\"sinewenckeyid\":\"k1\"", Encoding.UTF8.GetString(row.Envelope), StringComparison.Ordinal);
-        Assert.Equal(PayloadHash.Compute(row.Payload), row.PayloadHash);
+        Assert.Equal(-1, row.Payload.Span.IndexOf("SKU-SECRET-1"u8));
+        Assert.Equal(-1, row.Envelope.Span.IndexOf("SKU-SECRET-1"u8));
+        Assert.Equal(-1, row.Payload.Span.IndexOf("sku"u8));
+        Assert.Contains("\"sinewenckeyid\":\"k1\"", Encoding.UTF8.GetString(row.Envelope.ToArray()), StringComparison.Ordinal);
+        Assert.Equal(PayloadHash.Compute(row.Payload.Span), row.PayloadHash);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class EncryptedFlowTests
     {
         await using var shop = new ShopHarness(contracts: Registry(), keys: new StaticMessageKeyProvider(_k1));
         var message = await shop.Serializer.SerializeAsync(Order(), ct: Ct);
-        var altered = (byte[])message.Payload.Clone();
+        var altered = message.Payload.ToArray();
         altered[20] ^= 1;
         var handled = new List<OrderPlaced>();
 
@@ -134,7 +134,7 @@ public class EncryptedFlowTests
         var message = await sender.SerializeAsync(Order(), ct: Ct);
         var handled = new List<OrderPlaced>();
 
-        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(message.Header, message.Payload), Ct);
+        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(message.Header, message.Payload.ToArray()), Ct);
 
         Assert.Equal(RejectReason.UnknownKey, decision.Reason);
         Assert.Empty(handled);
@@ -148,7 +148,7 @@ public class EncryptedFlowTests
         var other = await shop.Serializer.SerializeAsync(Order(), ct: Ct);
         var handled = new List<OrderPlaced>();
 
-        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(other.Header, victim.Payload), Ct);
+        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(other.Header, victim.Payload.ToArray()), Ct);
 
         Assert.Equal(RejectReason.DecryptFailed, decision.Reason);
         Assert.Empty(handled);
@@ -164,7 +164,7 @@ public class EncryptedFlowTests
         var plain = new MessageSerializer(plainContracts, shop.Time, new MessageSerializerOptions { ServiceName = "orders" }).Serialize(Order());
         var handled = new List<OrderPlaced>();
 
-        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(plain.Header, plain.Payload), Ct);
+        var decision = await Consumer(shop, handled).OnMessageAsync(Envelope(plain.Header, plain.Payload.ToArray()), Ct);
 
         Assert.Equal(RejectReason.EncryptionRequired, decision.Reason);
         Assert.Empty(handled);
@@ -178,7 +178,7 @@ public class EncryptedFlowTests
             .SerializeAsync(Order(), ct: Ct);
 
         await Assert.ThrowsAsync<TimeoutException>(async () =>
-            await Consumer(shop, []).OnMessageAsync(Envelope(message.Header, message.Payload), Ct));
+            await Consumer(shop, []).OnMessageAsync(Envelope(message.Header, message.Payload.ToArray()), Ct));
     }
 
     [Fact]
@@ -189,8 +189,8 @@ public class EncryptedFlowTests
         var handled = new List<OrderPlaced>();
         var consumer = Consumer(shop, handled);
 
-        var first = await consumer.OnMessageAsync(Envelope(message.Header, message.Payload, 1), Ct);
-        var second = await consumer.OnMessageAsync(Envelope(message.Header, message.Payload, 2), Ct);
+        var first = await consumer.OnMessageAsync(Envelope(message.Header, message.Payload.ToArray(), 1), Ct);
+        var second = await consumer.OnMessageAsync(Envelope(message.Header, message.Payload.ToArray(), 2), Ct);
 
         Assert.Equal(SettlementKind.Complete, first.Kind);
         Assert.Equal(SettlementKind.Complete, second.Kind);
@@ -210,8 +210,8 @@ public class EncryptedFlowTests
         var handled = new List<OrderPlaced>();
         var consumer = Consumer(shop, handled);
 
-        await consumer.OnMessageAsync(Envelope(first.Header, first.Payload), Ct);
-        var decision = await consumer.OnMessageAsync(Envelope(second.Header, second.Payload), Ct);
+        await consumer.OnMessageAsync(Envelope(first.Header, first.Payload.ToArray()), Ct);
+        var decision = await consumer.OnMessageAsync(Envelope(second.Header, second.Payload.ToArray()), Ct);
 
         Assert.Equal(RejectReason.IdConflict, decision.Reason);
         Assert.Single(handled);
@@ -228,8 +228,8 @@ public class EncryptedFlowTests
         var handled = new List<OrderPlaced>();
         var consumer = Consumer(shop, handled);
 
-        await consumer.OnMessageAsync(Envelope(inFlight.Header, inFlight.Payload), Ct);
-        await consumer.OnMessageAsync(Envelope(fresh.Header, fresh.Payload), Ct);
+        await consumer.OnMessageAsync(Envelope(inFlight.Header, inFlight.Payload.ToArray()), Ct);
+        await consumer.OnMessageAsync(Envelope(fresh.Header, fresh.Payload.ToArray()), Ct);
 
         Assert.Equal(2, handled.Count);
         Assert.Equal("k1", inFlight.Header.Encryption!.KeyId);
@@ -244,17 +244,17 @@ public class EncryptedFlowTests
         var consumer = Consumer(shop, [], logger);
         var good = await shop.Serializer.SerializeAsync(Order(), ct: Ct);
         var tamperedMessage = await shop.Serializer.SerializeAsync(Order(), ct: Ct);
-        var tampered = (byte[])tamperedMessage.Payload.Clone();
+        var tampered = tamperedMessage.Payload.ToArray();
         tampered[^1] ^= 1;
         var unknown = await new MessageSerializer(Registry(), shop.Time, new MessageSerializerOptions { ServiceName = "orders", KeyProvider = new StaticMessageKeyProvider(_k2) })
             .SerializeAsync(Order(), ct: Ct);
         var wrongKey = await new MessageSerializer(Registry(), shop.Time, new MessageSerializerOptions { ServiceName = "orders", KeyProvider = new StaticMessageKeyProvider(MessageKey.Generate("k1")) })
             .SerializeAsync(Order(), ct: Ct);
 
-        await consumer.OnMessageAsync(Envelope(good.Header, good.Payload), Ct);
+        await consumer.OnMessageAsync(Envelope(good.Header, good.Payload.ToArray()), Ct);
         await consumer.OnMessageAsync(Envelope(tamperedMessage.Header, tampered), Ct);
-        await consumer.OnMessageAsync(Envelope(unknown.Header, unknown.Payload), Ct);
-        await consumer.OnMessageAsync(Envelope(wrongKey.Header, wrongKey.Payload), Ct);
+        await consumer.OnMessageAsync(Envelope(unknown.Header, unknown.Payload.ToArray()), Ct);
+        await consumer.OnMessageAsync(Envelope(wrongKey.Header, wrongKey.Payload.ToArray()), Ct);
 
         Assert.NotEmpty(logger.Lines);
         var everything = string.Join('\n', logger.Lines);

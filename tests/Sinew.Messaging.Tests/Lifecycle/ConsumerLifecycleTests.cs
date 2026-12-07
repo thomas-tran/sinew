@@ -109,7 +109,7 @@ public class ConsumerLifecycleTests
         var consumer = Consumer(shop, o => o.OnSucceeded = async (context, ct) =>
         {
             await using var tx = await shop.Store.BeginTransactionAsync(ct);
-            seen = await tx.RecordInboxAsync(new InboxEntry(context.Header.Tenant, "inventory", context.Header.Id, PayloadHash.Compute(message.Payload)), ct);
+            seen = await tx.RecordInboxAsync(new InboxEntry(context.Header.Tenant, "inventory", context.Header.Id, PayloadHash.Compute(message.Payload.Span)), ct);
         }).Handle<OrderPlaced>((_, _, _) => default);
 
         await consumer.OnMessageAsync(Envelope(message), Ct);

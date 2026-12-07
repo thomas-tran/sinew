@@ -172,7 +172,7 @@ public class RetentionTests
     public async Task The_loop_never_deletes_an_inbox_record_inside_the_window()
     {
         await using var shared = new SharedInfrastructure();
-        var entry = new InboxEntry(null, "inventory", "m-1", [1, 2, 3]);
+        var entry = new InboxEntry(null, "inventory", "m-1", new byte[] { 1, 2, 3 });
         Assert.Equal(InboxOutcome.Recorded, await RecordAsync(shared.Store, entry));
         var runner = Runner(shared.Store, new RetentionOptions { Inbox = TimeSpan.FromDays(7), ExpiredReceipts = false });
 
@@ -190,7 +190,7 @@ public class RetentionTests
     public async Task The_hosted_loop_runs_a_cycle_at_start_and_then_every_interval()
     {
         await using var shared = new SharedInfrastructure();
-        var entry = new InboxEntry(null, "inventory", "m-1", [1, 2, 3]);
+        var entry = new InboxEntry(null, "inventory", "m-1", new byte[] { 1, 2, 3 });
         await RecordAsync(shared.Store, entry);
         await using var app = HostedApp.Create(shared, messaging =>
         {
@@ -214,7 +214,7 @@ public class RetentionTests
     public async Task A_host_without_retention_deletes_nothing()
     {
         await using var shared = new SharedInfrastructure();
-        var entry = new InboxEntry(null, "inventory", "m-1", [1, 2, 3]);
+        var entry = new InboxEntry(null, "inventory", "m-1", new byte[] { 1, 2, 3 });
         await RecordAsync(shared.Store, entry);
         await using var app = HostedApp.Create(shared, messaging => messaging.UseHost());
         await app.StartAsync(Ct);
@@ -263,7 +263,7 @@ public class RetentionTests
     public async Task Retention_runs_only_where_maintenance_runs()
     {
         await using var shared = new SharedInfrastructure();
-        var entry = new InboxEntry(null, "inventory", "m-1", [1, 2, 3]);
+        var entry = new InboxEntry(null, "inventory", "m-1", new byte[] { 1, 2, 3 });
         await RecordAsync(shared.Store, entry);
         await using var app = HostedApp.Create(shared, messaging =>
         {

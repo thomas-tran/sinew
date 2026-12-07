@@ -21,7 +21,7 @@ public interface ITransport : IAsyncDisposable
     /// <param name="route">The route.</param>
     /// <param name="ct">Cancels the operation.</param>
     /// <returns>A sender.</returns>
-    ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct);
+    ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct);
 
     /// <summary>Creates a receiver that calls <paramref name="sink"/> for each delivered message. Nothing is delivered before <see cref="IReceiver.StartAsync"/>.</summary>
     /// <param name="subscription">The subscription.</param>
@@ -32,7 +32,7 @@ public interface ITransport : IAsyncDisposable
 }
 
 /// <summary>Sends envelopes to one route.</summary>
-public interface ISender
+public interface ITransportSender
 {
     /// <summary>
     /// Sends a batch. Returns when every envelope is accepted by the broker. Throws <see cref="SendBatchException"/> when
@@ -225,7 +225,7 @@ public enum ConsumerMode
 }
 
 /// <summary>A logical route to a physical destination.</summary>
-public sealed record RouteDescriptor
+public sealed record SenderDescriptor
 {
     /// <summary>The logical route name.</summary>
     public required string Route { get; init; }

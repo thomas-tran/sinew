@@ -71,9 +71,9 @@ internal sealed class OutboxRow
         Topic = message.Topic,
         OrderingKey = message.OrderingKey,
         Shard = message.Shard,
-        Envelope = message.Envelope,
-        Payload = message.Payload,
-        PayloadHash = message.PayloadHash,
+        Envelope = Db.AsArray(message.Envelope),
+        Payload = Db.AsArray(message.Payload),
+        PayloadHash = Db.AsArray(message.PayloadHash),
         DueAt = message.DueAt.ToUniversalTime(),
         StageOrdinal = NextOrdinal(),
     };

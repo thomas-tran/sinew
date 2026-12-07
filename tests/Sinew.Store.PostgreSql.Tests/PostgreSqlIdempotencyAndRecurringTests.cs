@@ -104,7 +104,7 @@ public sealed class PostgreSqlIdempotencyAndRecurringTests(PostgresFixture postg
         var mismatch = await RunAsync(restarted, "k", HashB, _ => Result("x"));
 
         Assert.Equal(IdempotencyStatus.Replayed, repeat.Status);
-        Assert.Equal("order-1", Encoding.UTF8.GetString(repeat.Result!));
+        Assert.Equal("order-1", Encoding.UTF8.GetString(repeat.Result!.Value.Span));
         Assert.Equal(IdempotencyStatus.RequestMismatch, mismatch.Status);
         Assert.False(ran);
     }

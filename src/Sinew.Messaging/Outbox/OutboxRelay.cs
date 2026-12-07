@@ -86,7 +86,7 @@ public sealed class OutboxRelay : IDisposable
     private readonly Lease?[] _leases;
     private readonly int[] _failures;
     private readonly long[] _notBeforeTicks;
-    private readonly Dictionary<string, ISender> _senders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     // The run loop writes these and a health check reads them from another thread, so every access is atomic.
@@ -459,7 +459,7 @@ public sealed class OutboxRelay : IDisposable
     private static Prepared ToPrepared(ClaimedOutboxMessage row, WireProfiles profiles)
     {
         var message = row.Message;
-        if (!EnvelopeFormat.TryRead(message.Envelope, out var header, out var error))
+        if (!EnvelopeFormat.TryRead(message.Envelope.Span, out var header, out var error))
         {
             throw new InvalidOperationException($"Outbox row {message.MessageId} has an unreadable envelope: {error}");
         }
@@ -468,11 +468,11 @@ public sealed class OutboxRelay : IDisposable
         return new Prepared(row, envelope, header.Time, header.Headers);
     }
 
-    private async ValueTask<ISender> GetSenderAsync(string destination, CancellationToken ct)
+    private async ValueTask<ITransportSender> GetSenderAsync(string destination, CancellationToken ct)
     {
         if (!_senders.TryGetValue(destination, out var sender))
         {
-            sender = await _transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Shards = _options.Shards }, ct).ConfigureAwait(false);
+            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards }, ct).ConfigureAwait(false);
             _senders[destination] = sender;
         }
 

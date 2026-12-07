@@ -458,7 +458,7 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
     {
         await using var tx = await Store.BeginTransactionAsync(ct);
         await Quarantine(tx).AddQuarantineAsync(
-            new QuarantineEntry { QuarantineId = id, Consumer = "inventory", MessageId = messageId, Reason = "NoHandler", Envelope = [1], Payload = [2] }, ct);
+            new QuarantineEntry { QuarantineId = id, Consumer = "inventory", MessageId = messageId, Reason = "NoHandler", Envelope = new byte[] { 1 }, Payload = new byte[] { 2 } }, ct);
         await tx.CommitAsync(ct);
     }
 
@@ -511,7 +511,7 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
         return receipts;
     }
 
-    private static InboxEntry Inbox(string messageId) => new(null, "inventory", messageId, [1, 2, 3]);
+    private static InboxEntry Inbox(string messageId) => new(null, "inventory", messageId, new byte[] { 1, 2, 3 });
 
     private static OutboxMessage Message(int shard = 0, DateTimeOffset? dueAt = null) => new()
     {
@@ -520,9 +520,9 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
         ContractVersion = 1,
         Destination = "orders",
         Shard = shard,
-        Envelope = [1, 2, 3],
-        Payload = [4, 5, 6],
-        PayloadHash = [7, 8, 9],
+        Envelope = new byte[] { 1, 2, 3 },
+        Payload = new byte[] { 4, 5, 6 },
+        PayloadHash = new byte[] { 7, 8, 9 },
         DueAt = dueAt ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
     };
 }

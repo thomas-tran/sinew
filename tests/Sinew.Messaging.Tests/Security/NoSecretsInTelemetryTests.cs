@@ -111,7 +111,7 @@ public class NoSecretsInTelemetryTests
         await consumer.OnMessageAsync(Envelope(failing, deliveryCount: 2), Ct);
 
         var tampered = await shop.Serializer.SerializeAsync(new OrderPlaced(Guid.NewGuid(), Secret, 1), ct: Ct);
-        var tamperedPayload = (byte[])tampered.Payload.Clone();
+        var tamperedPayload = tampered.Payload.ToArray();
         tamperedPayload[^1] ^= 1;
         await consumer.OnMessageAsync(Envelope(tampered, tamperedPayload), Ct);
 
@@ -133,7 +133,7 @@ public class NoSecretsInTelemetryTests
         await consumer.OnMessageAsync(Envelope(plaintext), Ct);
 
         var quarantine = new QuarantineService(shop.Store, name => name == "inventory" ? consumer : null, new MessagingTelemetry(shop.Meters));
-        return new Run(shop, logs, spans, consumer, quarantine, failing.Payload);
+        return new Run(shop, logs, spans, consumer, quarantine, failing.Payload.ToArray());
     }
 
     [Fact]
@@ -213,10 +213,10 @@ public class NoSecretsInTelemetryTests
             var secret = Encoding.UTF8.GetBytes(Secret);
             if (!plaintextOnTheWire.Contains(entry.Reason))
             {
-                Assert.Equal(-1, entry.Payload.AsSpan().IndexOf(secret));
+                Assert.Equal(-1, entry.Payload.Span.IndexOf(secret));
             }
 
-            Assert.Equal(-1, entry.Envelope.AsSpan().IndexOf(secret));
+            Assert.Equal(-1, entry.Envelope.Span.IndexOf(secret));
             Assert.DoesNotContain(Secret, entry.Reason + " " + entry.Description + " " + record.ResolutionNote, StringComparison.Ordinal);
         }
 

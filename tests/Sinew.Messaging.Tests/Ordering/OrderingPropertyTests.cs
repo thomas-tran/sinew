@@ -121,7 +121,7 @@ public class OrderingPropertyTests
                 var receiver = await shop.Broker.CreateReceiverAsync(
                     new SubscriptionDescriptor { Subscription = "p", Source = "q", Ordered = true, MaxInFlight = scenario.MaxInFlight }, sink, TestContext.Current.CancellationToken);
                 await receiver.StartAsync(TestContext.Current.CancellationToken);
-                var sender = await shop.Broker.CreateSenderAsync(new RouteDescriptor { Route = "q", Destination = "q", Ordered = true }, TestContext.Current.CancellationToken);
+                var sender = await shop.Broker.CreateSenderAsync(new SenderDescriptor { Route = "q", Destination = "q", Ordered = true }, TestContext.Current.CancellationToken);
 
                 await sender.SendBatchAsync(envelopes.ToArray(), TestContext.Current.CancellationToken);
 

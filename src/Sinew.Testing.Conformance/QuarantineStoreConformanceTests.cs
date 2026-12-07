@@ -54,7 +54,7 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         Reason = reason,
         Description = "No handler for OrderPlaced.",
         DeliveryCount = 3,
-        Envelope = [9, 8, 7, 0, 255],
+        Envelope = new byte[] { 9, 8, 7, 0, 255 },
         Payload = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray(),
     };
 

@@ -198,8 +198,8 @@ Sinew.Messaging.IReceivedMessage.RetryLaterAsync(System.TimeSpan? delay, System.
 Sinew.Messaging.IReceiver
 Sinew.Messaging.IReceiver.StartAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Messaging.IReceiver.StopAsync(Sinew.Messaging.DrainOptions! drain, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
-Sinew.Messaging.ISender
-Sinew.Messaging.ISender.SendBatchAsync(System.ReadOnlyMemory<Sinew.Messaging.OutgoingEnvelope> batch, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Messaging.ITransportSender
+Sinew.Messaging.ITransportSender.SendBatchAsync(System.ReadOnlyMemory<Sinew.Messaging.OutgoingEnvelope> batch, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Messaging.IStoreTransaction
 Sinew.Messaging.IStoreTransaction.CommitAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Sinew.Messaging.IStoreTransaction.InsertSagaAsync(Sinew.Messaging.SagaRecord! record, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
@@ -210,7 +210,7 @@ Sinew.Messaging.IStoreTransaction.UpdateSagaAsync(Sinew.Messaging.SagaRecord! re
 Sinew.Messaging.ITransport
 Sinew.Messaging.ITransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
 Sinew.Messaging.ITransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
-Sinew.Messaging.ITransport.CreateSenderAsync(Sinew.Messaging.RouteDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ISender!>
+Sinew.Messaging.ITransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
 Sinew.Messaging.ITransport.Name.get -> string!
 Sinew.Messaging.InMemoryMessageStore
 Sinew.Messaging.InMemoryMessageStore.BeginTransactionAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IStoreTransaction!>
@@ -229,7 +229,6 @@ Sinew.Messaging.InboxEntry.Equals(Sinew.Messaging.InboxEntry? other) -> bool
 override Sinew.Messaging.InboxEntry.Equals(object? obj) -> bool
 override Sinew.Messaging.InboxEntry.GetHashCode() -> int
 Sinew.Messaging.InboxEntry.MessageId.init -> void
-Sinew.Messaging.InboxEntry.PayloadHash.get -> byte[]!
 Sinew.Messaging.InboxEntry.PayloadHash.init -> void
 Sinew.Messaging.InboxEntry.Tenant.get -> string?
 Sinew.Messaging.InboxEntry.Tenant.init -> void
@@ -340,7 +339,6 @@ Sinew.Messaging.OutboxMessage.Destination.get -> string!
 Sinew.Messaging.OutboxMessage.Destination.init -> void
 Sinew.Messaging.OutboxMessage.DueAt.get -> System.DateTimeOffset
 Sinew.Messaging.OutboxMessage.DueAt.init -> void
-Sinew.Messaging.OutboxMessage.Envelope.get -> byte[]!
 Sinew.Messaging.OutboxMessage.Envelope.init -> void
 Sinew.Messaging.OutboxMessage.Equals(Sinew.Messaging.OutboxMessage? other) -> bool
 override Sinew.Messaging.OutboxMessage.Equals(object? obj) -> bool
@@ -351,9 +349,7 @@ Sinew.Messaging.OutboxMessage.MessageType.init -> void
 Sinew.Messaging.OutboxMessage.OrderingKey.get -> string?
 Sinew.Messaging.OutboxMessage.OrderingKey.init -> void
 Sinew.Messaging.OutboxMessage.OutboxMessage() -> void
-Sinew.Messaging.OutboxMessage.Payload.get -> byte[]!
 Sinew.Messaging.OutboxMessage.Payload.init -> void
-Sinew.Messaging.OutboxMessage.PayloadHash.get -> byte[]!
 Sinew.Messaging.OutboxMessage.PayloadHash.init -> void
 Sinew.Messaging.OutboxMessage.Shard.get -> int
 Sinew.Messaging.OutboxMessage.Shard.init -> void
@@ -450,27 +446,27 @@ Sinew.Messaging.RelayOptions.LeaseTtl.set -> void
 Sinew.Messaging.RelayOptions.RelayOptions() -> void
 Sinew.Messaging.RelayOptions.Shards.get -> int
 Sinew.Messaging.RelayOptions.Shards.set -> void
-Sinew.Messaging.RouteDescriptor
-Sinew.Messaging.RouteDescriptor.<Clone>$() -> Sinew.Messaging.RouteDescriptor!
-Sinew.Messaging.RouteDescriptor.Destination.get -> string!
-Sinew.Messaging.RouteDescriptor.Destination.init -> void
-Sinew.Messaging.RouteDescriptor.Equals(Sinew.Messaging.RouteDescriptor? other) -> bool
-override Sinew.Messaging.RouteDescriptor.Equals(object? obj) -> bool
-override Sinew.Messaging.RouteDescriptor.GetHashCode() -> int
-Sinew.Messaging.RouteDescriptor.Ordered.get -> bool
-Sinew.Messaging.RouteDescriptor.Ordered.init -> void
-Sinew.Messaging.RouteDescriptor.Route.get -> string!
-Sinew.Messaging.RouteDescriptor.Route.init -> void
-Sinew.Messaging.RouteDescriptor.RouteDescriptor() -> void
-Sinew.Messaging.RouteDescriptor.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
-Sinew.Messaging.RouteDescriptor.Settings.init -> void
-Sinew.Messaging.RouteDescriptor.Shards.get -> int
-Sinew.Messaging.RouteDescriptor.Shards.init -> void
-override Sinew.Messaging.RouteDescriptor.ToString() -> string!
-Sinew.Messaging.RouteDescriptor.TopicTemplate.get -> string?
-Sinew.Messaging.RouteDescriptor.TopicTemplate.init -> void
-static Sinew.Messaging.RouteDescriptor.operator !=(Sinew.Messaging.RouteDescriptor? left, Sinew.Messaging.RouteDescriptor? right) -> bool
-static Sinew.Messaging.RouteDescriptor.operator ==(Sinew.Messaging.RouteDescriptor? left, Sinew.Messaging.RouteDescriptor? right) -> bool
+Sinew.Messaging.SenderDescriptor
+Sinew.Messaging.SenderDescriptor.<Clone>$() -> Sinew.Messaging.SenderDescriptor!
+Sinew.Messaging.SenderDescriptor.Destination.get -> string!
+Sinew.Messaging.SenderDescriptor.Destination.init -> void
+Sinew.Messaging.SenderDescriptor.Equals(Sinew.Messaging.SenderDescriptor? other) -> bool
+override Sinew.Messaging.SenderDescriptor.Equals(object? obj) -> bool
+override Sinew.Messaging.SenderDescriptor.GetHashCode() -> int
+Sinew.Messaging.SenderDescriptor.Ordered.get -> bool
+Sinew.Messaging.SenderDescriptor.Ordered.init -> void
+Sinew.Messaging.SenderDescriptor.Route.get -> string!
+Sinew.Messaging.SenderDescriptor.Route.init -> void
+Sinew.Messaging.SenderDescriptor.SenderDescriptor() -> void
+Sinew.Messaging.SenderDescriptor.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Sinew.Messaging.SenderDescriptor.Settings.init -> void
+Sinew.Messaging.SenderDescriptor.Shards.get -> int
+Sinew.Messaging.SenderDescriptor.Shards.init -> void
+override Sinew.Messaging.SenderDescriptor.ToString() -> string!
+Sinew.Messaging.SenderDescriptor.TopicTemplate.get -> string?
+Sinew.Messaging.SenderDescriptor.TopicTemplate.init -> void
+static Sinew.Messaging.SenderDescriptor.operator !=(Sinew.Messaging.SenderDescriptor? left, Sinew.Messaging.SenderDescriptor? right) -> bool
+static Sinew.Messaging.SenderDescriptor.operator ==(Sinew.Messaging.SenderDescriptor? left, Sinew.Messaging.SenderDescriptor? right) -> bool
 Sinew.Messaging.Saga<TState>
 Sinew.Messaging.Saga<TState>.Complete() -> void
 Sinew.Messaging.Saga<TState>.Complete<T>(T finalEvent) -> void
@@ -546,7 +542,6 @@ Sinew.Messaging.SagaRecord.PurgeAfter.get -> System.DateTimeOffset?
 Sinew.Messaging.SagaRecord.PurgeAfter.init -> void
 Sinew.Messaging.SagaRecord.RecentMessageIds.init -> void
 Sinew.Messaging.SagaRecord.SagaRecord() -> void
-Sinew.Messaging.SagaRecord.State.get -> byte[]!
 Sinew.Messaging.SagaRecord.State.init -> void
 Sinew.Messaging.SagaRecord.StateSchemaVersion.get -> int
 Sinew.Messaging.SagaRecord.StateSchemaVersion.init -> void
@@ -572,7 +567,6 @@ Sinew.Messaging.SendBatchException.FailedIndexes.get -> System.Collections.Gener
 Sinew.Messaging.SendBatchException.SendBatchException(System.Collections.Generic.IReadOnlyList<int>! failedIndexes, System.Exception! inner) -> void
 Sinew.Messaging.SerializedMessage
 Sinew.Messaging.SerializedMessage.<Clone>$() -> Sinew.Messaging.SerializedMessage!
-Sinew.Messaging.SerializedMessage.Deconstruct(out Sinew.Messaging.EnvelopeHeader! Header, out byte[]! Payload, out byte[]! PayloadHash, out string! Destination, out System.DateTimeOffset DueAt) -> void
 Sinew.Messaging.SerializedMessage.Destination.get -> string!
 Sinew.Messaging.SerializedMessage.Destination.init -> void
 Sinew.Messaging.SerializedMessage.DueAt.get -> System.DateTimeOffset
@@ -582,11 +576,8 @@ override Sinew.Messaging.SerializedMessage.Equals(object? obj) -> bool
 override Sinew.Messaging.SerializedMessage.GetHashCode() -> int
 Sinew.Messaging.SerializedMessage.Header.get -> Sinew.Messaging.EnvelopeHeader!
 Sinew.Messaging.SerializedMessage.Header.init -> void
-Sinew.Messaging.SerializedMessage.Payload.get -> byte[]!
 Sinew.Messaging.SerializedMessage.Payload.init -> void
-Sinew.Messaging.SerializedMessage.PayloadHash.get -> byte[]!
 Sinew.Messaging.SerializedMessage.PayloadHash.init -> void
-Sinew.Messaging.SerializedMessage.SerializedMessage(Sinew.Messaging.EnvelopeHeader! Header, byte[]! Payload, byte[]! PayloadHash, string! Destination, System.DateTimeOffset DueAt) -> void
 override Sinew.Messaging.SerializedMessage.ToString() -> string!
 static Sinew.Messaging.SerializedMessage.operator !=(Sinew.Messaging.SerializedMessage? left, Sinew.Messaging.SerializedMessage? right) -> bool
 static Sinew.Messaging.SerializedMessage.operator ==(Sinew.Messaging.SerializedMessage? left, Sinew.Messaging.SerializedMessage? right) -> bool
@@ -778,13 +769,10 @@ Sinew.Messaging.IRecurringTransaction.AdvanceRecurringAsync(string! name, int ex
 Sinew.Messaging.IRecurringTransaction.ListDueRecurringAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
 Sinew.Messaging.IRecurringTransaction.SyncRecurringAsync(string! name, string! schedule, System.DateTimeOffset firstDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.RecurringRecord!>
 Sinew.Messaging.ReceiptClaim
-Sinew.Messaging.ReceiptClaim.Deconstruct(out Sinew.Messaging.ReceiptOutcome Outcome, out byte[]? Result) -> void
 Sinew.Messaging.ReceiptClaim.Equals(Sinew.Messaging.ReceiptClaim other) -> bool
 Sinew.Messaging.ReceiptClaim.Outcome.get -> Sinew.Messaging.ReceiptOutcome
 Sinew.Messaging.ReceiptClaim.Outcome.init -> void
 Sinew.Messaging.ReceiptClaim.ReceiptClaim() -> void
-Sinew.Messaging.ReceiptClaim.ReceiptClaim(Sinew.Messaging.ReceiptOutcome Outcome, byte[]? Result) -> void
-Sinew.Messaging.ReceiptClaim.Result.get -> byte[]?
 Sinew.Messaging.ReceiptClaim.Result.init -> void
 Sinew.Messaging.ReceiptKey
 Sinew.Messaging.ReceiptKey.Deconstruct(out string? Tenant, out string! Scope, out string! Key) -> void
@@ -855,11 +843,8 @@ Sinew.Messaging.IdempotencyOptions.DefaultWindow.get -> System.TimeSpan
 Sinew.Messaging.IdempotencyOptions.DefaultWindow.set -> void
 Sinew.Messaging.IdempotencyOptions.IdempotencyOptions() -> void
 Sinew.Messaging.IdempotencyResult
-Sinew.Messaging.IdempotencyResult.Deconstruct(out Sinew.Messaging.IdempotencyStatus Status, out byte[]? Result) -> void
 Sinew.Messaging.IdempotencyResult.Equals(Sinew.Messaging.IdempotencyResult other) -> bool
 Sinew.Messaging.IdempotencyResult.IdempotencyResult() -> void
-Sinew.Messaging.IdempotencyResult.IdempotencyResult(Sinew.Messaging.IdempotencyStatus Status, byte[]? Result) -> void
-Sinew.Messaging.IdempotencyResult.Result.get -> byte[]?
 Sinew.Messaging.IdempotencyResult.Result.init -> void
 Sinew.Messaging.IdempotencyResult.Status.get -> Sinew.Messaging.IdempotencyStatus
 Sinew.Messaging.IdempotencyResult.Status.init -> void
@@ -1011,8 +996,6 @@ static Sinew.Messaging.ReceivedWire.operator ==(Sinew.Messaging.ReceivedWire? le
 static Sinew.Messaging.WireOutput.operator !=(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
 static Sinew.Messaging.WireOutput.operator ==(Sinew.Messaging.WireOutput? left, Sinew.Messaging.WireOutput? right) -> bool
 static Sinew.Messaging.EnvelopeFormat.TryCheckId(string! subject, string! value, out string? problem) -> bool
-Sinew.Messaging.InboxEntry.Deconstruct(out string? Tenant, out string! Consumer, out string! MessageId, out byte[]! PayloadHash, out bool ReplaceOnConflict) -> void
-Sinew.Messaging.InboxEntry.InboxEntry(string? Tenant, string! Consumer, string! MessageId, byte[]! PayloadHash, bool ReplaceOnConflict = false) -> void
 Sinew.Messaging.InboxEntry.ReplaceOnConflict.get -> bool
 Sinew.Messaging.InboxEntry.ReplaceOnConflict.init -> void
 Sinew.Messaging.InboxOutcome.Replaced = 3 -> Sinew.Messaging.InboxOutcome
@@ -1190,9 +1173,7 @@ Sinew.Messaging.QuarantineEntry.Reason.init -> void
 Sinew.Messaging.QuarantineEntry.Description.init -> void
 Sinew.Messaging.QuarantineEntry.DeliveryCount.get -> int
 Sinew.Messaging.QuarantineEntry.DeliveryCount.init -> void
-Sinew.Messaging.QuarantineEntry.Envelope.get -> byte[]!
 Sinew.Messaging.QuarantineEntry.Envelope.init -> void
-Sinew.Messaging.QuarantineEntry.Payload.get -> byte[]!
 Sinew.Messaging.QuarantineEntry.Payload.init -> void
 Sinew.Messaging.QuarantineEntry.Description.get -> string?
 Sinew.Messaging.ReplayOutcome.UnknownConsumer = 4 -> Sinew.Messaging.ReplayOutcome
@@ -1360,3 +1341,22 @@ Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.get -> int
 Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.init -> void
 static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, Sinew.Messaging.EnvelopeLimits! limits, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
 static Sinew.Messaging.CloudEventsWireProfile.Create(Sinew.Messaging.EnvelopeLimits! limits) -> Sinew.Messaging.CloudEventsWireProfile!
+Sinew.Messaging.IdempotencyResult.Deconstruct(out Sinew.Messaging.IdempotencyStatus Status, out System.ReadOnlyMemory<byte>? Result) -> void
+Sinew.Messaging.IdempotencyResult.IdempotencyResult(Sinew.Messaging.IdempotencyStatus Status, System.ReadOnlyMemory<byte>? Result) -> void
+Sinew.Messaging.IdempotencyResult.Result.get -> System.ReadOnlyMemory<byte>?
+Sinew.Messaging.InboxEntry.Deconstruct(out string? Tenant, out string! Consumer, out string! MessageId, out System.ReadOnlyMemory<byte> PayloadHash, out bool ReplaceOnConflict) -> void
+Sinew.Messaging.InboxEntry.InboxEntry(string? Tenant, string! Consumer, string! MessageId, System.ReadOnlyMemory<byte> PayloadHash, bool ReplaceOnConflict = false) -> void
+Sinew.Messaging.InboxEntry.PayloadHash.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.OutboxMessage.Envelope.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.OutboxMessage.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.OutboxMessage.PayloadHash.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.QuarantineEntry.Envelope.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.QuarantineEntry.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.ReceiptClaim.Deconstruct(out Sinew.Messaging.ReceiptOutcome Outcome, out System.ReadOnlyMemory<byte>? Result) -> void
+Sinew.Messaging.ReceiptClaim.ReceiptClaim(Sinew.Messaging.ReceiptOutcome Outcome, System.ReadOnlyMemory<byte>? Result) -> void
+Sinew.Messaging.ReceiptClaim.Result.get -> System.ReadOnlyMemory<byte>?
+Sinew.Messaging.SagaRecord.State.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.SerializedMessage.Deconstruct(out Sinew.Messaging.EnvelopeHeader! Header, out System.ReadOnlyMemory<byte> Payload, out System.ReadOnlyMemory<byte> PayloadHash, out string! Destination, out System.DateTimeOffset DueAt) -> void
+Sinew.Messaging.SerializedMessage.Payload.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.SerializedMessage.PayloadHash.get -> System.ReadOnlyMemory<byte>
+Sinew.Messaging.SerializedMessage.SerializedMessage(Sinew.Messaging.EnvelopeHeader! Header, System.ReadOnlyMemory<byte> Payload, System.ReadOnlyMemory<byte> PayloadHash, string! Destination, System.DateTimeOffset DueAt) -> void

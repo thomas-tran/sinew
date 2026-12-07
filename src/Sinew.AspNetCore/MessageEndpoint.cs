@@ -126,11 +126,11 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
         switch (outcome.Status)
         {
             case IdempotencyStatus.Executed:
-                await StoredResponse.WriteAsync(context.Response, outcome.Result!, ct).ConfigureAwait(false);
+                await StoredResponse.WriteAsync(context.Response, outcome.Result!.Value, ct).ConfigureAwait(false);
                 break;
             case IdempotencyStatus.Replayed:
                 context.Response.Headers[ReplayedHeader] = "true";
-                await StoredResponse.WriteAsync(context.Response, outcome.Result!, ct).ConfigureAwait(false);
+                await StoredResponse.WriteAsync(context.Response, outcome.Result!.Value, ct).ConfigureAwait(false);
                 break;
             case IdempotencyStatus.RequestMismatch:
                 await ProblemWriter.WriteAsync(

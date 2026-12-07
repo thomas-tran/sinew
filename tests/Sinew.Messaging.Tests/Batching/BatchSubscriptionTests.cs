@@ -266,7 +266,7 @@ public class BatchSubscriptionTests
 
         public TransportCapabilities Capabilities => capabilities;
 
-        public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
+        public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
 
         public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
             inner.CreateReceiverAsync(subscription, sink, ct);

@@ -314,11 +314,11 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         var descriptor = new SubscriptionDescriptor { Subscription = "ck", Source = destination, MaxInFlight = 4, Ordered = true };
 
         // A transport that cannot order may refuse on either side, so both creations are inside the guard.
-        ISender sender;
+        ITransportSender sender;
         IReceiver receiver;
         try
         {
-            sender = await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Ordered = true }, guard.Token);
+            sender = await Transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Ordered = true }, guard.Token);
             inbox.Sender = sender;
             receiver = await Transport.CreateReceiverAsync(descriptor, inbox, guard.Token);
         }
@@ -347,7 +347,7 @@ public abstract class TransportConformanceTests : IAsyncLifetime
     {
         var destination = "ck-" + Guid.NewGuid().ToString("N");
         var inbox = new Inbox(decide);
-        inbox.Sender = await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination }, CancellationToken.None);
+        inbox.Sender = await Transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination }, CancellationToken.None);
         var receiver = await Transport.CreateReceiverAsync(
             new SubscriptionDescriptor { Subscription = "ck", Source = destination, MaxInFlight = 1 }, inbox, CancellationToken.None);
         _resources.Add(receiver);
@@ -386,7 +386,7 @@ public abstract class TransportConformanceTests : IAsyncLifetime
         private readonly Channel<IncomingEnvelope> _channel = Channel.CreateUnbounded<IncomingEnvelope>();
         private readonly List<IncomingEnvelope> _deliveries = [];
 
-        public ISender Sender { get; set; } = null!;
+        public ITransportSender Sender { get; set; } = null!;
 
         public IncomingEnvelope[] Deliveries
         {

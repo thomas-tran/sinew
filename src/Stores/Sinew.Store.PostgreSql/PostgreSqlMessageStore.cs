@@ -547,7 +547,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         read.Parameters.AddWithValue("consumer", entry.Consumer);
         read.Parameters.AddWithValue("message_id", entry.MessageId);
         var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
-        if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash))
+        if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash.Span))
         {
             return InboxOutcome.Duplicate;
         }

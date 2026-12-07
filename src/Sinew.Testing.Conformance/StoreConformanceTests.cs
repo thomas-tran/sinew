@@ -80,7 +80,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S01_uncommitted_transaction_leaves_nothing_behind()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var inbox = new InboxEntry(null, "inventory", NewId(), [1]);
+        var inbox = new InboxEntry(null, "inventory", NewId(), new byte[] { 1 });
         var saga = Saga("order-1");
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
@@ -433,7 +433,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S05_concurrent_duplicates_record_once()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var entry = new InboxEntry("t1", "inventory", NewId(), [1, 2, 3]);
+        var entry = new InboxEntry("t1", "inventory", NewId(), new byte[] { 1, 2, 3 });
 
         var outcomes = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(async () =>
         {
@@ -453,7 +453,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     public async Task CK_S05_rolled_back_record_does_not_count_as_a_duplicate()
     {
         using var guard = new CancellationTokenSource(Guard);
-        var entry = new InboxEntry(null, "inventory", NewId(), [1]);
+        var entry = new InboxEntry(null, "inventory", NewId(), new byte[] { 1 });
         await using (var first = await Store.BeginTransactionAsync(guard.Token))
         {
             await first.RecordInboxAsync(entry, guard.Token);
@@ -471,14 +471,14 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var id = NewId();
-        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token), guard.Token);
         InboxOutcome same = default;
         InboxOutcome different = default;
 
         await Commit(async tx =>
         {
-            same = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token);
-            different = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
+            same = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token);
+            different = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }), guard.Token);
         }, guard.Token);
 
         Assert.Equal(InboxOutcome.Duplicate, same);
@@ -492,23 +492,23 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var id = NewId();
-        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token), guard.Token);
         InboxOutcome replaced = default;
         InboxOutcome unchanged = default;
         InboxOutcome refused = default;
 
         await Commit(async tx =>
         {
-            refused = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
-            replaced = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2], ReplaceOnConflict: true), guard.Token);
-            unchanged = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
+            refused = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }), guard.Token);
+            replaced = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }, ReplaceOnConflict: true), guard.Token);
+            unchanged = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }), guard.Token);
         }, guard.Token);
         InboxOutcome later = default;
         InboxOutcome old = default;
         await Commit(async tx =>
         {
-            later = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2]), guard.Token);
-            old = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token);
+            later = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }), guard.Token);
+            old = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token);
         }, guard.Token);
 
         Assert.Equal(InboxOutcome.IdConflict, refused);
@@ -525,14 +525,14 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var id = NewId();
-        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token), guard.Token);
         await using (var tx = await Store.BeginTransactionAsync(guard.Token))
         {
-            Assert.Equal(InboxOutcome.Replaced, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [2], ReplaceOnConflict: true), guard.Token));
+            Assert.Equal(InboxOutcome.Replaced, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 2 }, ReplaceOnConflict: true), guard.Token));
         }
 
         InboxOutcome after = default;
-        await Commit(async tx => after = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token), guard.Token);
+        await Commit(async tx => after = await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token), guard.Token);
 
         Assert.Equal(InboxOutcome.Duplicate, after);
     }
@@ -544,14 +544,14 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var id = NewId();
-        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry("t1", "inventory", id, [1]), guard.Token), guard.Token);
+        await Commit(async tx => await tx.RecordInboxAsync(new InboxEntry("t1", "inventory", id, new byte[] { 1 }), guard.Token), guard.Token);
         InboxOutcome otherConsumer = default;
         InboxOutcome otherTenant = default;
 
         await Commit(async tx =>
         {
-            otherConsumer = await tx.RecordInboxAsync(new InboxEntry("t1", "payments", id, [1]), guard.Token);
-            otherTenant = await tx.RecordInboxAsync(new InboxEntry("t2", "inventory", id, [1]), guard.Token);
+            otherConsumer = await tx.RecordInboxAsync(new InboxEntry("t1", "payments", id, new byte[] { 1 }), guard.Token);
+            otherTenant = await tx.RecordInboxAsync(new InboxEntry("t2", "inventory", id, new byte[] { 1 }), guard.Token);
         }, guard.Token);
 
         Assert.Equal(InboxOutcome.Recorded, otherConsumer);
@@ -578,9 +578,9 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         using var guard = new CancellationTokenSource(Guard);
         var saga = Saga("order-1");
         await Commit(tx => tx.InsertSagaAsync(saga, guard.Token), guard.Token);
-        await Commit(tx => tx.UpdateSagaAsync(saga with { State = [2] }, 0, guard.Token), guard.Token);
+        await Commit(tx => tx.UpdateSagaAsync(saga with { State = new byte[] { 2 } }, 0, guard.Token), guard.Token);
 
-        await Assert.ThrowsAsync<SagaConflictException>(() => Commit(tx => tx.UpdateSagaAsync(saga with { State = [3] }, 0, guard.Token), guard.Token));
+        await Assert.ThrowsAsync<SagaConflictException>(() => Commit(tx => tx.UpdateSagaAsync(saga with { State = new byte[] { 3 } }, 0, guard.Token), guard.Token));
 
         await using var tx = await Store.BeginTransactionAsync(guard.Token);
         var loaded = await tx.LoadSagaAsync(saga.Key, guard.Token);
@@ -601,7 +601,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         {
             try
             {
-                await Commit(tx => tx.UpdateSagaAsync(saga with { State = [(byte)(10 + n)] }, 0, guard.Token), guard.Token);
+                await Commit(tx => tx.UpdateSagaAsync(saga with { State = new byte[] { (byte)(10 + n) } }, 0, guard.Token), guard.Token);
                 return true;
             }
             catch (SagaConflictException)
@@ -635,7 +635,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
 
             foreach (var id in ids)
             {
-                Assert.Equal(InboxOutcome.Recorded, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, [1]), guard.Token));
+                Assert.Equal(InboxOutcome.Recorded, await tx.RecordInboxAsync(new InboxEntry(null, "inventory", id, new byte[] { 1 }), guard.Token));
             }
         }, guard.Token);
         await Commit(tx => tx.InsertSagaAsync(Saga("order-1") with { RecentMessageIds = ids, TimeoutId = ids[0] }, guard.Token), guard.Token);
@@ -643,7 +643,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 100, TimeSpan.FromSeconds(30)), guard.Token);
         var marked = await Store.MarkSentAsync(ids, 1, guard.Token);
         await using var check = await Store.BeginTransactionAsync(guard.Token);
-        var duplicate = await check.RecordInboxAsync(new InboxEntry(null, "inventory", "ORDER-1", [1]), guard.Token);
+        var duplicate = await check.RecordInboxAsync(new InboxEntry(null, "inventory", "ORDER-1", new byte[] { 1 }), guard.Token);
         var saga = await check.LoadSagaAsync(new SagaKey(null, "checkout", "order-1"), guard.Token);
 
         Assert.Equal(ids, claimed.Select(c => c.Message.MessageId));
@@ -705,7 +705,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         var completed = saga with
         {
             Status = SagaStatus.Completed,
-            State = [0, 255, 7],
+            State = new byte[] { 0, 255, 7 },
             RecentMessageIds = recent,
             CompletedAt = Time.GetUtcNow(),
             PurgeAfter = Time.GetUtcNow().AddDays(7),
@@ -809,7 +809,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Destination = "orders",
         OrderingKey = "order-1",
         Shard = shard,
-        Envelope = [123, 125],
+        Envelope = new byte[] { 123, 125 },
         Payload = payload ?? [1, 2, 3],
         PayloadHash = PayloadHash.Compute(payload ?? [1, 2, 3]),
         DueAt = Time.GetUtcNow(),
@@ -820,6 +820,6 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Key = new SagaKey(null, "checkout", correlation),
         Id = Guid.CreateVersion7(),
         Version = 0,
-        State = [1],
+        State = new byte[] { 1 },
     };
 }

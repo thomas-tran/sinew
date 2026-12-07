@@ -92,14 +92,14 @@ internal sealed class CapturingTransport : ITransport
     public TransportCapabilities Capabilities { get; } = new(
         SettlementModel.PerMessage, OrderingModel.None, false, null, false, null, false, false, 256 * 1024, false, false);
 
-    public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) => new(new Sender(this));
+    public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) => new(new Sender(this));
 
     public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
         throw new NotSupportedException("The Functions adapter never creates a receiver; the trigger delivers messages.");
 
     public ValueTask DisposeAsync() => default;
 
-    private sealed class Sender(CapturingTransport owner) : ISender
+    private sealed class Sender(CapturingTransport owner) : ITransportSender
     {
         public ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
         {

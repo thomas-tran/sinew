@@ -30,7 +30,7 @@ public class RelayFailureTests
                     MessageType = Contracts.OrderPlacedName,
                     ContractVersion = 1,
                     Destination = "orders",
-                    Envelope = [0xFF, 0xFE, 0xFD],
+                    Envelope = new byte[] { 0xFF, 0xFE, 0xFD },
                     Payload = secretPayload,
                     PayloadHash = new byte[16],
                     DueAt = shop.Time.GetUtcNow(),

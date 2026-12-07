@@ -64,7 +64,7 @@ public class RelayOrderingPropertyTests
 
         public TransportCapabilities Capabilities => inner.Capabilities;
 
-        public async ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) =>
+        public async ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) =>
             new ScriptedSender(await inner.CreateSenderAsync(route, ct), this, shop);
 
         public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
@@ -74,7 +74,7 @@ public class RelayOrderingPropertyTests
 
         private (Fault Fault, int Cut) Next() => _next < script.Length ? script[_next++] : (Fault.None, 0);
 
-        private sealed class ScriptedSender(ISender inner, ScriptedTransport owner, ShopHarness shop) : ISender
+        private sealed class ScriptedSender(ITransportSender inner, ScriptedTransport owner, ShopHarness shop) : ITransportSender
         {
             public async ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
             {

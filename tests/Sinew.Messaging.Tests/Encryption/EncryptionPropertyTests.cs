@@ -98,7 +98,7 @@ public class EncryptionPropertyTests
                 var result = await serializer.DeserializeAsync(serialized.Header, serialized.Payload);
 
                 Assert.Equal(message, result.Message);
-                Assert.Equal(-1, serialized.Payload.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(sku)));
+                Assert.Equal(-1, serialized.Payload.Span.IndexOf(System.Text.Encoding.UTF8.GetBytes(sku)));
             },
             seed: Seed,
             iter: 300,

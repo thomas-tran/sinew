@@ -54,7 +54,7 @@ public class IdempotentExecutorTests
 
         Assert.Equal(IdempotencyStatus.Executed, first.Status);
         Assert.Equal(IdempotencyStatus.Replayed, repeat.Status);
-        Assert.Equal(Bytes("order-1"), repeat.Result);
+        Assert.Equal(Bytes("order-1"), repeat.Result!.Value.ToArray());
         Assert.Equal(1, runs);
     }
 
@@ -209,7 +209,7 @@ public class IdempotentExecutorTests
 
                 Assert.Equal(1, runs - before);
                 Assert.Equal(1, results.Count(r => r.Status == IdempotencyStatus.Executed));
-                Assert.All(results, r => Assert.Equal(Bytes("only"), r.Result));
+                Assert.All(results, r => Assert.Equal(Bytes("only"), r.Result!.Value.ToArray()));
             }
             finally
             {
@@ -245,7 +245,7 @@ public class IdempotentExecutorTests
         Assert.Equal(IdempotencyStatus.Executed, (await firstTask).Status);
         var replay = await secondTask;
         Assert.Equal(IdempotencyStatus.Replayed, replay.Status);
-        Assert.Equal(Bytes("slow"), replay.Result);
+        Assert.Equal(Bytes("slow"), replay.Result!.Value.ToArray());
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public class IdempotentExecutorTests
         var repeat = await Executor(app).ExecuteAsync("s", "k", HashA, _ => throw new InvalidOperationException("must not run"), ct: Ct);
 
         Assert.Equal(IdempotencyStatus.Replayed, repeat.Status);
-        Assert.Equal(Bytes("joined"), repeat.Result);
+        Assert.Equal(Bytes("joined"), repeat.Result!.Value.ToArray());
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.Common;
+using System.Runtime.InteropServices;
 
 namespace Sinew.Store.EntityFrameworkCore;
 
@@ -27,6 +28,16 @@ internal static class Db
         command.Parameters.Add(parameter);
         return command;
     }
+
+    // SqlClient accepts byte[] for a binary parameter but not ReadOnlyMemory<byte>, and one store code path serves both providers.
+    // The array behind a whole-array view is passed as is; anything else is copied once.
+    public static DbCommand With(this DbCommand command, string name, DbType type, ReadOnlyMemory<byte> value) =>
+        command.With(name, type, AsArray(value));
+
+    public static byte[] AsArray(ReadOnlyMemory<byte> value) =>
+        MemoryMarshal.TryGetArray(value, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length // TryGetArray returning true guarantees a non-null array
+            ? segment.Array
+            : value.ToArray();
 
     // Npgsql accepts only a zero offset for timestamptz, and both stores keep UTC.
     public static DbCommand WithTime(this DbCommand command, string name, DateTimeOffset? value) =>

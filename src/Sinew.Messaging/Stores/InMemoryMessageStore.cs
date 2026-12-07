@@ -466,7 +466,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                         var reservation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                         store._openReservations[key] = reservation;
                         _reservations[key] = reservation;
-                        _inbox[key] = new PendingInbox(entry.PayloadHash, store._time.GetUtcNow());
+                        _inbox[key] = new PendingInbox(entry.PayloadHash.ToArray(), store._time.GetUtcNow());
                         return InboxOutcome.Recorded;
                     }
                 }
@@ -669,8 +669,8 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             var stored = entry with
             {
                 Tenant = string.IsNullOrEmpty(entry.Tenant) ? null : entry.Tenant,
-                Envelope = (byte[])entry.Envelope.Clone(),
-                Payload = (byte[])entry.Payload.Clone(),
+                Envelope = entry.Envelope.ToArray(),
+                Payload = entry.Payload.ToArray(),
             };
             lock (store._gate)
             {
@@ -869,7 +869,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
         // A replacement is written to this transaction's own inbox, which commit copies over the committed hash, so a rollback drops it.
         private InboxOutcome Compare(byte[] stored, InboxEntry received, InboxKey key)
         {
-            if (stored.AsSpan().SequenceEqual(received.PayloadHash))
+            if (stored.AsSpan().SequenceEqual(received.PayloadHash.Span))
             {
                 return InboxOutcome.Duplicate;
             }
@@ -879,7 +879,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                 return InboxOutcome.IdConflict;
             }
 
-            _inbox[key] = new PendingInbox(received.PayloadHash, _inbox.TryGetValue(key, out var own) ? own.HandledAt : store._inbox[key].HandledAt);
+            _inbox[key] = new PendingInbox(received.PayloadHash.ToArray(), _inbox.TryGetValue(key, out var own) ? own.HandledAt : store._inbox[key].HandledAt);
             return InboxOutcome.Replaced;
         }
 

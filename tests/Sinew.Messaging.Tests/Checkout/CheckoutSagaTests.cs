@@ -53,7 +53,7 @@ public class CheckoutSagaTests
 
         public ValueTask<SettlementDecision> DeliverRowAsync(OutboxMessage row)
         {
-            Assert.True(EnvelopeFormat.TryRead(row.Envelope, out var header, out var error), error);
+            Assert.True(EnvelopeFormat.TryRead(row.Envelope.Span, out var header, out var error), error);
             return Consumer.OnMessageAsync(Envelope(header, row.Payload, 1), CancellationToken.None);
         }
 
@@ -75,7 +75,7 @@ public class CheckoutSagaTests
         public async Task<CheckoutState> StateAsync(Guid orderId)
         {
             var record = await LoadAsync(orderId);
-            return System.Text.Json.JsonSerializer.Deserialize(record!.State, CheckoutJsonContext.Default.CheckoutState)!;
+            return System.Text.Json.JsonSerializer.Deserialize(record!.State.Span, CheckoutJsonContext.Default.CheckoutState)!;
         }
 
         public ValueTask DisposeAsync() => Shop.DisposeAsync();

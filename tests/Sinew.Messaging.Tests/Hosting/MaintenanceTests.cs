@@ -22,7 +22,7 @@ public class MaintenanceTests
                 Id = Guid.NewGuid(),
                 Version = 0,
                 Status = SagaStatus.Completed,
-                State = [],
+                State = Array.Empty<byte>(),
                 CompletedAt = shared.Time.GetUtcNow(),
                 PurgeAfter = purgeAfter,
             },

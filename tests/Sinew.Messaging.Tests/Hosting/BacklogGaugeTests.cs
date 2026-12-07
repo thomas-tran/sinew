@@ -175,7 +175,7 @@ public class BacklogGaugeTests
 
         public TransportCapabilities Capabilities => inner.Capabilities;
 
-        public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
+        public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
 
         public async ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
             new BacklogReceiver(await inner.CreateReceiverAsync(subscription, sink, ct), () => Backlog);

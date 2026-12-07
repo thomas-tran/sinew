@@ -34,21 +34,22 @@ internal static class StoredResponse
         return bytes;
     }
 
-    public static async Task WriteAsync(HttpResponse response, byte[] stored, CancellationToken ct)
+    public static async Task WriteAsync(HttpResponse response, ReadOnlyMemory<byte> receipt, CancellationToken ct)
     {
+        var stored = receipt.Span;
         if (stored.Length < HeaderSize || stored[0] != Version || stored.Length < HeaderSize + stored[3])
         {
             throw new InvalidOperationException("A stored idempotency receipt is not in the expected format. It was written by a different version or is corrupt.");
         }
 
         var typeLength = stored[3];
-        response.StatusCode = BinaryPrimitives.ReadUInt16BigEndian(stored.AsSpan(1, 2));
+        response.StatusCode = BinaryPrimitives.ReadUInt16BigEndian(stored.Slice(1, 2));
         if (typeLength > 0)
         {
-            response.ContentType = Encoding.UTF8.GetString(stored, HeaderSize, typeLength);
+            response.ContentType = Encoding.UTF8.GetString(stored.Slice(HeaderSize, typeLength));
         }
 
-        var body = stored.AsMemory(HeaderSize + typeLength);
+        var body = receipt[(HeaderSize + typeLength)..];
         if (body.Length > 0)
         {
             response.ContentLength = body.Length;

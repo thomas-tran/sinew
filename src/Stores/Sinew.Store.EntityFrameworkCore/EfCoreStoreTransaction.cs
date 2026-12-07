@@ -157,7 +157,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         await using (read.ConfigureAwait(false))
         {
             var stored = (byte[]?)await read.ExecuteScalarAsync(ct).ConfigureAwait(false);
-            if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash))
+            if (stored is not null && stored.AsSpan().SequenceEqual(entry.PayloadHash.Span))
             {
                 return InboxOutcome.Duplicate;
             }

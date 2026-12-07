@@ -136,7 +136,7 @@ public sealed class AzureServiceBusTransport : ITransport
     }
 
     /// <inheritdoc />
-    public async ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct)
+    public async ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(route);
         ct.ThrowIfCancellationRequested();

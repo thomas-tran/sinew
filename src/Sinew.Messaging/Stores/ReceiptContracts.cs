@@ -26,7 +26,7 @@ public enum ReceiptOutcome
 /// <summary>The result of claiming a receipt.</summary>
 /// <param name="Outcome">What was found.</param>
 /// <param name="Result">The stored result bytes when <paramref name="Outcome"/> is <see cref="ReceiptOutcome.Replay"/>, otherwise <see langword="null"/>.</param>
-public readonly record struct ReceiptClaim(ReceiptOutcome Outcome, byte[]? Result);
+public readonly record struct ReceiptClaim(ReceiptOutcome Outcome, ReadOnlyMemory<byte>? Result);
 
 /// <summary>
 /// Idempotency receipts, implemented by the <see cref="IStoreTransaction"/> of stores that support them. A separate interface so a store

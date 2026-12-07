@@ -43,10 +43,10 @@ public sealed record QuarantineEntry
     public int DeliveryCount { get; init; }
 
     /// <summary>The received headers and broker properties, in a form only Sinew reads. Stores keep it as opaque bytes.</summary>
-    public required byte[] Envelope { get; init; }
+    public required ReadOnlyMemory<byte> Envelope { get; init; }
 
     /// <summary>The payload bytes as received.</summary>
-    public required byte[] Payload { get; init; }
+    public required ReadOnlyMemory<byte> Payload { get; init; }
 }
 
 /// <summary>A quarantined message and its state.</summary>

@@ -54,7 +54,7 @@ internal sealed class DirectSender(
     MessagingTelemetry telemetry,
     ILogger? logger = null) : IDisposable
 {
-    private readonly Dictionary<string, ISender> _senders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
 
     // Protects _senders: callers are concurrent, and two creations for one destination would leak a sender.
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -110,14 +110,14 @@ internal sealed class DirectSender(
 
     public void Dispose() => _gate.Dispose();
 
-    private async ValueTask<ISender> GetSenderAsync(string destination, CancellationToken ct)
+    private async ValueTask<ITransportSender> GetSenderAsync(string destination, CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (!_senders.TryGetValue(destination, out var sender))
             {
-                sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Shards = shards }, ct).ConfigureAwait(false);
+                sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = shards }, ct).ConfigureAwait(false);
                 _senders[destination] = sender;
             }
 

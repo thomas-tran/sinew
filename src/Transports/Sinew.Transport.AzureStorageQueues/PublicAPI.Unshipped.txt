@@ -20,7 +20,7 @@ Sinew.Transport.AzureStorageQueues.AzureStorageQueuesRegistration
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
-Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.CreateSenderAsync(Sinew.Messaging.RouteDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ISender!>
+Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.Name.get -> string!
 static Sinew.Transport.AzureStorageQueues.AzureStorageQueuesRegistration.UseAzureStorageQueues(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Func<System.IServiceProvider!, Azure.Storage.Queues.QueueClientOptions!, Azure.Storage.Queues.QueueServiceClient!>! clientFactory, System.Action<Sinew.Transport.AzureStorageQueues.AzureStorageQueuesOptions!>? configure = null, string! name = "storage-queues") -> Sinew.Messaging.SinewMessagingBuilder!
