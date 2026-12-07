@@ -94,7 +94,7 @@ public class RegistrationTests
     }
 
     [Fact]
-    public async Task No_startup_check_is_registered_unless_asked_for()
+    public async Task A_startup_check_is_registered_by_default()
     {
         await using var provider = Build(messaging =>
         {
@@ -102,19 +102,19 @@ public class RegistrationTests
             AddOrders(messaging);
         });
 
-        Assert.DoesNotContain(provider.GetServices<IHostedService>(), service => service is KeyVaultStartupCheck);
+        Assert.Single(provider.GetServices<IHostedService>().OfType<KeyVaultStartupCheck>());
     }
 
     [Fact]
-    public async Task VerifyOnStartup_registers_a_startup_check()
+    public async Task Turning_VerifyOnStartup_off_registers_no_startup_check()
     {
         await using var provider = Build(messaging =>
         {
-            messaging.UseKeyVaultKeyProvider(FakeVault.KekUri, _catalog, options => options.VerifyOnStartup = true);
+            messaging.UseKeyVaultKeyProvider(FakeVault.KekUri, _catalog, options => options.VerifyOnStartup = false);
             AddOrders(messaging);
         });
 
-        Assert.Single(provider.GetServices<IHostedService>().OfType<KeyVaultStartupCheck>());
+        Assert.DoesNotContain(provider.GetServices<IHostedService>(), service => service is KeyVaultStartupCheck);
     }
 
     [Fact]

@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The branch a release tag must be on. `develop` is where review and CI happen today; change this line when the release branch is
+  # renamed (see SUPPORT.md and SECURITY.md).
+  RELEASE_BRANCH: develop
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,6 +22,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # A tag can point at any commit, including one that was never reviewed or built by CI. Nothing below runs, and so nothing is
+      # published, unless the tagged commit is an ancestor of the release branch. The checkout above fetched every branch (fetch-depth 0),
+      # so no credentials are needed here.
+      - name: Verify the tagged commit is on the release branch
+        run: |
+          git merge-base --is-ancestor "$(git rev-parse "${GITHUB_SHA}^{commit}")" "refs/remotes/origin/${RELEASE_BRANCH}" || {
+            echo "::error::Tag ${GITHUB_REF_NAME} points at a commit that is not on origin/${RELEASE_BRANCH}. Tag a commit of that branch."
+            exit 1
+          }
       - uses: ./.github/actions/setup
       - run: dotnet build Sinew.slnx -c Release
       - run: dotnet test --solution Sinew.slnx -c Release --no-build

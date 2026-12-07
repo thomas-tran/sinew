@@ -42,6 +42,7 @@ Delivery is at least once. A relay that crashes after the broker accepted a batc
 | `SendBatchException` | Only the rows before the first failed index count as accepted; that row and everything after it are released, so a key's order never inverts. |
 | Cancellation | Releases the claimed rows at once, releases its leases, and rethrows. |
 | Store throws | `RunOnceAsync` rethrows. `RunAsync` logs, backs off and continues. |
+| A claimed row cannot be prepared (unreadable envelope) | Only that shard is affected: the batch is released, the shard backs off, log 102 and `sinew.relay.shard.failures` record it, and the other shards continue. See the [runbook](/guide/operations/outbox-runbook). |
 
 `RunAsync` polls: `ActivePollInterval` (50 ms) after a cycle that found work, `IdlePollInterval` (1 s) after an idle one, no wait after a full batch. Stopping it releases the leases. All waiting uses the `TimeProvider`, so tests drive it with a fake clock.
 

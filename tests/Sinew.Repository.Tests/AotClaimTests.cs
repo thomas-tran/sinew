@@ -25,6 +25,7 @@ public class AotClaimTests
         "src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj",
         "src/Transports/Sinew.Transport.AzureServiceBus/Sinew.Transport.AzureServiceBus.csproj",
         "src/Transports/Sinew.Transport.AzureFunctions/Sinew.Transport.AzureFunctions.csproj",
+        "src/Sinew.Validation/Sinew.Validation.csproj",
     ];
 
     [Theory]

@@ -155,7 +155,7 @@ Most rules offer a code fix. The [analyzer reference](/reference/analyzers) list
 
 - **The CLI can run your project's build.** When the target is a `.csproj` or a folder that holds one, `sinew` runs `dotnet build` on it and then `dotnet msbuild` to find the output path. That executes the project's MSBuild targets and analyzers, which is code from the project. Point the tool only at a project you would build anyway. Opening an untrusted project here is the same as building it.
 - **The safe route is a built assembly.** When the target is an assembly, `sinew` reads its metadata with `System.Reflection.Metadata` and does not load or run it.
-- **A visible notice and help text are not built yet.** The tool does not print a warning before it builds, and its help does not say this. This page is the only place the limit is written down for now.
+- **The tool says so before it builds.** Before a project build it writes one line to standard error (`building <project>: this runs the project's build code. Pass a built assembly (.dll) instead for a project you do not trust.`), so the manifest on standard output stays clean. `sinew --help` states the same. There is no flag that skips the build or the notice.
 - **The manifest is a description, not proof.** Any assembly can contain a forged manifest. Do not use the tool's output as an authorization decision.
 
 ## Related

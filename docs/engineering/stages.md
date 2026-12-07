@@ -359,7 +359,7 @@ Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md).
 | Cache | Absolute lifetime (default 15 minutes, at most 24 hours), capacity (default 64, at most 4096, oldest dropped), single-flight unwrap with its own timeout (default 30 s); no stale-if-error |
 | Rotation | Data key: new wrapped key, then `CurrentKeyId`. Key Vault key: new version used for data keys created afterwards; older versions unwrap the keys they wrapped |
 | Failure | Outage, timeout, refusal, altered or foreign wrapped value, wrong length: `KeyVaultKeyProviderException`; the send fails or the message is redelivered. Unknown ID: `null` (`UnknownKey`) |
-| Start-up | `VerifyOnStartup` (off by default) and public `CheckAsync` |
+| Start-up | `VerifyOnStartup` (on by default) and public `CheckAsync` |
 | Metrics | `sinew.keyvault.calls` (`sinew.keyvault.operation`, `sinew.keyvault.outcome`), `sinew.keyvault.cache.hits` |
 | Tests | 62 per target framework in `Sinew.Messaging.KeyVault.Tests`, against a fake `CryptographyClient` subclass: round trip through `MessageSerializer`, rotation, cache, outage, tamper, token checks, log content, metrics, registration, start-up check, compiled doc samples |
 
@@ -427,7 +427,7 @@ Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-polic
 | Store-less (SG-09) | `UseMessageStore = false` on `MessageConsumerOptions` and `SubscriptionOptions`; no transaction or inbox; staging and scoped store work fail with a named error; store-needing dedupe refused at configuration |
 | Quarantine store | `IQuarantineTransaction` (add, list, get, resolve) and `QuarantineStoreConformanceTests` (13 cases, opt-in like receipts); implemented by the in-memory and PostgreSQL stores (new `quarantine` table, partial unique index on active rows) |
 | Quarantine in the consumer | `QuarantineRejected`: a reject is written after `OnFailed`, in its own transaction; a write failure propagates and the message is not rejected; checked at host start |
-| Replay | `QuarantineService` (`ListAsync`, `GetAsync`, `ReplayAsync`, `DiscardAsync`) registered in DI; replay runs the stored message through the subscription's consumer |
+| Replay | `QuarantineService` (`ListAsync`, `GetAsync`, `ReplayAsync`, `DiscardAsync`) registered in DI; replay runs the stored message through the subscription's consumer. Operator-only: it checks no caller. `QuarantineQuery.Tenant` narrows a listing in all three stores (conformance case `Quarantine_list_filters_by_tenant`); it is a filter, not an access check |
 | Metrics | `sinew.consumer.hook.failures`, `sinew.quarantine.added`, `sinew.quarantine.resolved` |
 | Tests | `Lifecycle` tests in `Sinew.Messaging.Tests` (settlement, hooks, policies, store-less, quarantine consumer and service, host), quarantine conformance for both stores, a Storage Queues lost-lock test, and `DocSamples.Tests` for the policy sample |
 
@@ -599,7 +599,7 @@ Not verified: the CI job itself (it has not run); that nuget.org accepts the 64-
 Known gaps:
 
 - Every package ships the same repository `README.md`, written for the whole project. A package README of its own (what this package is, one example, its limits) would serve nuget.org better. Not written.
-- `Sinew.Validation` sets `IsAotCompatible` and the `aot` tag, but no sample publishes it with Native AOT; the flag means the analyzers ran clean, not that a run passed. Owner decision 2026-12-07: the package does not claim Native AOT until a sample publishes it, so the property and tag are to be removed in the project file (a code change in another stream) and no document should claim it. `Sinew.Abstractions` is covered by the other samples.
+- `Sinew.Validation` does not claim Native AOT: no sample publishes it. Owner decision 2026-12-07; done: the project file sets `IsAotCompatible` to `false`, has no `aot` tag, and `AotClaimTests` lists it as not claiming. The trim and AOT analyzers stay on, so a new warning still fails the build, but a clean analyzer run is not a published run. `Sinew.Abstractions` is covered by the other samples.
 - Nothing builds the packages on a machine without the repository (for example on Linux); the Linux `pack` job is the first such run.
 
 ### CI workflow review
@@ -666,7 +666,7 @@ The AppHost was started and every scenario was driven over HTTP: confirmed order
 |---|---|---|
 | Threat model, draft | `docs/engineering/threat-model.md` (14 findings F1 to F14) | No. Written, not independently reviewed. F5 fixed (`SagaState` setters internal, `SagaStateShapeTests`) |
 | Dependency licence check | `tests/Sinew.Repository.Tests/LicenceTests.cs`, `build/licence-allowlist.json`, `docs/engineering/dependency-licences.md` | Yes, offline, from the NuGet cache. Fails in CI if a package is missing from the cache. Found three closed-source Microsoft packages and one package with no licence data |
-| SBOM and provenance attestation | `release.yml`: SPDX SBOM from `sbom-tool` (pinned in `.config/dotnet-tools.json`); `attest` job (`id-token` and `attestations` write on that job only) attests the packages and the SBOM before `publish` | Yes, on `v*` tags only. **Never run**: the workflow has not been triggered. Owner decision 2026-12-07: no author signing; consumers use `gh attestation verify` |
+| SBOM and provenance attestation | `release.yml`: SPDX SBOM from `sbom-tool` (pinned in `.config/dotnet-tools.json`); `attest` job (`id-token` and `attestations` write on that job only) attests the packages and the SBOM before `publish`. The `test` job first checks that the tagged commit is an ancestor of `origin/$RELEASE_BRANCH` (`develop` for now) and stops otherwise; `WorkflowTests` read the check from the text, and the shell logic was run once against a local SHA-256 repository | Yes, on `v*` tags only. **Never run**: the workflow has not been triggered. Owner decision 2026-12-07: no author signing; consumers use `gh attestation verify` |
 | Support policy and changelog | `SUPPORT.md`, `CHANGELOG.md`, `SupportPolicyTests` | Structure only |
 | Public API review aid | `docs/engineering/public-api-review.md` | No. Nothing moved to `Shipped` |
 
@@ -681,7 +681,7 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 | Item | What exists |
 |---|---|
 | Fault injection | `FaultInjectingStore` fails one named store operation a set number of times and forwards the rest. `LogCapture` and `ActivityCapture` collect logs and spans for assertions |
-| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite). Rows already covered by an earlier test reference it by name and add nothing |
+| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` (7, including the multi-shard isolation cases) in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite). Rows already covered by an earlier test reference it by name and add nothing |
 | Gate 3 | `NoSecretsInTelemetryTests` (6), Service Bus `ConnectionStringSecretTests`, `PostgreSqlConnectionSecretTests` |
 
 ### Not built
@@ -689,5 +689,6 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 - No real broker or database outage; one terminated connection stands in for a database failure.
 - No Storage Queues receive-outage test.
 - No clock-skew guard: nothing detects hosts whose clocks disagree.
-- No quarantine for outbox rows. An unreadable row fails every relay cycle and holds back its shard (characterised by `RelayFailureTests`).
+- Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
+- No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.

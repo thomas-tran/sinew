@@ -100,7 +100,7 @@ Unwrapped keys are held in memory so a message does not cost a Key Vault call.
 | `CacheLifetime` | 15 minutes | more than 0, up to 24 hours | Absolute: a key in constant use still expires. This is how long a revoked permission or a disabled key can go unnoticed by a running service. |
 | `CacheCapacity` | 64 | 1 to 4096 | When full, the key cached longest ago is dropped. |
 | `UnwrapTimeout` | 30 seconds | more than 0 | One unwrap call, shared by every caller waiting for that key. |
-| `VerifyOnStartup` | off | | Fail host start unless the current key unwraps. |
+| `VerifyOnStartup` | on | | Fail host start unless the current key unwraps, so a wrong key URI or a missing permission shows at deployment. Set it to `false` for a service that must start while Key Vault is unavailable. |
 
 Plaintext keys in the cache are not zeroed when dropped. A process dump of a running service contains them.
 

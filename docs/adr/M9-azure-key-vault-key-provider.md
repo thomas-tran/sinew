@@ -115,7 +115,7 @@ Two counters on the `Sinew` meter, documented in the [metrics reference](/refere
 
 ### 8. Start-up check: optional
 
-`VerifyOnStartup = true` adds a hosted service that unwraps the current key and fails host start if it cannot. Off by default: a service that must start during a Key Vault outage can choose to. `CheckAsync` is public for a health check or a deployment gate.
+`VerifyOnStartup` (default `true`) adds a hosted service that unwraps the current key and fails host start if it cannot. The default was changed from off to on by the product owner on 2026-12-07, because a default is part of the contract after 1.0: a wrong key URI or a missing permission should show at deployment, not on the first message. A service that must start during a Key Vault outage sets `VerifyOnStartup = false`. `CheckAsync` is public for a health check or a deployment gate.
 
 ### 9. Package: `Sinew.Messaging.KeyVault`, folder `src/Providers`
 
@@ -153,10 +153,10 @@ Windows 11, .NET 10.0.115 and 11.0.100 SDKs, 2026-12-06: unit and integration te
 - Native AOT and trimming with `Azure.Security.KeyVault.Keys` and `Azure.Identity`; FIPS mode; sovereign clouds; throughput, latency and cost (no benchmark was run).
 - Soft-delete and purge-protection interplay with a disabled or deleted key version.
 
-## Review questions for the product owner
+## Answers from the product owner (2026-12-07)
 
-1. Accept the catalog-in-configuration model (decision 1), or require a library-owned store (option D) before 1.0?
-2. Is a re-wrap operation required for 1.0? Without it, retiring a Key Vault key version means waiting for every message under its data keys to be gone.
-3. Accept `DefaultAzureCredential` only (decision 5), or add a `TokenCredential` overload for sovereign clouds and workload identity configurations it does not cover?
-4. Should `VerifyOnStartup` default to on?
-5. Is the package name and the `Providers` folder acceptable, given the design pages say `Sinew.Cloud.Azure`?
+1. The catalog-in-configuration model is accepted. A library-owned store can be added later without breaking it.
+2. No re-wrap operation for 1.0. `RewrapKeyAsync` can be added in a minor release; the value format already carries the key version. An old Key Vault key version must stay enabled while data keys it wrapped are in use.
+3. `DefaultAzureCredential` only. No `TokenCredential` overload: it would admit a client-secret credential (invariant 3) and put `Azure.Core` into the public API.
+4. `VerifyOnStartup` defaults to on. See section 8.
+5. The package name `Sinew.Messaging.KeyVault` and the `Providers` folder stay. The package ID is permanent once published.

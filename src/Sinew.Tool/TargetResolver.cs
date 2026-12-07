@@ -17,8 +17,15 @@ internal interface IDotNetHost
 internal sealed class TargetResolver
 {
     private readonly IDotNetHost _host;
+    private readonly TextWriter? _notice;
 
-    public TargetResolver(IDotNetHost host) => _host = host;
+    /// <param name="host">Runs <c>dotnet</c>.</param>
+    /// <param name="notice">Receives the notice printed before a project is built. Standard error in the tool, so the manifest on standard output stays clean.</param>
+    public TargetResolver(IDotNetHost host, TextWriter? notice = null)
+    {
+        _host = host;
+        _notice = notice;
+    }
 
     public string ResolveAssembly(string target, string configuration, string? framework)
     {
@@ -48,6 +55,9 @@ internal sealed class TargetResolver
 
     private string BuildAndLocate(string project, string configuration, string? framework)
     {
+        // A build runs the project's MSBuild targets and analyzers, which is code from the project (threat model F9). Reading a built
+        // assembly does not load it, so the notice names that safer route.
+        _notice?.WriteLine($"building {project}: this runs the project's build code. Pass a built assembly (.dll) instead for a project you do not trust.");
         var build = new List<string> { "build", project, "--configuration", configuration };
         var locate = new List<string> { "msbuild", project, "-getProperty:TargetPath", $"-p:Configuration={configuration}" };
         if (framework is not null)

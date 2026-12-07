@@ -22,8 +22,8 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
 
     /// <inheritdoc />
     /// <remarks>
-    /// Unhealthy: no cycle has completed yet, the last cycles failed, or none completed within the lease lifetime (a stalled relay
-    /// holds leases it no longer renews). Degraded: a shard is backing off after a failed send. Holding no lease because another
+    /// Unhealthy: no cycle has completed yet, the last cycles failed, a shard is blocked by a row it cannot prepare for sending
+    /// (the other shards keep sending), or none completed within the lease lifetime (a stalled relay holds leases it no longer renews). Degraded: a shard is backing off after a failed send. Holding no lease because another
     /// instance holds them is a healthy standby, not a fault. Messages waiting in the outbox are not measured here.
     /// </remarks>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -34,6 +34,7 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
             ["shards"] = status.Shards,
             ["leases_held"] = status.LeasesHeld,
             ["shards_backing_off"] = status.ShardsBackingOff,
+            ["shards_failing"] = status.ShardsFailing,
         };
 
         if (status.LastCycleCompletedAt is not { } last)
@@ -47,6 +48,12 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
             data["consecutive_cycle_failures"] = status.ConsecutiveCycleFailures;
             return Task.FromResult(HealthCheckResult.Unhealthy(
                 $"The outbox relay is failing: {status.ConsecutiveCycleFailures} cycles in a row ended in an error ({status.LastCycleFailure}).", data: data));
+        }
+
+        if (status.ShardsFailing > 0)
+        {
+            return Task.FromResult(HealthCheckResult.Unhealthy(
+                $"{status.ShardsFailing} outbox shards are blocked by a row the relay cannot prepare for sending. Other shards keep sending. See the outbox runbook.", data: data));
         }
 
         if (status.Now - last > status.LeaseTtl)
