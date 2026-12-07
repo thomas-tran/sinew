@@ -1,3 +1,11 @@
+---
+title: "M15: Where the SQL lives"
+description: Decision to move schema DDL to embedded SQL resources and keep DML in C#.
+type: design
+area: durability
+verified: 3ba3b98
+---
+
 # M15: Where the SQL lives
 
 **Status:** Accepted by the product owner on 2026-12-07; not yet implemented · **Roadmap:** 1.0 hardening · **Scope:** `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` (PostgreSQL and SQL Server dialects), docs and release assets
@@ -8,7 +16,7 @@ All SQL in `src/` sits in five files: `PostgreSqlSchema.cs`, `PostgreSqlMessageS
 
 Two kinds of SQL live there:
 
-- **DDL.** Three schema scripts, about 650 lines in total. They are the artefact that DBAs and migration pipelines consume. `EfCoreExtensions` tells users to pass `EfCoreSchema.Script` to `migrationBuilder.Sql`. Today a DBA gets the text only by running code, and the text sits in C# raw strings that mix `$$` PostgreSQL quoting with `{{ }}` tokens.
+- **DDL.** Three schema scripts, about 650 lines in total. They are the artefact that DBAs and migration pipelines consume. `EfCoreExtensions` tells users to pass `EfCoreSchema.Script` to `migrationBuilder.Sql`. Today a DBA gets the text only by running code, and the text sits in C# raw strings that mix PostgreSQL dollar quoting with double-brace tokens.
 - **DML.** About 40 short statements for outbox, inbox, saga, receipt, quarantine and retention work. Each statement is coupled to parameter names and to the order of columns the C# code reads back.
 
 All values are bound parameters. The only interpolated input is the schema name, which is validated by a regular expression and quoted before use. No injection exposure was found.
@@ -36,7 +44,13 @@ Nothing has been released (see `CHANGELOG.md`), so the layout can change without
 ## Decision
 
 1. **DDL moves to embedded `.sql` resources**, one per store and dialect: the Npgsql store, EF Core on PostgreSQL, EF Core on SQL Server. They are loaded with `typeof(X).Assembly.GetManifestResourceStream`, with an explicit `LogicalName` so a folder or namespace rename never renames the resource. `Script()` stays the public entry point and the loader stays internal.
-2. **Tokens.** `{{schema}}` is the validated raw name, `{{qschema}}` is the quoted name, and `{{bin}}` is used by T-SQL only. Validation runs before substitution. A test fails when any `{{...}}` remains after rendering.
+2. **Tokens.** Three tokens, written in double braces, are the only substitutions. Validation runs before substitution. A test fails when any token remains after rendering.
+
+   ```text
+   {{schema}}   the validated raw schema name
+   {{qschema}}  the quoted schema name
+   {{bin}}      T-SQL only
+   ```
 3. **DML stays in C#** as constants and raw string literals, per dialect. The one-line version stamp, lock and read statements also stay.
 4. **Rendered golden scripts are committed** for the default schema name, one per dialect, and a test fails when the rendered output differs from the committed file. Line endings are normalised in the comparison, and `.gitattributes` pins `*.sql` to LF.
 5. **Scripts are published as docs and release assets**, generated from the same resources. They are not shipped as NuGet content files, because those are copied into consumer projects only under specific rules, are ignored by single-file and AOT publish, and can diverge from the loaded assembly.

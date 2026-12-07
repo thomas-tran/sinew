@@ -1,3 +1,11 @@
+---
+title: "P1: Public API shape rules for 1.0"
+description: Rules for init-only record properties and additive store and transport SPI changes.
+type: design
+area: messaging
+verified: 3ba3b98
+---
+
 # P1: Public API shape rules for 1.0
 
 **Status:** Accepted by the product owner on 2026-12-07 (items B2 and A9 of the [1.0 decisions](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-decisions.md)). Rules only; they change no code · **Scope:** every package with a `PublicAPI.Shipped.txt`, and the store, transport and wire-profile SPI in `Sinew.Messaging`

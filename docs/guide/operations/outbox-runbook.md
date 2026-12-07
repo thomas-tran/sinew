@@ -1,3 +1,11 @@
+---
+title: Outbox runbook
+description: Symptoms, checks and fixes for a stuck or failing outbox relay shard.
+type: operations
+area: operations
+verified: 3ba3b98
+---
+
 # Runbook: a blocked outbox shard
 
 Use this page when the relay check reports `shards_failing` above 0, the gauge `sinew.relay.shards.failing` is above 0, or log event 102 appears: "cannot prepare a row of outbox shard N for sending".
