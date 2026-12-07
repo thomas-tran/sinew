@@ -501,7 +501,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             {
                 if (_sagaWrites.ContainsKey(key) || store._sagas.ContainsKey(key))
                 {
-                    throw new SagaConflictException(key, $"Saga {key.SagaType} '{key.CorrelationId}' already exists.");
+                    throw new SagaConflictException(key, $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) already exists.");
                 }
             }
 
@@ -553,7 +553,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                     {
                         if (committed.Result is null)
                         {
-                            throw new InvalidOperationException($"Receipt '{key.Key}' in scope '{key.Scope}' was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.");
+                            throw new InvalidOperationException($"Receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters) was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.");
                         }
 
                         return committed.Hash.AsSpan().SequenceEqual(requestHash)
@@ -586,7 +586,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             EnsureOpen();
             if (!_pendingReceipts.TryGetValue(Normalize(key), out var pending))
             {
-                throw new InvalidOperationException($"This transaction did not claim receipt '{key.Key}' in scope '{key.Scope}'. Call ClaimReceiptAsync first.");
+                throw new InvalidOperationException($"This transaction did not claim a receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters). Call ClaimReceiptAsync first.");
             }
 
             pending.Result = (byte[])result.Clone();
@@ -776,7 +776,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                         var exists = store._sagas.TryGetValue(key, out var current);
                         if (write.IsInsert && exists)
                         {
-                            throw new SagaConflictException(key, $"Saga {key.SagaType} '{key.CorrelationId}' already exists.");
+                            throw new SagaConflictException(key, $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) already exists.");
                         }
 
                         if (!write.IsInsert && (!exists || current!.Version != write.ExpectedVersion))

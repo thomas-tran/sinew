@@ -229,7 +229,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
             // The statement inserts nothing instead of raising a unique violation, which keeps the transaction usable after a conflict.
             if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
             {
-                throw new SagaConflictException(record.Key, $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' already exists.");
+                throw new SagaConflictException(record.Key, $"Saga {record.Key.SagaType} (correlation ID of {record.Key.CorrelationId.Length} characters) already exists.");
             }
         }
     }

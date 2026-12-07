@@ -49,7 +49,7 @@ These are defects or gaps found while writing this page. Confidence is how sure 
 | F3 | Envelope headers and attribute values have no explicit size limit in the parser; only the transport limit bounds them (`EnvelopeFormat.cs`) | Medium | Low | Open |
 | F4 | On Service Bus, sender-controlled application properties in the reserved namespace can influence the delivery count and native id read by the mapping (`ServiceBusMessageMapping.cs`) | Medium | Low | Open. Not verified against a live broker |
 | F5 | `SagaState.Id` and `SagaState.Version` have public setters; the runtime reads `Id` when it saves the record and builds the timeout message, so a handler that assigns it moves where the saga is saved (`Sagas/Saga.cs`, API review B5) | High | Low (handler code is trusted, but it is a footgun) | Fixed: both setters are now `internal`, with a test (`SagaStateShapeTests`) |
-| F6 | Exception messages from the idempotency executor include the correlation and receipt keys | Medium | Low | Open. Keys can be business identifiers; check before logging them |
+| F6 | Exception messages from the idempotency executor include the correlation and receipt keys | Medium | Low | Fixed: the receipt and saga store exceptions and the saga host rejection name lengths, not values (`KeysInExceptionMessagesTests`, `PostgreSqlKeysInExceptionMessagesTests`). `SagaConflictException.Key` and the `ReceiptKey` and `SagaKey` structs still hold the values, and a record struct prints them in `ToString`, so do not log those objects. The EF Core store has the same fix without its own test |
 | F7 | Idempotency results (the stored return value of a handler) are not encrypted, even when the message was | High | Medium for adopters whose handlers return personal data | Open. Documented limit, not yet in the guide |
 | F8 | `MessageKey` is never zeroed; the plaintext data key lives until garbage collection (`Encryption/MessageKey.cs`) | High | Low | Open. .NET gives no reliable way to guarantee erasure; zeroing the array on dispose would still help |
 | F9 | `dotnet sinew` runs `dotnet build` when the target is a `.csproj` (`TargetResolver.cs`). That executes the project's build, including analyzers and MSBuild targets. Pointing it at an untrusted project is code execution | High | Medium for the tool, none for the library | Open. Needs a line in the tool's help and docs |
@@ -167,7 +167,7 @@ Assets: AS2, AS4. Attacker: someone with read access to the broker or the store;
 |---|---|---|---|
 | T | Same key reused with a different request | Receipt key is tenant + scope + caller key, and a repeat with another request hash is `RequestMismatch` (`IdempotentExecutor.cs`) | The caller computes the hash; a reviewer should check it covers the whole request (`IdempotencyKey.cs`) |
 | I | Stored results read by others | Results sit in the store table | F7 |
-| I | Keys in exceptions | None | F6 |
+| I | Keys in exceptions | Messages give lengths only | F6: the key objects still print their values if logged whole |
 | T | Replay after retention | Message expiry | F11 |
 
 ### 11. Sagas
