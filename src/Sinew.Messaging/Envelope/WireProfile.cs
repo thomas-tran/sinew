@@ -61,12 +61,24 @@ public sealed record ReceivedWire(EnvelopeHeader Header, ReadOnlyMemory<byte> Pa
 /// <summary>The CloudEvents Kafka binary-mode profile: <c>ce_*</c> headers, <c>content-type</c>, and the payload unchanged. The default.</summary>
 public sealed class CloudEventsWireProfile : IWireProfile
 {
-    private CloudEventsWireProfile()
+    private readonly EnvelopeLimits _limits;
+
+    private CloudEventsWireProfile(EnvelopeLimits limits)
     {
+        _limits = limits;
     }
 
-    /// <summary>The one instance.</summary>
-    public static CloudEventsWireProfile Instance { get; } = new();
+    /// <summary>The instance with the <see cref="EnvelopeLimits.Default"/> limits.</summary>
+    public static CloudEventsWireProfile Instance { get; } = new(EnvelopeLimits.Default);
+
+    /// <summary>Creates a profile that applies other header size limits to received messages.</summary>
+    /// <param name="limits">The limits.</param>
+    /// <returns>A profile for <see cref="SinewMessagingBuilder.UseWireProfile(IWireProfile)"/> or <see cref="MessageConsumerOptions.WireProfile"/>.</returns>
+    public static CloudEventsWireProfile Create(EnvelopeLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        return new CloudEventsWireProfile(limits);
+    }
 
     /// <inheritdoc />
     public string Name => "cloudevents";
@@ -85,7 +97,7 @@ public sealed class CloudEventsWireProfile : IWireProfile
     public bool TryRead(IncomingEnvelope envelope, [NotNullWhen(true)] out ReceivedWire? received, [NotNullWhen(false)] out string? failure)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        if (CloudEventsHeaders.TryRead(envelope.Headers, out var header, out failure))
+        if (CloudEventsHeaders.TryRead(envelope.Headers, _limits, out var header, out failure))
         {
             received = new ReceivedWire(header, envelope.Payload);
             return true;
