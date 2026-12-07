@@ -68,7 +68,17 @@ A message carries the W3C `traceparent` and `tracestate` of the span that staged
 
 - Sagas are not subscribed through the host. Maintenance purges saga tombstones only: the store has no retention operation for the inbox or the outbox, so those rows are not deleted yet.
 - Only the in-process transport exists. The host was not run against a real broker.
-- The host starts one receiver per subscription and does not restart one that fails after start.
+- The host starts one receiver per subscription. A receiver that reports its own death (`IFaultReportingReceiver`) is replaced with backoff; see [Receiver restart](#receiver-restart). A first start that fails still fails the host, because a wrong queue name or credential is a configuration error. A transport whose receiver does not implement the interface is started once and not watched.
 - `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
 - Access denial and quarantine of messages the caller may not receive are not built (roadmap 0.3).
 - Native AOT and trimming of the messaging, in-memory, PostgreSQL and Storage Queues packages were checked on the paths listed in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening); the host and the hosted services were not part of that run.
+
+## Receiver restart
+
+A transport receiver that implements `IFaultReportingReceiver` completes its `Faulted` task when its delivery loop dies on its own. The host then disposes it and creates a new one after 1 s, then 2 s, 4 s, up to a minute, until one starts or the host stops. The wait starts again from the minimum when a replacement ran for `ReceiverHealthyAfter` (a minute) before dying. A stop while a receiver is waiting does not wait for its replacement.
+
+<<< @/../samples/DocSamples/Retention.cs#receiver-restart{csharp}
+
+While a receiver is down its consumer receives nothing, and `ReceiversHealthCheck` is unhealthy. After a restart the check is healthy again; the restarts per consumer are in its data and in `sinew.receiver.restarts`. `sinew.receiver.running` is 1 per consumer while it delivers.
+
+The Azure Storage Queues receiver already retries a failed poll with its own backoff and does not report a fault for it. It reports only a fault it cannot retry, and no test makes it do so: that path is untested. The in-memory receiver does not report faults. Messages in flight when a receiver died are redelivered by the broker when their lease lapses.

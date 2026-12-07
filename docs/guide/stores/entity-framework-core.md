@@ -82,9 +82,10 @@ Limits that follow:
 
 | Table | Key | Notes |
 |---|---|---|
-| `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. Rows stay after sending. There is no retention job yet. |
+| `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. `sent_at` is set when the relay marks a row sent. Rows stay after sending unless [retention](/guide/messaging/retention) is on. |
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
+| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. Needed only with `QuarantineRejected`; add it in your migration. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version. |
 
@@ -134,7 +135,7 @@ Use `sqlserver` and a SQL Server connection string for the other provider. The r
 
 ## Not built yet
 
-- CDC relay mode, signal wake-up, row-level security for shared tenancy, retention jobs.
+- CDC relay mode, signal wake-up, row-level security for shared tenancy.
 - Enlisting a second `DbContext` in the same transaction, and per-tenant contexts.
 - Migrations beyond the idempotent create script.
 - Other providers (SQLite, MySQL).

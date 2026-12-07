@@ -401,16 +401,45 @@ Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-polic
 ### Not built
 
 - A CLI command for list, replay and discard.
-- Deleting or ageing out resolved quarantine records.
 - A circuit breaker.
-- An audit record of who replayed or discarded.
-- Quarantine in the EF Core store.
 - Parking an ordering key behind a retried message.
 - A transport that records settlement details (Service Bus is not built).
 
 ### Verification status
 
 See the report of the build that produced this section; the commands are `dotnet build Sinew.slnx -c Release`, `dotnet test --solution Sinew.slnx -c Release`, `node docs/scripts/check-samples.mjs` and `GITHUB_ACTIONS=true dotnet restore Sinew.slnx`. The Storage Queues lost-lock test describes behaviour that already existed and was not written red first. **Not verified:** any real broker, Native AOT of the new code, any benchmark.
+
+## Retention, observability gauges and receiver supervision (roadmap 0.2, 0.3 and 0.7)
+
+Decisions and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.md), **Proposed**. User pages: [retention](../guide/messaging/retention.md), [consumer host](../guide/messaging/consumer-host.md#receiver-restart), [messaging telemetry](../guide/messaging/telemetry.md). Built on `wt/retention`, not merged.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Retention SPI | `IRetentionStore` (sent outbox, inbox, resolved quarantine, expired receipts; minimum age and row limit each) and `IOutboxBacklogStore`, both optional, tested with `is`. `RetentionStoreConformanceTests` (opt-in) covers strictly-older, never deleting unsent rows or active records, the inbox window and boundary, an open transaction, row limits, concurrent deleters, argument checks and the backlog query |
+| Stores | In-memory, PostgreSQL (`FOR UPDATE SKIP LOCKED`), EF Core on SQL Server (`ROWLOCK, UPDLOCK, READPAST`) and PostgreSQL. The kit passes on all of them, against PostgreSQL in Docker and SQL Server on LocalDB |
+| Retention loop | `UseRetention` and `RetentionOptions`: per-kind ages, batch size, batches per cycle, interval; off except expired receipts; the inbox window has a one-hour minimum; one failing kind does not stop the others; a store without `IRetentionStore` fails at start. Metrics `sinew.retention.deleted` and `sinew.retention.failures` |
+| PostgreSQL schema | `outbox.sent_at`, `quarantine.resolved_by`, `quarantine.resolution_note`, three indexes, added by guarded statements. Version stays 3. A test upgrades the old layout |
+| Quarantine audit | `ReplayAsync(id, actor)` and `DiscardAsync(id, actor, note)`; the store records who, when and the outcome; a blank actor is refused |
+| EF Core quarantine | `IQuarantineTransaction` on the EF Core store, the `quarantine` entity and the owned DDL, with the quarantine kit on both providers |
+| Receiver restart | `IFaultReportingReceiver`, `SupervisedReceiver` with doubling backoff and a reset after a healthy run, `ReceiverMonitor`, `ReceiversHealthCheck`, `sinew.receiver.restarts` and `sinew.receiver.running`. Tests use a transport that kills a receiver and refuses creations |
+| Gauges | `sinew.outbox.backlog`, `sinew.outbox.oldest_age` (sampled), `sinew.consumer.in_flight`, `sinew.consumer.backlog` (sampled, `IBacklogReportingReceiver`; Storage Queues implements it) |
+| Spans | `TransportActivities.StartSettle` (in-memory and Storage Queues call it), `saga {name}` per attempt |
+| Baggage | `TraceContextOptions.PropagateBaggage`, off by default |
+
+### Not built
+
+- A wire-profile producer name on the producing span (needs an additive `IWireProfile` member; see the ADR).
+- Settle spans and consumer backlog for Service Bus (that transport is built elsewhere).
+- Partitioned tables as a way to delete, a retention window per tenant, and a wall-clock cap on a cycle.
+- Retention for Cosmos DB and DynamoDB, which do not exist.
+- A test that makes the Storage Queues receiver report a fault.
+- Giving up after n restarts of a receiver.
+
+### Verification status
+
+See the report of the build that produced this section. The commands are `dotnet build Sinew.slnx -c Release`, `dotnet test --solution Sinew.slnx -c Release`, `node docs/scripts/check-samples.mjs` and `GITHUB_ACTIONS=true dotnet restore Sinew.slnx`. **Not verified:** any real broker, a SQL Server edition other than LocalDB, deletion on a table of millions of rows, Native AOT of the new code, any benchmark.
 
 ## Production hardening
 

@@ -3,7 +3,7 @@
 A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
 
 ::: info Status
-Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Not built: a command-line replay, deleting resolved quarantine records, a circuit breaker, an audit trail of who replayed a message, and quarantine in the EF Core store. Nothing here ran against a real broker other than Azure Storage Queues' in-process behaviour tests. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), proposed and not accepted.
+Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a command-line replay and a circuit breaker. Nothing here ran against a real broker other than Azure Storage Queues' in-process behaviour tests. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), proposed and not accepted.
 :::
 
 ## The order
@@ -110,7 +110,7 @@ How it behaves:
 - If the write fails, the exception reaches the receiver and the message is **not** rejected. The broker redelivers it and the consumer tries again. A message is not lost because the safeguard failed.
 - A message rejected twice is recorded once while its first record is active. A redelivery after a crash between the write and the settlement therefore adds nothing.
 - Other messages are not blocked. The consumer returns after a reject and the next message is handled.
-- The store must support quarantine: the in-memory and PostgreSQL stores do, the EF Core store does not. Turning the setting on with a store that does not fails when the host starts, with the consumer's name in the message.
+- The store must support quarantine: the in-memory, PostgreSQL and EF Core stores do (the EF Core store needs the `quarantine` table in your own migration). Turning the setting on with a store that does not fails when the host starts, with the consumer's name in the message.
 
 ### Listing, replaying and discarding
 
@@ -134,9 +134,9 @@ Replay is at least once. The record is resolved after the handler committed, so 
 
 ## Limits
 
-- Resolved records are never deleted. Watch `sinew.quarantine.added` and trim the table by hand until retention exists.
+- Resolved records are deleted only if you set `ResolvedQuarantine` in [retention](/guide/messaging/retention). Active records are never deleted.
 - There is no command-line replay. `QuarantineService` is the interface; wire it to an endpoint or a tool you control, and authorise it.
-- `QuarantineService` records no caller. Audit replay and discard where you call it.
+- The actor is whatever string you pass. `QuarantineService` records it with the time and the outcome (and the note, for a discard) on the record, and logs it. It does not authenticate it: pass the identity your endpoint verified, and authorise the call yourself.
 - There is no circuit breaker. A downstream outage fails every message through the policy.
 - Quarantine does not park an ordering key. A message that is retried keeps its place in the broker's order, as before.
 - The EF Core store has no quarantine.

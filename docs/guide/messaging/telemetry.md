@@ -34,7 +34,7 @@ How it works, and what it does not do:
 - A message that already writes the chosen name for another value is refused at staging, and a direct publish refuses it too. For example, a plain-properties profile with a business key named `Diagnostic-Id`. The error names the property.
 - The names apply to every route. A single route cannot use another name.
 - A partner that sends the context under a name you did not configure is not linked: its messages start a trace of their own.
-- `baggage` is not carried by Sinew.
+- `baggage` is carried only if you turn on `PropagateBaggage` (see [Baggage](#baggage)).
 
 ## Log scope
 
@@ -50,13 +50,32 @@ A direct publish sends inside a scope with `MessageId` and `CorrelationId`, so a
 
 Limits: the business key is not in the scope, because a log is kept longer and read by more people than a trace and a key can be personal data. A handler registered directly on a `MessageConsumer`, without the consumer host, has no scope. The scope appears only if your logging provider supports scopes and has them switched on (the console provider needs `IncludeScopes`).
 
-## Relay gauges
+## Settle and saga spans
 
-The relay reports its own state as observable gauges on the `Sinew` meter. The [metrics reference](/reference/metrics#emitted-by-the-messaging-core) lists them: `sinew.relay.leases.held`, `sinew.relay.shards.backing_off` and `sinew.relay.cycle.age`. A `sinew.relay.cycle.age` above the lease lifetime is a stalled relay. These are the per-process view the health check uses. A count of waiting messages is not built, because it needs a store query: see the limits below.
+| Span | Kind | Started by | Tags |
+|---|---|---|---|
+| `settle {queue}` | Consumer | The transport, around the broker call that completes, retries or rejects a message | `messaging.operation.type = settle`, `messaging.destination.name`, `sinew.settlement` (`complete`, `retrylater`, `reject`) |
+| `saga {saga}` | Internal | The saga runtime, one per attempt, under the `process` span | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger` (`message`, `timeout`), `sinew.attempt`, `sinew.saga.outcome` |
+
+The consumer decides how to settle and returns; the transport makes the broker call after the `process` span has ended. The `settle` span therefore is not a child of `process`: it joins the trace of the publisher through the `traceparent` the message carries, so it appears next to `create`, `send` and `process` in one trace. A transport that renames the trace property (`ConfigureTraceContext`) still works for the consumer and the saga, but its `settle` span starts a new trace unless the transport reads the renamed property, and the in-memory and Storage Queues transports read only `traceparent`. Transports opt in by calling `TransportActivities.StartSettle`; a transport that does not, has no `settle` span. The Service Bus transport is not covered here.
+
+`sinew.saga.outcome` is one of `started`, `continued`, `completed`, `timeout`, `late` (handled on a completed saga), `duplicate`, `stale-timeout`, `not-found` and `conflict`. A conflict ends that span and the retry starts another, so a conflicted step shows as two spans with `sinew.attempt` 1 and 2. The correlation ID is a business identifier; if it is personal data, use an opaque ID.
+
+## Baggage
+
+W3C baggage is not sent by default, because it is application data that would travel to every consumer of the message, whoever they are. `ConfigureTraceContext(trace => trace.PropagateBaggage = true)` writes the baggage of the current activity into the `baggage` propagated header at staging and direct publish, and restores it on the `process` span, so a handler sees it in `Activity.Current.Baggage`.
+
+<<< @/../samples/DocSamples/Retention.cs#baggage{csharp}
+
+At most 8 KiB is sent; members beyond that are dropped whole. A malformed incoming member is skipped. Member properties (the part after a semicolon) are not kept. Only the consumer host and a consumer built from it restore baggage: a `MessageConsumer` you create yourself does not. The baggage is stored in the outbox row, so it is whatever it was at staging, not at sending.
+
+## Relay and backlog gauges
+
+The relay reports its own state as observable gauges on the `Sinew` meter. The [metrics reference](/reference/metrics#emitted-by-the-messaging-core) lists them: `sinew.relay.leases.held`, `sinew.relay.shards.backing_off` and `sinew.relay.cycle.age`. A `sinew.relay.cycle.age` above the lease lifetime is a stalled relay. These are the per-process view the health check uses. Waiting messages need a store query, so they come from a sampler: `sinew.outbox.backlog` (rows due and not sent) and `sinew.outbox.oldest_age` (how long the oldest has waited past its due time), read from the last sample taken every `BacklogSampleInterval` (15 s) by an instance that runs the relay. Several instances report the same number, so take the maximum. The consumer gauges are `sinew.consumer.in_flight` (deliveries being handled now) and `sinew.consumer.backlog` (messages waiting in the source, for transports that can report it: Storage Queues does, with the approximate count, which includes leased messages and lags). A store or transport that cannot report a backlog has no value for the gauge, not zero.
 
 ## Limits
 
-- Not built: outbox backlog and oldest-age gauges (they need a new store query in every store), consumer gauges (in-flight deliveries, lag), the `settle` span, and saga spans.
+- Not built: the producer name a wire profile writes on the producing span. The span shows the envelope source, `/services/{ServiceName}`; showing the profile's own producer would need an additive member on `IWireProfile`, and the value depends on the profile and the message, so it was left out. Consumer backlog for Service Bus and in-memory transports.
 - Whether a partner reads the configured property, and whether a broker-side tool such as Application Insights follows it, was not tested. The tests read what the in-memory transport delivers.
 - Tracing across a real broker, sampling decisions made by a partner, and the cost of the extra tags were not measured.
 

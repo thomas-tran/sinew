@@ -32,7 +32,7 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 | `lease` | One row per resource with owner, fencing token and expiry. |
 | `schema_version` | The applied schema version. |
 
-Sent outbox rows stay in the table. There is no retention job yet, so delete old sent rows yourself.
+Sent outbox rows stay in the table unless you turn on [retention](/guide/messaging/retention), which also deletes inbox and resolved quarantine records and expired receipts.
 
 ## How the guarantees map to SQL
 
@@ -55,6 +55,6 @@ The PostgreSQL-specific cases cover concurrent idempotent schema creation, ident
 
 ## Not built yet
 
-- CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning and retention jobs.
+- CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning.
 - Migrations beyond the idempotent create script (the schema version is 2; version 1 was a development layout and has no upgrade).
 - Other databases. SQL Server, Cosmos DB, DynamoDB and the EF Core store are planned.

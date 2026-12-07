@@ -34,6 +34,7 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'messaging', 'telemetry.md'),
     join(root, 'guide', 'security', 'entra-app-only.md'),
     join(root, 'guide', 'messaging', 'consumer-lifecycle.md'),
+    join(root, 'guide', 'messaging', 'retention.md'),
   ]
 }
 

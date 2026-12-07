@@ -363,3 +363,20 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **Roadmap 0.3 is only partly met.** Met: a rejected message is parked and other messages continue; replay exists as a service. Not met: the CLI replay command, the circuit breaker, per-exception rules beyond a custom policy, and parking a key.
 - **The Storage Queues lost-lock test was green when first written.** It characterises behaviour the transport already had, so it did not drive any change.
 - **Not verified:** Service Bus, Native AOT and trimming of the new code, any benchmark, behaviour of the PostgreSQL partial unique index under heavy concurrent rejection beyond the conformance cases.
+
+## Implementation, retention, observability gauges and receiver supervision (roadmap 0.2, 0.3 and 0.7; decisions taken while building, review against the design)
+
+Full reasoning and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.md).
+
+- **Retention is off except for expired receipts.** Deleting sent rows, inbox records or quarantine records loses information, so each needs a setting. Receipts are already ignored when expired.
+- **The inbox window has a one-hour minimum**, checked at host start. The number is a guard against a mistake, not advice; the guide says to use days.
+- **Outbox age counts from a new `sent_at` column.** A row sent before it existed is counted from `due_at`, so it is deleted slightly early.
+- **The PostgreSQL schema version was not bumped.** The script adds the columns with guarded statements. A test covers the upgrade of the old layout; no downgrade exists.
+- **The EF Core store now has quarantine.** This reverses a choice in ADR M10. The adopter adds the `quarantine` table in their migration; a missing table fails at the first write, not at start.
+- **`ReplayAsync` and `DiscardAsync` require an actor string**, a breaking change to two public signatures. The actor is recorded, not authenticated.
+- **A retention delete on SQL Server can wait for a transaction recording an adjacent inbox key** (key-range lock). The kit case uses non-adjacent keys and says why.
+- **The backlog gauges have no value, not zero, when the store or transport cannot report one.** Every sampling instance reports the same value.
+- **`TransportActivities.StartSettle` is public API** so transports can emit the span; it parents on `traceparent`, so a renamed trace property gives a new trace.
+- **Baggage is off by default** and capped at 8 KiB.
+- **A receiver is supervised only if it implements `IFaultReportingReceiver`.** The first start still fails the host. The Storage Queues receiver reports only a fault it cannot retry itself.
+- **Not verified:** any real broker, SQL Server other than LocalDB, a delete on a very large table, the Storage Queues fault path, Native AOT of the new code.
