@@ -638,3 +638,23 @@ Known gaps:
 ### Verification status (2026-12-06, Windows, SDKs 10.0.x and 11.0.x, Docker Desktop, SQL Server LocalDB)
 
 `dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0` with PostgreSQL 17 in a container and SQL Server on LocalDB (`SINEW_TEST_SQLSERVER`); the EF Core tests also pass with read-committed snapshot on. **Not verified:** any recorded message from a real system, broker-side filters, Native AOT of the new code, any benchmark, editions of SQL Server other than LocalDB.
+
+## Failure behaviour matrix (release gates 2 and 3)
+
+User page: [failure behaviour](../guide/operations/failure-behaviour.md). It holds the matrix (failure, what the framework does, delivery guarantee, what the operator sees, what you must do), the test behind each row, and what is not covered.
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Fault injection | `FaultInjectingStore` fails one named store operation a set number of times and forwards the rest. `LogCapture` and `ActivityCapture` collect logs and spans for assertions |
+| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite). Rows already covered by an earlier test reference it by name and add nothing |
+| Gate 3 | `NoSecretsInTelemetryTests` (6), Service Bus `ConnectionStringSecretTests`, `PostgreSqlConnectionSecretTests` |
+
+### Not built
+
+- No real broker or database outage; one terminated connection stands in for a database failure.
+- No Storage Queues receive-outage test.
+- No clock-skew guard: nothing detects hosts whose clocks disagree.
+- No quarantine for outbox rows. An unreadable row fails every relay cycle and holds back its shard (characterised by `RelayFailureTests`).
+- Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.

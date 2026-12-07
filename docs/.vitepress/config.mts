@@ -116,6 +116,13 @@ function guideSidebar() {
       ]
     },
     {
+      text: 'Operations',
+      collapsed: false,
+      items: [
+        { text: 'Failure behaviour', link: '/guide/operations/failure-behaviour' }
+      ]
+    },
+    {
       text: 'Message stores',
       collapsed: true,
       items: [
