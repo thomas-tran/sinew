@@ -123,7 +123,7 @@ SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y dotnet test --project tests/Sinew.Transp
 SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y dotnet test --project tests/Sinew.Interop.Tests -c Release -f net10.0 --filter-class "*EmulatorFilterRoutingTests"
 ```
 
-The first run pulls the images and takes several minutes; the transport suite then takes about four. The emulator reads its entities from a generated `Config.json` only at start, so the tests create their entities through the management API and delete them afterwards: the emulator holds at most 50 queues and 50 topics. They are not in the default CI build. A nightly and on-demand workflow, `emulator.yml`, runs them on an Ubuntu runner; it has not been run there often enough to call reliable.
+The first run pulls the images and takes several minutes; the transport suite then takes about four. The emulator reads its entities from a generated `Config.json` only at start, so the tests create their entities through the management API and delete them afterwards: the emulator holds at most 50 queues and 50 topics. Run them per project, as above: `dotnet test --solution` with the variable set starts one emulator and one SQL Server for each test project and target framework at once, and on a 15 GB Docker Desktop two Interop cases timed out on management calls in that run (they passed alone on `net11.0`). They are not in the default CI build. A nightly and on-demand workflow, `emulator.yml`, runs them on an Ubuntu runner; it has not been run there often enough to call reliable.
 
 ### What ran against the emulator
 
