@@ -51,6 +51,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # MinVer reads tags
       - uses: ./.github/actions/setup
+      # The licence check reads the nuspec of every package in the lock files from the NuGet cache, so the whole solution is restored first.
+      - run: dotnet restore Sinew.slnx
       - run: dotnet test --project tests/Sinew.Repository.Tests -c Release
 
   deploy:

@@ -17,11 +17,13 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>The pinned image.</summary>
     public const string Image = "postgres:17.6-alpine";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
+    // Built in InitializeAsync, not in a field initializer: building the container already looks for a Docker endpoint and throws
+    // where there is none, which would fail the assembly fixture and with it every test, including those that need no database.
+    private PostgreSqlContainer? _container;
 
     /// <summary>The connection string of the container's default database.</summary>
     public string ConnectionString => _startFailure is null
-        ? _container.GetConnectionString()
+        ? _container!.GetConnectionString()
         : throw new InvalidOperationException("The PostgreSQL container did not start, so this integration test cannot run. Start Docker, or run without these tests using --filter-not-trait \"Category=Integration\".", _startFailure);
 
     private Exception? _startFailure;
@@ -33,6 +35,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         // containers, such as the Windows CI runner. Tests that do need it fail with the cause.
         try
         {
+            _container = new PostgreSqlBuilder(Image).Build();
             await _container.StartAsync();
         }
         catch (Exception e)
@@ -42,7 +45,13 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
 
     /// <summary>Creates a data source. Dispose it when the test ends.</summary>
     /// <returns>The data source.</returns>

@@ -42,7 +42,9 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
     /// <summary>The pinned image.</summary>
     public const string Image = "postgres:17.6-alpine";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
+    // Built in InitializeAsync, not in a field initializer: building the container already looks for a Docker endpoint and throws
+    // where there is none, which would fail the assembly fixture and with it every test, including those that need no database.
+    private PostgreSqlContainer? _container;
 
     /// <inheritdoc />
     public EfCoreStoreProvider Provider => EfCoreStoreProvider.PostgreSql;
@@ -51,7 +53,7 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
     public string? Unavailable { get; private set; }
 
     /// <summary>The connection string of the container's default database.</summary>
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _container!.GetConnectionString();
 
     /// <inheritdoc />
     public async ValueTask InitializeAsync()
@@ -60,6 +62,7 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
         // SQL Server tests, and the tests that need no database still run.
         try
         {
+            _container = new PostgreSqlBuilder(Image).Build();
             await _container.StartAsync();
         }
         catch (Exception e)
@@ -69,7 +72,13 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
 
     /// <inheritdoc />
     public DbContextOptionsBuilder Use(DbContextOptionsBuilder options) => options.UseNpgsql(ConnectionString);
