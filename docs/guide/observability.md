@@ -1,23 +1,22 @@
 # Observability
 
-Sinew emits OpenTelemetry traces, metrics and logs for every dispatch, every outbox message and every consumed message, following the OpenTelemetry messaging semantic conventions where they apply. It also registers health checks per transport and store. This page shows how to wire it up, what to sample, what never gets logged, which alerts to start with, and what to do when they fire.
+Sinew emits OpenTelemetry traces, metrics and logs for every dispatch, every outbox message and every consumed message, following the OpenTelemetry messaging semantic conventions where they apply. It also provides health check classes for the relay, the store and the receivers. This page shows how to wire it up, what to sample, what never gets logged, which alerts to start with, and what to do when they fire.
 
 ## Quick start
 
-```csharp
-builder.Services.AddOpenTelemetry()
-    .WithTracing(t => t.AddAspNetCoreInstrumentation().AddSinewInstrumentation().AddOtlpExporter())
-    .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddSinewInstrumentation().AddOtlpExporter())
-    .WithLogging(l => l.AddOtlpExporter());
+Two subscriptions and a few health check registrations are all there is. Sinew has one `ActivitySource` and one `Meter`, both named `Sinew`, and no call that subscribes to them for you. Add them to the OpenTelemetry providers yourself:
 
-builder.Services.AddHealthChecks().AddSinew();
+<<< @/../samples/AspireShop/AspireShop.ServiceDefaults/ServiceDefaultsExtensions.cs#service-defaults{csharp}
 
-var app = builder.Build();
-app.MapHealthChecks("/health/live",  new() { Predicate = c => c.Tags.Contains("live") });
-app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") });
-```
+`AddSource("Sinew")` is the tracer subscription and `AddMeter("Sinew")` the meter subscription. The same file maps the readiness and liveness endpoints, and the shared messaging setup of the [Aspire shop sample](/guide/samples/aspire-shop) registers the Sinew health checks one by one and runs the consumer host with `UseHost`:
 
-`AddSinewInstrumentation()` subscribes to the `Sinew` `ActivitySource` and `Meter`. It is not built yet: today call `AddSource("Sinew")` on the tracer and `AddMeter("Sinew")` on the meter provider, as the [Aspire shop sample](/guide/samples/aspire-shop) does. `AddHealthChecks().AddSinew()` is not built either; the sample registers `OutboxRelayHealthCheck`, `MessageStoreHealthCheck` and `ReceiversHealthCheck` one by one. With Aspire's service defaults, telemetry goes to the Aspire dashboard with no extra code; see [hosting](/guide/hosting).
+<<< @/../samples/AspireShop/AspireShop.Common/ShopInfrastructure.cs#add-shop-messaging{csharp}
+
+With Aspire's service defaults the telemetry goes to the Aspire dashboard with no extra code; see [hosting](/guide/hosting).
+
+::: warning Not built
+`AddSinewInstrumentation()` and `AddHealthChecks().AddSinew()` do not exist. See [health checks](#health-checks) for what is built.
+:::
 
 ## How it works
 
@@ -111,19 +110,21 @@ Audit records are separate from diagnostic logs. They are written for `AsSystem`
 
 ## Health checks
 
-`AddHealthChecks().AddSinew()` registers one check per component:
+Three checks are built. Register each with `AddCheck<T>` (the sample uses the names `outbox-relay`, `message-store` and `receivers`); there is no single call that registers them all. The behaviour of each is described on the [consumer host](/guide/messaging/consumer-host#health-checks) page.
 
-| Check | Tags | Unhealthy when | Degraded when |
-|---|---|---|---|
-| `sinew.store` | `ready` | The store cannot be reached | Connection pool exhausted |
-| `sinew.transport.{name}` | `ready` | The transport cannot connect | A listener is paused or its circuit is open |
-| `sinew.relay` | `ready` | — | `sinew.outbox.oldest_age` above `Health:OutboxAgeDegraded` (60 s) |
-| `sinew.consumers` | `ready` | — | A key is parked or a listener is stopped |
-| `sinew.startup` | `live`, `ready` | Startup validation failed | — |
+| Class | Unhealthy when | Degraded when |
+|---|---|---|
+| `OutboxRelayHealthCheck` | No cycle has completed yet, the last cycles failed, or none completed within the lease lifetime | A shard backs off after a failed send |
+| `MessageStoreHealthCheck` | A transaction cannot be opened | Never |
+| `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | Never |
 
-Built today: `AddCheck<OutboxRelayHealthCheck>` and `AddCheck<MessageStoreHealthCheck>`, registered by hand ([consumer host](/guide/messaging/consumer-host#health-checks)). The relay check is unhealthy before the first cycle, after failed cycles and when stalled, and degraded while a shard backs off. It does not read `sinew.outbox.oldest_age`, which is not built. `AddSinew()` for health checks and the other checks above are not built.
+The relay check does not read `sinew.outbox.oldest_age`, which is not built. A failing check does not attach an exception to its result, so a response writer cannot print one; see [failure behaviour](/guide/operations/failure-behaviour).
 
-Only `sinew.startup` carries the `live` tag. A broker outage should take the instance out of the load balancer (readiness), not restart it in a loop (liveness): restarting does not fix the broker, and committed messages wait safely in the outbox.
+::: warning Planned, not built
+These checks have no implementation: `sinew.transport.{name}` (transport cannot connect, listener paused or circuit open), `sinew.consumers` (a key is parked), `sinew.startup` (startup validation failed), a degraded state on the store check for an exhausted connection pool, and the `Health:OutboxAgeDegraded` threshold on the relay check. No check carries a `ready` or `live` tag unless you add one at registration, as the sample does for its `self` liveness check.
+:::
+
+Keep liveness separate from readiness. A broker outage should take the instance out of the load balancer (readiness), not restart it in a loop (liveness): restarting does not fix the broker, and committed messages wait safely in the outbox. The sample tags only its own `self` check as `live`, so the Sinew checks affect readiness only.
 
 ## Alert starter set
 
@@ -159,17 +160,7 @@ Start with these. Thresholds are starting points for a T2 service; tune them fro
 
 ## Testing
 
-The test host records telemetry when you add an in-memory exporter, so you can assert that a route emits the span or metric you rely on in dashboards:
-
-```csharp
-var spans = new List<Activity>();
-await using var host = await TestHost.StartAsync(s => s
-    .AddOrdersModule()
-    .AddOpenTelemetry().WithTracing(t => t.AddSinewInstrumentation().AddInMemoryExporter(spans)));
-
-await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-Assert.Contains(spans, s => s.DisplayName == "dispatch Shop.Orders.PlaceOrder");
-```
+To assert that a route emits the span or metric a dashboard relies on, attach an `ActivityListener` for the source `Sinew` or a `MeterListener` for the meter `Sinew` in the test and read what they record. `Sinew.Testing` has no helper for this, and there is no in-memory exporter integration to show here. The [telemetry](/guide/messaging/telemetry) page lists the span tags and log scope a test can check.
 
 ## Related
 
