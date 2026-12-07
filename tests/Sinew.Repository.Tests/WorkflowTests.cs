@@ -202,6 +202,19 @@ public partial class WorkflowTests
         Assert.Contains("fail-on-severity: high", text, StringComparison.Ordinal);
     }
 
+    // The authoring standard (docs/_authoring/STYLE.md) is enforced by scripts; the docs workflow must keep running them.
+    // The front matter check stays non-strict until every page on its baseline is rewritten, so '--strict' here would fail the build.
+    [Fact]
+    public void Docs_workflow_runs_the_front_matter_check_without_strict_and_the_diagram_check()
+    {
+        var steps = Lines(".github/workflows/docs.yml").Select(l => l.Trim()).Where(l => l.StartsWith("- run:", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains("- run: node docs/scripts/check-front-matter.mjs", steps);
+        Assert.Contains("- run: node docs/scripts/gen-diagrams.mjs --check", steps);
+        Assert.Contains(steps, s => s.Contains("docs/scripts/check-front-matter.test.mjs", StringComparison.Ordinal) && s.Contains("docs/scripts/gen-diagrams.test.mjs", StringComparison.Ordinal));
+        Assert.DoesNotContain(steps, s => s.Contains("--strict", StringComparison.Ordinal));
+    }
+
     private static bool IsTopLevelPermission(string[] lines, string line)
     {
         var index = Array.IndexOf(lines, line);
