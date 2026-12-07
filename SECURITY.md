@@ -8,7 +8,7 @@ You will get an acknowledgement, and a fix or a mitigation plan, as quickly as t
 
 ## Supported versions
 
-Sinew has no stable release yet. Only the latest commit on `main` receives fixes. The rules that apply from 1.0 (which versions get security fixes, and for how long) are in [SUPPORT.md](SUPPORT.md).
+Sinew has no stable release yet. Only the latest commit on `develop` receives fixes. `develop` is the branch where all work and CI happen. The `main` branch is the repository default but holds only the initial commit and is not maintained; the release branch will be named when 1.0 is prepared. The rules that apply from 1.0 (which versions get security fixes, and for how long) are in [SUPPORT.md](SUPPORT.md).
 
 ## Threat model and review status
 

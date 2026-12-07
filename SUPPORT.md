@@ -24,7 +24,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 
 - Versions are `0.0.0-preview.0.N` builds. They are not published to NuGet yet.
 - Any public member, wire detail, schema or behavior can change without notice. The envelope golden files, the store schema versions and the public API files change deliberately and are reviewed, but nothing is frozen.
-- Only the latest commit of the default branch receives fixes (see [SECURITY.md](SECURITY.md)).
+- Only the latest commit on `develop` receives fixes. `develop` is the branch where all work and CI happen; `main` is the repository default but is not maintained (see [SECURITY.md](SECURITY.md)).
 
 ## Which versions get fixes (from 1.0)
 
@@ -35,7 +35,11 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 | Previous major (for example 1.x after 2.0 ships) | Security fixes only, for 12 months after the next major ships, or until Microsoft ends support for all of that major's target frameworks, whichever comes first |
 | Preview and release-candidate builds | None. They are replaced by the next build |
 
-The 12-month figure is a proposal that depends on maintainer capacity; the owner has not confirmed it.
+The 12-month window is best effort. It starts when the next major ships. It depends on maintainer capacity, and the maintainers may change the window for a major that is not yet released. Nothing is owed until a 2.0 exists.
+
+## Third-party types in the public API
+
+Some packages expose types from other libraries on purpose: Azure SDK types in the Azure packages, Npgsql types in `Sinew.Store.PostgreSql`, and EF Core types in `Sinew.Store.EntityFrameworkCore`. A new major version of such a library is adopted in a Sinew major version, unless the old major stays supported by Sinew.
 
 ## Public API and breaking changes
 
