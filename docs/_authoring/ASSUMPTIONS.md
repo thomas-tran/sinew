@@ -445,3 +445,10 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **A management setting the service rejects (HTTP 400, an `ArgumentException` from the SDK) is reported as a rejected setting**, not as a missing role. Other management failures still name the Data Owner role. Whether the 403 quota error also gets role advice was not checked.
 - **`SqlFilterPredicate` matches property names case-insensitively over received messages** because the emulator does; string values stay case-sensitive. The real service was not checked.
 - **Not verified:** a real namespace, Entra ID sign-in, 401 and 403 exception types, the `UseAzureServiceBusEmulator` registration, `CancelScheduledMessageAsync` (it did not cancel in the emulator in one probe), throughput, a Functions host.
+
+## SQL assets (ADR M15)
+
+- **One store per schema, enforced with owner rows, not with distinct version components.** The ADR allowed either. Changing the `messaging` version row of the EF Core store would have changed what `SchemaTests` reads, and those tests were to stay unchanged. Each store now stamps `store.npgsql` or `store.efcore` next to the `messaging` row and refuses the other's. Revisit if per-component schema versions (see the versioning design) are ever built.
+- **Each store assembly has its own `SqlAssets` loader.** A shared internal assembly for about 40 lines was not worth a new package.
+- **The release workflow attaches `scripts/sql/*.sql`.** The ADR said scripts are published as release assets; the step is one extra argument to `gh release create`. The workflow has never run.
+- **Other design pages still describe the earlier store design.** Pages such as `dispatcher-and-pipeline` and `envelope-and-codecs` mention time-partitioned receipts and `binary(16)` IDs and link to the schema page. They were not changed here.
