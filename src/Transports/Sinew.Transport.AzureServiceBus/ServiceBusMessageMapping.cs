@@ -54,6 +54,16 @@ internal static class ServiceBusMessageMapping
         return properties;
     }
 
+    // A publisher that writes an AMQP timestamp gets a DateTime or DateTimeOffset here. Convert.ToString would give "12/05/2026 11:30:00":
+    // no fraction, no zone, and a month-first layout that only the invariant culture reads. Round-trip UTC text keeps the instant.
+    // AMQP timestamps are UTC, so a DateTime of unspecified kind is taken as UTC rather than shifted by the machine zone.
+    private static string ToText(object value) => value switch
+    {
+        DateTime time => (time.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : time.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture),
+        DateTimeOffset time => time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
+    };
+
     private static Dictionary<string, string> ReadHeaders(ServiceBusReceivedMessage message)
     {
         var headers = new Dictionary<string, string>(message.ApplicationProperties.Count, StringComparer.Ordinal);
@@ -61,7 +71,7 @@ internal static class ServiceBusMessageMapping
         {
             if (value is not null && !name.StartsWith(MessageProperties.ReservedPrefix, StringComparison.Ordinal))
             {
-                headers[name] = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+                headers[name] = ToText(value);
             }
         }
 

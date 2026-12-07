@@ -63,6 +63,27 @@ public sealed class ReceiverTests
     }
 
     [Fact]
+    public async Task Timestamp_application_properties_become_round_trip_utc_text_so_no_precision_or_zone_is_lost()
+    {
+        await using var harness = Plain();
+        var listener = await harness.ListenAsync("orders");
+        harness.Broker.Enqueue("orders", new ServiceBusMessage("{}")
+        {
+            MessageId = "m-1",
+            ApplicationProperties =
+            {
+                ["utc"] = new DateTime(2026, 12, 5, 11, 30, 0, 123, DateTimeKind.Utc),
+                ["offset"] = new DateTimeOffset(2026, 12, 5, 13, 30, 0, 123, TimeSpan.FromHours(2)),
+            },
+        });
+
+        var received = await listener.NextAsync();
+
+        Assert.Equal("2026-12-05T11:30:00.1230000Z", received.Headers["utc"]);
+        Assert.Equal("2026-12-05T11:30:00.1230000Z", received.Headers["offset"]);
+    }
+
+    [Fact]
     public async Task Reject_dead_letters_the_message_with_the_reason_description_and_properties()
     {
         await using var harness = Plain();
