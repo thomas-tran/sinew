@@ -244,6 +244,10 @@ public abstract class StoreConformanceTests : IAsyncLifetime
 
         var all = results.SelectMany(r => r).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
+
+        // Reported separately so a failure says whether rows were lost or claimed twice, and how many each claimer got.
+        var missing = expected.Except(all).ToList();
+        Assert.True(missing.Count == 0, $"{missing.Count} of {expected.Count} rows were never claimed. Rows per claimer: {string.Join(", ", results.Select(r => r.Count))}.");
         Assert.Equal(expected, all.ToHashSet());
     }
 

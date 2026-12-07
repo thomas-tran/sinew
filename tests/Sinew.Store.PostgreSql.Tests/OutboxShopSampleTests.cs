@@ -179,7 +179,16 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         await PlaceAsync(shop.Host.Services, "SKU-1", 1);
         await shop.Signal.WaitForAsync(1);
 
-        var report = await shop.Host.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync(Ct);
+        // The consumer can receive the event before the relay records the end of the cycle that sent it, so the relay check is
+        // briefly "no cycle completed yet". That is correct behaviour; the test waits for the cycle to be recorded.
+        var health = shop.Host.Services.GetRequiredService<HealthCheckService>();
+        var report = await health.CheckHealthAsync(Ct);
+        for (var waited = 0; report.Status != HealthStatus.Healthy && waited < 100; waited++)
+        {
+            await Task.Delay(100, Ct);
+            report = await health.CheckHealthAsync(Ct);
+        }
+
         await shop.Host.StopAsync(Ct);
 
         Assert.Equal(HealthStatus.Healthy, report.Status);
