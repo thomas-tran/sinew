@@ -19,6 +19,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _relaySent;
     private readonly Counter<long> _directPublish;
     private readonly Counter<long> _leaseLost;
+    private readonly Counter<long> _shardFailures;
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
     private readonly Counter<long> _hookFailures;
@@ -60,6 +61,7 @@ internal sealed class MessagingTelemetry
         _directPublish = meter.CreateCounter<long>("sinew.direct.publish", "{message}", "Messages sent by a direct publish (no outbox), per destination and outcome: sent (the broker accepted) or failed (the send threw). A cancelled call is not counted: the outcome is unknown.");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
+        _shardFailures = meter.CreateCounter<long>("sinew.relay.shard.failures", "{failure}", "Relay attempts on a shard that found a claimed row it could not prepare for sending (for example an unreadable envelope). The shard is blocked and backs off; other shards continue.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
         _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
@@ -98,6 +100,7 @@ internal sealed class MessagingTelemetry
     {
         _meter.CreateObservableGauge("sinew.relay.leases.held", () => (long)status().LeasesHeld, "{lease}", "Outbox shard leases this relay holds. 0 on a standby instance, and before the first cycle.");
         _meter.CreateObservableGauge("sinew.relay.shards.backing_off", () => (long)status().ShardsBackingOff, "{shard}", "Shards this relay skips until a backoff passes after a failed send.");
+        _meter.CreateObservableGauge("sinew.relay.shards.failing", () => (long)status().ShardsFailing, "{shard}", "Shards whose last attempt found a row the relay could not prepare for sending. Above 0 means a blocked shard that needs an operator.");
         _meter.CreateObservableGauge(
             "sinew.relay.cycle.age",
             () =>
@@ -131,6 +134,9 @@ internal sealed class MessagingTelemetry
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void ShardFailed(int shard) =>
+        _shardFailures.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
 
     public void LeaseLost(int shard) =>
         _leaseLost.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));

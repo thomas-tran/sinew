@@ -41,6 +41,11 @@ public enum ReplayOutcome
 /// on a replay as on a delivery. A replay or discard names an actor, which the store records with the time and the outcome on the quarantine
 /// record and which is written to the log. Sinew does not authenticate the actor: it is whatever the caller passes, so the caller (an admin
 /// endpoint behind authorization, say) must pass the identity it has verified.
+/// <para>
+/// This is an operator API. It checks no caller and applies no tenant scope: protect the endpoint or tool that reaches it.
+/// <see cref="QuarantineQuery.Tenant"/> narrows a listing but is not an access check, and <see cref="GetAsync"/>, <see cref="ReplayAsync"/>
+/// and <see cref="DiscardAsync"/> act on any ID.
+/// </para>
 /// </remarks>
 public sealed class QuarantineService
 {

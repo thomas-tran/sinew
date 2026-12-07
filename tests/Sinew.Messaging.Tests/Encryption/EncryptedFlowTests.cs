@@ -13,8 +13,11 @@ namespace Sinew.Messaging.Tests.Encryption;
 internal sealed class CapturingLogger<T> : ILogger<T>
 {
     private readonly ConcurrentQueue<string> _lines = new();
+    private readonly ConcurrentQueue<LogLevel> _levels = new();
 
     public IReadOnlyCollection<string> Lines => _lines.ToArray();
+
+    public IReadOnlyCollection<LogLevel> Levels => _levels.ToArray();
 
     public IDisposable? BeginScope<TState>(TState state)
         where TState : notnull => null;
@@ -23,6 +26,7 @@ internal sealed class CapturingLogger<T> : ILogger<T>
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
+        _levels.Enqueue(logLevel);
         _lines.Enqueue(formatter(state, exception) + (exception is null ? string.Empty : " " + exception));
     }
 }

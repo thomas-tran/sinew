@@ -326,6 +326,32 @@ public class CliTests
     }
 
     [Fact]
+    public void Help_warns_that_a_project_target_runs_the_projects_build_code()
+    {
+        var result = Run("--help");
+
+        Assert.Contains("runs the project's own build code", result.Output, StringComparison.Ordinal);
+        Assert.Contains("only for projects you trust", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_project_target_prints_the_build_notice_to_standard_error_and_keeps_standard_output_clean()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var project = temp.File("Shop.csproj");
+        File.WriteAllText(project, "<Project />");
+        var output = new StringWriter { NewLine = "\n" };
+        var error = new StringWriter { NewLine = "\n" };
+
+        var exitCode = SinewCli.Run(["manifest", project], output, error, new BuiltAssemblyHost());
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("runs the project's build code", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("build code", output.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("{", output.ToString().TrimStart(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_unknown_command_exits_2_naming_it()
     {
         var result = Run("frobnicate");
@@ -350,6 +376,11 @@ public class CliTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--out", result.Error, StringComparison.Ordinal);
+    }
+
+    private sealed class BuiltAssemblyHost : IDotNetHost
+    {
+        public HostResult Run(IReadOnlyList<string> arguments) => new(0, TestAssembly.Path + Environment.NewLine);
     }
 
     private sealed class NoDotNetHost : IDotNetHost

@@ -4,8 +4,13 @@
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew.Validation</RootNamespace>
     <Description>Validates Sinew messages with DataAnnotations through Microsoft.Extensions.Validation, before any behavior or handler runs.</Description>
-    <IsAotCompatible>true</IsAotCompatible>
-    <PackageTags>$(PackageTags);aot</PackageTags>
+    <!--
+      Not claimed: no sample publishes this package with Native AOT (AotClaimTests allows a claim only after one does). The analyzers
+      stay on so a new trim or AOT warning is still an error, but the package metadata does not say it is verified.
+    -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
   </PropertyGroup>
 

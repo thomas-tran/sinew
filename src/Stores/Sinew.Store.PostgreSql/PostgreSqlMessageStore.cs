@@ -340,7 +340,7 @@ internal sealed class Sql
         GetQuarantine = $"SELECT {QuarantineColumns} FROM {schema}.quarantine WHERE quarantine_id = @id";
         ListQuarantine = $"""
             SELECT {QuarantineColumns} FROM {schema}.quarantine
-            WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@status::smallint IS NULL OR status = @status)
+            WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@tenant::text IS NULL OR tenant = @tenant) AND (@status::smallint IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id LIMIT @max
             """;
         ResolveQuarantine = $"UPDATE {schema}.quarantine SET status = @status, resolved_at = @now, resolved_by = @by, resolution_note = @note WHERE quarantine_id = @id AND status = 0";
@@ -734,6 +734,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         using var command = Command(_sql.ListQuarantine);
         command.Parameters.Add(Nullable("consumer", NpgsqlDbType.Text, query.Consumer));
         command.Parameters.Add(Nullable("reason", NpgsqlDbType.Text, query.Reason));
+        command.Parameters.Add(Nullable("tenant", NpgsqlDbType.Text, query.Tenant));
         command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Smallint) { Value = query.Status is { } status ? (object)(short)status : DBNull.Value });
         command.Parameters.AddWithValue("max", query.MaxRecords);
         var records = new List<QuarantineRecord>();

@@ -104,7 +104,7 @@ System.Text.Json with source-generated contexts is built in and needs no package
 |---|---|---|---|
 | `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `TestCaller`, `FakeDispatcher`, in-memory transport and store, stub transports | `Sinew.Messaging`, `Microsoft.Extensions.TimeProvider.Testing` |
 | `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Conformance kit for transport and store authors | `Sinew.Testing` |
-| `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces (`IRequest<T>`, `ISender`, `IPipelineBehavior`, ...) in the `MediatR` namespace, mapped to Sinew | `Sinew`. Does not reference MediatR |
+| `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces (`IRequest<T>`, `ISender`, `IPipelineBehavior`, ...) in the `MediatR` namespace, mapped to Sinew. `MediatR.Unit` here is a different type from `Sinew.Unit`, and the package declares the `MediatR` namespace, so remove the `MediatR` package when you add it | `Sinew`. Does not reference MediatR |
 | `Sinew.Tool` | `net10.0` (runs on .NET 10 and later) | `sinew`: `manifest`, `manifest check`, `explain`. Built. `topology`, `quarantine`, `schedule` and `store` are not built | .NET tool; reads assemblies with `System.Reflection.Metadata`, so it never loads your code |
 
 None of the packages depends on a test framework or an assertion library.

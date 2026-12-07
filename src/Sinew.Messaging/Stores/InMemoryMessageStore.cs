@@ -708,6 +708,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                 IReadOnlyList<QuarantineRecord> found = VisibleQuarantine()
                     .Where(r => (query.Consumer is null || r.Entry.Consumer == query.Consumer)
                         && (query.Reason is null || r.Entry.Reason == query.Reason)
+                        && (query.Tenant is null || Normalize(r.Entry.Tenant) == query.Tenant)
                         && (query.Status is null || r.Status == query.Status))
                     .OrderBy(r => r.QuarantinedAt)
                     .ThenBy(r => r.Entry.QuarantineId, StringComparer.Ordinal)

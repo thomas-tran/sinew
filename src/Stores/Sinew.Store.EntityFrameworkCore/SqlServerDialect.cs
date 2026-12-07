@@ -76,7 +76,7 @@ internal sealed class SqlServerDialect : StoreDialect
         OutboxBacklog = $"SELECT COUNT_BIG(*), MIN(due_at) FROM {S}.outbox WITH (READPAST) WHERE status = 0 AND due_at <= @now";
         ListQuarantine = $"""
             SELECT TOP (@max) {QuarantineColumns} FROM {S}.quarantine
-            WHERE (@consumer IS NULL OR consumer = @consumer) AND (@reason IS NULL OR reason = @reason) AND (@status IS NULL OR status = @status)
+            WHERE (@consumer IS NULL OR consumer = @consumer) AND (@reason IS NULL OR reason = @reason) AND (@tenant IS NULL OR tenant = @tenant) AND (@status IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id
             """;
         // READPAST skips rows another statement has locked; UPDLOCK makes this statement lock the rows it selects, so the delete cannot

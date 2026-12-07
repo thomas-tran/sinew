@@ -212,10 +212,12 @@ The `Sinew.Messaging` package (stage 3) emits these instruments on the `Sinew` m
 | `sinew.direct.publish` | Counter | {message} | `messaging.destination.name`, `sinew.outcome` (`sent`, `failed`) | [Direct publish](/guide/messaging/direct-publish). A cancelled call is not counted, because whether the broker saw the message is unknown |
 | `sinew.relay.leases.held` | Observable gauge | {lease} | none | Outbox relay, read from the relay status. 0 on a standby instance and before the first cycle |
 | `sinew.relay.shards.backing_off` | Observable gauge | {shard} | none | Outbox relay. Shards skipped until a backoff passes after a failed send |
+| `sinew.relay.shards.failing` | Observable gauge | {shard} | none | Outbox relay. Shards whose last attempt found a row the relay could not prepare for sending. Above 0 means a blocked shard that needs an operator; see the [outbox runbook](/guide/operations/outbox-runbook) |
 | `sinew.relay.cycle.age` | Observable gauge | s | none | Outbox relay. Seconds since the last completed cycle; no value before the first. Above the lease lifetime means a stalled relay |
 | `sinew.entra.app_only.denied` | Counter | {request} | `sinew.mode` (`enforced`, `report_only`), `sinew.reason` (`not_allowed`, `no_client_id`) | [Entra app-only callers](/guide/security/entra-app-only), in `Sinew.AspNetCore`. The application ID is in the log, not a tag |
 | `sinew.relay.sent` | Counter | {message} | `sinew.shard` | [Outbox relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | {lease} | `sinew.shard` | Outbox relay |
+| `sinew.relay.shard.failures` | Counter | {failure} | `sinew.shard` | Outbox relay. An attempt on a shard found a claimed row it could not prepare for sending (an unreadable envelope, say). That shard backs off; the others continue |
 | `sinew.relay.resent` | Counter | {message} | `sinew.shard` | Outbox relay. Rows sent after an earlier attempt failed. A send whose acknowledgement a crash lost is not counted, because the store does not record it |
 | `sinew.relay.batch.size` | Histogram | {message} | `messaging.destination.name` | Outbox relay. Messages per batch |
 | `sinew.relay.send.duration` | Histogram | s | `messaging.destination.name` | Outbox relay. Time the broker took to accept a batch |

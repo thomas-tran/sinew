@@ -1360,3 +1360,5 @@ Sinew.Messaging.SerializedMessage.Deconstruct(out Sinew.Messaging.EnvelopeHeader
 Sinew.Messaging.SerializedMessage.Payload.get -> System.ReadOnlyMemory<byte>
 Sinew.Messaging.SerializedMessage.PayloadHash.get -> System.ReadOnlyMemory<byte>
 Sinew.Messaging.SerializedMessage.SerializedMessage(Sinew.Messaging.EnvelopeHeader! Header, System.ReadOnlyMemory<byte> Payload, System.ReadOnlyMemory<byte> PayloadHash, string! Destination, System.DateTimeOffset DueAt) -> void
+Sinew.Messaging.QuarantineQuery.Tenant.get -> string?
+Sinew.Messaging.QuarantineQuery.Tenant.init -> void

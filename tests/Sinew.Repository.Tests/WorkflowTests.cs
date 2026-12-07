@@ -112,6 +112,38 @@ public partial class WorkflowTests
         Assert.Contains(lines.Skip(publish), l => l.Contains("NUGET_API_KEY", StringComparison.Ordinal));
     }
 
+    // A tag can point at any commit, including one on an unreviewed branch. The release branch is where review and CI happen, so a tag
+    // whose commit is not an ancestor of it must stop the run before anything is built, attested or published.
+    [Fact]
+    public void Release_stops_unless_the_tagged_commit_is_reachable_from_the_release_branch()
+    {
+        var lines = Lines(".github/workflows/release.yml");
+        var test = Array.FindIndex(lines, l => l.StartsWith("  test:", StringComparison.Ordinal));
+        var attest = Array.FindIndex(lines, l => l.StartsWith("  attest:", StringComparison.Ordinal));
+        var testJob = lines[test..attest];
+        var check = Array.FindIndex(testJob, l => l.Contains("git merge-base --is-ancestor", StringComparison.Ordinal));
+        var build = Array.FindIndex(testJob, l => l.Contains("dotnet build", StringComparison.Ordinal));
+
+        Assert.True(check > 0, "release.yml has no 'git merge-base --is-ancestor' check in the test job.");
+        Assert.True(check < build, "The branch check must run before the build, so a tag on another branch builds and publishes nothing.");
+        Assert.Contains("RELEASE_BRANCH", testJob[check], StringComparison.Ordinal);
+        Assert.Contains("GITHUB_SHA", testJob[check], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Release_branch_check_has_the_full_history_it_needs_and_cannot_be_skipped_or_ignored()
+    {
+        var lines = Lines(".github/workflows/release.yml").Where(l => !l.TrimStart().StartsWith('#')).ToArray();
+        var test = Array.FindIndex(lines, l => l.StartsWith("  test:", StringComparison.Ordinal));
+        var checkout = Array.FindIndex(lines, test, l => l.Contains("uses: actions/checkout@", StringComparison.Ordinal));
+        var checkoutStep = lines.Skip(checkout + 1).TakeWhile(l => !l.TrimStart().StartsWith("- ", StringComparison.Ordinal)).Select(l => l.Trim()).ToList();
+
+        Assert.Contains("fetch-depth: 0", checkoutStep);
+        Assert.DoesNotContain(lines, l => l.Contains("continue-on-error", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains("|| true", StringComparison.Ordinal));
+        Assert.Matches(@"^[a-z][\w./-]*$", ReleaseBranch(lines));
+    }
+
     [Fact]
     public void Release_is_triggered_only_by_version_tags()
     {
@@ -200,6 +232,25 @@ public partial class WorkflowTests
 
         Assert.Contains("deny-licenses:", text, StringComparison.Ordinal);
         Assert.Contains("fail-on-severity: high", text, StringComparison.Ordinal);
+    }
+
+    // The authoring standard (docs/_authoring/STYLE.md) is enforced by scripts; the docs workflow must keep running them.
+    // The front matter check stays non-strict until every page on its baseline is rewritten, so '--strict' here would fail the build.
+    [Fact]
+    public void Docs_workflow_runs_the_front_matter_check_without_strict_and_the_diagram_check()
+    {
+        var steps = Lines(".github/workflows/docs.yml").Select(l => l.Trim()).Where(l => l.StartsWith("- run:", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains("- run: node docs/scripts/check-front-matter.mjs", steps);
+        Assert.Contains("- run: node docs/scripts/gen-diagrams.mjs --check", steps);
+        Assert.Contains(steps, s => s.Contains("docs/scripts/check-front-matter.test.mjs", StringComparison.Ordinal) && s.Contains("docs/scripts/gen-diagrams.test.mjs", StringComparison.Ordinal));
+        Assert.DoesNotContain(steps, s => s.Contains("--strict", StringComparison.Ordinal));
+    }
+
+    private static string ReleaseBranch(string[] lines)
+    {
+        var declaration = lines.Single(l => l.StartsWith("  RELEASE_BRANCH:", StringComparison.Ordinal));
+        return declaration.Split(':', 2)[1].Trim();
     }
 
     private static bool IsTopLevelPermission(string[] lines, string line)

@@ -290,6 +290,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         var command = Db.Command(connection, transaction, _dialect.ListQuarantine)
             .With("consumer", DbType.String, query.Consumer)
             .With("reason", DbType.String, query.Reason)
+            .With("tenant", DbType.String, query.Tenant)
             .With("status", DbType.Int16, query.Status is { } status ? (short)status : null)
             .With("max", DbType.Int32, query.MaxRecords);
         await using (command.ConfigureAwait(false))

@@ -29,8 +29,12 @@ jobs:
           cache: npm
           cache-dependency-path: docs/package-lock.json
       - run: npm --prefix docs ci
-      - run: node --test docs/scripts/check-samples.test.mjs
+      - run: node --test docs/scripts/check-samples.test.mjs docs/scripts/check-front-matter.test.mjs docs/scripts/gen-diagrams.test.mjs
       - run: node docs/scripts/check-samples.mjs
+      # Non-strict: pages on docs/scripts/front-matter-baseline.json may fail until they are rewritten; every other page must pass.
+      - run: node docs/scripts/check-front-matter.mjs
+      # Compares the sources with the recorded hashes of the generated diagrams; it does not need the renderer.
+      - run: node docs/scripts/gen-diagrams.mjs --check
       - run: npm --prefix docs run build
         env:
           DOCS_BASE: /sinew/

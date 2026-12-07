@@ -8,7 +8,9 @@ What is built is smaller than this page describes. Built: `QuarantineRejected` o
 
 ## What is built today: access
 
-`QuarantineService` is an operator API with no authorization. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` do not check who calls them, they see entries of every tenant, and the `actor` string you pass is recorded as given, not authenticated. Protect the endpoint or tool that calls the service, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does with an authorization policy of its own. If one service holds several tenants and each tenant has its own administrators, read the entry with `GetAsync`, compare its `Tenant`, and only then replay or discard.
+`QuarantineService` is an operator API with no authorization. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` do not check who calls them, they see entries of every tenant unless you filter, and the `actor` string you pass is recorded as given, not authenticated. Protect the endpoint or tool that calls the service, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does with an authorization policy of its own.
+
+`QuarantineQuery.Tenant` narrows a listing to one tenant (the empty string selects entries that have no tenant; `null` lists every tenant). It is a filter, not an access check: the service does not know who is asking, so your endpoint must decide which tenant a caller may pass. `GetAsync`, `ReplayAsync` and `DiscardAsync` take an ID and do not filter by tenant. If each tenant has its own administrators, read the entry with `GetAsync`, compare its `Tenant` with the caller's, and only then replay or discard.
 
 The rest of this page mixes built and planned behaviour. Sections that describe planned behaviour start with a "Not built" box. The `Sinew.Quarantine.*` policies named there are not defined by Sinew today. Plan on them only as a design.
 

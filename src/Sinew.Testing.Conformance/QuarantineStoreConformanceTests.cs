@@ -351,6 +351,29 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         Assert.Equal(["q-1", "q-2"], limited.Select(r => r.Entry.QuarantineId));
     }
 
+    /// <summary>A tenant filter lists only that tenant's records; the empty string selects records without a tenant; no filter lists all.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_list_filters_by_tenant()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await AddAndCommit(Entry(id: "q-acme", messageId: "m-1", tenant: "acme"), guard.Token);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        await AddAndCommit(Entry(id: "q-globex", messageId: "m-1", tenant: "globex"), guard.Token);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        await AddAndCommit(Entry(id: "q-none", messageId: "m-1", tenant: null), guard.Token);
+
+        var all = await ListAll(new QuarantineQuery(), guard.Token);
+        var acme = await ListAll(new QuarantineQuery { Tenant = "acme" }, guard.Token);
+        var untenanted = await ListAll(new QuarantineQuery { Tenant = string.Empty }, guard.Token);
+        var unknown = await ListAll(new QuarantineQuery { Tenant = "initech" }, guard.Token);
+
+        Assert.Equal(["q-acme", "q-globex", "q-none"], all.Select(r => r.Entry.QuarantineId));
+        Assert.Equal(["q-acme"], acme.Select(r => r.Entry.QuarantineId));
+        Assert.Equal(["q-none"], untenanted.Select(r => r.Entry.QuarantineId));
+        Assert.Empty(unknown);
+    }
+
     /// <summary>Reading an unknown ID is null.</summary>
     /// <returns>A task.</returns>
     [Fact]

@@ -51,6 +51,7 @@ public sealed class RelayOptions
 /// <param name="Shards">The shard count.</param>
 /// <param name="LeasesHeld">Shards this relay holds the lease of.</param>
 /// <param name="ShardsBackingOff">Shards skipped until a backoff passes after a failed send.</param>
+/// <param name="ShardsFailing">Shards whose last attempt found a row it could not prepare for sending (an unreadable envelope, say). Such a shard stays blocked until the row is removed or the relay is upgraded.</param>
 /// <param name="LeaseTtl">The lease lifetime.</param>
 internal readonly record struct RelayStatus(
     DateTimeOffset Now,
@@ -60,6 +61,7 @@ internal readonly record struct RelayStatus(
     int Shards,
     int LeasesHeld,
     int ShardsBackingOff,
+    int ShardsFailing,
     TimeSpan LeaseTtl);
 
 /// <summary>What one relay cycle did.</summary>
@@ -86,6 +88,9 @@ public sealed class OutboxRelay : IDisposable
     private readonly Lease?[] _leases;
     private readonly int[] _failures;
     private readonly long[] _notBeforeTicks;
+
+    // 1 while the shard's last attempt could not prepare a claimed row. Read by the health check and the gauge from other threads.
+    private readonly int[] _unpreparable;
     private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
@@ -120,6 +125,7 @@ public sealed class OutboxRelay : IDisposable
         _leases = new Lease?[options.Shards];
         _failures = new int[options.Shards];
         _notBeforeTicks = new long[options.Shards];
+        _unpreparable = new int[options.Shards];
 
         // Last, because a collection can call GetStatus from another thread as soon as the gauges exist.
         _telemetry.ObserveRelay(GetStatus);
@@ -281,15 +287,31 @@ public sealed class OutboxRelay : IDisposable
         var claimed = await _store.ClaimOutboxAsync(claim, ct).ConfigureAwait(false);
         if (claimed.Count == 0)
         {
+            Volatile.Write(ref _unpreparable[shard], 0);
             return default;
         }
 
+        // Preparing rows reads data only this shard owns. A row that cannot be prepared must block this shard (a later row of the same
+        // key must not overtake it) but not the other shards, so the failure stops here instead of leaving the cycle.
+        List<List<Prepared>> groups;
+        try
+        {
+            groups = GroupByDestination(claimed);
+        }
+#pragma warning disable CA1031 // Any failure to prepare a row blocks only this shard: it is logged and counted, the rows are released and the shard backs off.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            return await IsolateUnpreparableShardAsync(shard, claimed, lease.FencingToken, ex).ConfigureAwait(false);
+        }
+
+        Volatile.Write(ref _unpreparable[shard], 0);
         var unsettled = claimed.Select(c => c.Message.MessageId).ToHashSet();
         int sent = 0, released = 0, lost = 0;
         var failed = false;
         try
         {
-            foreach (var group in GroupByDestination(claimed))
+            foreach (var group in groups)
             {
                 var outcome = await SendGroupAsync(group, lease.FencingToken, shard, unsettled, ct).ConfigureAwait(false);
                 sent += outcome.Sent;
@@ -332,6 +354,24 @@ public sealed class OutboxRelay : IDisposable
         }
 
         return new RelayCycleResult(sent, released, lost);
+    }
+
+    private async Task<RelayCycleResult> IsolateUnpreparableShardAsync(int shard, IReadOnlyList<ClaimedOutboxMessage> claimed, long fence, Exception failure)
+    {
+        Volatile.Write(ref _unpreparable[shard], 1);
+        _telemetry.ShardFailed(shard);
+        if (_logger is not null)
+        {
+            Log.ShardUnpreparable(_logger, failure, _options.Instance, shard);
+        }
+
+        // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
+        // after the operator repairs the bad one.
+        var ids = claimed.Select(c => c.Message.MessageId).ToArray();
+        var released = await _store.ReleaseOutboxAsync(ids, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
+        _failures[shard]++;
+        Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
+        return new RelayCycleResult(0, released, 0);
     }
 
     private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<string> unsettled, CancellationToken ct)
@@ -530,6 +570,7 @@ public sealed class OutboxRelay : IDisposable
         var lastTicks = Interlocked.Read(ref _lastCycleTicks);
         var held = 0;
         var backingOff = 0;
+        var failing = 0;
         for (var shard = 0; shard < _leases.Length; shard++)
         {
             if (Volatile.Read(ref _leases[shard]) is not null)
@@ -541,6 +582,8 @@ public sealed class OutboxRelay : IDisposable
             {
                 backingOff++;
             }
+
+            failing += Volatile.Read(ref _unpreparable[shard]);
         }
 
         return new RelayStatus(
@@ -551,6 +594,7 @@ public sealed class OutboxRelay : IDisposable
             _leases.Length,
             held,
             backingOff,
+            failing,
             _options.LeaseTtl);
     }
 
