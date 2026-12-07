@@ -2,6 +2,10 @@
 
 Quarantine is where a message goes when it cannot be processed and retrying will not help: it ran out of retries, it is invalid, it expired, or it should never have been sent. Quarantined messages are kept in your service's own message store with a reason, so an operator can browse them, group them by cause, fix the cause, and then replay or discard them. Nothing is dropped silently.
 
+::: warning Status
+What is built is smaller than this page describes. Built: `QuarantineRejected` on a subscription, the `quarantine` table in the in-memory and PostgreSQL stores, and `QuarantineService` with `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync`. Replay runs the stored message through the consumer that rejected it, with the dedupe record kept. Not built: `MapQuarantineEndpoints`, `IQuarantineOperations`, the CLI, fingerprints and grouping, the `KeyParked` and `Replaying` states, rate-limited replay and the three `Sinew.Quarantine.*` policies. A built example with hand-written admin endpoints is in the [Aspire shop design](/guide/samples/aspire-shop-design#quarantine-and-replay).
+:::
+
 Use this page to set up quarantine operations for a service and to learn how replay behaves. Retry policies that decide *when* a message is quarantined are on the [error handling page](/guide/handlers/error-handling).
 
 ## Quick start

@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Aspire shop: containers and services",
+    "output": "09a-aspire-shop-containers.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1230,
+      720
+    ]
+  },
+  "components": [
+    {
+      "id": "shopper",
+      "type": "external",
+      "label": "Shopper",
+      "sublabel": "HTTP client",
+      "pos": [
+        20,
+        330
+      ],
+      "size": [
+        110,
+        64
+      ]
+    },
+    {
+      "id": "operator",
+      "type": "external",
+      "label": "Operator",
+      "sublabel": "inventory-admin",
+      "pos": [
+        1100,
+        330
+      ],
+      "size": [
+        110,
+        64
+      ]
+    },
+    {
+      "id": "azurite",
+      "type": "messagebus",
+      "label": "Azurite (Storage Queues)",
+      "sublabel": "4 queues, prefix shop-",
+      "pos": [
+        495,
+        60
+      ],
+      "size": [
+        240,
+        84
+      ],
+      "tag": "emulator, in memory"
+    },
+    {
+      "id": "orderapi",
+      "type": "backend",
+      "label": "order-api",
+      "sublabel": "orders, outbox relay",
+      "pos": [
+        230,
+        320
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "notifications",
+      "type": "backend",
+      "label": "notifications",
+      "sublabel": "order saga, batch writer",
+      "pos": [
+        520,
+        320
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "inventory",
+      "sublabel": "stock, quarantine admin",
+      "pos": [
+        810,
+        320
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL 17",
+      "sublabel": "3 databases, 1 schema each",
+      "pos": [
+        495,
+        580
+      ],
+      "size": [
+        240,
+        84
+      ],
+      "tag": "no data volume"
+    },
+    {
+      "id": "apphost",
+      "type": "cloud",
+      "label": "AppHost",
+      "sublabel": "starts everything",
+      "pos": [
+        20,
+        580
+      ],
+      "size": [
+        130,
+        70
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "One AppHost run",
+      "wraps": [
+        "azurite",
+        "orderapi",
+        "notifications",
+        "inventory",
+        "postgres"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "shopper-orders",
+      "from": "shopper",
+      "to": "orderapi",
+      "label": "POST, GET",
+      "variant": "emphasis"
+    },
+    {
+      "id": "operator-inventory",
+      "from": "operator",
+      "to": "inventory",
+      "label": "/admin",
+      "variant": "security"
+    },
+    {
+      "id": "orderapi-queues",
+      "from": "orderapi",
+      "to": "azurite",
+      "label": "OrderPlaced out, status in",
+      "fromSide": "top",
+      "toSide": "left"
+    },
+    {
+      "id": "notifications-queues",
+      "from": "notifications",
+      "to": "azurite",
+      "label": "saga and writer queues",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "labelDx": 0,
+      "labelAt": [
+        615,
+        232
+      ]
+    },
+    {
+      "id": "inventory-queues",
+      "from": "inventory",
+      "to": "azurite",
+      "label": "requests in, answers out",
+      "fromSide": "top",
+      "toSide": "right"
+    },
+    {
+      "id": "orderapi-db",
+      "from": "orderapi",
+      "to": "postgres",
+      "label": "ordersdb",
+      "fromSide": "bottom",
+      "toSide": "left"
+    },
+    {
+      "id": "notifications-db",
+      "from": "notifications",
+      "to": "postgres",
+      "label": "notificationsdb",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDx": 0,
+      "labelAt": [
+        615,
+        492
+      ]
+    },
+    {
+      "id": "inventory-db",
+      "from": "inventory",
+      "to": "postgres",
+      "label": "inventorydb",
+      "fromSide": "bottom",
+      "toSide": "right"
+    },
+    {
+      "id": "apphost-starts",
+      "from": "apphost",
+      "to": "postgres",
+      "label": "starts all",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One owner per queue",
+      "items": [
+        "Storage Queues has no topics, so each queue has one reader",
+        "orders: the saga. inventory: stock. order-status: order-api. notifications: the batch writer"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Data stays private",
+      "items": [
+        "One database per service, no shared tables",
+        "Each service creates its own Sinew tables: outbox, inbox, saga, receipt, quarantine, lease"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "AppHost and ServiceDefaults",
+      "items": [
+        "The AppHost makes a random message key and storage key per run and passes the connection strings",
+        "ServiceDefaults gives every service OpenTelemetry, /health and /alive, and the development sign-in"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Aspire shop: one order, end to end",
+    "output": "09b-aspire-shop-order-sequence.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      1184
+    ],
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Shopper",
+      "sublabel": "HTTP client"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "order-api",
+      "sublabel": "HTTP, relay"
+    },
+    {
+      "id": "odb",
+      "type": "database",
+      "label": "orders DB",
+      "sublabel": "ordersdb"
+    },
+    {
+      "id": "q",
+      "type": "messagebus",
+      "label": "Azurite",
+      "sublabel": "Storage Queues"
+    },
+    {
+      "id": "notif",
+      "type": "backend",
+      "label": "notifications",
+      "sublabel": "saga, writer"
+    },
+    {
+      "id": "ndb",
+      "type": "database",
+      "label": "notif DB",
+      "sublabel": "notificationsdb"
+    },
+    {
+      "id": "inv",
+      "type": "backend",
+      "label": "inventory",
+      "sublabel": "stock handler"
+    },
+    {
+      "id": "idb",
+      "type": "database",
+      "label": "stock DB",
+      "sublabel": "inventorydb"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "api",
+      "y": 190,
+      "label": "POST /orders, Idempotency-Key",
+      "variant": "emphasis"
+    },
+    {
+      "from": "api",
+      "to": "odb",
+      "y": 236,
+      "label": "claim receipt for the key",
+      "variant": "default"
+    },
+    {
+      "from": "api",
+      "to": "odb",
+      "y": 282,
+      "label": "insert order, stage OrderPlaced, COMMIT",
+      "variant": "emphasis"
+    },
+    {
+      "from": "api",
+      "to": "client",
+      "y": 328,
+      "label": "200 orderId",
+      "variant": "return"
+    },
+    {
+      "from": "api",
+      "to": "q",
+      "y": 374,
+      "label": "relay sends OrderPlaced to orders",
+      "variant": "dashed"
+    },
+    {
+      "from": "q",
+      "to": "notif",
+      "y": 420,
+      "label": "deliver OrderPlaced",
+      "variant": "emphasis"
+    },
+    {
+      "from": "notif",
+      "to": "ndb",
+      "y": 466,
+      "label": "inbox row, start saga, stage request and timeout, COMMIT",
+      "variant": "default"
+    },
+    {
+      "from": "notif",
+      "to": "q",
+      "y": 512,
+      "label": "relay sends StockReservationRequested",
+      "variant": "dashed"
+    },
+    {
+      "from": "q",
+      "to": "inv",
+      "y": 558,
+      "label": "deliver request",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inv",
+      "to": "idb",
+      "y": 604,
+      "label": "inbox row, reserve, stage StockReserved, COMMIT",
+      "variant": "default"
+    },
+    {
+      "from": "inv",
+      "to": "q",
+      "y": 650,
+      "label": "relay sends StockReserved to orders",
+      "variant": "dashed"
+    },
+    {
+      "from": "q",
+      "to": "notif",
+      "y": 696,
+      "label": "deliver StockReserved",
+      "variant": "emphasis"
+    },
+    {
+      "from": "notif",
+      "to": "ndb",
+      "y": 742,
+      "label": "confirm: stage status and notifications, complete, COMMIT",
+      "variant": "default"
+    },
+    {
+      "from": "notif",
+      "to": "q",
+      "y": 788,
+      "label": "relay sends OrderStatusChanged",
+      "variant": "dashed"
+    },
+    {
+      "from": "q",
+      "to": "api",
+      "y": 834,
+      "label": "deliver status",
+      "variant": "emphasis"
+    },
+    {
+      "from": "api",
+      "to": "odb",
+      "y": 880,
+      "label": "status becomes confirmed, COMMIT",
+      "variant": "default"
+    },
+    {
+      "from": "notif",
+      "to": "q",
+      "y": 926,
+      "label": "relay sends NotificationRequested",
+      "variant": "dashed"
+    },
+    {
+      "from": "q",
+      "to": "notif",
+      "y": 972,
+      "label": "deliver, batch of up to 50 or 1 s",
+      "variant": "emphasis"
+    },
+    {
+      "from": "notif",
+      "to": "ndb",
+      "y": 1018,
+      "label": "one INSERT for the batch, COMMIT",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Atomic steps",
+      "items": [
+        "Each COMMIT holds the business rows, the dedupe row and the staged next message together",
+        "The relay sends only after the commit, so a rolled back request sends nothing"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "At least once",
+      "items": [
+        "The queue may deliver a message twice and the relay may send a row twice",
+        "The inbox row in the same transaction makes the second run a no-op"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Timeout in the same transaction",
+      "items": [
+        "Starting the saga also stages a timeout message due after the timeout",
+        "Completing the saga cancels it"
+      ]
+    }
+  ]
+}

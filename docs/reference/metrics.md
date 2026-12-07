@@ -1,6 +1,6 @@
 # Metrics reference
 
-Sinew publishes metrics through one `System.Diagnostics.Metrics.Meter` named `Sinew`. Subscribe with `AddSinewInstrumentation()` on the OpenTelemetry `MeterProviderBuilder`. Names, units and attributes follow OpenTelemetry semantic-convention style: dot-separated lowercase names, UCUM units, and the standard `messaging.*` and `error.type` attributes where they exist. Transport operations also emit the standard OpenTelemetry messaging metrics.
+Sinew publishes metrics through one `System.Diagnostics.Metrics.Meter` named `Sinew`. Subscribe with `AddMeter("Sinew")` on the OpenTelemetry `MeterProviderBuilder` (`AddSinewInstrumentation()` is planned and not built). Names, units and attributes follow OpenTelemetry semantic-convention style: dot-separated lowercase names, UCUM units, and the standard `messaging.*` and `error.type` attributes where they exist. Transport operations also emit the standard OpenTelemetry messaging metrics.
 
 ## Conventions
 

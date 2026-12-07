@@ -1,6 +1,6 @@
 # AspireShop
 
-An order API, an inventory consumer and a notification service with an order saga, started by a .NET Aspire AppHost. It shows the Sinew messaging features in one running system. The walk-through with the code is the [guide page](../../docs/guide/samples/aspire-shop.md).
+An order API, an inventory consumer and a notification service with an order saga, started by a .NET Aspire AppHost. It shows the Sinew messaging features in one running system. The walk-through with the code is the [guide page](../../docs/guide/samples/aspire-shop.md). The architecture, the failure analysis and the decisions are on the [design page](../../docs/guide/samples/aspire-shop-design.md).
 
 ## Run it
 

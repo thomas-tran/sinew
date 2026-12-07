@@ -6,6 +6,8 @@
 Built, and run on one Windows machine with Docker Desktop: the AppHost started, and an order was placed, confirmed, quarantined, replayed and cancelled by timeout through the real HTTP endpoints. The same scenarios run headless in `tests/AspireShop.Tests` against PostgreSQL and Azurite containers. Not done: a run in any cloud, a run against a real storage account or Azure Service Bus, a Linux run of the AppHost, and Key Vault (configuration only, never run). The sample is `net10.0` only. Read [what the sample does not show](#what-the-sample-does-not-show) before copying it.
 :::
 
+The architecture, the data and message contracts, the failure analysis and the reasons behind the choices are on the [design page](/guide/samples/aspire-shop-design).
+
 ## The system
 
 | Service | Role | Sinew features it shows |

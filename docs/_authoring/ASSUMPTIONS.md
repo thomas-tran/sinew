@@ -431,6 +431,8 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **The saga is hosted by the sample, not by the consumer host.** `QuarantineService` cannot replay the saga's consumer for that reason.
 - **Development sign-in is a header** (`X-Demo-Claims`), registered only when the environment is `Development`. It is a stand-in, not authentication.
 - **Keys and the Azurite account key are random per run** and are never written to a file.
+- **The design page marks three decisions as inferred** (three services, in-process tests, header sign-in): no file records the author's reasons, so the page gives the trade-offs and says so. The alert thresholds on that page are suggestions, not measured values.
+- **The three diagrams were made with archify** and their JSON sources are in `docs/_authoring/diagram-sources`. The order sequence is taller than one screen, which the archify visual check reports as an overflow at 1440x900; it was kept as one diagram.
 - **Not verified:** a Linux run of the AppHost, a cloud run, a real storage account, Service Bus, Key Vault, `net11.0`, the dashboard pages (traces, metrics), and the test skip path without Docker.
 
 - **Release readiness (gates 1, 3, 9, 10):** the 12-month window for security fixes in `SUPPORT.md` is a proposal, not a decision. The Npgsql licence (PostgreSQL licence) is allowlisted as BSD-equivalent; the owner has not confirmed that. Closed-source Microsoft packages that only reach test and build graphs are allowlisted with a justification and flagged as a rule violation to decide. The threat model has had no independent review.
