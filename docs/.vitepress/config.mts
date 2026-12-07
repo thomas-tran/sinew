@@ -198,7 +198,8 @@ function guideSidebar() {
         { text: 'Changelog', link: 'https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md' },
         { text: 'Threat model', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md' },
         { text: 'Public API review', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/public-api-review.md' },
-        { text: 'Dependency licences', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md' }
+        { text: 'Dependency licences', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md' },
+        { text: 'Decisions for 1.0', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-decisions.md' }
       ]
     },
     { text: 'Testing', link: '/guide/testing' },
