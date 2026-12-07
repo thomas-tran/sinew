@@ -1386,3 +1386,5 @@ Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.get -> int
 Sinew.Messaging.EnvelopeLimits.MaxHeaderValueLength.init -> void
 static Sinew.Messaging.CloudEventsHeaders.TryRead(System.Collections.Generic.IReadOnlyDictionary<string!, string!>! headers, Sinew.Messaging.EnvelopeLimits! limits, out Sinew.Messaging.EnvelopeHeader? header, out string? error) -> bool
 static Sinew.Messaging.CloudEventsWireProfile.Create(Sinew.Messaging.EnvelopeLimits! limits) -> Sinew.Messaging.CloudEventsWireProfile!
+Sinew.Messaging.QuarantineQuery.Tenant.get -> string?
+Sinew.Messaging.QuarantineQuery.Tenant.init -> void

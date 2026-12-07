@@ -73,6 +73,12 @@ public sealed record QuarantineQuery
     /// <summary>Only this reason code, or <see langword="null"/> for all.</summary>
     public string? Reason { get; init; }
 
+    /// <summary>
+    /// Only this tenant's records, or <see langword="null"/> for every tenant. The empty string selects the records that have no tenant.
+    /// The filter narrows a listing; it is not an access check (see <see cref="QuarantineService"/>).
+    /// </summary>
+    public string? Tenant { get; init; }
+
     /// <summary>Only this status. Defaults to <see cref="QuarantineStatus.Active"/>; <see langword="null"/> lists every status.</summary>
     public QuarantineStatus? Status { get; init; } = QuarantineStatus.Active;
 
