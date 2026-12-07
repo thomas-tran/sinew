@@ -100,7 +100,7 @@ Kafka and RabbitMQ are cloud-neutral and may come earlier if a user needs them. 
 | D2 | Commercial-grade structure for solution architects, CTOs and developers, with diagrams embedded, not linked | Decision pages come first: when to choose Sinew, when not to, comparison against the alternatives in the parity matrix |
 | D3 | Migration guides: from MediatR, Wolverine, Mediator.Net, MassTransit | Only claim what compiles; the compat page is corrected with 1.4 and 1.5 |
 | D4 | eBay-style bidding ebook | After Tier 2, because it needs batching, ordering and sagas |
-| D5 | **End-to-end e-commerce sample with .NET Aspire. In version 1.0** | Built once Tier 0 to 2 and the EF Core store are stable; part of the 1.0 docs gate |
+| D5 | **End-to-end e-commerce sample with .NET Aspire. In version 1.0** | **Built** as `samples/AspireShop` (AppHost, order API, inventory, notifications saga) with a headless end-to-end test and a [guide page](../guide/samples/aspire-shop.md). On Storage Queues and Azurite: Service Bus is shown as configuration only because its emulator licence is not open source. Not run in a cloud or on Linux; see the stages page |
 | D6 | Keep `stages.md`, README and the guides in step with the code in every change | Rule is in CLAUDE.md |
 | D7 | `CHANGELOG.md` and a local `v0.1.0-preview.1` tag, never pushed | After Tier 0 |
 

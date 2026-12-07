@@ -423,3 +423,12 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **A timestamp application property becomes round-trip UTC text (`O` format).** A `DateTime` of unspecified kind is taken as UTC because AMQP timestamps are UTC. Other typed values still go through `Convert.ToString` with the invariant culture (`True`, `1.5`, digits).
 - **The Functions single-receiver test registers the fake-backed transport as the worker's `ITransport` by hand**, since `UseAzureServiceBus` needs a real credential. It asserts on the fake client's receiver list, with a control that proves a receiver would show there.
 - **Not verified:** a real recording, the emulator, a real namespace, a Functions host, broker-side filter behaviour including case rules for property names.
+## Aspire shop sample (D5)
+
+- **Aspire 13.6.5, not 17.x.** The 13.x SDK takes the dashboard and orchestrator from NuGet packages. The 17.x line needs the Aspire CLI bundle (a separate install of several hundred MB) and marks the AppHost SDK obsolete. The warning ASPIRE010 is suppressed for that reason. Move both together when the sample moves.
+- **The AppHost is restored without locked mode.** Its lock file records the operating system it was written on (`win-x64`); a locked restore on Linux fails with NU1004. The other sample projects are locked.
+- **`SinewMessagingBuilder.AddSagaTimeouts(destination)` was added** (public API) because the saga timeout contract could only be registered through an internal path. Review the name.
+- **The saga is hosted by the sample, not by the consumer host.** `QuarantineService` cannot replay the saga's consumer for that reason.
+- **Development sign-in is a header** (`X-Demo-Claims`), registered only when the environment is `Development`. It is a stand-in, not authentication.
+- **Keys and the Azurite account key are random per run** and are never written to a file.
+- **Not verified:** a Linux run of the AppHost, a cloud run, a real storage account, Service Bus, Key Vault, `net11.0`, the dashboard pages (traces, metrics), and the test skip path without Docker.

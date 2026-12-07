@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    The notifications service: the order saga (with its timeout) and the batch writer of notifications. It has no Sinew handler
+    that the source generator needs to find, so it references no generator. Not published with Native AOT: not verified for this sample.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AspireShop.Notifications</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AspireShop.Common\AspireShop.Common.csproj" />
+    <ProjectReference Include="..\AspireShop.ServiceDefaults\AspireShop.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

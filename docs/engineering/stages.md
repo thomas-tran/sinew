@@ -638,3 +638,25 @@ Known gaps:
 ### Verification status (2026-12-06, Windows, SDKs 10.0.x and 11.0.x, Docker Desktop, SQL Server LocalDB)
 
 `dotnet build Sinew.slnx -c Release` has 0 warnings. `dotnet test --solution Sinew.slnx -c Release` passes on `net10.0` and `net11.0` with PostgreSQL 17 in a container and SQL Server on LocalDB (`SINEW_TEST_SQLSERVER`); the EF Core tests also pass with read-committed snapshot on. **Not verified:** any recorded message from a real system, broker-side filters, Native AOT of the new code, any benchmark, editions of SQL Server other than LocalDB.
+
+## Aspire e-commerce sample (roadmap D5)
+
+### Built
+
+| Area | What exists |
+|---|---|
+| `samples/AspireShop` | AppHost (PostgreSQL and Azurite containers, three services), `ServiceDefaults` (OpenTelemetry, health endpoints, development sign-in), `Common` (messaging setup, contracts), `OrderApi`, `Inventory`, `Notifications` |
+| Features shown | Outbox and relay through `UseHost`, consumer host, retry and quarantine with replay endpoints, scheduled messages, batch handler, encrypted bodies (random development key; Key Vault by configuration only), order saga with a timeout, retention, health checks, `Sinew` traces and metrics, access policies, a resource authorizer, idempotent POST |
+| `tests/AspireShop.Tests` | Six headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, saga timeout, retention. Skipped with the reason when the containers do not start |
+| Library change | `SinewMessagingBuilder.AddSagaTimeouts(destination)` with two tests |
+| Docs | Sample README and the [guide page](../guide/samples/aspire-shop.md) (compiled snippets only, in the sample checker) |
+
+### Not built
+
+- Ordered processing: Storage Queues has no per-key order. Fan-out and a dead-letter queue are also absent for the same reason.
+- Service Bus in the sample: its emulator licence is not open source, so the image is neither pulled nor referenced. The registration is shown as configuration from `DocSamples`.
+- A Key Vault run, a saga that the consumer host and `QuarantineService` manage, and a net11.0 build of the sample.
+
+### Verification status (2026-12-07, Windows 11, Docker Desktop)
+
+The AppHost was started and every scenario was driven over HTTP: confirmed order, stock reserved once, an idempotent repeat, a quarantined unknown SKU replayed to confirmed, an order cancelled with the reason `timeout`, a 404 for another user's order, 401 without credentials and 400 without a key. The six end-to-end tests passed in repeated runs. **Not verified:** a Linux run of the AppHost, any cloud, a real storage account, the dashboard's trace and metric pages, the skip path when Docker is missing, `net11.0`. The AppHost lock file is per platform (`RestoreLockedMode=false`); see the sample README.

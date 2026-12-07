@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Headless end-to-end test of the AspireShop services. It starts the three services in this process against PostgreSQL and Azurite
+    containers from Testcontainers, not through the AppHost: the AppHost needs the Aspire orchestrator (DCP) and its packages, which
+    a plain test run should not depend on. The sample is net10.0 only, so this project is too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AspireShop.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\samples\AspireShop\AspireShop.OrderApi\AspireShop.OrderApi.csproj" />
+    <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Inventory\AspireShop.Inventory.csproj" />
+    <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Notifications\AspireShop.Notifications.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Azurite" />
+  </ItemGroup>
+
+</Project>

@@ -79,6 +79,16 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Aspire sample (samples/AspireShop and tests/AspireShop.Tests only. Aspire packages are MIT, Microsoft. The AppHost SDK version is in the AppHost project file, keep it equal to the Aspire versions here)">
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <!-- OpenTelemetry .NET (Apache-2.0, CNCF): the OTLP exporter and ASP.NET Core, HTTP and runtime instrumentation that the Aspire dashboard reads. Sinew itself emits through System.Diagnostics and needs none of them. -->
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Benchmarks (MediatR 12.5.0 is the last Apache-2.0 release; do not move to 13 or later. Mediator and DispatchR are MIT; Mediator 3.1 is still a release candidate, so the last stable 3.0 is pinned)">
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="MediatR" Version="12.5.0" />
