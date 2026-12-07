@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
@@ -23,8 +24,40 @@ public sealed class ServiceBusEmulatorConformance(ServiceBusEmulatorFixture emul
     protected override ValueTask<ITransport> CreateTransportAsync(CancellationToken ct)
     {
         emulator.SkipUnlessAvailable();
+        var admin = new ServiceBusAdministrationClient(emulator.AdministrationConnectionString);
         // The transport owns and disposes the client; the administration client holds no connection.
-        return new(new AzureServiceBusTransport(
-            "emulator", new ServiceBusClient(emulator.ConnectionString), new ServiceBusAdministrationClient(emulator.AdministrationConnectionString), EmulatorHarness.DefaultOptions()));
+        var transport = new AzureServiceBusTransport("emulator", new ServiceBusClient(emulator.ConnectionString), admin, EmulatorHarness.DefaultOptions());
+        return new(new CleaningTransport(transport, admin));
+    }
+
+    /// <summary>
+    /// Forwards to the transport and deletes the queues the kit's cases made it create when the case ends. The kit names its queues
+    /// at random, so this is the only place that knows them; the emulator allows only 50 queues.
+    /// </summary>
+    private sealed class CleaningTransport(AzureServiceBusTransport inner, ServiceBusAdministrationClient admin) : ITransport
+    {
+        private readonly ConcurrentBag<string> _destinations = [];
+
+        public string Name => inner.Name;
+
+        public TransportCapabilities Capabilities => inner.Capabilities;
+
+        public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct)
+        {
+            _destinations.Add(route.Destination);
+            return inner.CreateSenderAsync(route, ct);
+        }
+
+        public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct)
+        {
+            _destinations.Add(subscription.Source);
+            return inner.CreateReceiverAsync(subscription, sink, ct);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync();
+            await EmulatorCleanup.DeleteAsync(admin, _destinations.ToArray());
+        }
     }
 }

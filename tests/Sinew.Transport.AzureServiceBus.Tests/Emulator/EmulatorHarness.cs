@@ -17,9 +17,11 @@ namespace Sinew.Transport.AzureServiceBus.Tests.Emulator;
 internal sealed class EmulatorHarness : IAsyncDisposable
 {
     private readonly List<IReceiver> _receivers = [];
+    private readonly List<string> _owned = [];
 
-    private EmulatorHarness(ServiceBusEmulatorFixture fixture, Action<AzureServiceBusOptions>? configure)
+    private EmulatorHarness(ServiceBusEmulatorFixture fixture, Action<AzureServiceBusOptions>? configure, string[] owned)
     {
+        _owned.AddRange(owned);
         Raw = new ServiceBusClient(fixture.ConnectionString);
         Admin = new ServiceBusAdministrationClient(fixture.AdministrationConnectionString);
         Options = DefaultOptions();
@@ -51,11 +53,22 @@ internal sealed class EmulatorHarness : IAsyncDisposable
     /// <summary>Skips the calling test with the reason when the emulator is not available.</summary>
     /// <param name="fixture">The assembly's emulator.</param>
     /// <param name="configure">Changes the options the transport gets.</param>
+    /// <param name="owned">Names of queues or topics the test makes the transport create (the options need the names first). They are deleted on dispose.</param>
     /// <returns>A harness; dispose it when the test ends.</returns>
-    public static EmulatorHarness Create(ServiceBusEmulatorFixture fixture, Action<AzureServiceBusOptions>? configure = null)
+    public static EmulatorHarness Create(ServiceBusEmulatorFixture fixture, Action<AzureServiceBusOptions>? configure = null, params string[] owned)
     {
         fixture.SkipUnlessAvailable();
-        return new EmulatorHarness(fixture, configure);
+        return new EmulatorHarness(fixture, configure, owned);
+    }
+
+    /// <summary>A unique queue or topic name that is deleted when the harness is disposed. The emulator allows 50 queues and 50 topics, so tests clean up.</summary>
+    /// <param name="prefix">A readable prefix.</param>
+    /// <returns>The name.</returns>
+    public string NewName(string prefix)
+    {
+        var name = ServiceBusEmulatorFixture.NewName(prefix);
+        _owned.Add(name);
+        return name;
     }
 
     public async Task<ISender> SenderAsync(string destination, bool ordered = false) =>
@@ -80,7 +93,7 @@ internal sealed class EmulatorHarness : IAsyncDisposable
     /// <summary>Creates a queue through the management API under a unique name and returns the name.</summary>
     public async Task<string> CreateQueueAsync(string prefix, Action<CreateQueueOptions>? configure = null)
     {
-        var name = ServiceBusEmulatorFixture.NewName(prefix);
+        var name = NewName(prefix);
         var options = new CreateQueueOptions(name);
         configure?.Invoke(options);
         await Admin.CreateQueueAsync(options);
@@ -90,7 +103,7 @@ internal sealed class EmulatorHarness : IAsyncDisposable
     /// <summary>Creates a topic and its subscriptions (each with its optional rule) and returns the topic name.</summary>
     public async Task<string> CreateTopicAsync(string prefix, params (string Subscription, RuleFilter? Filter)[] subscriptions)
     {
-        var topic = ServiceBusEmulatorFixture.NewName(prefix);
+        var topic = NewName(prefix);
         await Admin.CreateTopicAsync(new CreateTopicOptions(topic) { RequiresDuplicateDetection = true, DuplicateDetectionHistoryTimeWindow = EmulatorTopology.DuplicateWindow });
         foreach (var (subscription, filter) in subscriptions)
         {
@@ -145,6 +158,7 @@ internal sealed class EmulatorHarness : IAsyncDisposable
 
         await Transport.DisposeAsync();
         await Raw.DisposeAsync();
+        await EmulatorCleanup.DeleteAsync(Admin, _owned);
     }
 
     /// <summary>The envelope IDs of the received messages, in order.</summary>
