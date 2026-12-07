@@ -48,7 +48,7 @@ Set `SINEW_PACKAGES_DIR_REPEAT` to a second pack of the same commit (after delet
 
 ## Checking dependency licences
 
-`LicenceTests` (in `tests/Sinew.Repository.Tests`) reads the licence of every package in the lock files from the NuGet cache and fails on anything that is not MIT, Apache-2.0, BSD or MPL-2.0 unless `build/licence-allowlist.json` records a justified exception. Run `dotnet restore Sinew.slnx` first. Details and the current findings: [docs/engineering/dependency-licences.md](docs/engineering/dependency-licences.md).
+`LicenceTests` (in `tests/Sinew.Repository.Tests`) reads the licence of every package in the lock files from the NuGet cache and fails on anything that is not MIT, Apache-2.0, BSD or MPL-2.0 unless `build/licence-allowlist.json` records a justified exception. The rule: runtime and shipped dependencies are MIT, Apache-2.0, BSD or MPL-2.0 (or Microsoft first-party under MIT-equivalent terms). Test-only tooling from Microsoft under its own licence is allowed and listed with a justification. Nothing commercial or source-available is allowed anywhere. Run `dotnet restore Sinew.slnx` first. Details and the current findings: [docs/engineering/dependency-licences.md](docs/engineering/dependency-licences.md).
 
 ## What runs when
 
