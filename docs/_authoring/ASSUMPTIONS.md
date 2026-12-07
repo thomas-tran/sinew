@@ -407,3 +407,13 @@ Full reasoning and options: [ADR M14](../adr/M14-retention-and-receiver-supervis
 - **Baggage is off by default** and capped at 8 KiB.
 - **A receiver is supervised only if it implements `IFaultReportingReceiver`.** The first start still fails the host. The Storage Queues receiver reports only a fault it cannot retry itself.
 - **Not verified:** any real broker, SQL Server other than LocalDB, a delete on a very large table, the Storage Queues fault path, Native AOT of the new code.
+
+## Aspire shop sample (D5)
+
+- **Aspire 13.6.5, not 17.x.** The 13.x SDK takes the dashboard and orchestrator from NuGet packages. The 17.x line needs the Aspire CLI bundle (a separate install of several hundred MB) and marks the AppHost SDK obsolete. The warning ASPIRE010 is suppressed for that reason. Move both together when the sample moves.
+- **The AppHost is restored without locked mode.** Its lock file records the operating system it was written on (`win-x64`); a locked restore on Linux fails with NU1004. The other sample projects are locked.
+- **`SinewMessagingBuilder.AddSagaTimeouts(destination)` was added** (public API) because the saga timeout contract could only be registered through an internal path. Review the name.
+- **The saga is hosted by the sample, not by the consumer host.** `QuarantineService` cannot replay the saga's consumer for that reason.
+- **Development sign-in is a header** (`X-Demo-Claims`), registered only when the environment is `Development`. It is a stand-in, not authentication.
+- **Keys and the Azurite account key are random per run** and are never written to a file.
+- **Not verified:** a Linux run of the AppHost, a cloud run, a real storage account, Service Bus, Key Vault, `net11.0`, the dashboard pages (traces, metrics), and the test skip path without Docker.
