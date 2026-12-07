@@ -129,10 +129,13 @@ public class BatchSubscriptionTests
 
         // The receiver holds MaxSize times MaxConcurrentBatches messages, shared by every tenant's open batch. With 2 times 1 the two
         // tenants' first messages would take every slot and neither batch could fill; the room for a second batch is what lets t1 close by size.
+        // MaxWait is far longer than the test advances the clock on its own, so tenant-1 can only close by size. With a short wait the
+        // clock ticks, which run on real time and not on delivery, could expire the tenant-2 batch before tenant-1's second message arrived.
         await using var app = App(shared, probe, b =>
         {
             b.MaxSize = 2;
             b.MaxConcurrentBatches = 2;
+            b.MaxWait = TimeSpan.FromHours(1);
         });
         await app.StartAsync(Ct);
 
@@ -140,7 +143,8 @@ public class BatchSubscriptionTests
         await StageAsync(app, "t2-a", "tenant-2");
         await StageAsync(app, "t1-b", "tenant-1");
         var first = await shared.WithClockAsync(probe.NextAsync(Ct));
-        var second = await shared.WithClockAsync(probe.NextAsync(Ct));
+        shared.Time.Advance(TimeSpan.FromHours(1));
+        var second = await probe.NextAsync(Ct);
         await app.StopAsync(Ct);
 
         Assert.Equal(["t1-a", "t1-b"], first.Carriers);
