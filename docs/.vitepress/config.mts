@@ -97,6 +97,7 @@ function guideSidebar() {
         { text: 'Request/reply', link: '/guide/messaging/request-reply' },
         { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' },
         { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' },
+        { text: 'Interop acceptance suite', link: '/guide/messaging/interop-acceptance' },
         { text: 'Direct publish', link: '/guide/messaging/direct-publish' },
         { text: 'Messaging telemetry', link: '/guide/messaging/telemetry' }
       ]

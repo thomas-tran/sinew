@@ -115,4 +115,5 @@ The handler runs again, and the new payload's hash replaces the stored one in th
 - [Envelope and contracts](/guide/messaging/envelope-and-contracts)
 - [Consumer and inbox](/guide/messaging/consumer-and-inbox)
 - [Headers and metadata](/guide/messaging/headers-and-metadata)
+- [Interop acceptance suite](/guide/messaging/interop-acceptance): the end-to-end tests, and how to add recordings from your system
 - [ADR M8](/adr/M8-string-identity-and-wire-profiles)

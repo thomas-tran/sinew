@@ -407,3 +407,19 @@ Full reasoning and options: [ADR M14](../adr/M14-retention-and-receiver-supervis
 - **Baggage is off by default** and capped at 8 KiB.
 - **A receiver is supervised only if it implements `IFaultReportingReceiver`.** The first start still fails the host. The Storage Queues receiver reports only a fault it cannot retry itself.
 - **Not verified:** any real broker, SQL Server other than LocalDB, a delete on a very large table, the Storage Queues fault path, Native AOT of the new code.
+
+## Implementation, roadmap 1.10 interop acceptance suite (decisions taken while building; review against the design)
+
+User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
+
+- **Synthetic fixtures, labelled in the file name, the `origin` field, the test display name and a comment.** No recording from a real system exists in the repository. The example contract is the one `InteropAcceptanceTests` already used (an order platform and a partner fulfilment system); the brief itself was not available, so it is an assumption that this shape matches it.
+- **The suite stays in `Sinew.Interop.Tests`.** A new project was not justified: the extra references (Service Bus transport, Functions adapter) and the linked fakes cost less than a second project that would repeat the profile and contract helpers.
+- **The fake Service Bus client files are linked from `Sinew.Transport.AzureServiceBus.Tests`**, not copied and not made a shared project. One fake serves both suites; a change to the fake is seen by both. The price is that the interop project compiles files it does not own.
+- **A subscription filter is evaluated by a test-local evaluator.** It covers the documented comparison, `AND`/`OR`/`NOT`, `IN`, `LIKE`, `IS NULL`, `EXISTS` and the `sys.*` properties. It treats a comparison with a missing property as false and compares strings case-sensitively with exact property names. All of that is a reading of the documentation, not a check against the broker.
+- **Recorded fixtures check the read side only**, through the transport and the plain-properties profile, because decoding needs the adopter's message types. A write-side fixture format was not designed.
+- **The recorded folder is empty and its test skips with a reason.** A failing or silently passing placeholder would misstate what was tested. `Assert.Skip` shows in the report as a skip.
+- **A recorded fixture must say `origin: RECORDED`; a synthetic one must say `SYNTHETIC` and carry the `SYNTHETIC-` prefix.** This is a label check, not proof of provenance.
+- **Fixtures are read from the output folder** (copied by the project file), never through a source path, because CI rewrites those. A deleted fixture stays in an old output folder until a clean.
+- **A timestamp application property becomes round-trip UTC text (`O` format).** A `DateTime` of unspecified kind is taken as UTC because AMQP timestamps are UTC. Other typed values still go through `Convert.ToString` with the invariant culture (`True`, `1.5`, digits).
+- **The Functions single-receiver test registers the fake-backed transport as the worker's `ITransport` by hand**, since `UseAzureServiceBus` needs a real credential. It asserts on the fake client's receiver list, with a control that proves a receiver would show there.
+- **Not verified:** a real recording, the emulator, a real namespace, a Functions host, broker-side filter behaviour including case rules for property names.
