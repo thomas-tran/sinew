@@ -514,7 +514,6 @@ static Sinew.Messaging.SagaKey.operator !=(Sinew.Messaging.SagaKey left, Sinew.M
 static Sinew.Messaging.SagaKey.operator ==(Sinew.Messaging.SagaKey left, Sinew.Messaging.SagaKey right) -> bool
 Sinew.Messaging.SagaNotFoundContext
 Sinew.Messaging.SagaNotFoundContext.Publish<T>(T message) -> void
-Sinew.Messaging.SagaNotFoundContext.SagaNotFoundContext() -> void
 Sinew.Messaging.SagaNotFoundContext.Send<T>(T command) -> void
 Sinew.Messaging.SagaNotFoundException
 Sinew.Messaging.SagaNotFoundException.Key.get -> Sinew.Messaging.SagaKey
