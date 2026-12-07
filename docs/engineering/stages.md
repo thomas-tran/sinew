@@ -228,14 +228,13 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 - Claim check; topic filters and rules; per-instance broadcast; tier detection for the message size.
 - Ordering from contracts: the consumer host never marks routes ordered, so sessions come from the destination mapping.
 - Batch and session-enabled Functions triggers; honouring a retry delay in a trigger.
-- An env-var gated emulator test.
 
 ### Verification status (2026-12-07, Windows, SDKs 10.0.x and 11.0.100)
 
 | Check | Status |
 |---|---|
 | Conformance kit | Passes against a **fake client seam** (subclasses of the SDK types over an in-process broker written from the documentation) |
-| Service Bus emulator | **Not run**: the image is a download under its own licence terms, not accepted here. Support for the management calls is taken from its documentation, unverified |
+| Service Bus emulator | **Run on 2026-12-07** (emulator 2.0.1, SQL Server 2022, in containers; opt-in with `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y`, nightly `emulator.yml`, not in the default build): conformance kit CK-T01 to T06, the management endpoint and existing-topology checks, duplicate detection, dead-letter, maximum delivery count, scheduling, delayed retry, lock renewal, sessions, size limit, and the Interop filter-routing scenario against real subscription rules. One transport defect fixed and the fake aligned; differences are in the [guide](../guide/transports/azure-service-bus.md#the-emulator). The `UseAzureServiceBusEmulator` registration was not exercised |
 | Real namespace, Entra ID, Functions host | **Not run** |
 | Native AOT | Not claimed on either package (`IsAotCompatible=false`) |
 
@@ -533,7 +532,7 @@ Most tests **characterise** behaviour of tiers 1.6 to 1.8 and passed when first 
 
 ### Not built
 
-- Any recording from a real system, a run against the Service Bus emulator or a namespace, and a run in a Functions host.
+- Any recording from a real system, a run against a real Service Bus namespace (the emulator has run, see the Service Bus section), and a run in a Functions host.
 - A fixture format for the write direction: a recorded fixture checks the profile's read side only (no payload decode, no handler, no check of what Sinew writes against a partner's rules).
 - Handlers in the Functions worker test (handler discovery needs the generator, which the interop project does not reference), so that test shows who settled, with a `NoHandler` rejection.
 

@@ -423,3 +423,11 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **A timestamp application property becomes round-trip UTC text (`O` format).** A `DateTime` of unspecified kind is taken as UTC because AMQP timestamps are UTC. Other typed values still go through `Convert.ToString` with the invariant culture (`True`, `1.5`, digits).
 - **The Functions single-receiver test registers the fake-backed transport as the worker's `ITransport` by hand**, since `UseAzureServiceBus` needs a real credential. It asserts on the fake client's receiver list, with a control that proves a receiver would show there.
 - **Not verified:** a real recording, the emulator, a real namespace, a Functions host, broker-side filter behaviour including case rules for property names.
+
+## Service Bus emulator run
+- **The emulator tests are opt-in and live in a nightly workflow, not the default build.** The suite takes about four minutes plus image pulls, and it has not run on a hosted runner often enough to call reliable. `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y` is the owner's licence acceptance of 2026-12-07 for the emulator and SQL Server images, which are pinned by tag (digests are in the fixture's comments).
+- **Testcontainers.ServiceBus 4.17.0 (MIT) starts the containers.** The SQL Server password is generated per run and exists only for the throwaway container.
+- **The emulator's limits shape the tests, not the transport:** a duplicate window of at most 5 minutes, 50 queues and 50 topics (so tests delete what they create), `Config.json` read only at start (so tests create entities through the management API).
+- **A management setting the service rejects (HTTP 400, an `ArgumentException` from the SDK) is reported as a rejected setting**, not as a missing role. Other management failures still name the Data Owner role. Whether the 403 quota error also gets role advice was not checked.
+- **`SqlFilterPredicate` matches property names case-insensitively over received messages** because the emulator does; string values stay case-sensitive. The real service was not checked.
+- **Not verified:** a real namespace, Entra ID sign-in, 401 and 403 exception types, the `UseAzureServiceBusEmulator` registration, `CancelScheduledMessageAsync` (it did not cancel in the emulator in one probe), throughput, a Functions host.

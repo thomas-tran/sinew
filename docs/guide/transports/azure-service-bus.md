@@ -3,7 +3,7 @@
 The Azure Service Bus adapter carries messages on queues and topics with subscriptions. It uses the service's native duplicate detection, dead-letter queue and scheduled delivery, and sessions for per-key order. It signs in with Microsoft Entra ID only.
 
 ::: info Status
-Built and tested against a fake client, not against a real namespace or the Service Bus emulator. The fake is written from the service documentation and passes the transport conformance kit; it can differ from the service. No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
+Built and tested against a fake client, and run against the Azure Service Bus **emulator** (2.0.1) in a container: the conformance kit, the topology checks, sessions, dead-lettering, scheduling, lock renewal and subscription rules. **Not run against a real namespace.** The emulator is Microsoft's local stand-in, not the service, and differs from it in places (see [The emulator](#the-emulator)). No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
 :::
 
 ## Capabilities
@@ -112,7 +112,48 @@ Rules:
 
 ## The emulator
 
-The Service Bus emulator has no Microsoft Entra ID, so `UseAzureServiceBusEmulator(connectionString)` exists for it. It accepts only a connection string that contains `UseDevelopmentEmulator=true`, so a real namespace's key cannot be configured through it. The emulator's documentation describes a management endpoint on a separate port for the administration client, so the method takes a second connection string for it. **The emulator was not run for this release**: its image is a download with its own licence terms, which were not accepted here, so neither the conformance kit nor the topology checks have run against it.
+The Service Bus emulator has no Microsoft Entra ID, so `UseAzureServiceBusEmulator(connectionString)` exists for it. It accepts only a connection string that contains `UseDevelopmentEmulator=true`, so a real namespace's key cannot be configured through it. The method takes a second connection string for the emulator's management endpoint (port 5300). The emulator tests build the transport directly over the SDK clients, so **the `UseAzureServiceBusEmulator` registration itself has not been exercised against the emulator.**
+
+### Running the tests locally
+
+The tests need Docker and are off unless you accept the licence terms of the two images they start, `mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1` and `mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04` (the emulator keeps its state in SQL Server). Without the variable nothing is pulled or started, and the tests are skipped. The same happens when Docker is not running or the containers do not start.
+
+```bash
+SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y dotnet test --project tests/Sinew.Transport.AzureServiceBus.Tests -c Release -f net10.0 --filter-namespace "*Tests.Emulator"
+SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y dotnet test --project tests/Sinew.Interop.Tests -c Release -f net10.0 --filter-class "*EmulatorFilterRoutingTests"
+```
+
+The first run pulls the images and takes several minutes; the transport suite then takes about four. The emulator reads its entities from a generated `Config.json` only at start, so the tests create their entities through the management API and delete them afterwards: the emulator holds at most 50 queues and 50 topics. They are not in the default CI build. A nightly and on-demand workflow, `emulator.yml`, runs them on an Ubuntu runner; it has not been run there often enough to call reliable.
+
+### What ran against the emulator
+
+- The conformance kit, CK-T01 to CK-T06, in `CreateMissing` mode.
+- `Existing` mode against provisioned queues, session queues, topics and subscriptions: a missing entity is named and nothing is created; sessions, duplicate detection and lock settings that do not match are refused; `CreateMissing` is idempotent and two creators at once both succeed; `ExistingUnchecked` fails at the first send.
+- Native duplicate detection on a queue and a topic, including a resend after completion and after the window.
+- Reject to the dead-letter queue with reason, description and properties; dead-lettering at the maximum delivery count.
+- Scheduled delivery, delayed retry on a queue (scheduled copy) and on a subscription (lock hold), and lock renewal past the lock duration.
+- Sessions: order per key across several keys, a retry that returns the same message first, a delayed retry that holds the session, and session lock renewal.
+- The message size limit and batch splitting.
+- The Interop filter-routing scenario against real subscription rules: SQL filters (equality, `LIKE`, `IN`, `EXISTS`, `NOT`, combinations with the business key and `sys.Label`) and correlation filters, over what the transport and the plain profile write. The test-only `SqlFilterPredicate` agrees with the emulator on every case in the comparison theory.
+
+### Where the emulator differs from the fake, and from the service
+
+| Behaviour | Fake before | Emulator | Now |
+|---|---|---|---|
+| Opening a batch for a missing entity | No error | `ServiceBusException`, `MessagingEntityNotFound` | Fake fixed; `ExistingUnchecked` shows this at the first send |
+| A plain receiver on a session entity, or a session receiver on a plain one | Accepted | `InvalidOperationException` | Fake fixed |
+| Description of a dead letter at the maximum delivery count | No service-style description | Reason `MaxDeliveryCountExceeded` with the service's description | Fake fixed |
+| A resend after completion inside the duplicate window | Dropped | Dropped | Fake already agreed; a test pins it |
+| Largest message | 256 KiB including headers | Same: 255 KiB accepted, 256 KiB refused | Fake already agreed; a test pins it |
+| A management setting the service refuses | Not modelled | HTTP 400, raised by the SDK as `ArgumentException` (not `ServiceBusException`) | The adapter named the Data Owner role for this. **Fixed**: it now names the setting |
+| Duplicate detection window | Any | At most 5 minutes; the service accepts up to 7 days | Not changed. Set a window of 5 minutes or less for the emulator |
+| Deleting an entity that does not exist | Entity not found | HTTP 400 (`ArgumentException`), where a read says entity not found | Test cleanup tolerates both |
+| Number of entities | Unlimited | 50 queues and 50 topics, then HTTP 403 | Tests delete what they create |
+| Subscription rule names and SQL property names | n/a | Matched case-insensitively; string values case-sensitively | `SqlFilterPredicate` matches names case-insensitively over received messages |
+| `CancelScheduledMessageAsync` | n/a | Did not cancel the message in the one probe run | Not relied on by the adapter. Not investigated further |
+| Accepting the next session when none has messages | n/a | Blocks for the SDK's try timeout, then `ServiceTimeout` | The adapter already treats it as "no session yet" |
+
+A pass against the emulator says the adapter keeps its contract over the real client libraries and the emulator's broker. It does not say the service behaves the same. In particular, the real service's limits (duplicate window, entity counts, message size on Premium), its throttling and the exceptions for an identity without rights (401 and 403) were not observed.
 
 ## Not built
 
@@ -120,4 +161,4 @@ The Service Bus emulator has no Microsoft Entra ID, so `UseAzureServiceBusEmulat
 - Topic filters and rules, and per-instance broadcast.
 - Detecting the namespace tier for `MaxMessageBytes`.
 - Marking routes ordered from contracts, so that sessions follow from the contract.
-- A run against the emulator or a real namespace, Entra ID sign-in, throughput and cost figures, Native AOT.
+- A run against a real namespace, Entra ID sign-in, throughput and cost figures, Native AOT.
