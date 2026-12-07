@@ -264,9 +264,18 @@ public class IdempotentExecutorTests
         await using var second = app.NewScope(CallerContext.System("test"));
         var secondTask = Task.Run(async () => await second.ServiceProvider.GetRequiredService<IdempotentExecutor>()
             .ExecuteAsync("s", "k", HashA, _ => throw new InvalidOperationException("must not run"), ct: Ct), Ct);
-        await Task.Delay(50, Ct);
 
-        app.Time.Advance(TimeSpan.FromSeconds(6));
+        // The duplicate arms its wait on the fake clock when its task first runs. One Advance before that leaves a timer that nothing
+        // ever fires, so advance until the duplicate gives up; the guard turns a hang into a failure.
+        using var guard = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        guard.CancelAfter(TimeSpan.FromSeconds(30));
+        using var ticker = new PeriodicTimer(TimeSpan.FromMilliseconds(2));
+        while (!secondTask.IsCompleted)
+        {
+            await ticker.WaitForNextTickAsync(guard.Token);
+            app.Time.Advance(TimeSpan.FromSeconds(6));
+        }
+
         var result = await secondTask;
         release.SetResult();
         await firstTask;
