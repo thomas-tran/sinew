@@ -49,7 +49,7 @@ public sealed class AzureServiceBusTransport : ITransport
     private readonly Dictionary<string, ServiceBusDestination> _destinations;
     private readonly Dictionary<(string Destination, string Consumer), string> _subscriptionNames;
 
-    /// <summary>Creates the transport.</summary>
+    /// <summary>Creates the transport. Internal: the registration method is the supported path, and a public constructor would freeze Azure SDK client types in a 1.0 signature.</summary>
     /// <param name="name">The configured transport name.</param>
     /// <param name="client">
     /// The Service Bus client, created with Microsoft Entra ID for a real namespace (see <see cref="AzureServiceBusRegistration"/>). The
@@ -65,7 +65,7 @@ public sealed class AzureServiceBusTransport : ITransport
     /// <param name="logger">Receives warnings about lost locks, failed settlements and failed receives. Optional.</param>
     /// <exception cref="ArgumentException">An option is out of range or inconsistent, or the topology is checked and there is no administration client.</exception>
     /// <exception cref="InvalidOperationException">A subscription is declared for a destination that is not a topic.</exception>
-    public AzureServiceBusTransport(
+    internal AzureServiceBusTransport(
         string name,
         ServiceBusClient client,
         ServiceBusAdministrationClient? administration,

@@ -32,11 +32,11 @@ public sealed class ServiceBusTriggerAdapter
     private readonly ILogger _logger;
     private readonly ServiceBusTelemetry _telemetry;
 
-    /// <summary>Creates the adapter.</summary>
+    /// <summary>Creates the adapter. Internal: the registration method is the supported path, and a public constructor would freeze Azure SDK message types in a 1.0 signature.</summary>
     /// <param name="sinks">The sinks of the app's <c>Subscribe(...)</c> subscriptions, or <see langword="null"/> when only the overload that takes a sink is used.</param>
     /// <param name="meterFactory">Creates the meter, or <see langword="null"/> for a private one.</param>
     /// <param name="logger">Receives warnings, or <see langword="null"/> for none.</param>
-    public ServiceBusTriggerAdapter(SubscriptionSinks? sinks, IMeterFactory? meterFactory = null, ILogger<ServiceBusTriggerAdapter>? logger = null)
+    internal ServiceBusTriggerAdapter(SubscriptionSinks? sinks, IMeterFactory? meterFactory = null, ILogger<ServiceBusTriggerAdapter>? logger = null)
     {
         _sinks = sinks;
         _logger = logger ?? NullLogger<ServiceBusTriggerAdapter>.Instance;

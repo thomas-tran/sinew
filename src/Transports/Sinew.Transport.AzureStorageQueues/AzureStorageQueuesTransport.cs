@@ -38,7 +38,7 @@ public sealed class AzureStorageQueuesTransport : ITransport
     private readonly StorageQueuesTelemetry _telemetry;
     private readonly ForeignMessageHider _hider;
 
-    /// <summary>Creates the transport.</summary>
+    /// <summary>Creates the transport. Internal: the registration method is the supported path, and a public constructor would freeze Azure SDK client types in a 1.0 signature.</summary>
     /// <param name="name">The configured transport name.</param>
     /// <param name="clientFactory">
     /// Creates the storage client from the client options the adapter needs. Pass them to the <see cref="QueueServiceClient"/>
@@ -49,7 +49,7 @@ public sealed class AzureStorageQueuesTransport : ITransport
     /// <param name="meterFactory">Creates the <c>Sinew</c> meter. Optional.</param>
     /// <param name="logger">Receives warnings about lost leases, hidden foreign messages and failed settlements. Optional.</param>
     /// <exception cref="ArgumentException">An option is out of range or inconsistent.</exception>
-    public AzureStorageQueuesTransport(
+    internal AzureStorageQueuesTransport(
         string name,
         Func<QueueClientOptions, QueueServiceClient> clientFactory,
         AzureStorageQueuesOptions? options = null,

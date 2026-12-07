@@ -18,7 +18,6 @@ Sinew.Transport.AzureStorageQueues.AzureStorageQueuesOptions.VisibilityTimeout.g
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesOptions.VisibilityTimeout.set -> void
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesRegistration
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport
-Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.AzureStorageQueuesTransport(string! name, System.Func<Azure.Storage.Queues.QueueClientOptions!, Azure.Storage.Queues.QueueServiceClient!>! clientFactory, Sinew.Transport.AzureStorageQueues.AzureStorageQueuesOptions? options = null, System.TimeProvider? time = null, System.Diagnostics.Metrics.IMeterFactory? meterFactory = null, Microsoft.Extensions.Logging.ILogger<Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport!>? logger = null) -> void
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
 Sinew.Transport.AzureStorageQueues.AzureStorageQueuesTransport.CreateSenderAsync(Sinew.Messaging.RouteDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ISender!>
