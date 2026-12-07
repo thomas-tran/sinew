@@ -17,4 +17,8 @@
     <PackageReference Include="Npgsql" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Sql\postgresql-store.sql" LogicalName="Sinew.Store.PostgreSql.schema.sql" />
+  </ItemGroup>
+
 </Project>

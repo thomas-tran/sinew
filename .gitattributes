@@ -1,3 +1,4 @@
 # Line endings match .editorconfig (end_of_line = lf) on every OS, so tests that compare source text behave the same everywhere.
 * text=auto eol=lf
 *.png binary
+*.sql text eol=lf

@@ -25,6 +25,7 @@ internal abstract partial class StoreDialect
 
     protected StoreDialect(string schema, string quotedSchema)
     {
+        ValidateSchema(schema);
         Schema = schema;
         S = quotedSchema;
         Stage = $"""
@@ -110,7 +111,19 @@ internal abstract partial class StoreDialect
     /// <summary>Records the schema version when none is recorded yet.</summary>
     public abstract string StampVersion { get; }
 
+    /// <summary>
+    /// The owner row of this store in <c>schema_version</c>. The PostgreSQL ADO.NET store uses the same default schema and the same
+    /// function and trigger names with a different layout, so a schema belongs to one store: each stamps its owner row and refuses a
+    /// schema that holds the other's (ADR M15). The version row stays <c>messaging</c>.
+    /// </summary>
+    public const string OwnerComponent = "store.efcore";
+
+    public const string AdoOwnerComponent = "store.npgsql";
+
     public string ReadVersion => $"SELECT version FROM {S}.schema_version WHERE component = 'messaging'";
+
+    /// <summary>Counts the owner rows of the PostgreSQL ADO.NET store in this schema, which the EF Core store must not share.</summary>
+    public string CountAdoOwner => $"SELECT count(*) FROM {S}.schema_version WHERE component = '{AdoOwnerComponent}'";
 
     protected string S { get; }
 

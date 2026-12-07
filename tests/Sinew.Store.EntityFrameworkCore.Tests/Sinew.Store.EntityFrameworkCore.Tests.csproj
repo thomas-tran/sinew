@@ -23,4 +23,8 @@
     <PackageReference Include="Testcontainers.MsSql" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\SqlGolden.cs" Link="SqlGolden.cs" />
+  </ItemGroup>
+
 </Project>
