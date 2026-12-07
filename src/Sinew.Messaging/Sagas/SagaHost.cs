@@ -243,7 +243,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
                 return;
             }
 
-            state = JsonSerializer.Deserialize(record.State, _stateInfo) ?? new TState();
+            state = JsonSerializer.Deserialize(record.State.Span, _stateInfo) ?? new TState();
             state.Id = record.Id;
             state.Version = record.Version;
             if (record.Status == SagaStatus.Completed)

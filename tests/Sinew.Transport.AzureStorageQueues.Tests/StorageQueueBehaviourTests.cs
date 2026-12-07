@@ -484,7 +484,7 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
         var queue = AzuriteFixture.NewQueueName();
 
         // OutboxRelay sets Shards to the outbox shard count on every route. That is not queue sharding and must not fail.
-        await harness.Transport.CreateSenderAsync(new RouteDescriptor { Route = queue, Destination = queue, Shards = 4 }, Ct);
+        await harness.Transport.CreateSenderAsync(new SenderDescriptor { Route = queue, Destination = queue, Shards = 4 }, Ct);
     }
 
     [Fact]

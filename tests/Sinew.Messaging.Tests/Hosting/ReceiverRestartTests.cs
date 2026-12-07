@@ -282,7 +282,7 @@ public class ReceiverRestartTests
 
         public List<FaultingReceiver> Receivers { get; } = [];
 
-        public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
+        public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) => inner.CreateSenderAsync(route, ct);
 
         public async ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct)
         {

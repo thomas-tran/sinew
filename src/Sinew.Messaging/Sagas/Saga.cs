@@ -17,11 +17,15 @@ public abstract class SagaState
 }
 
 /// <summary>The message a saga schedules to itself when its timeout is due. Register it with <see cref="SagaContracts.AddSagaTimeouts"/>.</summary>
+/// <remarks>
+/// Internal: callers never construct or handle it. Its wire shape is still frozen by <see cref="SagaContracts.TimeoutWireName"/> and
+/// the golden wire tests, whether or not the C# type is public.
+/// </remarks>
 /// <param name="SagaType">The saga name.</param>
 /// <param name="CorrelationId">The instance's correlation value.</param>
 /// <param name="SagaId">The instance ID, so a timeout never acts on a later instance with the same correlation value.</param>
 /// <param name="Generation">The timeout generation, so a timeout that was superseded is discarded.</param>
-public sealed record SagaTimeout(string SagaType, string CorrelationId, Guid SagaId, int Generation);
+internal sealed record SagaTimeout(string SagaType, string CorrelationId, Guid SagaId, int Generation);
 
 [JsonSerializable(typeof(SagaTimeout))]
 internal sealed partial class SagaJsonContext : JsonSerializerContext
@@ -31,10 +35,10 @@ internal sealed partial class SagaJsonContext : JsonSerializerContext
 /// <summary>Contract registration for the saga runtime.</summary>
 public static class SagaContracts
 {
-    /// <summary>The wire name of <see cref="SagaTimeout"/>.</summary>
+    /// <summary>The wire name of the saga timeout message. Frozen: queued timeouts from an older version must still be readable.</summary>
     public const string TimeoutWireName = "sinew.saga-timeout";
 
-    /// <summary>Registers <see cref="SagaTimeout"/> so sagas can schedule timeouts. The destination must be one the saga's consumer listens on.</summary>
+    /// <summary>Registers the saga timeout message so sagas can schedule timeouts. The destination must be one the saga's consumer listens on.</summary>
     /// <param name="builder">The registry builder.</param>
     /// <param name="destination">The destination the timeout messages are sent to.</param>
     /// <returns>The builder.</returns>

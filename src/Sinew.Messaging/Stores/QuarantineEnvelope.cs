@@ -46,7 +46,7 @@ internal static class QuarantineEnvelope
         return stream.ToArray();
     }
 
-    public static bool TryRead(byte[] stored, byte[] payload, int deliveryCount, IReceivedMessage received, out IncomingEnvelope envelope)
+    public static bool TryRead(ReadOnlyMemory<byte> stored, ReadOnlyMemory<byte> payload, int deliveryCount, IReceivedMessage received, out IncomingEnvelope envelope)
     {
         envelope = null!;
         try

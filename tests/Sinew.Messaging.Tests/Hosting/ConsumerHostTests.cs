@@ -71,7 +71,7 @@ public class ConsumerHostTests
         var orderId = Guid.NewGuid();
         // The broker delivers one message twice. The outbox no longer allows two rows with one ID, so the copy is sent below the outbox.
         var message = app.Services.GetRequiredService<MessageSerializer>().Serialize(new ShipmentBooked(orderId, "post"));
-        var sender = await shared.Broker.CreateSenderAsync(new RouteDescriptor { Route = message.Destination, Destination = message.Destination }, Ct);
+        var sender = await shared.Broker.CreateSenderAsync(new SenderDescriptor { Route = message.Destination, Destination = message.Destination }, Ct);
         var envelope = new OutgoingEnvelope(
             message.Header.Id, message.Header.Contract.Name, message.Header.Source, null, null, null, null, null,
             message.Header.ContentType, CloudEventsHeaders.Write(message.Header), message.Payload);

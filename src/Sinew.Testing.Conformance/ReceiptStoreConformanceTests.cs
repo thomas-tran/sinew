@@ -68,7 +68,7 @@ public abstract class ReceiptStoreConformanceTests : IAsyncLifetime
         var repeat = await Receipts(again).ClaimReceiptAsync(Key(), HashA, Retention, guard.Token);
 
         Assert.Equal(ReceiptOutcome.Replay, repeat.Outcome);
-        Assert.Equal(result, repeat.Result);
+        Assert.Equal(result, repeat.Result!.Value.ToArray());
     }
 
     /// <summary>The same key with a different request hash is refused and does not replace the receipt.</summary>
@@ -122,7 +122,7 @@ public abstract class ReceiptStoreConformanceTests : IAsyncLifetime
 
         Assert.False(finishedEarly);
         Assert.Equal(ReceiptOutcome.Replay, claim.Outcome);
-        Assert.Equal(new byte[] { 4, 2 }, claim.Result);
+        Assert.Equal(new byte[] { 4, 2 }, claim.Result!.Value.ToArray());
     }
 
     /// <summary>If the first transaction rolls back, the waiting duplicate gets the claim and runs the work.</summary>

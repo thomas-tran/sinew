@@ -70,8 +70,8 @@ public class EncryptedSerializerTests
         var message = await CreateWith(_k1).SerializeAsync(Order(), ct: Ct);
 
         Assert.Equal(new PayloadEncryption("k1", PayloadEncryption.AesGcm256, 1), message.Header.Encryption);
-        Assert.Equal(-1, message.Payload.AsSpan().IndexOf("SKU-SECRET-1"u8));
-        Assert.Equal(-1, message.Payload.AsSpan().IndexOf("orderId"u8));
+        Assert.Equal(-1, message.Payload.Span.IndexOf("SKU-SECRET-1"u8));
+        Assert.Equal(-1, message.Payload.Span.IndexOf("orderId"u8));
     }
 
     [Fact]
@@ -89,8 +89,8 @@ public class EncryptedSerializerTests
         var message = await CreateWith(_k1).SerializeAsync(Order(), ct: Ct);
         var plain = await Create(null, Registry(encryptOrders: false)).SerializeAsync(Order(), ct: Ct);
 
-        Assert.Equal(PayloadHash.Compute(message.Payload), message.PayloadHash);
-        Assert.NotEqual(PayloadHash.Compute(plain.Payload), message.PayloadHash);
+        Assert.Equal(PayloadHash.Compute(message.Payload.Span), message.PayloadHash);
+        Assert.NotEqual(PayloadHash.Compute(plain.Payload.Span), message.PayloadHash);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class EncryptedSerializerTests
         var message = await CreateWith(_k1).SerializeAsync(new ReserveStock(Samples.OrderId, "SKU-1", 1), ct: Ct);
 
         Assert.Null(message.Header.Encryption);
-        Assert.NotEqual(-1, message.Payload.AsSpan().IndexOf("SKU-1"u8));
+        Assert.NotEqual(-1, message.Payload.Span.IndexOf("SKU-1"u8));
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class EncryptedSerializerTests
 
         foreach (var index in new[] { 0, 5, 11, 12, message.Payload.Length - 17, message.Payload.Length - 16, message.Payload.Length - 1 })
         {
-            var altered = (byte[])message.Payload.Clone();
+            var altered = message.Payload.ToArray();
             altered[index] ^= 0x01;
 
             var result = await serializer.DeserializeAsync(message.Header, altered, Ct);
@@ -224,7 +224,7 @@ public class EncryptedSerializerTests
         var serializer = CreateWith(_k1);
         var message = await serializer.SerializeAsync(Order(), ct: Ct);
 
-        var result = await serializer.DeserializeAsync(message.Header, message.Payload.AsMemory(0, 20), Ct);
+        var result = await serializer.DeserializeAsync(message.Header, message.Payload[..20], Ct);
 
         Assert.Equal(RejectReason.DecryptFailed, result.Reason);
     }
@@ -412,7 +412,7 @@ public class EncryptedSerializerTests
     {
         var serializer = CreateWith(_k1);
         var message = await serializer.SerializeAsync(Order(), ct: Ct);
-        var altered = (byte[])message.Payload.Clone();
+        var altered = message.Payload.ToArray();
         altered[^1] ^= 1;
         var results = new[]
         {

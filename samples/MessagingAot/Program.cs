@@ -181,7 +181,7 @@ static async Task StorageQueuesReachesSocketAsync(CancellationToken ct)
         .BuildServiceProvider(validateScopes: true);
 
     var transport = provider.GetRequiredService<AzureStorageQueuesTransport>();
-    var failure = await Capture(async () => await transport.CreateSenderAsync(new RouteDescriptor { Route = "orders", Destination = "orders" }, ct));
+    var failure = await Capture(async () => await transport.CreateSenderAsync(new SenderDescriptor { Route = "orders", Destination = "orders" }, ct));
     ExpectConnectionFailure(failure);
 }
 

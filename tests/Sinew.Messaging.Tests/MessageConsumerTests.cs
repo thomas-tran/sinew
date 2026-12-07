@@ -70,7 +70,7 @@ public class MessageConsumerTests
 
         var row = Assert.Single(await StagedRows(shop));
         Assert.Equal("inventory", row.Message.Destination);
-        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope, out var header, out var error), error);
+        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope.Span, out var header, out var error), error);
         Assert.Equal(message.Header.Id, header.CausationId);
         Assert.Equal(message.Header.CorrelationId, header.CorrelationId);
         Assert.Equal("seller-42", header.Tenant);

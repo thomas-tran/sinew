@@ -22,7 +22,7 @@ There is no scanning and no generator in this stage. A `SagaDefinition` lists th
 
 - `StartedBy` creates an instance when none exists. `Handles` runs on existing instances only.
 - Correlation is a function that returns a string. The runtime combines it with the tenant and the saga name, so two tenants with the same order ID never share an instance.
-- Register `SagaTimeout` with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.
+- Register the saga timeout message (wire name `sinew.saga-timeout`, `SagaContracts.TimeoutWireName`; the C# type is internal) with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.
 - A saga name is part of the storage key. Do not rename it once instances exist.
 
 ## Handling one message
@@ -38,7 +38,7 @@ Some stores report a conflict only when the transaction commits (the in-memory s
 
 ## Timeouts
 
-When `SagaDefinition.Timeout` is set, starting an instance stages a `SagaTimeout` message due after that time. Its ID is stored on the saga record. The timeout carries the saga ID and a generation. When it arrives, it is discarded as stale (`sinew.saga.timeout.stale`) unless the instance exists, is active and has the same ID and generation. A valid timeout runs the `OnTimeout` handler and is not rescheduled; use `Schedule` in the handler for a new timer.
+When `SagaDefinition.Timeout` is set, starting an instance stages a saga timeout message due after that time. Its ID is stored on the saga record. The timeout carries the saga ID and a generation. When it arrives, it is discarded as stale (`sinew.saga.timeout.stale`) unless the instance exists, is active and has the same ID and generation. A valid timeout runs the `OnTimeout` handler and is not rescheduled; use `Schedule` in the handler for a new timer.
 
 Completing the saga cancels the staged timeout with `CancelStagedAsync`. If the relay already claimed it, the cancellation finds nothing and the generation check discards the timeout when it arrives.
 

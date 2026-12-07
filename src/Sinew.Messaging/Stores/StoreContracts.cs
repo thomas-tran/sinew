@@ -33,13 +33,13 @@ public sealed record OutboxMessage
     public int Shard { get; init; }
 
     /// <summary>The stored envelope header bytes (<see cref="EnvelopeFormat"/>).</summary>
-    public required byte[] Envelope { get; init; }
+    public required ReadOnlyMemory<byte> Envelope { get; init; }
 
     /// <summary>The payload bytes, sent unchanged.</summary>
-    public required byte[] Payload { get; init; }
+    public required ReadOnlyMemory<byte> Payload { get; init; }
 
     /// <summary>The XxHash128 of <see cref="Payload"/>.</summary>
-    public required byte[] PayloadHash { get; init; }
+    public required ReadOnlyMemory<byte> PayloadHash { get; init; }
 
     /// <summary>The time from which the relay may send the row.</summary>
     public required DateTimeOffset DueAt { get; init; }
@@ -68,7 +68,7 @@ public sealed record OutboxClaim(int Shard, string Owner, long Fence, int BatchS
 /// When the ID was seen with a different payload, store the new hash and report <see cref="InboxOutcome.Replaced"/> instead of
 /// <see cref="InboxOutcome.IdConflict"/>. The replacement commits or rolls back with the transaction.
 /// </param>
-public sealed record InboxEntry(string? Tenant, string Consumer, string MessageId, byte[] PayloadHash, bool ReplaceOnConflict = false);
+public sealed record InboxEntry(string? Tenant, string Consumer, string MessageId, ReadOnlyMemory<byte> PayloadHash, bool ReplaceOnConflict = false);
 
 /// <summary>The result of recording a message in the inbox.</summary>
 public enum InboxOutcome
@@ -121,7 +121,7 @@ public sealed record SagaRecord
     public int StateSchemaVersion { get; init; } = 1;
 
     /// <summary>The serialized state, stored and returned byte for byte.</summary>
-    public required byte[] State { get; init; }
+    public required ReadOnlyMemory<byte> State { get; init; }
 
     /// <summary>The most recent message IDs handled, oldest first.</summary>
     public IReadOnlyList<string> RecentMessageIds { get; init; } = [];

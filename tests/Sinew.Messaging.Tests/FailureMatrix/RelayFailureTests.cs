@@ -24,7 +24,7 @@ public class RelayFailureTests
                 ContractVersion = 1,
                 Destination = "orders",
                 Shard = shard,
-                Envelope = [0xFF, 0xFE, 0xFD],
+                Envelope = new byte[] { 0xFF, 0xFE, 0xFD },
                 Payload = payload,
                 PayloadHash = new byte[16],
                 DueAt = shop.Time.GetUtcNow(),

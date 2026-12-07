@@ -194,7 +194,7 @@ public sealed class PostgreSqlEncryptionTests(PostgresFixture postgres)
         await using var command = shop.DataSource.CreateCommand($"SELECT payload_hash, i::text FROM \"{shop.Schema}\".inbox i");
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
-        Assert.Equal(PayloadHash.Compute(message.Payload), (byte[])reader[0]);
+        Assert.Equal(PayloadHash.Compute(message.Payload.Span), (byte[])reader[0]);
         Assert.DoesNotContain(Secret, reader.GetString(1), StringComparison.Ordinal);
     }
 

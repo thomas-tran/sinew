@@ -152,8 +152,8 @@ public class QuarantineConsumerTests
     [Fact]
     public void A_stored_envelope_that_is_not_ours_is_refused_not_guessed_at()
     {
-        Assert.False(QuarantineEnvelope.TryRead([1, 2, 3], [], 1, new SpyReceived(), out _));
-        Assert.False(QuarantineEnvelope.TryRead("{\"v\":99,\"headers\":{}}"u8.ToArray(), [], 1, new SpyReceived(), out _));
+        Assert.False(QuarantineEnvelope.TryRead(new byte[] { 1, 2, 3 }, Array.Empty<byte>(), 1, new SpyReceived(), out _));
+        Assert.False(QuarantineEnvelope.TryRead("{\"v\":99,\"headers\":{}}"u8.ToArray(), Array.Empty<byte>(), 1, new SpyReceived(), out _));
     }
 
     [Fact]

@@ -4,7 +4,7 @@ The relay moves committed outbox rows from a service's own database to a transpo
 
 ## Responsibilities
 
-- Read committed, due outbox rows and hand them to the route's `ISender` in batches.
+- Read committed, due outbox rows and hand them to the route's `ITransportSender` in batches.
 - Guarantee that a committed message is eventually sent while the database and broker are reachable (no loss).
 - Preserve per-key order on the way to the broker (see [Ordering guarantees](#ordering-guarantees)).
 - Spread work across instances with leases and fencing tokens, so no single relay is a chokepoint.
@@ -71,7 +71,7 @@ The lease table lives in the same database as the outbox. That lets the fencing 
 
 ### Sender contract
 
-The relay calls `ISender.SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, ct)` (see [transport SPI](/design/transport-spi)). Outcome rules:
+The relay calls `ITransportSender.SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, ct)` (see [transport SPI](/design/transport-spi)). Outcome rules:
 
 - Normal return: every envelope in the batch was accepted.
 - `SendBatchException` with `FailedIndexes`: the listed envelopes were not accepted; the rest were.

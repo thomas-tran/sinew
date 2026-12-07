@@ -29,7 +29,7 @@ The types a store, a transport or a wire profile author implements or receives a
 |---|---|
 | Store | `IMessageStore`, `IStoreTransaction`, `ILeaseStore`, and the records they exchange: `OutboxMessage`, `ClaimedOutboxMessage`, `OutboxClaim`, `InboxEntry`, `InboxOutcome`, `SagaKey`, `SagaRecord`, `SagaStatus`, `SagaConflictException`, `Lease` |
 | Optional store capabilities (tested with `is`) | `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore`, `IOutboxBacklogStore` and their records (`ReceiptKey`, `ReceiptClaim`, `RecurringRecord`, `QuarantineEntry`, `QuarantineRecord`, `QuarantineQuery`, `OutboxBacklog`) |
-| Transport | `ITransport`, the sender and receiver interfaces, `IMessageSink`, `IReceivedMessage`, the envelope and settlement records, `TransportCapabilities`, and the optional `IFaultReportingReceiver` and `IBacklogReportingReceiver` |
+| Transport | `ITransport`, `ITransportSender` and `IReceiver`, `SenderDescriptor`, `IMessageSink`, `IReceivedMessage`, the envelope and settlement records, `TransportCapabilities`, and the optional `IFaultReportingReceiver` and `IBacklogReportingReceiver` |
 | Wire and keys | `IWireProfile`, `IContractCodec<T>`, `IMessageKeyProvider` |
 
 What the rule means for an implementer: a library release can add a capability by adding an interface that your store or transport may also implement. The library tests for it and behaves as before when it is missing, so an implementation compiled against 1.0 keeps working. Adding a property to a record gives it a default that means "as before". See [retention](/guide/messaging/retention) for an example of an optional store interface.

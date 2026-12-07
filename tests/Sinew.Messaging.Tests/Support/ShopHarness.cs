@@ -190,7 +190,7 @@ internal sealed class FaultyTransport(ITransport inner) : ITransport
 
     public TransportCapabilities Capabilities => inner.Capabilities;
 
-    public async ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct) =>
+    public async ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct) =>
         new FaultySender(await inner.CreateSenderAsync(route, ct), this);
 
     public ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct) =>
@@ -198,7 +198,7 @@ internal sealed class FaultyTransport(ITransport inner) : ITransport
 
     public ValueTask DisposeAsync() => inner.DisposeAsync();
 
-    private sealed class FaultySender(ISender inner, FaultyTransport owner) : ISender
+    private sealed class FaultySender(ITransportSender inner, FaultyTransport owner) : ITransportSender
     {
         public async ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
         {

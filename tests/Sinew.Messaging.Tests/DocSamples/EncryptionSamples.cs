@@ -52,7 +52,7 @@ internal static class EncryptionSamples
     {
         var serialized = await serializer.SerializeAsync(message, ct: ct);
         var secret = Encoding.UTF8.GetBytes(message.RecipientName);
-        return serialized.Payload.AsSpan().IndexOf(secret) < 0 && serialized.Header.Encryption is not null;
+        return serialized.Payload.Span.IndexOf(secret) < 0 && serialized.Header.Encryption is not null;
     }
     #endregion assert-no-plaintext
 }

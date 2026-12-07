@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -6,6 +7,8 @@ using Microsoft.Extensions.Logging;
 namespace Sinew.Infrastructure;
 
 /// <summary>Everything a route needs from the DI scope it runs in. One per scope; created by the dispatcher.</summary>
+/// <remarks>Public because generated routes take it as a parameter; hidden from IntelliSense because only the dispatcher creates it.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class DispatchScope
 {
     private readonly ILogger _logger;

@@ -166,14 +166,14 @@ public sealed class TransportConfigurationTests
         var transport = Create();
 
         await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "Payments.Commands" }, Ct));
+            await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "Payments.Commands" }, Ct));
     }
 
     [Fact]
     public async Task An_ordered_route_is_refused_at_startup()
     {
         var error = await Assert.ThrowsAsync<NotSupportedException>(async () =>
-            await Create().CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "orders", Ordered = true }, Ct));
+            await Create().CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "orders", Ordered = true }, Ct));
 
         Assert.Contains("order", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Service Bus", error.Message, StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class TransportConfigurationTests
     public async Task A_route_with_a_topic_template_is_refused_at_startup()
     {
         var error = await Assert.ThrowsAsync<NotSupportedException>(async () =>
-            await Create().CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "orders", TopicTemplate = "orders.{Region}" }, Ct));
+            await Create().CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "orders", TopicTemplate = "orders.{Region}" }, Ct));
 
         Assert.Contains("topic", error.Message, StringComparison.OrdinalIgnoreCase);
     }

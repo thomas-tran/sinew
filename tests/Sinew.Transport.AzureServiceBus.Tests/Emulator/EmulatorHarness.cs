@@ -71,8 +71,8 @@ internal sealed class EmulatorHarness : IAsyncDisposable
         return name;
     }
 
-    public async Task<ISender> SenderAsync(string destination, bool ordered = false) =>
-        await Transport.CreateSenderAsync(new RouteDescriptor { Route = destination, Destination = destination, Ordered = ordered }, CancellationToken.None);
+    public async Task<ITransportSender> SenderAsync(string destination, bool ordered = false) =>
+        await Transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Ordered = ordered }, CancellationToken.None);
 
     public async Task SendAsync(string destination, params OutgoingEnvelope[] batch) =>
         await (await SenderAsync(destination)).SendBatchAsync(batch, CancellationToken.None);

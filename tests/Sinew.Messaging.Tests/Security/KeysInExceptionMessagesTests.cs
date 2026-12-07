@@ -61,7 +61,7 @@ public class KeysInExceptionMessagesTests
     public async Task Inserting_a_saga_that_already_exists_names_no_correlation_id_but_keeps_it_on_the_exception()
     {
         var key = new SagaKey("tenant-77", "OrderSaga", BusinessKey);
-        var record = new SagaRecord { Key = key, Id = Guid.NewGuid(), Version = 0, State = [1] };
+        var record = new SagaRecord { Key = key, Id = Guid.NewGuid(), Version = 0, State = new byte[] { 1 } };
         await using var tx = await NewStore().BeginTransactionAsync(Ct);
         await tx.InsertSagaAsync(record, Ct);
 

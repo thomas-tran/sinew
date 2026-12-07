@@ -25,7 +25,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var sink = new ScriptedSink(_ => SettlementDecision.Reject("UnknownContract"));
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
 
@@ -44,7 +44,7 @@ public class InMemoryTransportTests
         await using var transport = Create();
         var properties = new Dictionary<string, string> { ["reason-code"] = "42" };
         var sink = new ScriptedSink(_ => SettlementDecision.Reject("UnknownContract", "Nobody handles this.", properties));
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
 
@@ -63,7 +63,7 @@ public class InMemoryTransportTests
         await using var transport = Create();
         var properties = new Dictionary<string, string> { ["k"] = "v" };
         var sink = new ScriptedSink(_ => SettlementDecision.Complete.WithDetails("done", properties));
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
 
@@ -83,7 +83,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
         await sender.SendBatchAsync(new[] { Message("x") }, TestContext.Current.CancellationToken);
@@ -115,7 +115,7 @@ public class InMemoryTransportTests
 
         var first = new ScriptedSink(Count);
         var second = new ScriptedSink(Count);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var a = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q", MaxInFlight = 4 }, first, TestContext.Current.CancellationToken);
         await using var b = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q", MaxInFlight = 4 }, second, TestContext.Current.CancellationToken);
         await a.StartAsync(TestContext.Current.CancellationToken);
@@ -140,7 +140,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q", MaxInFlight = 2 }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
 
@@ -160,7 +160,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         await receiver.StartAsync(TestContext.Current.CancellationToken);
         await sender.SendBatchAsync(new[] { Message() }, TestContext.Current.CancellationToken);
@@ -175,7 +175,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var stuck = new ScriptedSink(_ => SettlementDecision.Deferred);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         var first = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, stuck, TestContext.Current.CancellationToken);
         await first.StartAsync(TestContext.Current.CancellationToken);
         await sender.SendBatchAsync(new[] { Message() }, TestContext.Current.CancellationToken);
@@ -204,7 +204,7 @@ public class InMemoryTransportTests
     public async Task SendBatchAsync_when_the_payload_exceeds_MaxMessageBytes_throws_and_names_the_limit()
     {
         await using var transport = Create(new InMemoryTransportOptions { MaxMessageBytes = 2 });
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
 
         var error = await Assert.ThrowsAsync<ArgumentException>(async () => await sender.SendBatchAsync(new[] { Message() }, TestContext.Current.CancellationToken));
 
@@ -216,7 +216,7 @@ public class InMemoryTransportTests
     {
         await using var transport = Create();
         var sink = new ScriptedSink(_ => SettlementDecision.Complete);
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q" }, sink, TestContext.Current.CancellationToken);
         var buffer = new byte[] { 1, 2, 3 };
 
@@ -253,7 +253,7 @@ public class InMemoryTransportTests
     public async Task SendBatchAsync_when_already_cancelled_throws_and_sends_nothing()
     {
         await using var transport = Create();
-        var sender = await transport.CreateSenderAsync(new RouteDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 

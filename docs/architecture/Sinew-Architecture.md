@@ -571,7 +571,7 @@ public interface ITransport : IAsyncDisposable
 {
     string Name { get; }
     TransportCapabilities Capabilities { get; }
-    ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct);
+    ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct);
     ValueTask<IReceiver> CreateReceiverAsync(SubscriptionDescriptor subscription, IMessageSink sink, CancellationToken ct);
     ValueTask ProvisionAsync(TopologyPlan plan, CancellationToken ct);   // development only
 }

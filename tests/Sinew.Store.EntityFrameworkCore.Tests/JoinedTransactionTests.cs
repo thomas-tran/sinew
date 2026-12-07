@@ -23,9 +23,9 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
         ContractVersion = 1,
         Destination = "orders",
         OrderingKey = key,
-        Envelope = [123, 125],
-        Payload = [1, 2, 3],
-        PayloadHash = [9],
+        Envelope = new byte[] { 123, 125 },
+        Payload = new byte[] { 1, 2, 3 },
+        PayloadHash = new byte[] { 9 },
         DueAt = DateTimeOffset.UtcNow.AddMinutes(-1),
     };
 
@@ -178,7 +178,7 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
         var joined = env.Store.Join(scope.ServiceProvider.GetRequiredService<TestDb>());
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await joined.RecordInboxAsync(new InboxEntry(null, "inventory", Guid.NewGuid().ToString("D"), [1]), TestEnvironment.Ct));
+            await joined.RecordInboxAsync(new InboxEntry(null, "inventory", Guid.NewGuid().ToString("D"), new byte[] { 1 }), TestEnvironment.Ct));
 
         Assert.Contains("transaction", failure.Message, StringComparison.Ordinal);
     }
@@ -264,7 +264,7 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
     {
         await using var env = await TestEnvironment.CreateAsync(database);
         await using var tx = await env.Store.BeginTransactionAsync(TestEnvironment.Ct);
-        SagaRecord Saga(string correlation) => new() { Key = new SagaKey(null, "checkout", correlation), Id = Guid.CreateVersion7(), Version = 0, State = [1] };
+        SagaRecord Saga(string correlation) => new() { Key = new SagaKey(null, "checkout", correlation), Id = Guid.CreateVersion7(), Version = 0, State = new byte[] { 1 } };
 
         await tx.InsertSagaAsync(Saga("Order-1"), TestEnvironment.Ct);
         await tx.InsertSagaAsync(Saga("order-1"), TestEnvironment.Ct);

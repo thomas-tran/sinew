@@ -87,7 +87,7 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
-    /// Registers <see cref="SagaTimeout"/>, the message a saga schedules to itself when its timeout is due. Needed when any saga declares a
+    /// Registers the saga timeout contract (<see cref="SagaContracts.TimeoutWireName"/>), the message a saga schedules to itself when its timeout is due. Needed when any saga declares a
     /// timeout. The destination must be one the saga's consumer reads, because the timeout is delivered to that consumer.
     /// </summary>
     /// <param name="destination">The logical transport destination the timeout messages are sent to.</param>

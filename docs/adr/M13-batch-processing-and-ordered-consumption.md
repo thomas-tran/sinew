@@ -73,7 +73,7 @@ It declares `SingleActiveConsumer`. An ordered queue has one receiver; another r
 
 ### 10. Relay side
 
-No change was needed for order. The key-to-shard hash is stable, a shard is claimed in commit order, and a partial send gives back only the rows after the first failure. This is now covered by a property test with random failures, relay switches and shard counts. Two limits are recorded instead of fixed: scheduled messages go by due time, and the relay never sets `RouteDescriptor.Ordered`.
+No change was needed for order. The key-to-shard hash is stable, a shard is claimed in commit order, and a partial send gives back only the rows after the first failure. This is now covered by a property test with random failures, relay switches and shard counts. Two limits are recorded instead of fixed: scheduled messages go by due time, and the relay never sets `SenderDescriptor.Ordered`.
 
 ## Consequences
 
@@ -86,7 +86,7 @@ No change was needed for order. The key-to-shard hash is stable, a shard is clai
 - An item-level reject from a batch handler; ordered batches; per-message spans; generator discovery of `IBatchHandler<T>` (registration is explicit).
 - `[Batch]` and `[Dedupe]` attributes named in the roadmap.
 - Ordering across several consumer processes, which depends on the transport.
-- Setting `RouteDescriptor.Ordered` from the relay, and `MaxBatchSize` for Storage Queues.
+- Setting `SenderDescriptor.Ordered` from the relay, and `MaxBatchSize` for Storage Queues.
 - Any real broker; the Service Bus adapter is on another branch and was not tried. Native AOT of the new code (`Sinew.Messaging` is already marked compatible, and the new code uses no reflection, but no publish was run here). Any benchmark of batching or ordering cost.
 
 ## Risks accepted and how each is mitigated
@@ -95,7 +95,7 @@ Accepted on 2026-12-07.
 | Risk | Mitigation and why it is enough | Residual |
 |---|---|---|
 | Ordering is verified only on the in-memory transport | The host refuses ordered subscriptions on a transport that declares `OrderingModel.None` (Storage Queues), so order is never promised where it cannot hold. Conformance case CK-T06 holds every transport to "refuse or deliver in send order". A random-key, random-failure property test (150 iterations) found a real overtaking bug during the build, now fixed | Service Bus sessions stay unverified until the emulator run in ADR M12 |
-| The relay never sets `RouteDescriptor.Ordered`, so a session transport does not get the flag | Order per key still holds through shard and commit order, and the Service Bus transport takes ordering from the destination mapping, so no adopter is unprotected. A relay property test is mutation-checked | Setting the flag from the host is a listed follow-up |
+| The relay never sets `SenderDescriptor.Ordered`, so a session transport does not get the flag | Order per key still holds through shard and commit order, and the Service Bus transport takes ordering from the destination mapping, so no adopter is unprotected. A relay property test is mutation-checked | Setting the flag from the host is a listed follow-up |
 | A message scheduled for later does not hold back a same-key message that is due sooner | A test covers it and the guide states it, so it is a documented rule, not a surprise. Ordered users avoid mixing delayed and immediate messages on one key | Mixed use on one key is not ordered |
 | A custom retry-forever policy parks its key and holds slots for ever | The built-in policies always end. Skipping the message would break the order the user asked for, so the behaviour is deliberate. `sinew.ordered.retries` and `sinew.ordered.wait` make a parked key visible | The operator must alert on those metrics |
 | The fault hold (`RetryMaxDelay`) trades overtaking against blocking | It is a named setting with the trade-off in the guide, and it defaults to the retry maximum so it matches the policy | A broker that redelivers later than the hold can still be overtaken |

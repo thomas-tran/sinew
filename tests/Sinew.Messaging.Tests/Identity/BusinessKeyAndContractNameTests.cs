@@ -107,7 +107,7 @@ public class BusinessKeyAndContractNameTests
 
         Assert.Equal(new BusinessKey("InvoiceNumber", "INV-7"), seen);
         var rows = await shop.Store.ClaimOutboxAsync(new OutboxClaim(0, "probe", 99, 100, TimeSpan.FromMinutes(1)), CancellationToken.None);
-        Assert.True(EnvelopeFormat.TryRead(Assert.Single(rows).Message.Envelope, out var staged, out var error), error);
+        Assert.True(EnvelopeFormat.TryRead(Assert.Single(rows).Message.Envelope.Span, out var staged, out var error), error);
         Assert.Equal(new BusinessKey("InvoiceNumber", "INV-7"), staged.BusinessKey);
     }
 
@@ -125,7 +125,7 @@ public class BusinessKeyAndContractNameTests
             TestContext.Current.CancellationToken);
 
         var rows = await shop.Store.ClaimOutboxAsync(new OutboxClaim(0, "probe", 99, 100, TimeSpan.FromMinutes(1)), CancellationToken.None);
-        Assert.True(EnvelopeFormat.TryRead(Assert.Single(rows).Message.Envelope, out var staged, out _));
+        Assert.True(EnvelopeFormat.TryRead(Assert.Single(rows).Message.Envelope.Span, out var staged, out _));
         Assert.Equal(new BusinessKey("Ledger", "L-1"), staged.BusinessKey);
     }
 

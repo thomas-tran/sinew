@@ -54,7 +54,7 @@ Feature code does not change when you swap a provider. `PlaceOrderHandler` still
 Every durable message follows the same three steps whatever the broker:
 
 1. The unit of work commits business rows and outbox rows in one database transaction.
-2. The relay moves committed rows to the transport through `ISender.SendBatchAsync`.
+2. The relay moves committed rows to the transport through `ITransportSender.SendBatchAsync`.
 3. The consumer host receives the message, runs the handler and writes the dedupe record in one transaction, then settles the message with the broker (`CompleteAsync`, `RetryLaterAsync` or `RejectAsync`).
 
 The transport adapter only does broker I/O: send a batch, receive, settle, renew a lease and map logical routes to physical topology. Guarantees such as dedupe, retries, ordering and quarantine belong to the framework. See [durability](/guide/durability/) for the outbox and [transport SPI design](/design/transport-spi) for the interfaces.

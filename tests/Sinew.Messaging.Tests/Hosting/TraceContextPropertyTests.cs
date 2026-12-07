@@ -94,7 +94,7 @@ public class TraceContextPropertyTests
         await app.PublishAsync(new ShipmentBooked(Guid.NewGuid(), "post"), Ct);
 
         var row = Assert.Single(await ConsumerHostTests.ClaimAllAsync(shared.Store));
-        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope, out var header, out _));
+        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope.Span, out var header, out _));
         Assert.True(header.Headers.ContainsKey("traceparent"));
         Assert.DoesNotContain(Property, header.Headers.Keys);
     }

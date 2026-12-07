@@ -47,7 +47,7 @@ public sealed class PostgreSqlKeysInExceptionMessagesTests(PostgresFixture postg
     public async Task Inserting_a_saga_that_already_exists_names_no_correlation_id()
     {
         var store = await NewStoreAsync();
-        var record = new SagaRecord { Key = new SagaKey(null, "OrderSaga", BusinessKey), Id = Guid.NewGuid(), Version = 0, State = [1] };
+        var record = new SagaRecord { Key = new SagaKey(null, "OrderSaga", BusinessKey), Id = Guid.NewGuid(), Version = 0, State = new byte[] { 1 } };
         await using var tx = await store.BeginTransactionAsync(Ct);
         await tx.InsertSagaAsync(record, Ct);
 

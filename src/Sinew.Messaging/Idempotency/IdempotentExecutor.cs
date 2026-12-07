@@ -30,7 +30,7 @@ public enum IdempotencyStatus
 /// <summary>The outcome of a keyed request with an opaque result.</summary>
 /// <param name="Status">What happened.</param>
 /// <param name="Result">The result bytes for <see cref="IdempotencyStatus.Executed"/> and <see cref="IdempotencyStatus.Replayed"/>, otherwise <see langword="null"/>.</param>
-public readonly record struct IdempotencyResult(IdempotencyStatus Status, byte[]? Result);
+public readonly record struct IdempotencyResult(IdempotencyStatus Status, ReadOnlyMemory<byte>? Result);
 
 /// <summary>The outcome of a keyed request with a typed result.</summary>
 /// <typeparam name="T">The result type.</typeparam>
@@ -161,7 +161,7 @@ public sealed class IdempotentExecutor
 
         return new IdempotencyResult<TResult>(
             outcome.Status,
-            outcome.Result is null ? default : JsonSerializer.Deserialize(outcome.Result, resultInfo));
+            outcome.Result is null ? default : JsonSerializer.Deserialize(outcome.Result.Value.Span, resultInfo));
     }
 
     /// <summary>

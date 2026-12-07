@@ -47,7 +47,7 @@ Limits that remain:
 
 - **A scheduled message is ordered by its due time.** A message staged first with a later `DeliverAt` does not hold back a message of the same key staged later and due sooner. Do not schedule messages of a key that must stay in order.
 - **Order is commit order.** Two transactions that stage one key concurrently are ordered by which commits first.
-- **The relay does not mark the route as ordered.** It sends one key through one shard in order, but it does not pass `RouteDescriptor.Ordered` to the transport, so a transport that needs the flag to keep order (sessions) does not get it from the relay. This is an open gap; see the ADR.
+- **The relay does not mark the route as ordered.** It sends one key through one shard in order, but it does not pass `SenderDescriptor.Ordered` to the transport, so a transport that needs the flag to keep order (sessions) does not get it from the relay. This is an open gap; see the ADR.
 - **Rows for one key that go to different destinations are not ordered against each other.**
 
 ## Metrics

@@ -118,11 +118,11 @@ public sealed class InMemoryTransport : ITransport
     }
 
     /// <inheritdoc />
-    public ValueTask<ISender> CreateSenderAsync(RouteDescriptor route, CancellationToken ct)
+    public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(route);
         ct.ThrowIfCancellationRequested();
-        return new ValueTask<ISender>(new Sender(this, GetQueue(route.Destination)));
+        return new ValueTask<ITransportSender>(new Sender(this, GetQueue(route.Destination)));
     }
 
     /// <inheritdoc />
@@ -312,7 +312,7 @@ public sealed class InMemoryTransport : ITransport
         }
     }
 
-    private sealed class Sender(InMemoryTransport transport, MemoryQueue queue) : ISender
+    private sealed class Sender(InMemoryTransport transport, MemoryQueue queue) : ITransportSender
     {
         public ValueTask SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope> batch, CancellationToken ct)
         {

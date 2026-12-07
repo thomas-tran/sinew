@@ -238,7 +238,7 @@ public class QuarantineServiceTests
         await using (var tx = await s.Shop.Store.BeginTransactionAsync(Ct))
         {
             await ((IQuarantineTransaction)tx).AddQuarantineAsync(
-                new QuarantineEntry { QuarantineId = "q-future", Consumer = "inventory", Reason = "x", Envelope = "{\"v\":2}"u8.ToArray(), Payload = [1] }, Ct);
+                new QuarantineEntry { QuarantineId = "q-future", Consumer = "inventory", Reason = "x", Envelope = "{\"v\":2}"u8.ToArray(), Payload = new byte[] { 1 } }, Ct);
             await tx.CommitAsync(Ct);
         }
 
