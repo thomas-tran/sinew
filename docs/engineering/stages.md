@@ -599,7 +599,7 @@ Not verified: the CI job itself (it has not run); that nuget.org accepts the 64-
 Known gaps:
 
 - Every package ships the same repository `README.md`, written for the whole project. A package README of its own (what this package is, one example, its limits) would serve nuget.org better. Not written.
-- `Sinew.Validation` sets `IsAotCompatible` and the `aot` tag, but no sample publishes it with Native AOT; the flag means the analyzers ran clean, not that a run passed. `Sinew.Abstractions` is covered by the other samples.
+- `Sinew.Validation` sets `IsAotCompatible` and the `aot` tag, but no sample publishes it with Native AOT; the flag means the analyzers ran clean, not that a run passed. Owner decision 2026-12-07: the package does not claim Native AOT until a sample publishes it, so the property and tag are to be removed in the project file (a code change in another stream) and no document should claim it. `Sinew.Abstractions` is covered by the other samples.
 - Nothing builds the packages on a machine without the repository (for example on Linux); the Linux `pack` job is the first such run.
 
 ### CI workflow review

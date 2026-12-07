@@ -135,7 +135,7 @@ The consumer returns partial batch failures, so one failing message in a batch o
 
 ### Cold starts
 
-Native AOT shortens cold starts, and Sinew has no reflection or runtime code generation, so AOT publishing works for the dispatcher and pipeline. Check each transport SDK's AOT support before relying on it.
+Native AOT shortens cold starts, and Sinew has no reflection or runtime code generation, so AOT publishing works for the dispatcher and pipeline. Only the packages listed under [Native AOT and trimming](/introduction/target-frameworks#native-aot-and-trimming) are verified; check each other transport SDK's AOT support before relying on it.
 
 ## Modular monolith
 

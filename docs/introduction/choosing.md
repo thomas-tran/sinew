@@ -76,7 +76,7 @@ Licences were checked against each project's licence file, NuGet page and vendor
 |---|---|---|
 | MediatR | Licence, AOT and allocations, access control, messaging, governance | Familiarity and maturity (the compatibility package covers familiarity) |
 | Mediator, DispatchR | Same speed tier plus messaging, sagas and governance | Smaller and simpler if you only need local dispatch |
-| Wolverine | Compile-time wiring and full AOT, explicit interfaces, access and schema governance, per-key ordering with order-preserving retries, reviewed topics, hyperscale profile | Maturity, transport and store breadth today, Marten event sourcing, richer HTTP endpoints |
+| Wolverine | Compile-time wiring and Native AOT for the verified packages, explicit interfaces, access and schema governance, per-key ordering with order-preserving retries, reviewed topics, hyperscale profile | Maturity, transport and store breadth today, Marten event sourcing, richer HTTP endpoints |
 | MassTransit, NServiceBus | No licence cost, local and messaging in one pipeline, governance | Years of production hardening, saga tooling, commercial support |
 | Dapr | Typed contracts checked at build time, outbox atomic with the app's own database, no sidecar hop | Polyglot services and broker breadth; Sinew can use Dapr as a transport |
 | Orleans, Temporal | — (different problems) | Per-entity state and long-running workflows; Sinew integrates with them |
@@ -123,7 +123,7 @@ The full matrix lives in the architecture document (section 15.6); it was checke
 
 - per-key lanes instead of shared slots, and retries that keep the order;
 - topics declared and reviewed in the manifest;
-- pipelines compiled at build time, with full Native AOT;
+- pipelines compiled at build time, with Native AOT verified for the core and the packages listed on the [target frameworks page](/introduction/target-frameworks#native-aot-and-trimming);
 - open-generic handlers;
 - explicit interfaces that suit layered and Clean Architecture codebases;
 - access policy, caller identity and a reviewable manifest;

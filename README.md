@@ -11,7 +11,7 @@ and a reviewable record of who can call what. Wired at build time. No reflection
 <a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4" alt=".NET 10 and 11">
-<img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: dispatch and messaging packages, not the EF Core store">
+<img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10, not the EF Core store">
 <img src="https://img.shields.io/badge/status-preview-orange" alt="Preview">
 </p>
 
@@ -30,7 +30,7 @@ Every growing service runs into the same three questions. Sinew answers them in 
 
 - **Who is allowed to call this?** Each message declares its callers and policy. Users, services and AI agents are separate kinds of caller. The rule is enforced wherever the message comes from, and the full list is written to one file that CI checks on every pull request.
 - **Did that event actually go out?** Events are saved in the same database transaction as your data and sent afterwards. A crash in between loses nothing, and the receiver records what it handled, so a resend runs the handler once.
-- **Why did this only break in production?** A source generator writes the wiring at build time. A missing or duplicate handler is a compile error, startup does no scanning, and the same code publishes with Native AOT.
+- **Why did this only break in production?** A source generator writes the wiring at build time. A missing or duplicate handler is a compile error, startup does no scanning, and the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages publish with Native AOT on .NET 10 ([verified set and limits](https://thomas-tran.github.io/sinew/introduction/target-frameworks#native-aot-and-trimming)).
 
 ## How it works
 

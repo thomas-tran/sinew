@@ -8,7 +8,7 @@ Sinew is a proposed design. Wolverine, MassTransit and NServiceBus code on this 
 
 ## Before you start
 
-**Be clear about why you are moving.** Wolverine is MIT-licensed and mature; the case for Sinew over it is governance (access policy, caller identity, a reviewed manifest), full Native AOT, broker portability with identical guarantees, and the hyperscale profile, not cost. For MassTransit (v8 support ends 31 December 2026; v9 is commercial) and NServiceBus (RPL-1.5 or commercial), licence cost is part of the case. If you rely on Marten event sourcing, keep Wolverine for those services. See [choosing Sinew](/introduction/choosing).
+**Be clear about why you are moving.** Wolverine is MIT-licensed and mature; the case for Sinew over it is governance (access policy, caller identity, a reviewed manifest), Native AOT for the verified packages, broker portability with identical guarantees, and the hyperscale profile, not cost. For MassTransit (v8 support ends 31 December 2026; v9 is commercial) and NServiceBus (RPL-1.5 or commercial), licence cost is part of the case. If you rely on Marten event sourcing, keep Wolverine for those services. See [choosing Sinew](/introduction/choosing).
 
 **One rule governs every migration:** each flow has exactly one owner of its outbox, dedupe, retries and settlement. A message is never staged by two outboxes or deduplicated by two inboxes. You move ownership flow by flow, and you drain or transfer the backlog before you move a queue.
 

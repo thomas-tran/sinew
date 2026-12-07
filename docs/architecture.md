@@ -1266,7 +1266,7 @@ Licences were checked against each project's licence file, NuGet page and vendor
 |---|---|---|
 | MediatR | Licence, AOT and allocations, access control, messaging, governance | Familiarity and maturity (the compatibility package covers familiarity) |
 | Mediator, DispatchR | Same speed tier plus messaging, sagas and governance | Smaller and simpler if you only need local dispatch |
-| Wolverine | Compile-time wiring and full AOT, explicit interfaces instead of conventions, access and schema governance, per-key ordering with order-preserving retries, reviewed topics, hyperscale profile (section 15.6) | Maturity, transport and store breadth today, Marten event sourcing, richer HTTP endpoints |
+| Wolverine | Compile-time wiring and Native AOT (verified for a listed set of packages), explicit interfaces instead of conventions, access and schema governance, per-key ordering with order-preserving retries, reviewed topics, hyperscale profile (section 15.6) | Maturity, transport and store breadth today, Marten event sourcing, richer HTTP endpoints |
 | MassTransit, NServiceBus | No licence cost, local and messaging in one pipeline, governance | Years of production hardening, saga tooling, commercial support |
 | Dapr | In-process typed contracts checked at build time, outbox atomic with the app's own database, no sidecar hop | Polyglot services and broker breadth; Sinew can use Dapr as a transport |
 | Orleans, Temporal | — (different problems) | Per-entity state and long-running workflows; Sinew integrates with them |
@@ -1366,7 +1366,7 @@ Checked against the MediatR 15 documentation and the Wolverine 6 documentation o
 - **Wolverine, where Sinew does better:**
   - per-key lanes instead of shared slots, and retries that keep the order;
   - topics declared and reviewed in the manifest;
-  - pipelines compiled at build time, with full Native AOT;
+  - pipelines compiled at build time, with Native AOT for the verified packages;
   - open-generic handlers;
   - explicit interfaces that suit layered and Clean Architecture codebases (Wolverine's docs say it is not suited to them);
   - the hyperscale profile.
