@@ -214,6 +214,7 @@ function guideSidebar() {
       items: [
         { text: 'Analyzers', link: '/reference/analyzers' },
         { text: 'Configuration', link: '/reference/configuration' },
+        { text: 'Glossary', link: '/reference/glossary' },
         { text: 'Metrics', link: '/reference/metrics' },
         { text: 'Packages', link: '/reference/packages' }
       ]
