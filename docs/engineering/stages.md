@@ -649,4 +649,4 @@ Known gaps:
 | Support policy and changelog | `SUPPORT.md`, `CHANGELOG.md`, `SupportPolicyTests` | Structure only |
 | Public API review aid | `docs/engineering/public-api-review.md` | No. Nothing moved to `Shipped` |
 
-**Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, every pinned action SHA against its tag (done only for the SHAs added in this stage).
+**Not verified:** the release workflow end to end, nuget.org repository signing, `gh attestation verify` against a real attestation, tag protection settings, the pinned action SHAs were re-fetched from the GitHub API on 2026-12-07 and all 11 distinct pins matched their tag comment (floating tags such as v4 can move, so this is a point-in-time check).
