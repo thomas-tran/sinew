@@ -32,7 +32,7 @@ internal static class Db
     // SqlClient accepts byte[] for a binary parameter but not ReadOnlyMemory<byte>, and one store code path serves both providers.
     // The array behind a whole-array view is passed as is; anything else is copied once.
     public static DbCommand With(this DbCommand command, string name, DbType type, ReadOnlyMemory<byte> value) =>
-        command.With(name, type, AsArray(value));
+        command.With(name, type, (object)AsArray(value)); // the cast selects the object overload; without it byte[] converts to ReadOnlyMemory<byte> and this method calls itself
 
     public static byte[] AsArray(ReadOnlyMemory<byte> value) =>
         MemoryMarshal.TryGetArray(value, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length // TryGetArray returning true guarantees a non-null array
