@@ -205,6 +205,40 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 | Conformance kit CK-T01 to CK-T05 | Passes against Azurite (8 cases) |
 | Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT; claim check. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
+## Azure Service Bus transport and Azure Functions adapter (roadmap 1.8, M12)
+
+Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) (Proposed). Guides: [Azure Service Bus](../guide/transports/azure-service-bus.md), [Azure Functions trigger](../guide/transports/azure-functions.md). Built on `wt/servicebus`, not merged.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Package | `Sinew.Transport.AzureServiceBus`: `AzureServiceBusTransport`, `AzureServiceBusOptions`, `ServiceBusTopologyMode`, `ServiceBusTopologyException`, `UseAzureServiceBus` (namespace and `TokenCredential`, default `DefaultAzureCredential`), `UseAzureServiceBusEmulator` (connection string, must contain `UseDevelopmentEmulator=true`) |
+| Entities | Queues, topics, one subscription per consumer; mapping by option; subscription name defaults to the consumer name |
+| Topology (SG-06) | `Existing` (default, creates nothing, startup check names the missing entity), `CreateMissing` (explicit), `ExistingUnchecked` (no management call) |
+| Send | SDK message batches split in order, prefix rule on failure, native duplicate detection through `MessageId`, scheduled delivery, session ID from the ordering key for session destinations |
+| Receive | Slot-based `MaxInFlight`, lock renewal, lost-lock detection (`sinew.consumer.lease.lost`), dead-letter with reason, description and properties, delayed retry by scheduled copy (queues) or held lock (subscriptions, sessions), sessions served one message at a time, graceful stop |
+| Capabilities | Native deduplication (when configured), delay, dead-letter, lease renewal; message-group ordering only with a session destination; no broker-side filtering |
+| Package | `Sinew.Transport.AzureFunctions` (SG-07): `ServiceBusTriggerAdapter`, `AddSinewServiceBusTrigger` |
+| Core | `SubscriptionSinks` in `Sinew.Messaging`: the sink of a subscription without starting receivers |
+| Tests | Per target framework: 103 for the transport (conformance kit CK-T01 to CK-T05 plus sender, receiver, session, topology and configuration tests), 19 for the adapter, 3 in `Sinew.Messaging.Tests`, 5 in `DocSamples.Tests` |
+
+### Not built
+
+- Claim check; topic filters and rules; per-instance broadcast; tier detection for the message size.
+- Ordering from contracts: the consumer host never marks routes ordered, so sessions come from the destination mapping.
+- Batch and session-enabled Functions triggers; honouring a retry delay in a trigger.
+- An env-var gated emulator test.
+
+### Verification status (2026-12-07, Windows, SDKs 10.0.x and 11.0.100)
+
+| Check | Status |
+|---|---|
+| Conformance kit | Passes against a **fake client seam** (subclasses of the SDK types over an in-process broker written from the documentation) |
+| Service Bus emulator | **Not run**: the image is a download under its own licence terms, not accepted here. Support for the management calls is taken from its documentation, unverified |
+| Real namespace, Entra ID, Functions host | **Not run** |
+| Native AOT | Not claimed on either package (`IsAotCompatible=false`) |
+
 ## Scheduling and idempotency (roadmap 0.4 and 0.5)
 
 Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides: [scheduling](../guide/messaging/scheduling.md), [idempotency receipts](../guide/durability/idempotency-receipts.md). Built on branch `wt/idempotency`; not merged.

@@ -23,6 +23,8 @@ public class AotClaimTests
         "src/Sinew.Compat.MediatR/Sinew.Compat.MediatR.csproj",
         "src/Sinew.Testing/Sinew.Testing.csproj",
         "src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj",
+        "src/Transports/Sinew.Transport.AzureServiceBus/Sinew.Transport.AzureServiceBus.csproj",
+        "src/Transports/Sinew.Transport.AzureFunctions/Sinew.Transport.AzureFunctions.csproj",
     ];
 
     [Theory]

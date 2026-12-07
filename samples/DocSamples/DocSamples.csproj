@@ -16,6 +16,8 @@
     <ProjectReference Include="..\..\src\Sinew.AspNetCore\Sinew.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Interop\Sinew.Interop.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureServiceBus\Sinew.Transport.AzureServiceBus.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureFunctions\Sinew.Transport.AzureFunctions.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
