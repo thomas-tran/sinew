@@ -275,7 +275,7 @@ public static class TransportActivities
             ActivityContext.TryParse(traceParent, traceState, isRemote: true, out parent);
         }
 
-        var activity = SinewTelemetry.ActivitySource.StartActivity("settle " + destination, ActivityKind.Consumer, parent);
+        var activity = SinewTelemetry.ActivitySource.StartActivity("settle " + destination, ActivityKind.Client, parent);
         if (activity is not null)
         {
             activity.SetTag("messaging.operation.type", "settle");

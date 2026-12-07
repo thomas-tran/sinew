@@ -35,7 +35,7 @@ app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("r
 | `publish {destination}` | Producer | A message is sent by a [direct publish](/guide/messaging/direct-publish), with no outbox | The tags of `create`, with `messaging.operation.type = publish` |
 | `send {destination}` | Producer | The relay sends a batch; links to each `create` span | `messaging.batch.message_count`, `messaging.operation.type = send` |
 | `process {contract}` | Consumer | A consumer handles a message; parent from `traceparent`. Emitted by the consumer host. The name is the contract name, not the destination | `messaging.consumer.group.name`, `messaging.message.id`, `messaging.message.conversation_id`, `sinew.business_key.*`, `sinew.producer`, `sinew.attempt` (the delivery count), `sinew.outcome` |
-| `settle {destination}` | Consumer | Complete, retry-later or reject with the broker. Started by the transport; built for in-memory and Storage Queues ([details](/guide/messaging/telemetry#settle-and-saga-spans)) | `messaging.operation.type = settle`, `sinew.settlement` |
+| `settle {destination}` | Client | Complete, retry-later or reject with the broker. Started by the transport; built for in-memory and Storage Queues ([details](/guide/messaging/telemetry#settle-and-saga-spans)) | `messaging.operation.type = settle`, `sinew.settlement` |
 | `saga {saga}` | Internal | A saga step, one per attempt ([details](/guide/messaging/telemetry#settle-and-saga-spans)) | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger`, `sinew.saga.outcome` |
 
 What the messaging spans carry, where the trace context travels on the broker (and how to rename that property), and the log scope of a handler are on the [messaging telemetry](/guide/messaging/telemetry) page.

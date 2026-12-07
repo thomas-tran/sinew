@@ -54,7 +54,7 @@ Limits: the business key is not in the scope, because a log is kept longer and r
 
 | Span | Kind | Started by | Tags |
 |---|---|---|---|
-| `settle {queue}` | Consumer | The transport, around the broker call that completes, retries or rejects a message | `messaging.operation.type = settle`, `messaging.destination.name`, `sinew.settlement` (`complete`, `retrylater`, `reject`) |
+| `settle {queue}` | Client | The transport, around the broker call that completes, retries or rejects a message | `messaging.operation.type = settle`, `messaging.destination.name`, `sinew.settlement` (`complete`, `retrylater`, `reject`) |
 | `saga {saga}` | Internal | The saga runtime, one per attempt, under the `process` span | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger` (`message`, `timeout`), `sinew.attempt`, `sinew.saga.outcome` |
 
 The consumer decides how to settle and returns; the transport makes the broker call after the `process` span has ended. The `settle` span therefore is not a child of `process`: it joins the trace of the publisher through the `traceparent` the message carries, so it appears next to `create`, `send` and `process` in one trace. A transport that renames the trace property (`ConfigureTraceContext`) still works for the consumer and the saga, but its `settle` span starts a new trace unless the transport reads the renamed property, and the in-memory and Storage Queues transports read only `traceparent`. Transports opt in by calling `TransportActivities.StartSettle`; a transport that does not, has no `settle` span. The Service Bus transport is not covered here.

@@ -32,7 +32,7 @@ public class SettleSpanTests
         var settle = capture.InTrace(trace).First(a => a.OperationName.StartsWith("settle ", StringComparison.Ordinal));
         Assert.Equal("settle", settle.GetTagItem("messaging.operation.type"));
         Assert.Equal("complete", settle.GetTagItem("sinew.settlement"));
-        Assert.Equal(ActivityKind.Consumer, settle.Kind);
+        Assert.Equal(ActivityKind.Client, settle.Kind);
     }
 
     [Fact]
