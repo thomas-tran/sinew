@@ -359,7 +359,7 @@ Decisions and options: [ADR M8](../adr/M8-string-identity-and-wire-profiles.md).
 | Cache | Absolute lifetime (default 15 minutes, at most 24 hours), capacity (default 64, at most 4096, oldest dropped), single-flight unwrap with its own timeout (default 30 s); no stale-if-error |
 | Rotation | Data key: new wrapped key, then `CurrentKeyId`. Key Vault key: new version used for data keys created afterwards; older versions unwrap the keys they wrapped |
 | Failure | Outage, timeout, refusal, altered or foreign wrapped value, wrong length: `KeyVaultKeyProviderException`; the send fails or the message is redelivered. Unknown ID: `null` (`UnknownKey`) |
-| Start-up | `VerifyOnStartup` (off by default) and public `CheckAsync` |
+| Start-up | `VerifyOnStartup` (on by default) and public `CheckAsync` |
 | Metrics | `sinew.keyvault.calls` (`sinew.keyvault.operation`, `sinew.keyvault.outcome`), `sinew.keyvault.cache.hits` |
 | Tests | 62 per target framework in `Sinew.Messaging.KeyVault.Tests`, against a fake `CryptographyClient` subclass: round trip through `MessageSerializer`, rotation, cache, outage, tamper, token checks, log content, metrics, registration, start-up check, compiled doc samples |
 

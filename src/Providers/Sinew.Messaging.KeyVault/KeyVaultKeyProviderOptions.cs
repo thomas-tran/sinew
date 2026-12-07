@@ -23,8 +23,12 @@ public sealed class KeyVaultKeyProviderOptions
     /// <summary>The client ID of a user-assigned managed identity, or <see langword="null"/> to let <c>DefaultAzureCredential</c> choose.</summary>
     public string? ManagedIdentityClientId { get; set; }
 
-    /// <summary>When <see langword="true"/>, the host fails to start unless the current key unwraps. Default <see langword="false"/>.</summary>
-    public bool VerifyOnStartup { get; set; }
+    /// <summary>
+    /// When <see langword="true"/>, the host fails to start unless the current key unwraps. Default <see langword="true"/>: a wrong key URI or a
+    /// missing permission shows at deployment, not on the first message. Set it to <see langword="false"/> for a service that must start while
+    /// Key Vault is unavailable; the first message then pays for the failure.
+    /// </summary>
+    public bool VerifyOnStartup { get; set; } = true;
 
     internal void Validate()
     {

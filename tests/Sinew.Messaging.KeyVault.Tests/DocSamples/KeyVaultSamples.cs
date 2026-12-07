@@ -37,7 +37,7 @@ internal static class KeyVaultSamples
                 options =>
                 {
                     options.CacheLifetime = TimeSpan.FromMinutes(10);
-                    options.VerifyOnStartup = true;
+                    // VerifyOnStartup is on by default; set it to false only if the service must start while Key Vault is unavailable.
                 });
 
             messaging.AddContract(KeyVaultSamplesJson.Default.ShipmentRequested, destination: "shipping", encrypt: true);
