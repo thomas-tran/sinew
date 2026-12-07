@@ -184,6 +184,9 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     /// <summary>When set, the next receive fails with this exception once, as a broken link does.</summary>
     public Exception? FailNextReceive { get; set; }
 
+    /// <summary>When set, the next settlement (complete, abandon or dead-letter) fails with this exception once and leaves the message locked, as an unreachable service does.</summary>
+    public Exception? FailNextSettle { get; set; }
+
     public IReadOnlyList<FakeStored> Snapshot()
     {
         lock (_gate)
@@ -344,6 +347,12 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     {
         lock (_gate)
         {
+            if (FailNextSettle is { } outage)
+            {
+                FailNextSettle = null;
+                throw outage;
+            }
+
             var m = _messages.FirstOrDefault(m => m.LockToken == lockToken && m.State == FakeState.Locked)
                 ?? throw new ServiceBusException("The lock supplied is invalid.", ServiceBusFailureReason.MessageLockLost);
             m.State = to;
