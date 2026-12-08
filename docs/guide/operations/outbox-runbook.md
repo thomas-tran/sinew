@@ -3,7 +3,7 @@ title: Outbox runbook
 description: Symptoms, checks and fixes for a stuck or failing outbox relay shard.
 type: operations
 area: operations
-verified: 3ba3b98
+verified: af13b92
 ---
 
 # Runbook: a blocked outbox shard

@@ -1,10 +1,28 @@
+---
+title: EF Core message store
+description: Use Sinew.Store.EntityFrameworkCore to commit outbox rows with your DbContext changes on SQL Server or PostgreSQL.
+type: guide
+area: durability
+verified: af13b92
+---
+
 # EF Core message store
+
+::: info Status
+Built and tested on net10.0 and net11.0. Verified against: PostgreSQL 17.6 in Docker and SQL Server 2022 on LocalDB (also with READ_COMMITTED_SNAPSHOT on net10.0). Not verified: Azure SQL, availability groups and standbys, SQL Server editions other than LocalDB, throughput, Native AOT (EF Core does not support it). Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+:::
 
 `Sinew.Store.EntityFrameworkCore` is the message store over your own `DbContext`, on SQL Server or PostgreSQL. Your handler adds entities as usual and publishes an event; one `SaveChangesAsync` writes the business rows and the outbox row in one database transaction. The store contract is on [message store contract](/guide/stores/message-store). The design is in [ADR M4](/adr/M4-efcore-store).
 
 Use it when the service already uses EF Core. If you write SQL yourself on PostgreSQL, the [PostgreSQL message store](/guide/stores/postgresql-message-store) does the same without EF Core.
 
 The package is not trim-safe and not Native AOT compatible, because EF Core is not.
+
+## Prerequisites
+
+- The `Sinew.Messaging` and `Sinew.Store.EntityFrameworkCore` packages, and an EF Core provider for SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) or PostgreSQL (Npgsql).
+- A database you can create a schema in, or a migration pipeline that runs the script below.
+- No `receipt` or `recurring` table: idempotency receipts and recurring schedules are not implemented in this store (the PostgreSQL ADO.NET store has them).
 
 ## Map the tables into your model
 
@@ -85,7 +103,7 @@ Limits that follow:
 | `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. `sent_at` is set when the relay marks a row sent. Rows stay after sending unless [retention](/guide/messaging/retention) is on. |
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
-| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. Needed only with `QuarantineRejected`; add it in your migration. |
+| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; used only with `QuarantineRejected`. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 
@@ -93,7 +111,7 @@ Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque s
 
 ## Database permissions
 
-The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the five tables. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Whether a login without the creation rights can run `EnsureAsync` against an existing schema was not tested; use a migration for such a login.
+The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables above. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Whether a login without the creation rights can run `EnsureAsync` against an existing schema was not tested; use a migration for such a login.
 
 ## Behaviour to know about
 
@@ -132,6 +150,18 @@ dotnet run --project samples/EfCoreShop -- postgres "Host=localhost;Username=pos
 ```
 
 Use `sqlserver` and a SQL Server connection string for the other provider. The relay runs in the same process and the broker is in memory; a real broker transport is not built yet.
+
+## Troubleshooting
+
+- A `Join` call throws before staging: the context options lack `UseSinewMessaging()`. Add it.
+- Recording an inbox entry or saga through a joined transaction throws: open a database transaction on the context first.
+- The relay claim throws on a row without a sequence (SQL Server): a commit bypassed the interceptor. Commit through a context with `UseSinewMessaging()`.
+
+## Next steps
+
+- [Message store schema](/design/message-store-schema)
+- [SQL Server](/guide/stores/sql-server)
+- [Retention](/guide/messaging/retention)
 
 ## Not built yet
 

@@ -1,6 +1,23 @@
+---
+title: PostgreSQL message store
+description: Open, register and use Sinew.Store.PostgreSql, the Npgsql message store, and how its guarantees map to SQL.
+type: guide
+area: durability
+verified: af13b92
+---
+
 # PostgreSQL message store
 
-`Sinew.Store.PostgreSql` is the message store on PostgreSQL, through Npgsql. Outbox rows, inbox records, saga state and relay leases live in your service's database and commit in your transaction. The wider design (CDC relay, row-level security, managed offerings) is on the [PostgreSQL](/guide/stores/postgresql) page; this page covers what the package does today. The store contract is on [message store contract](/guide/stores/message-store).
+::: info Status
+Built and tested on net10.0 and net11.0. Verified against: PostgreSQL 17.6 in Docker (Testcontainers). Not verified: other PostgreSQL versions, standbys, prepared transactions, managed services, throughput. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M15](/adr/M15-sql-assets).
+:::
+
+`Sinew.Store.PostgreSql` is the message store on PostgreSQL, through Npgsql. Outbox rows, inbox records, saga state and relay leases live in your service's database and commit in your transaction. The [PostgreSQL overview](/guide/stores/postgresql) says where it fits and what is not built. The store contract is on [message store contract](/guide/stores/message-store).
+
+## Prerequisites
+
+- `Sinew.Store.PostgreSql`, `Sinew.Messaging` and an `NpgsqlDataSource` for your database.
+- A role that can create the schema and tables once, and `SELECT`, `INSERT`, `UPDATE`, `DELETE` afterwards (not tested with a restricted role).
 
 ## Open the store
 
@@ -36,7 +53,7 @@ Sent outbox rows stay in the table unless you turn on [retention](/guide/messagi
 
 ## How the guarantees map to SQL
 
-- **Ordering.** The outbox `sequence` is drawn at commit, not at insert. A deferred constraint trigger takes a transaction-scoped advisory lock, draws the sequence values for the transaction's rows and releases the lock when the transaction ends. Sequence order is therefore commit order, and the relay never claims a row before every row with a lower sequence is visible. The cost is that staging transactions commit one at a time: in a rough local measurement, throughput with 16 concurrent stagers fell from about 5,400 to 6,100 to about 2,900 transactions per second, and with one or four stagers it did not change measurably. Transactions that stage nothing are unaffected. Do not disable the trigger or stage under `session_replication_role = replica`; the claim throws on a row without a sequence. Reasoning, alternatives, the measurement conditions and limits (deferred constraints, prepared transactions, standbys) are in [ADR M2](/adr/M2-outbox-ordering).
+- **Ordering.** The outbox `sequence` is drawn at commit, not at insert. A deferred constraint trigger takes a transaction-scoped advisory lock, draws the sequence values for the transaction's rows and releases the lock when the transaction ends. Sequence order is therefore commit order, and the relay never claims a row before every row with a lower sequence is visible. The cost is that staging transactions commit one at a time. Transactions that stage nothing are unaffected. No throughput figure is published here. Do not disable the trigger or stage under `session_replication_role = replica`; the claim throws on a row without a sequence. Reasoning, alternatives, the measurement conditions and limits (deferred constraints, prepared transactions, standbys) are in [ADR M2](/adr/M2-outbox-ordering).
 - **Claim.** One statement selects due rows of a shard in sequence order with `FOR UPDATE SKIP LOCKED` and updates them with the owner, fence and expiry. A row another worker holds is skipped, never waited for, so two relays never block each other and never claim the same row. A row claimed under an older fence, or whose claim expired, is claimable.
 - **Fencing.** Mark-sent and release match `claim_fence = @fence`. A relay that lost its lease updates nothing and sees a short count.
 - **Inbox.** `INSERT ... ON CONFLICT DO NOTHING`. A concurrent insert of the same key waits for the first transaction; if it rolled back the second inserts, if it committed the second reads the stored hash and reports duplicate or id-conflict.
@@ -53,8 +70,20 @@ dotnet test --solution Sinew.slnx -c Release --filter-not-trait "Category=Integr
 
 The PostgreSQL-specific cases cover concurrent idempotent schema creation, identifier validation, claims that skip locked rows, eight concurrent claimers, a relay that dies after sending and is replaced on a new connection, transport failures with attempt counts, two relays on separate connections, joined transactions, two concurrent transactions of one key that commit in the opposite order of staging, eight stagers against a claiming relay, opposite-shard staging without deadlock, a disabled sequence trigger, a version 1 database, and the consumer inbox handling a resent message once.
 
+## Troubleshooting
+
+- `EnsureAsync` refuses a schema: it holds a newer version, the pre-release version 1, or the EF Core store's owner row. Use another schema name or drop the development schema.
+- The claim throws on a row without a sequence: the sequence trigger was disabled or `session_replication_role = replica` was set. Re-enable the trigger.
+- A joined transaction stages nothing visible: commit your own transaction, the store never does.
+
+## Related
+
+- [Message store contract](/guide/stores/message-store)
+- [Message store schema](/design/message-store-schema)
+- [Retention](/guide/messaging/retention)
+
 ## Not built yet
 
 - CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning.
 - Migrations beyond the idempotent create script (the schema version is 3; versions 1 and 2 were development layouts and have no upgrade).
-- Other databases. SQL Server, Cosmos DB, DynamoDB and the EF Core store are planned.
+- Other databases. SQL Server is supported through the [EF Core store](/guide/stores/entity-framework-core); Cosmos DB and DynamoDB are [not built](/guide/stores/other-stores).

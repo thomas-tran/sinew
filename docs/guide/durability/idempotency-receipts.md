@@ -1,10 +1,33 @@
+---
+title: Idempotency receipts
+description: Use IdempotentExecutor or the Idempotency-Key header so a repeated keyed request returns the stored result and does not run the work again.
+type: guide
+area: durability
+verified: af13b92
+---
+
 # Idempotency receipts
+
+::: info Status
+Built and tested on net10.0 and net11.0. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: a hosted purge job, `[Idempotent]`, the EF Core store capability. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
+:::
 
 A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points that exist: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).
 
 ::: info Status
 Built and tested, on PostgreSQL and in memory. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. A hosted job that deletes expired receipts is not built; call `PurgeExpiredAsync` yourself. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
+
+## Prerequisites
+
+- `AddSinewMessaging` with a store that implements `IReceiptTransaction` (in-memory or PostgreSQL).
+- For HTTP: `Sinew.AspNetCore` and a route made with `MapCommand`.
+
+## Steps
+
+1. Choose a scope and take the key from the client (one key per attempt, reused on every retry).
+2. Call `IdempotentExecutor` in a handler, or add `.WithIdempotency()` to the route.
+3. Choose a window longer than the longest retry a client can make.
 
 ## In a handler
 
@@ -72,7 +95,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 
 Only a success is stored: 200 with the JSON body, or 204. Headers are not stored, so a replay carries the status, the content type and the body. A replay answers `200` with `application/json; charset=utf-8`.
 
-**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. The access check runs inside the dispatch, which a replay does not enter, so a caller who lost access after the first request can still replay that response within the window. The [HTTP guide](/guide/http#idempotency-keys) used to say otherwise; it was corrected.
+**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. The access check runs inside the dispatch, which a replay does not enter, so a caller who lost access after the first request can still replay that response within the window.
 
 **Request comparison.** The bound message is serialized again and hashed, so formatting, property order and casing in a retry make no difference. Route values and query values are part of the message.
 
@@ -98,25 +121,39 @@ An expired receipt is ignored at claim time and replaced, so a key can run again
 
 Choose a window longer than the longest retry a client can make. A shopper app that retries for an hour needs more than an hour. The cost of a long window is storage: one row with the result per keyed request.
 
+## Expected result
+
+The first call returns `Executed` (HTTP 200) and the second returns `Replayed` with the same result and the header `Idempotent-Replayed: true`. The work ran once.
+
+## Troubleshooting
+
+- 400 on every request: the route requires a key and the client sent none, or an invalid one (over 255 characters, spaces, control or non-ASCII characters).
+- 409 on a retry: the retry changed the request, or the first request is still running past `ConcurrentWait`.
+- 500 on a keyed route: `AddSinewMessaging()` is missing; the cause is logged as event 101.
+
 ## Metrics
 
 `sinew.idempotency.requests`, tag `outcome`: `executed`, `replayed`, `mismatch`, `in-progress`, `declined`. See the [metrics reference](/reference/metrics).
 
-## Limits
+## Limits and non-goals
 
 - Opt-in per route or call. No attribute, no unit-of-work stage and no configuration section (`Sinew:Idempotency:*`).
 - No OpenAPI metadata for the `Idempotency-Key` header.
 - No hosted purge job. Receipts are deleted by range, not dropped by time partition.
 - The result of a handler is stored as bytes; there is no versioning of the stored type.
 - Replay does not re-check access ([above](#on-an-http-route)).
-- The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store is not built.
+- The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store does not implement it yet.
 - Clock skew between instances shifts expiry by the skew, because the expiry time is computed by the instance that claimed the receipt. Keep hosts on NTP.
 
-## Limits and security considerations
+## Security considerations
 
 - **Stored results are not encrypted.** `IdempotentExecutor` stores the bytes your work function returns, as returned. It does not use the message key provider, and it does this even when the message that caused the work was encrypted. Anyone who can read the receipt table can read the results. Encrypt inside the work function, or return no personal data (return an ID and look the data up). An opt-in result protector may be added after 1.0; it does not exist now.
 - **Keys can appear in exception messages.** Exceptions from the executor include the correlation and receipt keys. If a key is a business identifier, check what your logging does with exception text.
 - **A receipt expires with its window.** After the window (24 hours by default), the same key runs the work again.
+
+## Next steps
+
+See the layers around receipts in [idempotency, end to end](/guide/durability/idempotency).
 
 ## Related
 

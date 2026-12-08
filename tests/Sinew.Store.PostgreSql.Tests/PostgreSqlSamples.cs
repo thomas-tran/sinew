@@ -17,7 +17,7 @@ internal static class PostgreSqlSamples
         await PostgreSqlSchema.EnsureAsync(dataSource, "sinew", time, ct);
         return (dataSource, new PostgreSqlMessageStore(dataSource, time, new PostgreSqlStoreOptions { Schema = "sinew" }));
     }
-    #endregion
+    #endregion open-store
 
     #region join-transaction
     // Staged messages commit with your own writes when you join the transaction you already opened.
@@ -31,5 +31,5 @@ internal static class PostgreSqlSamples
 
         await transaction.CommitAsync(ct);
     }
-    #endregion
+    #endregion join-transaction
 }
