@@ -1,5 +1,8 @@
 # Sinew implementation plan: readiness, repository, packages and pipeline
 
+> **Historical document.** Written during the design phase and not kept in step with the code. Interfaces, package names and numbers here are design targets; many are not built or differ (for example there is no `Sinew.AI`, Kafka, RabbitMQ or Aspire package). The code, the accepted ADRs and `docs/engineering/stages.md` are the source of truth. Do not copy a signature from this file.
+
+
 | | |
 |---|---|
 | Status | Proposal for review |

@@ -1,5 +1,10 @@
 ---
 layout: home
+title: Sinew
+description: A .NET 10 and .NET 11 library for dispatching commands, queries and events with access control on every route, and a transactional outbox for messaging.
+type: concept
+area: introduction
+verified: af13b92
 
 hero:
   image:
@@ -7,7 +12,7 @@ hero:
     alt: Sinew logo
   name: Sinew
   text: Build event-driven .NET services that are secure by default
-  tagline: Commands, queries and events with access control on every route, events that survive a crash, and a reviewable record of who can call what. Wired at build time. No reflection, no licence keys.
+  tagline: Commands, queries and events with access control on every route, events that survive a crash, and a reviewable record of who can call what. Wired at build time, with no assembly scanning.
   actions:
     - theme: brand
       text: Get started
@@ -20,31 +25,24 @@ hero:
       link: https://github.com/thomas-tran/sinew
 
 features:
-  - icon: 🔒
-    title: Locked unless you open it
+  - title: Locked unless you open it
     details: Every message states who may send it, and users, services and AI agents are separate kinds of caller. A message nobody opened cannot be reached from outside your process.
-  - icon: 🧾
-    title: Access changes show up in review
+  - title: Access changes show up in review
     details: Sinew writes every route and its access rule to a file. CI compares it with the committed copy, so a change that lets more callers in is flagged in the pull request.
-  - icon: 📬
-    title: Events that survive a crash
+  - title: Events that survive a crash
     details: Events are saved in the same database transaction as your data, then sent. A crash between the two loses nothing, and duplicates are caught on the receiving side.
-  - icon: ⚙️
-    title: Mistakes fail the build
+  - title: Mistakes fail the build
     details: A message with no handler, or with two, is a compile error. Wiring is generated code, so there is no scanning at startup. Native AOT is verified on .NET 10 for the core and the listed adapters.
-  - icon: ⚡
-    title: No allocations per call
-    details: A warmed dispatch allocates zero bytes. Pipelines are generated per message type, so you pay only for the steps a message uses.
-  - icon: 🧪
-    title: Tests in a few lines
+  - title: Pipelines generated per message
+    details: Each message type gets its own generated route, so a message pays only for the steps it uses. Measured results, with the machine named, are in the stage status page.
+  - title: Tests in a few lines
     details: Run a handler as any kind of caller, with a fake clock, and no server. Test kits let you prove that your own stores and transports behave like the built-in ones.
 ---
 
 <div class="home-section">
 <div class="stats">
-  <div class="stat"><strong>0 bytes</strong><span>allocated per warmed dispatch</span></div>
-  <div class="stat"><strong>Build time</strong><span>handler wiring, no reflection</span></div>
-  <div class="stat"><strong>1,700+</strong><span>automated tests on .NET 10 and 11</span></div>
+  <div class="stat"><strong>Build time</strong><span>handler wiring, no assembly scanning</span></div>
+  <div class="stat"><strong>net10.0 and net11.0</strong><span>both built and tested</span></div>
   <div class="stat"><strong>Apache-2.0</strong><span>no licence keys, no paid tier</span></div>
 </div>
 </div>
@@ -97,42 +95,11 @@ Wiring found by reflection at startup fails late. Sinew's source generator write
 
 ::: code-group
 
-```csharp [1. Message and handler]
-[Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.Agent)]
-public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
+<<< @/../samples/DocSamples/GettingStarted.cs#command{csharp} [1. Message and handler]
 
-public sealed class PlaceOrderHandler(Catalogue catalogue) : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) => /* ... */;
-}
-```
+<<< @/../samples/DocSamples/GettingStarted.cs#wiring{csharp} [2. Register and call]
 
-```csharp [2. Call it]
-services.AddSinew().AddShopModule();   // AddShopModule() is generated from your handlers
-
-var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
-
-// Or get expected failures as values instead of exceptions
-var result = await dispatcher.TrySendAsync(new PlaceOrder("SKU-1", 2), ct);
-```
-
-```csharp [3. Publish safely]
-[Message("orders.order-placed", Version = 1)]
-public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity) : IIntegrationEvent;
-
-// Inside the handler, after writing the order in a PostgreSQL transaction:
-using var joined = transactions.Use(store.Join(connection, transaction));
-await dispatcher.PublishAsync(new OrderPlaced(orderId, command.Sku, command.Quantity), ct);
-await transaction.CommitAsync(ct);   // the order and the event are saved together, or not at all
-```
-
-```csharp [4. Test it]
-await using var host = await TestHost.StartAsync(s => s.AddShopModule());
-
-var result = await host.TrySendAsync(new PlaceOrder("SKU-1", 2), TestCaller.Service("nightly-job"));
-
-Assert.Equal(FailureKind.Denied, result.Problem?.Kind);   // services may not place orders
-```
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-invalid{csharp} [3. Test it]
 
 :::
 
@@ -145,12 +112,12 @@ Assert.Equal(FailureKind.Denied, result.Problem?.Kind);   // services may not pl
 We compared Sinew with the documentation of the most used .NET dispatch and messaging libraries ([comparison](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)). None of them documents these, and each one exists in Sinew's code today.
 
 <div class="adv">
-<div class="adv-card"><span>🛡️</span><h3>Access rule on every route</h3><p>Caller kinds for users, services and AI agents, plus checks such as "does this customer own this order", enforced wherever the call comes from.</p></div>
-<div class="adv-card"><span>🧾</span><h3>Route manifest checked in CI</h3><p>Nobody widens access to a sensitive operation without it showing up in the pull request.</p></div>
-<div class="adv-card"><span>🔐</span><h3>Fenced outbox relay</h3><p>If a relay pauses and another takes over, the old one can no longer mark messages as sent.</p></div>
-<div class="adv-card"><span>🔎</span><h3>Content check on received messages</h3><p>A reused message ID with different content is rejected, not silently dropped as a duplicate.</p></div>
-<div class="adv-card"><span>🧪</span><h3>Conformance test kits</h3><p>Stores and transports you write for your own database or broker are held to the same tests as the built-in ones.</p></div>
-<div class="adv-card"><span>✅</span><h3>Failures as values</h3><p>Validation errors and access denials come back as normal results that map straight to HTTP problem responses.</p></div>
+<div class="adv-card"><h3>Access rule on every route</h3><p>Caller kinds for users, services and AI agents, plus checks such as "does this customer own this order", enforced wherever the call comes from.</p></div>
+<div class="adv-card"><h3>Route manifest checked in CI</h3><p>Nobody widens access to a sensitive operation without it showing up in the pull request.</p></div>
+<div class="adv-card"><h3>Fenced outbox relay</h3><p>If a relay pauses and another takes over, the old one can no longer mark messages as sent.</p></div>
+<div class="adv-card"><h3>Content check on received messages</h3><p>A reused message ID with different content is rejected, not silently dropped as a duplicate.</p></div>
+<div class="adv-card"><h3>Conformance test kits</h3><p>Stores and transports you write for your own database or broker are held to the same tests as the built-in ones.</p></div>
+<div class="adv-card"><h3>Failures as values</h3><p>Validation errors and access denials come back as normal results that map straight to HTTP problem responses.</p></div>
 </div>
 
 </div>
@@ -189,15 +156,18 @@ Start with in-process commands and queries. Add the outbox and sagas when a serv
 
 ## Where it stands
 
-Sinew is in preview and not yet published to NuGet; you reference it from source today. Version 1.0 is planned to add Azure Service Bus, an EF Core store, batching, ordered processing per key, message encryption and an end-to-end sample on .NET Aspire. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list and is updated with every change.
+Sinew is in preview and not yet published to NuGet; you reference it from source today. The public API surface is recorded in the `PublicAPI.Shipped.txt` files, and it is not frozen for consumers until the first release candidate is tagged. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
 
 | Area | Status |
 |---|---|
 | Commands, queries, events, streams, behaviors, hooks, handler lifetimes, generic handlers | Built and tested |
-| Access control, validation, route manifest and CLI | Built and tested |
-| ASP.NET Core endpoints | Built, with documented gaps |
-| Outbox with `PublishAsync`, relay, inbox, sagas, PostgreSQL store | Built and tested; you start the relay yourself for now |
-| Azure Service Bus, EF Core, batching, ordering per key, encryption, Aspire sample | Planned for 1.0 |
+| Access control, validation, route manifest and CLI, MediatR compatibility package | Built and tested |
+| ASP.NET Core endpoints, idempotent POST | Built and tested |
+| Outbox, relay, consumer host, inbox, sagas, scheduling, batching, ordered consumption, encryption, quarantine, retention | Built and tested against in-memory, PostgreSQL and SQL Server |
+| Stores: PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built and tested |
+| Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built; tested against fakes, Azurite and the Service Bus emulator, not against a real Azure service |
+| Aspire shop sample | Built and run locally |
+| Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
 
 </div>
 

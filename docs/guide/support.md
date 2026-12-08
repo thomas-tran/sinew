@@ -1,14 +1,43 @@
+---
+title: "Versions, support and changes"
+description: What a Sinew version number promises, which versions get fixes, which .NET versions are supported and how to check a package you installed.
+type: reference
+area: operations
+verified: af13b92
+---
+
 # Versions, support and changes
 
-How Sinew is versioned, which versions get fixes, which .NET versions are supported and how to check what you installed. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md) in the repository, so this page stays short and does not repeat them.
-
-::: warning Nothing is released yet
-Sinew has no stable release. Builds so far are previews that were not published to NuGet, and the public API can change before 1.0. Until 1.0 only the latest commit of the default branch gets fixes.
+::: info Status
+Policy only; nothing is released. Package builds so far are previews (`0.0.0-preview.0.N`) that were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` (frozen in the files on 2026-12-08), but the freeze applies to consumers only when the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still change. The release workflow has never run. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none), attestation against a real release. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
 :::
 
-## What a version number means
+## Versions
 
-Sinew follows Semantic Versioning, and every `Sinew.*` package has the same version. Within one major version, the public API of each package only grows. Removing or changing a public member, dropping a target framework or dropping read support for an old envelope or store schema version needs a new major version. The list of public members is in `PublicAPI.Shipped.txt` next to each project; the build fails when it differs from the code, and package validation fails a minor or patch pack that breaks it.
+| Question | Answer today (before 1.0) | From 1.0 |
+|---|---|---|
+| Which versions get fixes? | Only the latest commit of the `develop` branch | Latest minor of the current major: bug and security fixes. Previous major: security fixes only, best effort, for 12 months after the next major ships |
+| What can change? | Any public member, wire detail, schema or behaviour | Public API only grows within a major version |
+| Is there commercial support? | No | No. Help is through GitHub issues, best effort, with no response-time guarantee |
+| Where do I report a vulnerability? | [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), not an issue | Same |
+
+Sinew follows Semantic Versioning, and every `Sinew.*` package has the same version (derived from the release tag by MinVer). Mixing versions in one application is not tested.
+
+| Change | Version part |
+|---|---|
+| Removing or changing a public member; changing behaviour a caller can reasonably depend on; dropping a target framework; dropping read support for an envelope major version or a store schema version | Major |
+| New features, new public members, a new target framework, a new analyzer that reports at Info or Warning | Minor |
+| Bug fixes, performance work, documentation | Patch |
+
+A new analyzer that reports an error on code that used to compile is a breaking change and ships only in a major version.
+
+## How the API surface is enforced
+
+| Mechanism | What it does |
+|---|---|
+| `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to each project | List every public member. The build errors `RS0016` and `RS0017` fail on any difference. `Sinew.Tool` has no library API and opts out. |
+| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It is empty until a version is published, so nothing is compared yet. |
+| One API for every target | Package validation checks the targets inside a package against each other. |
 
 ## Supported .NET versions
 
@@ -18,18 +47,24 @@ Sinew follows Semantic Versioning, and every `Sinew.*` package has the same vers
 | `net11.0` (STS) | Yes, with the same public API |
 | `netstandard2.0` | `Sinew.Abstractions` only, for sharing message contracts |
 
-A target framework is removed only in a major version and only after Microsoft ends its support. See [target frameworks](/introduction/target-frameworks) for how to set up a project.
+A target framework is removed only in a major version and only after Microsoft ends its support. Native AOT and trimming are verified on `net10.0` only. See [target frameworks](/introduction/target-frameworks).
 
-## Read the changes before you upgrade
+## Upgrade notes
 
-Every change that users can see is recorded in [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md), with an `Unreleased` section for what is built and not yet released. A deprecated member is marked `[Obsolete]` with the name of its replacement at least one minor version before a major version removes it.
+Every user-visible change is recorded in [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) under `Unreleased` until a release exists. Before 1.0 there is no upgrade path between PostgreSQL schema versions: an older schema fails with a message that tells you to drop it. A deprecated member is marked `[Obsolete]` with the name of its replacement at least one minor version before a major version removes it. The `SNW91xx` deprecation diagnostics and an `Envelope:WriteVersion` setting are not built.
 
 ## Check what you installed
 
-Packages are not author-signed; nuget.org adds its own repository signature when a package is uploaded. The release workflow, which has not run yet, attests build provenance and writes an SPDX SBOM for each release. To verify a downloaded package against the attestation:
+Packages are not author-signed. nuget.org adds its own repository signature on upload; `dotnet nuget verify` shows it. The release workflow attests build provenance and writes an SPDX SBOM for each release, but it has not run. Once a release exists, verify a downloaded package with:
 
 ```text
 gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew
 ```
 
-This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. Report a vulnerability as described in [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), and read the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) to see what has been analysed and what has not been reviewed independently.
+This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. The [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) records what has been analysed; no independent security review has been done.
+
+## Related
+
+- [Target frameworks](/introduction/target-frameworks)
+- [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md)
+- [Versioning and compatibility design](/design/versioning-and-compatibility)

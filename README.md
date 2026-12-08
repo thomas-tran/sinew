@@ -4,7 +4,7 @@
 
 <p align="center">
 Commands, queries and events with access control on every route, events that survive a crash,<br>
-and a reviewable record of who can call what. Wired at build time. No reflection, no licence keys.
+and a reviewable record of who can call what. Wired at build time, with no assembly scanning and no licence keys.
 </p>
 
 <p align="center">
@@ -55,25 +55,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 
 ## A quick look
 
-```csharp
-// A message, who may send it, and its handler
-[Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.Agent)]
-public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
-
-public sealed class PlaceOrderHandler(Catalogue catalogue) : ICommandHandler<PlaceOrder, OrderReceipt>
-{
-    public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) => /* ... */;
-}
-
-// Register and call. AddShopModule() is generated from your handlers.
-services.AddSinew().AddShopModule();
-var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2), ct);
-
-// Test it as any caller, no server needed
-await using var host = await TestHost.StartAsync(s => s.AddShopModule());
-var result = await host.TrySendAsync(new PlaceOrder("SKU-1", 2), TestCaller.Service("nightly-job"));
-Assert.Equal(FailureKind.Denied, result.Problem?.Kind);   // services may not place orders
-```
+A message with an access rule, its handler, the registration call, and a test as any caller are in the [getting started walk-through](https://thomas-tran.github.io/sinew/introduction/getting-started). Every code block there is compiled by the build.
 
 Complete programs: [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted) (publishes with Native AOT) and [samples/OutboxShop](https://github.com/thomas-tran/sinew/tree/develop/samples/OutboxShop) (an order and its `OrderPlaced` event saved in one PostgreSQL transaction, then delivered once).
 
@@ -82,7 +64,7 @@ Complete programs: [samples/GettingStarted](https://github.com/thomas-tran/sinew
 **In-process dispatch**
 - `SendAsync` and `PublishAsync`, plus `TrySendAsync` that returns expected failures (denied, invalid, not found, conflict) as values that map to HTTP problem responses.
 - Commands, queries, events and streaming queries; pipeline behaviors and before, after and finally hooks; handler lifetimes; generic handlers.
-- Zero bytes allocated per warmed dispatch, and a pipeline generated per message type.
+- A pipeline generated per message type.
 - Build-time diagnostics for missing, duplicate or unusable handlers, and an analyzer with a code fix for blocking on async calls.
 
 **Security and governance**
@@ -90,29 +72,21 @@ Complete programs: [samples/GettingStarted](https://github.com/thomas-tran/sinew
 - A route manifest and the `sinew` CLI (`manifest`, `manifest check`, `explain`) so CI flags any change that widens access.
 - Validation through `Microsoft.Extensions.Validation` or your own validators.
 
-**Durable messaging (preview)**
+**Durable messaging**
 - Transactional outbox: `PublishAsync` saves integration events in your transaction.
 - A relay with fencing, so a paused relay cannot mark messages as sent after another takes over.
 - An inbox that runs each message once and rejects a reused message ID with different content.
 - Lightweight sagas with timeouts, and delayed delivery.
-- PostgreSQL store and an in-process transport, with conformance test kits for writing your own.
+- PostgreSQL and EF Core stores, in-memory, Azure Storage Queues and Azure Service Bus transports, with conformance test kits for writing your own.
 
 **Integration**
 - ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
-- Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready; `ILogger` through source-generated logging. Messaging traces are not built yet.
+- Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready, for dispatch and messaging.
 - An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://github.com/thomas-tran/sinew/blob/develop/docs/guide/ai-assistants.md)).
 
 ## Measured, not promised
 
-From this repository's tests and a local benchmark on one machine (Intel Core i7-10700K, .NET 10). The method and raw numbers are in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
-
-| Measure | Result |
-|---|---|
-| Memory allocated per warmed dispatch | 0 bytes (an allocation test enforces it in Release builds) |
-| Time added over a direct call, no behaviors | about 38 to 52 ns |
-| Time added by two pipeline behaviors | about 110 ns |
-| Automated tests | 1,700+ on .NET 10 and .NET 11, including PostgreSQL integration tests |
-| Line coverage of the core assemblies | at least 90% |
+The only recorded numbers (dispatch time and allocation, from one named machine) and the test and coverage status are in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance). This page makes no performance claim.
 
 ## Packages
 
@@ -125,6 +99,9 @@ From this repository's tests and a local benchmark on one machine (Intel Core i7
 | `Sinew.Validation` | Validation through `Microsoft.Extensions.Validation` |
 | `Sinew.Messaging` | Outbox, relay, inbox consumer, sagas, `AddSinewMessaging` |
 | `Sinew.Store.PostgreSql` | PostgreSQL message store |
+| `Sinew.Store.EntityFrameworkCore` | Message store joined to your `DbContext` (SQL Server and PostgreSQL) |
+| `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher, for migration |
+| `Sinew.Interop` | Plain-property wire profile for partner systems |
 | `Sinew.Transport.InMemory` | In-process transport for development and tests |
 | `Sinew.Transport.AzureServiceBus` | Azure Service Bus transport: queues, topics and subscriptions, managed identity, native duplicate detection and dead-lettering, scheduled delivery, sessions, existing-topology mode |
 | `Sinew.Transport.AzureFunctions` | Azure Functions isolated-worker adapter: runs the consumer pipeline for a Service Bus trigger message and settles through `ServiceBusMessageActions` |
@@ -137,7 +114,7 @@ Migration guides for teams coming from other dispatch and messaging libraries ar
 
 ## Status
 
-Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core, the first messaging slice, a consumer host and an EF Core store for SQL Server and PostgreSQL are built and tested (SQL Server verified on LocalDB and in the SQL Server 2022 Linux container in CI). Version 1.0 is planned to add Azure Service Bus, error handling with replay, batching, ordered processing per key, message encryption and an end-to-end sample on .NET Aspire. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits, and is updated with every change.
+Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core, messaging (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, batching, ordered consumption, encryption, quarantine, retention), the PostgreSQL and EF Core stores, and the in-memory, Azure Storage Queues and Azure Service Bus transports are built and tested. Azure services were tested against Azurite and the Service Bus emulator, not a real subscription. The public API is recorded in the `PublicAPI.Shipped.txt` files and is not frozen for consumers until the owner tags the first release candidate. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits.
 
 ## Build from source
 

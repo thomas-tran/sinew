@@ -1,4 +1,16 @@
+---
+title: "Using Sinew with AI coding assistants"
+description: An instruction file and a docs index that keep AI coding assistants on the APIs that exist in the current build.
+type: guide
+area: samples
+verified: af13b92
+---
+
 # Using Sinew with AI coding assistants
+
+::: info Status
+The instruction block was checked against the diagnostics (`SNW0001`, `SNW0002`), `AddSinew()` and the generated `Add<Name>Module()` in the code. `llms.txt` is a static file in `docs/public`. Not verified: how any particular assistant reacts to the block.
+:::
 
 AI coding assistants recommend libraries from what they find in your repository, in the documentation they can fetch and in their training data. Sinew cannot control what an assistant suggests. You can make Sinew easy for an assistant to use correctly in your project by giving it three things: an instruction file, a machine-readable index of the docs, and a short list of rules that match the current release.
 
@@ -17,7 +29,7 @@ This project uses Sinew for in-process dispatch. Do not add MediatR.
 - A message without `[Access]` is internal: only in-process code can send it. Do not widen `[Access]` to make a test pass; use `TestCaller` from `Sinew.Testing`.
 - Test with `TestHost` and `FakeDispatcher` from `Sinew.Testing`.
 - A build error `SNW0001` means a message has no handler; `SNW0002` means two handlers.
-- Check `docs/engineering/stages.md` in the Sinew repository before using outbox, sagas or transports: they are not released yet.
+- Nothing is released to NuGet yet. Check `docs/engineering/stages.md` in the Sinew repository for what is built; there is no `Sinew.AI` or Aspire package, and no Kafka, RabbitMQ, AWS or Google Cloud transport.
 ```
 
 ## Point the assistant at the docs index
@@ -26,7 +38,7 @@ The documentation site publishes [`/llms.txt`](/llms.txt), a plain-text index of
 
 ## Keep the docs honest
 
-Assistants repeat what the docs say, so a doc that describes a planned feature as available produces code that does not compile. The Sinew repository checks every code sample on these pages by compiling it, and lists unreleased features under "Planned, not yet available". If you find a page that disagrees with the released package, open an issue: it is a bug.
+Assistants repeat what the docs say, so a doc that describes a planned feature as available produces code that does not compile. The Sinew repository checks every code sample on these pages by compiling it, and keeps unbuilt features out of the guides, listing them in the stage status and roadmap. If you find a page that disagrees with the released package, open an issue: it is a bug.
 
 ## Limits
 
