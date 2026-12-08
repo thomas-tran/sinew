@@ -3,13 +3,13 @@ title: Glossary
 description: One-sentence definitions of the terms Sinew documentation uses, each linked to the page that explains it.
 type: reference
 area: messaging
-verified: develop 23e33c7
+verified: develop af13b92
 ---
 
 # Glossary
 
 ::: info Status
-Skeleton. Each definition was checked against the code under `src/` and the guide or design page named in the last column. Terms marked "Not built" describe a design that has no code yet (see [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md)). Public API names are left out of the definitions on purpose, because the names are still being settled; the linked pages carry them.
+Each definition was checked against the code under `src/` and the guide or design page named in the last column. Terms marked "Not built" describe a design that has no code yet (see [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md)). Public API names are left out of the definitions on purpose, because the names are still being settled; the linked pages carry them.
 :::
 
 The glossary decides the name for each concept. Use the term in the first column on every page, and link to this page where you define it. Add a row, in alphabetical order, in the same change that introduces a term.

@@ -1,3 +1,11 @@
+---
+title: Key Vault key provider
+description: Wrap message encryption keys with an Azure Key Vault key and unwrap them with a managed identity.
+type: guide
+area: security
+verified: develop af13b92
+---
+
 # Key Vault key provider
 
 `Sinew.Messaging.KeyVault` keeps the data keys for [message-body encryption](/guide/security/encryption) wrapped by an Azure Key Vault key. The message encryption itself does not change: it is still AES-256-GCM in `Sinew.Messaging`. What changes is custody. No one can read a plaintext data key from configuration, a backup or the outbox; the service gets it by asking Key Vault to unwrap it, as a Microsoft Entra ID identity, and each unwrap is an event in Key Vault's audit log.

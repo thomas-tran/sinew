@@ -1,3 +1,11 @@
+---
+title: Message-body encryption
+description: Encrypt message payloads with AES-256-GCM before they reach the outbox, and rotate keys.
+type: guide
+area: security
+verified: develop af13b92
+---
+
 # Message-body encryption
 
 Marking a contract `encrypt: true` encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
@@ -104,9 +112,9 @@ Search raw bytes, not what the library returns:
 
 The repository's tests do this against the stored outbox row, the bytes the relay sends and the inbox record on PostgreSQL. Use `StaticMessageKeyProvider` in tests.
 
-## Planned (not yet available)
+## Not built
 
-These are designed, not built. None of them is in `src/` or in the public API.
+None of these is in `src/` or in the public API.
 
 - Key providers for AWS KMS and Google Cloud KMS. The Azure Key Vault provider is built (see [Key Vault key provider](/guide/security/key-vault)); it needed no change to `IMessageKeyProvider`.
 - Per-tenant keys from the tenant catalog. A provider can already choose a key by tenant, since the tenant is passed to `GetCurrentKeyIdAsync`.
