@@ -1,9 +1,17 @@
+---
+title: Azure Service Bus transport
+description: Use Service Bus queues, topics and sessions as a Sinew transport, with existing-topology mode and the emulator results.
+type: guide
+area: transports
+verified: af13b92
+---
+
 # Azure Service Bus
 
 The Azure Service Bus adapter carries messages on queues and topics with subscriptions. It uses the service's native duplicate detection, dead-letter queue and scheduled delivery, and sessions for per-key order. It signs in with Microsoft Entra ID only.
 
 ::: info Status
-Built and tested against a fake client, and run against the Azure Service Bus **emulator** (2.0.1) in a container: the conformance kit, the topology checks, sessions, dead-lettering, scheduling, lock renewal and subscription rules. **Not run against a real namespace.** The emulator is Microsoft's local stand-in, not the service, and differs from it in places (see [The emulator](#the-emulator)). No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
+Built and tested on net10.0 and net11.0. Verified against a fake client, and run against the Azure Service Bus **emulator** (2.0.1) in a container: the conformance kit, the topology checks, sessions, dead-lettering, scheduling, lock renewal and subscription rules. **Not run against a real namespace.** The emulator is Microsoft's local stand-in, not the service, and differs from it in places (see [The emulator](#the-emulator)). No throughput, latency or cost figure exists. The package is `Sinew.Transport.AzureServiceBus`. The decisions and what is not verified are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). To run handlers as Azure Functions, see [Azure Functions trigger](/guide/transports/azure-functions).
 :::
 
 ## Capabilities
@@ -155,6 +163,14 @@ The first run pulls the images and takes several minutes; the transport suite th
 
 A pass against the emulator says the adapter keeps its contract over the real client libraries and the emulator's broker. It does not say the service behaves the same. In particular, the real service's limits (duplicate window, entity counts, message size on Premium), its throttling and the exceptions for an identity without rights (401 and 403) were not observed.
 
+## Troubleshooting
+
+| Symptom or exact error text | Cause | Fix |
+|---|---|---|
+| `Service Bus queue 'payments' does not exist in namespace ... The transport is in Existing mode and creates nothing.` | The entity is missing and the mode is the default | Create it in your infrastructure code, or use `CreateMissing` on a development namespace |
+| The topology check fails for an identity that can send and receive | Reading entity settings needs the management right | Grant `Azure Service Bus Data Owner` for the check, or use `ExistingUnchecked` |
+| A send fails with the session or ordering key named | A session destination got a message with no ordering key, or a key over 128 characters | Set the ordering key on the contract |
+
 ## Not built
 
 - Claim check for oversize messages.
@@ -162,3 +178,11 @@ A pass against the emulator says the adapter keeps its contract over the real cl
 - Detecting the namespace tier for `MaxMessageBytes`.
 - Marking routes ordered from contracts, so that sessions follow from the contract.
 - A run against a real namespace, Entra ID sign-in, throughput and cost figures, Native AOT.
+
+## Related
+
+- [Transports overview](/guide/transports/)
+- [Azure Functions trigger](/guide/transports/azure-functions)
+- [Azure Storage Queues](/guide/transports/azure-storage-queues)
+- [Transport SPI design](/design/transport-spi)
+- [ADR M12](/adr/M12-azure-service-bus-and-functions)

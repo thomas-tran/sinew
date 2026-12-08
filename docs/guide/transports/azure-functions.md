@@ -1,9 +1,17 @@
+---
+title: Azure Functions Service Bus trigger
+description: Run the Sinew consumer pipeline for a message an Azure Functions Service Bus trigger delivers.
+type: guide
+area: transports
+verified: af13b92
+---
+
 # Azure Functions trigger
 
 `Sinew.Transport.AzureFunctions` runs the Sinew consumer pipeline for the message an Azure Functions Service Bus trigger delivers. The Functions host owns the receiver, the scaling and the lock renewal while the function runs. The adapter runs validation, the inbox, the handlers and the failure policy once for that message, then settles the message through the `ServiceBusMessageActions` the trigger provides. It creates no receiver of its own.
 
 ::: info Status
-Unit-tested against a fake `ServiceBusMessageActions`. Not run inside a Functions host or against a real namespace. Isolated worker model only. Native AOT is not claimed. The decisions are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). The queue and topic side is described in [Azure Service Bus](/guide/transports/azure-service-bus).
+Built and tested on net10.0 and net11.0. Verified against a fake `ServiceBusMessageActions`. Not run inside a Functions host or against a real namespace. Isolated worker model only. Native AOT is not claimed. The decisions are in [ADR M12](/adr/M12-azure-service-bus-and-functions) (status: Accepted on 2026-12-07). The queue and topic side is described in [Azure Service Bus](/guide/transports/azure-service-bus).
 :::
 
 ## Register
@@ -37,6 +45,14 @@ For managed identity, set the app settings `ServiceBus__fullyQualifiedNamespace`
 - **Deferred** settlement is refused: the invocation ends with the call, so nobody could settle the message later.
 - **Hooks** (`OnSucceeded`, `OnFailed`) run inside the call. A hook that needs more time can renew the lock through `IncomingEnvelope.Received.RenewLeaseAsync`. For the handler itself the host renews the lock up to `maxAutoLockRenewalDuration` in host.json.
 
+## Troubleshooting
+
+| Symptom or exact error text | Cause | Fix |
+|---|---|---|
+| The invocation fails after the message was already settled | Auto-complete is on, so the host completes the message again | Set `AutoCompleteMessages = false` |
+| `The adapter was created without subscriptions. Register it with AddSinewServiceBusTrigger() after AddSinewMessaging(...)` | Registration order, or messaging not added | Call `AddSinewServiceBusTrigger()` after `AddSinewMessaging` |
+| Messages are handled twice at the same time | The host also runs a receiver on the entity | Set `RunReceivers = false` |
+
 ## Limits
 
 - Session-enabled triggers pass `ServiceBusSessionMessageActions`, which the adapter does not accept.
@@ -44,3 +60,9 @@ For managed identity, set the app settings `ServiceBus__fullyQualifiedNamespace`
 - No retry delay, as above.
 - Native AOT and trimming are not claimed.
 - Not run in a Functions host: the host's behaviour with auto-complete off, and with a function that settles and then returns, is taken from its documentation.
+
+## Related
+
+- [Azure Service Bus](/guide/transports/azure-service-bus)
+- [Transports overview](/guide/transports/)
+- [ADR M12](/adr/M12-azure-service-bus-and-functions)

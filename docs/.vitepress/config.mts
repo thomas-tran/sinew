@@ -146,15 +146,15 @@ function guideSidebar() {
         { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
         { text: 'Azure Functions trigger', link: '/guide/transports/azure-functions' },
         { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
-        { text: 'Azure Event Hubs', link: '/guide/transports/azure-event-hubs' },
-        { text: 'RabbitMQ', link: '/guide/transports/rabbitmq' },
-        { text: 'Kafka', link: '/guide/transports/kafka' },
-        { text: 'Amazon SQS and SNS', link: '/guide/transports/amazon-sqs-sns' },
-        { text: 'Google Pub/Sub', link: '/guide/transports/google-pubsub' },
-        { text: 'MQTT', link: '/guide/transports/mqtt' },
-        { text: 'Dapr', link: '/guide/transports/dapr' },
-        { text: 'Database queues', link: '/guide/transports/database-queues' },
-        { text: 'In-memory and durable-local', link: '/guide/transports/in-memory' }
+        { text: 'Azure Event Hubs (not built)', link: '/guide/transports/azure-event-hubs' },
+        { text: 'RabbitMQ (not built)', link: '/guide/transports/rabbitmq' },
+        { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
+        { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
+        { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },
+        { text: 'MQTT (not built)', link: '/guide/transports/mqtt' },
+        { text: 'Dapr (not built)', link: '/guide/transports/dapr' },
+        { text: 'Database queues (not built)', link: '/guide/transports/database-queues' },
+        { text: 'In-memory', link: '/guide/transports/in-memory' }
       ]
     },
     {
@@ -162,8 +162,8 @@ function guideSidebar() {
       collapsed: true,
       items: [
         { text: 'Azure', link: '/guide/cloud/azure' },
-        { text: 'AWS', link: '/guide/cloud/aws' },
-        { text: 'Google Cloud', link: '/guide/cloud/google-cloud' }
+        { text: 'AWS (not built)', link: '/guide/cloud/aws' },
+        { text: 'Google Cloud (not built)', link: '/guide/cloud/google-cloud' }
       ]
     },
     { text: 'Multi-tenancy', link: '/guide/multi-tenancy' },
@@ -185,10 +185,10 @@ function guideSidebar() {
       text: 'Hyperscale',
       collapsed: true,
       items: [
-        { text: 'Scale tiers', link: '/guide/hyperscale/scale-tiers' },
+        { text: 'Scale tiers (not built)', link: '/guide/hyperscale/scale-tiers' },
         { text: 'Admission and overload', link: '/guide/hyperscale/admission' },
-        { text: 'CDC relay', link: '/guide/hyperscale/cdc-relay' },
-        { text: 'Cells and regions', link: '/guide/hyperscale/cells-and-regions' }
+        { text: 'CDC relay (not built)', link: '/guide/hyperscale/cdc-relay' },
+        { text: 'Cells and regions (not built)', link: '/guide/hyperscale/cells-and-regions' }
       ]
     },
     {
