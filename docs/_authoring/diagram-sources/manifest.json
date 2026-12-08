@@ -24,6 +24,14 @@
       "svg": "02c-consume-sequence.svg",
       "svgSha256": "b0ee2307de4faa61d25c9d13f90ffbf682288496bf47395d1224afbce07a8ee7"
     },
+    "03-developer-workflow": {
+      "source": "03-developer-workflow.archify.json",
+      "sourceSha256": "2549db94f1b06205c1f92a6baa1aa99c513d797fe5eb0b73df4a2509c79b00d3",
+      "html": "03-developer-workflow.html",
+      "htmlSha256": "ef9fed243b5ac4d03bb5e5af8b0db5b7d78f6336674cfff75a91db2c212864f3",
+      "svg": "03-developer-workflow.svg",
+      "svgSha256": "96dd3838af1c1e8dbb8dd6c18a6330df9b38a16651b63b9b796b107a04e026a0"
+    },
     "04-message-lifecycle": {
       "source": "04-message-lifecycle.archify.json",
       "sourceSha256": "eec51a28578ddba392ab6992ba454dc8bd2cb98dc35d0914f7183d1943bc9909",

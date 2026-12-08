@@ -1,0 +1,222 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Developer workflow: from handler to merged change",
+    "output": "03-developer-workflow.html",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    {
+      "id": "dev",
+      "label": "Developer"
+    },
+    {
+      "id": "build",
+      "label": "dotnet build"
+    },
+    {
+      "id": "tests",
+      "label": "CI: tests"
+    },
+    {
+      "id": "gate",
+      "label": "CI: route manifest gate"
+    },
+    {
+      "id": "stop",
+      "label": "Stops",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "write",
+      "label": "Write",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "compile",
+      "label": "Build",
+      "fromCol": 2,
+      "toCol": 3
+    },
+    {
+      "id": "review",
+      "label": "Review",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "groups": [],
+  "mainPath": [
+    "write",
+    "generate",
+    "output",
+    "manifest",
+    "merge"
+  ],
+  "nodes": [
+    {
+      "id": "write",
+      "lane": "dev",
+      "col": 0,
+      "type": "frontend",
+      "label": "Message and handler",
+      "sublabel": "two files per feature",
+      "width": 140
+    },
+    {
+      "id": "fix",
+      "lane": "dev",
+      "col": 1,
+      "type": "frontend",
+      "label": "Code fixes",
+      "sublabel": "handler stub, await",
+      "tag": "SNW0201",
+      "width": 140
+    },
+    {
+      "id": "generate",
+      "lane": "build",
+      "col": 1,
+      "type": "backend",
+      "label": "Generator, analyzers",
+      "sublabel": "report SNW diagnostics",
+      "width": 140
+    },
+    {
+      "id": "output",
+      "lane": "build",
+      "col": 2,
+      "type": "backend",
+      "label": "Generated code",
+      "sublabel": "routes, module, SinewRoute",
+      "width": 140
+    },
+    {
+      "id": "manifest",
+      "lane": "gate",
+      "col": 3,
+      "type": "security",
+      "label": "sinew manifest check",
+      "sublabel": "built routes vs baseline",
+      "tag": "sinew-manifest.json",
+      "width": 140
+    },
+    {
+      "id": "unit",
+      "lane": "tests",
+      "col": 3,
+      "type": "backend",
+      "label": "Tests",
+      "sublabel": "TestHost, conformance kits",
+      "width": 140
+    },
+    {
+      "id": "merge",
+      "lane": "dev",
+      "col": 5,
+      "type": "external",
+      "label": "Merge",
+      "sublabel": "pull request",
+      "width": 140
+    },
+    {
+      "id": "buildfail",
+      "lane": "stop",
+      "col": 1,
+      "type": "security",
+      "label": "Build fails",
+      "sublabel": "error diagnostic",
+      "width": 140
+    },
+    {
+      "id": "gatefail",
+      "lane": "stop",
+      "col": 3,
+      "type": "security",
+      "label": "CI fails",
+      "sublabel": "route changed",
+      "width": 140
+    }
+  ],
+  "edges": [
+    {
+      "from": "write",
+      "to": "generate",
+      "label": "build",
+      "variant": "emphasis"
+    },
+    {
+      "from": "generate",
+      "to": "output",
+      "variant": "emphasis"
+    },
+    {
+      "from": "output",
+      "to": "manifest",
+      "variant": "emphasis"
+    },
+    {
+      "from": "output",
+      "to": "unit"
+    },
+    {
+      "from": "manifest",
+      "to": "merge",
+      "variant": "emphasis"
+    },
+    {
+      "from": "unit",
+      "to": "merge"
+    },
+    {
+      "from": "generate",
+      "to": "buildfail",
+      "label": "error",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "from": "manifest",
+      "to": "gatefail",
+      "label": "differs",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "from": "fix",
+      "to": "write",
+      "variant": "dashed",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "At build time",
+      "items": [
+        "A message with no handler (SNW0001) or a command with two handlers (SNW0002) is an error diagnostic, so the build fails",
+        "The analyzer SNW0201 flags blocking on async in a handler; its code fixes convert to await or generate a handler stub"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "In CI",
+      "items": [
+        "The generator writes one SinewRoute attribute per route into the assembly; the tool reads it without running your code",
+        "The committed sinew-manifest.json is the baseline; the CI job fails when the built routes differ"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Tests",
+      "items": [
+        "TestHost and FakeDispatcher test handlers without a broker",
+        "The conformance kits check a store or transport adapter"
+      ]
+    }
+  ]
+}
