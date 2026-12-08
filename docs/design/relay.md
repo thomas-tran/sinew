@@ -34,7 +34,29 @@ The relay moves committed outbox rows from a service's own database to a transpo
 
 ## Context
 
-The relay sits between the message store and the transport SPI in the [component architecture](/diagrams/01-component-architecture.html). [Diagram 2b](/diagrams/02b-relay-consume-sequence.html) shows one `OrderPlaced` row moving from the Orders database to Kafka, and [diagram 5](/diagrams/05-high-throughput-dataflow.html) shows the T3 CDC path. The table layouts referred to below are defined in [message store schema](/design/message-store-schema); column names here are logical.
+The relay sits between the message store and the transport SPI (see the [component architecture](/design/#component-map)). The diagram shows one relay cycle. Only the polling relay is built; the CDC path and the Kafka transport are not.
+
+![Sequence of one relay cycle: the relay acquires a shard lease, claims due outbox rows, sends them to the transport, then marks them sent under the fencing token, or releases them when the send fails.](/diagrams/02b-relay-consume-sequence.svg)
+
+<DiagramInteractive name="02b-relay-consume-sequence" />
+
+**Reading the diagram.** Read it top to bottom. The relay talks to two things only: the message store, which holds the outbox rows and the leases, and the transport. Steps 1 to 4 are the success path. Step 5 is the failure path and replaces step 4. The one thing to take away: the relay sends before it marks, so a crash between step 3 and step 4 sends the row again with the same message ID, which is why delivery is at least once.
+
+1. **Relay to message store.** Acquires or renews the lease of the shard and gets its fencing token.
+2. **Relay to message store.** Claims due rows of the shard in sequence order, which is commit order.
+3. **Relay to Transport.** Sends the rows as a batch per destination. The payload is the stored bytes, unchanged, with the original message ID.
+4. **Relay to message store.** Marks the accepted rows sent, conditioned on the fencing token. If fewer rows are marked than asked, another relay took the lease and this one drops it.
+5. **Relay to message store (on failure).** Releases the rows the broker did not accept, counts the attempt and stores a short failure description. The shard backs off with jitter before its next cycle.
+
+| Step | Who | What is committed | What can fail |
+|---|---|---|---|
+| 1 | Relay, store | The lease | Lease held by another relay: the shard is skipped |
+| 2 | Relay, store | The claim | Store outage: the cycle fails and retries after a backoff |
+| 3 | Relay, transport | Nothing in Sinew | Broker refuses or times out: step 5 |
+| 4 | Relay, store | Rows marked sent | Lease lost: rows stay for the new owner |
+| 5 | Relay, store | Rows released, attempt counted | Store outage: the claim lapses and the rows are claimed again |
+
+The table layouts referred to below are defined in [message store schema](/design/message-store-schema); column names here are logical.
 
 ## Data structures and contracts
 

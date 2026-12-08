@@ -45,7 +45,7 @@ There is no best-effort delivery mode, no remote command through `SendAsync`, no
 
 ![Sequence of one order in the Aspire shop: the order and the event commit in one transaction, the relay sends, each consumer commits its inbox row and its own writes](/diagrams/09b-aspire-shop-order-sequence.svg)
 
-[Open the interactive version](/diagrams/09b-aspire-shop-order-sequence.html)
+<DiagramInteractive name="09b-aspire-shop-order-sequence" />
 
 **Reading the diagram.** This is a sequence diagram. Each vertical lane is a process or a store (shopper, order-api, the orders database, the queue, the consumers and their databases). Arrows are calls or messages, read from top to bottom. A `COMMIT` is one database transaction. The point to take away: the order and the event commit together, and the broker is only touched by the relay after commit.
 

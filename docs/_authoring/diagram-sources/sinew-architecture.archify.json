@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "How Sinew works: build time and run time",
+    "output": "sinew-architecture.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      700
+    ]
+  },
+  "stages": [
+    {
+      "label": "Step 1"
+    },
+    {
+      "label": "Step 2"
+    },
+    {
+      "label": "Step 3"
+    },
+    {
+      "label": "Step 4"
+    },
+    {
+      "label": "Step 5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "code",
+      "type": "frontend",
+      "label": "Messages, handlers",
+      "sublabel": "your code",
+      "stage": 0,
+      "row": 0,
+      "tag": "build time"
+    },
+    {
+      "id": "generator",
+      "type": "backend",
+      "label": "Source generator",
+      "sublabel": "runs in dotnet build",
+      "stage": 1,
+      "row": 0
+    },
+    {
+      "id": "manifest",
+      "type": "backend",
+      "label": "Route manifest",
+      "sublabel": "SinewRoute attributes",
+      "stage": 2,
+      "row": 0
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "CI manifest check",
+      "sublabel": "built vs committed",
+      "stage": 3,
+      "row": 0
+    },
+    {
+      "id": "callers",
+      "type": "external",
+      "label": "Callers",
+      "sublabel": "HTTP or your code",
+      "stage": 0,
+      "row": 2,
+      "tag": "run time"
+    },
+    {
+      "id": "pipeline",
+      "type": "backend",
+      "label": "Dispatch pipeline",
+      "sublabel": "generated, then handler",
+      "stage": 1,
+      "row": 2
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Store transaction",
+      "sublabel": "data and outbox rows",
+      "stage": 2,
+      "row": 2,
+      "tag": "atomic"
+    },
+    {
+      "id": "relay",
+      "type": "messagebus",
+      "label": "Relay, transport",
+      "sublabel": "sends committed rows",
+      "stage": 3,
+      "row": 2,
+      "tag": "at least once"
+    },
+    {
+      "id": "consumer",
+      "type": "backend",
+      "label": "Consumer, inbox",
+      "sublabel": "handles each once",
+      "stage": 4,
+      "row": 2
+    }
+  ],
+  "flows": [
+    {
+      "from": "code",
+      "to": "generator",
+      "label": "compile",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "generator",
+      "to": "manifest",
+      "label": "emit",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "manifest",
+      "to": "gate",
+      "label": "diff",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "generator",
+      "to": "pipeline",
+      "label": "routes",
+      "variant": "dashed",
+      "route": "vertical-channel"
+    },
+    {
+      "from": "callers",
+      "to": "pipeline",
+      "label": "call",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "pipeline",
+      "to": "store",
+      "label": "commit",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "store",
+      "to": "relay",
+      "label": "claim",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "relay",
+      "to": "consumer",
+      "label": "deliver",
+      "variant": "emphasis",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Build time",
+      "items": [
+        "The generator writes the routes, the module registration and one SinewRoute attribute per route",
+        "CI compares the built routes with the committed manifest"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Run time",
+      "items": [
+        "Every call goes through the generated pipeline: admission, access, validation, then the handler",
+        "The handler's data and the outgoing event commit in one transaction; the relay sends after the commit"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Delivery",
+      "items": [
+        "Delivery is at least once; the consumer's inbox row commits with the handler's effects"
+      ]
+    }
+  ]
+}

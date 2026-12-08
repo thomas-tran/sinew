@@ -101,7 +101,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Native AOT publish and run | Passes on win-x64 with the sample, and the Linux job in CI passed on `develop` |
 | Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
 | Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
-| Release workflow | Written, never run. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
+| Release workflow | Written. A manual dry run (build, all tests, pack, package checks, SBOM) passed on GitHub on 2026-12-08 at a15a3dc; attestation, the `nuget` approval and the push have never run. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
 
 ## Dispatcher to outbox (roadmap 0.1)
 

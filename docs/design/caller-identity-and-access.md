@@ -31,7 +31,7 @@ Every dispatch carries an explicit caller: who is calling, for which tenant, wit
 
 ## Context
 
-Entry adapters are the only components that create caller contexts ([component architecture](/diagrams/01-component-architecture.html)). The access guard runs after admission and before validation, so overloaded or expired work is shed before any policy evaluation, and invalid input is never validated for a caller who may not call the route at all. The threat model for the whole framework is in [security](/design/security).
+Entry adapters are the only components that create caller contexts ([component architecture](/design/#component-map)). The access guard runs after admission and before validation, so overloaded or expired work is shed before any policy evaluation, and invalid input is never validated for a caller who may not call the route at all. The threat model for the whole framework is in [security](/design/security).
 
 ## Data structures
 

@@ -41,7 +41,7 @@ Built. Tested on .NET 10 and .NET 11. Verified against: <a fake client | the emu
 
 ![<One sentence: what the diagram shows>](/diagrams/<name>.svg)
 
-[Open the interactive version](/diagrams/<name>.html)
+<DiagramInteractive name="<name>" />
 
 **Reading the diagram.** <What each shape and arrow type means, the order to read in, and the one thing to take away.>
 

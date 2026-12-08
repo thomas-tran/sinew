@@ -2,6 +2,8 @@ version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
+    # Releases are cut from develop, so updates are proposed there, not on main.
+    target-branch: develop
     schedule:
       interval: weekly
     groups:
@@ -12,10 +14,16 @@ updates:
       testing:
         patterns: ["xunit*", "Microsoft.Testing.*", "CsCheck"]
     ignore:
+      # The packages target .NET 10 or later and depend on Microsoft.Extensions 10.x so that a .NET 10 application does not have to take
+      # 11.x. Directory.Packages.props picks the version per target framework, which Dependabot cannot see, so it would propose 11.x
+      # for every project (seen in the first run). A major bump is made by hand when the minimum .NET version changes.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
       # 12.5.0 is the last Apache-2.0 release; later majors are commercially licensed. It is only a benchmark baseline.
       - dependency-name: MediatR
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
+    target-branch: develop
     # The setup action is a composite action: Dependabot reads it only when its folder is listed.
     directories:
       - /
@@ -24,5 +32,6 @@ updates:
       interval: weekly
   - package-ecosystem: npm
     directory: /docs
+    target-branch: develop
     schedule:
       interval: monthly

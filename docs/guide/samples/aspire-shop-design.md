@@ -150,7 +150,7 @@ The saga's own timeout message is cancelled when the saga completes. If the rela
 
 ![Sequence of one order: the shopper posts, the outbox relays OrderPlaced, the saga requests stock, inventory reserves, the saga confirms and notifications are written in a batch](/diagrams/09b-aspire-shop-order-sequence.svg)
 
-[Open the interactive version](/diagrams/09b-aspire-shop-order-sequence.html)
+<DiagramInteractive name="09b-aspire-shop-order-sequence" />
 
 #### Reading the diagram
 
@@ -162,7 +162,7 @@ The numbered list in "One order, step by step" above follows the arrows in order
 
 ![Failure paths of the sample: an unreachable stock handler leads to quarantine and operator replay, and a saga timeout leads to cancel and release](/diagrams/09c-aspire-shop-failure-paths.svg)
 
-[Open the interactive version](/diagrams/09c-aspire-shop-failure-paths.html)
+<DiagramInteractive name="09c-aspire-shop-failure-paths" />
 
 #### Reading the diagram
 

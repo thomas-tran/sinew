@@ -50,7 +50,7 @@ The relay polls: `ActivePollInterval` after a cycle that found work, `IdlePollIn
 
 ![Sequence of the durable path: the relay claims due rows under a shard lease, sends with the original message ID and marks the row sent with a fence, and a crash before the mark resends the row.](/diagrams/dur-outbox-publish-sequence.svg)
 
-[Open the interactive version](/diagrams/dur-outbox-publish-sequence.html)
+<DiagramInteractive name="dur-outbox-publish-sequence" />
 
 ### Reading the diagram
 

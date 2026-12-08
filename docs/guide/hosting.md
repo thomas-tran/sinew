@@ -57,7 +57,7 @@ Sinew has no Aspire package. The AppHost of the [Aspire shop sample](/guide/samp
 
 ![Containers of the Aspire shop sample: three services, one PostgreSQL server with three databases, one Azurite storage emulator and the AppHost that starts them.](/diagrams/09a-aspire-shop-containers.svg)
 
-[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+<DiagramInteractive name="09a-aspire-shop-containers" />
 
 **Reading the diagram.** Boxes are processes or containers. Solid arrows are runtime traffic (HTTP, queue messages or database connections). The dashed arrow means the AppHost starts a resource; it carries no traffic. Read from the shopper on the left through `order-api`, `notifications` and `inventory`, then down to the databases and up to the queues. The point to take away: every service owns its database and every queue has one reader.
 

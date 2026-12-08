@@ -124,7 +124,7 @@ Expect one order `confirmed`, one `cancelled` with the reason `out-of-stock`, `o
 
 ![Sequence of the Aspire shop order flow: the order API commits an order and stages OrderPlaced, and the notifications and inventory services exchange stock and status messages through queues, each step committing in its own database.](/diagrams/09b-aspire-shop-order-sequence.svg)
 
-[Open the interactive version](/diagrams/09b-aspire-shop-order-sequence.html)
+<DiagramInteractive name="09b-aspire-shop-order-sequence" />
 
 #### Reading the diagram
 

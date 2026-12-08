@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Message lifecycle: outbox row to handled or quarantined",
+    "output": "04-message-lifecycle.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      760
+    ]
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "Normal path"
+    },
+    {
+      "id": "retry",
+      "label": "Retry and quarantine"
+    },
+    {
+      "id": "terminal",
+      "label": "Operator resolution"
+    }
+  ],
+  "states": [
+    {
+      "id": "staged",
+      "type": "start",
+      "label": "Staged",
+      "sublabel": "outbox row, status 0",
+      "lane": "main",
+      "col": 0,
+      "step": "01"
+    },
+    {
+      "id": "claimed",
+      "type": "active",
+      "label": "Claimed",
+      "sublabel": "relay, under a lease",
+      "lane": "main",
+      "col": 1,
+      "step": "02"
+    },
+    {
+      "id": "sent",
+      "type": "active",
+      "label": "Sent",
+      "sublabel": "status 1, broker took it",
+      "lane": "main",
+      "col": 2,
+      "step": "03"
+    },
+    {
+      "id": "received",
+      "type": "active",
+      "label": "Received",
+      "sublabel": "consumer has it",
+      "lane": "main",
+      "col": 3,
+      "step": "04"
+    },
+    {
+      "id": "handled",
+      "type": "success",
+      "label": "Handled",
+      "sublabel": "inbox row, Complete",
+      "lane": "main",
+      "col": 4,
+      "step": "05"
+    },
+    {
+      "id": "released",
+      "type": "waiting",
+      "label": "Released",
+      "sublabel": "send failed, backoff",
+      "lane": "retry",
+      "col": 0
+    },
+    {
+      "id": "retrylater",
+      "type": "waiting",
+      "label": "Retry later",
+      "sublabel": "handler failed",
+      "lane": "retry",
+      "col": 1
+    },
+    {
+      "id": "quarantined",
+      "type": "failure",
+      "label": "Quarantined",
+      "sublabel": "Reject, reason code",
+      "lane": "retry",
+      "col": 2
+    },
+    {
+      "id": "replayed",
+      "type": "success",
+      "label": "Replayed",
+      "sublabel": "handled on replay",
+      "lane": "terminal",
+      "col": 2
+    },
+    {
+      "id": "discarded",
+      "type": "neutral",
+      "label": "Discarded",
+      "sublabel": "operator gave up",
+      "lane": "terminal",
+      "col": 1
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-claim",
+      "from": "staged",
+      "to": "claimed",
+      "variant": "emphasis",
+      "note": "claim",
+      "route": "straight"
+    },
+    {
+      "id": "t-send",
+      "from": "claimed",
+      "to": "sent",
+      "variant": "emphasis",
+      "note": "send, mark sent",
+      "route": "straight"
+    },
+    {
+      "id": "t-deliver",
+      "from": "sent",
+      "to": "received",
+      "variant": "emphasis",
+      "note": "deliver",
+      "route": "straight"
+    },
+    {
+      "id": "t-handle",
+      "from": "received",
+      "to": "handled",
+      "variant": "emphasis",
+      "note": "commit",
+      "route": "straight"
+    },
+    {
+      "id": "t-release",
+      "from": "claimed",
+      "to": "released",
+      "variant": "security",
+      "note": "send failed"
+    },
+    {
+      "id": "t-reclaim",
+      "from": "released",
+      "to": "claimed",
+      "variant": "default",
+      "note": "claimed again"
+    },
+    {
+      "id": "t-retry",
+      "from": "received",
+      "to": "retrylater",
+      "variant": "security",
+      "note": "handler failed"
+    },
+    {
+      "id": "t-redeliver",
+      "from": "retrylater",
+      "to": "received",
+      "variant": "default",
+      "note": "redelivered"
+    },
+    {
+      "id": "t-reject",
+      "from": "received",
+      "to": "quarantined",
+      "variant": "security",
+      "note": "Reject"
+    },
+    {
+      "id": "t-replay",
+      "from": "quarantined",
+      "to": "replayed",
+      "variant": "emphasis",
+      "note": "replay"
+    },
+    {
+      "id": "t-discard",
+      "from": "quarantined",
+      "to": "discarded",
+      "variant": "default",
+      "note": "discard"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Normal path",
+      "items": [
+        "Staged, claimed and sent are states of the outbox row in the sender's store",
+        "Received and handled belong to the consumer; the inbox row commits with the handler's effects"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Retry",
+      "items": [
+        "A failed send releases the rows and the relay backs off; the next claim sends them again with the same message ID",
+        "A failed handler is retried under the failure policy, up to MaxDeliveryAttempts"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Quarantine",
+      "items": [
+        "Reject writes a quarantine row when QuarantineRejected is on",
+        "Replay runs the message through the consumer again; discard closes the record"
+      ]
+    }
+  ]
+}

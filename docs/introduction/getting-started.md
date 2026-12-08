@@ -26,7 +26,7 @@ Built. Tested on .NET 10 and .NET 11: the dispatcher, pipeline, source generator
 ## Prerequisites
 
 - .NET 10 SDK or later. Everything here also builds on .NET 11; see [target frameworks](/introduction/target-frameworks).
-- A clone of the repository. The `Sinew` packages have not been published to NuGet yet (the release workflow has never run), so a project references the source projects.
+- A clone of the repository, because this page uses the source projects. The packages are on NuGet as the pre-release `1.0.0-rc.1`; in your own project use `dotnet add package Sinew --version 1.0.0-rc.1`.
 
 ## 1. Create the project
 

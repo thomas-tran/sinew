@@ -21,7 +21,26 @@ Sinew sagas are deliberately lightweight. Saga handlers are synchronous and do n
 
 <<< @/../samples/AspireShop/AspireShop.Notifications/OrderSaga.cs#order-saga{csharp}
 
-This is a compiled saga from the Aspire shop. Its `Definition` method registers it explicitly, and there is no repository and no `SaveChangesAsync`. The [checkout saga diagram](/diagrams/06-checkout-saga-lifecycle.html) shows its states from placed to shipped, with compensation.
+This is a compiled saga from the Aspire shop. Its `Definition` method registers it explicitly, and there is no repository and no `SaveChangesAsync`. The diagram below shows its stages: an order is placed, then confirmed when the inventory reserves the stock, or cancelled when the reservation fails or the timeout passes. The sample has no payment or shipping step.
+
+### Stages of the order saga
+
+![State diagram of OrderSaga: no instance, then Placed when OrderPlaced arrives, then Confirmed on StockReserved or Cancelled on a failure or timeout, and Purged after the retention time.](/diagrams/06-checkout-saga-lifecycle.svg)
+
+<DiagramInteractive name="06-checkout-saga-lifecycle" />
+
+**Reading the diagram.** These are the stages of one order in the `OrderSaga` of the Aspire shop (`samples/AspireShop`). The top row is the main path: no instance, Placed, Confirmed. Cancelled and Purged are below it. The arrows carry no label on the picture; the second line of each state says what enters it, and the table below gives the triggers. The one thing to take away: Confirmed and Cancelled both complete the saga, but the record stays as a tombstone until the retention time passes, so a late message is still handled.
+
+| State | Meaning | Entered when | Left when |
+|---|---|---|---|
+| No instance | There is no saga record for this order. | Before `OrderPlaced` arrives. | `OrderPlaced` arrives. |
+| Placed | `Stage` is `Placed`, the status is `Active`, a timeout is scheduled. | `OrderPlaced` starts the saga, which stages `StockReservationRequested` and a `SagaTimeout`. | `StockReserved`, `StockReservationFailed` or the timeout arrives. |
+| Confirmed | `Stage` is `Confirmed`, the status is `Completed`. | `StockReserved` while the stage is `Placed`. The saga publishes `OrderStatusChanged` and `NotificationRequested`, schedules the feedback request and completes, which cancels the timeout. | The retention time passes. |
+| Cancelled | `Stage` is `Cancelled`, the status is `Completed`. | `StockReservationFailed`, or the timeout, while the stage is `Placed`. The saga publishes `OrderStatusChanged` and `NotificationRequested` and completes. A timeout also sends `StockReleaseRequested`. | The retention time passes. |
+| Purged | The record is deleted. | The retention time passed and the purge ran. | End. |
+
+A `StockReserved` that arrives while the stage is `Cancelled` makes the saga send `StockReleaseRequested`. One that arrives after the record was purged goes to the `NotFound<StockReserved>` handler, which sends the same message. A timeout that arrives after the order was decided is ignored.
+
 
 ## How it works
 
@@ -230,7 +249,7 @@ The messages stay the same: Sinew messages start and signal workflows, and workf
 
 ## Related
 
-- [Checkout saga diagram](/diagrams/06-checkout-saga-lifecycle.html)
+- [Order saga diagram](/diagrams/06-checkout-saga-lifecycle.html) (opens the interactive version in a new tab)
 - [Saga design](/design/sagas)
 - [Partitioning and ordering](/guide/messaging/partitioning)
 - [Scheduling](/guide/messaging/scheduling)

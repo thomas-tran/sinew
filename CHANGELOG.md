@@ -6,6 +6,10 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.0.0-rc.1] - 2026-12-09
+
 ### Added
 
 - **Dispatch core** (`Sinew`, `Sinew.Abstractions`): commands, queries and events through `IDispatcher`, a generated pipeline per message (admission, access guard, validation, resource authorizer, behaviors, hooks), parallel and sequential event publishing, `DispatchResult<T>` for expected failures, telemetry. The local path with no behaviors allocates nothing (allocation gate, Release only).
@@ -21,7 +25,7 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
 - **Testing kit**: `Sinew.Testing` (`TestHost`, `FakeDispatcher`) and `Sinew.Testing.Conformance`, the store and transport conformance suites every adapter runs.
 - **MediatR compatibility** (`Sinew.Compat.MediatR`): requests, handlers, `ISender` and notification publisher selection, for migration. Not full MediatR parity; the page lists what is missing.
 - **Repository and release engineering**: package lock files with locked restore in CI, actions pinned to commit SHAs with read-only default tokens, a reproducible-build check (two clean packs compared), package content and metadata tests, a consumer smoke test from the packed packages, Native AOT and trimmed publishes of the samples, CodeQL, dependency review, and a licence check of every dependency (`build/licence-allowlist.json` records the exceptions).
-- **Release pipeline**: the release workflow writes an SPDX SBOM and a build provenance attestation (GitHub artifact attestations, keyless) for the packages and the SBOM. It has never run. It can be started by hand as a dry run (build, tests, packages, package checks, SBOM) that cannot attest or publish.
+- **Release pipeline**: the release workflow writes an SPDX SBOM and a build provenance attestation (GitHub artifact attestations, keyless) for the packages and the SBOM. The tag-triggered run has never happened (attestation, the `nuget` approval and the push are unexercised); a manual dry run on commit a15a3dc passed on 2026-12-08. It can be started by hand as a dry run (build, tests, packages, package checks, SBOM) that cannot attest or publish.
 - **Documentation**: a version label and the build commit in the site navigation and footer, guides, design pages, ADRs M1 to M14 and P1 (public API shape rules), compiled samples, a threat model ([docs/engineering/threat-model.md](docs/engineering/threat-model.md)), a public API review aid, and this changelog and support policy.
 
 ### Changed
@@ -39,7 +43,7 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
   - `SinewModuleAttribute` and `DispatchScope` are hidden from IntelliSense (`EditorBrowsable(Never)`); generated code still uses them.
   - The constructors of `AzureServiceBusTransport`, `AzureStorageQueuesTransport` and `ServiceBusTriggerAdapter` are internal. Use the registration methods (`UseAzureServiceBus`, `UseAzureStorageQueues`, `AddSinewServiceBusTrigger`). The constructors of `MessageConsumer`, `MessageSerializer`, `MessageStager` and `OutboxRelay` stay public.
   - `SagaNotFoundContext` has no public constructor; the saga host builds it.
-  - API freeze prepared: the contents of every `PublicAPI.Unshipped.txt` moved to `PublicAPI.Shipped.txt` (265 types, 1892 members in 16 packages), so the analyzers enforce the surface from now on. This freezes the API for the 1.0 line only once the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still move back. The package validation baseline is a switch (`SinewApiBaselineVersion` in `build/Packaging.props`), empty until a version is published ([release mechanics](docs/engineering/release-mechanics.md)). The `byte[]` parameters of `IReceiptTransaction`, `IDedupeStrategy` and `IdempotentExecutor` stay `byte[]` by decision ([public API review](docs/engineering/public-api-review.md), section G).
+  - API freeze prepared: the contents of every `PublicAPI.Unshipped.txt` moved to `PublicAPI.Shipped.txt` (265 types, 1891 members in 16 packages), so the analyzers enforce the surface from now on. This freezes the API for the 1.0 line only once the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still move back. The package validation baseline is a switch (`SinewApiBaselineVersion` in `build/Packaging.props`), empty until a version is published ([release mechanics](docs/engineering/release-mechanics.md)). The `byte[]` parameters of `IReceiptTransaction`, `IDedupeStrategy` and `IdempotentExecutor` stay `byte[]` by decision ([public API review](docs/engineering/public-api-review.md), section G).
   - Byte members of `OutboxMessage`, `InboxEntry`, `SagaRecord`, `QuarantineEntry` and `SerializedMessage` are `ReadOnlyMemory<byte>` instead of `byte[]`, as is `OutgoingEnvelope.Payload` already. `ReceiptClaim.Result` and `IdempotencyResult.Result` are `ReadOnlyMemory<byte>?`. Store and transport authors read `.Span` or call `.ToArray()`; a `byte[]` still converts implicitly when you build one of these records.
   - `Sinew.Messaging.RouteDescriptor` is now `SenderDescriptor` and the transport SPI `ISender` is now `ITransportSender`, so neither collides with `Sinew.Infrastructure.RouteDescriptor` or `MediatR.ISender`. The dispatch route types keep their names.
 - The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.
@@ -57,4 +61,5 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/commits/develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...develop
+[1.0.0-rc.1]: https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1
