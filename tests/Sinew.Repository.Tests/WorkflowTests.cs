@@ -100,6 +100,23 @@ public partial class WorkflowTests
         Assert.DoesNotContain(Lines(workflow), l => l.Contains("workflow_run", StringComparison.Ordinal) && l.TrimStart().StartsWith("workflow_run:", StringComparison.Ordinal));
     }
 
+    // The lock files record packages whose version follows the SDK (Microsoft.NET.ILLink.Tasks, ILCompiler). A floating
+    // "10.0.x" installs each month's new SDK, and locked restore then fails in every job until the lock files are regenerated.
+    // Exact versions make an SDK update a commit that regenerates the lock files with it.
+    [Fact]
+    public void CI_installs_exact_SDK_versions()
+    {
+        var files = CompositeActions.Concat(Directory.GetFiles(RepositoryRoot.Combine(".github/workflows"), "*.yml").Select(f => ".github/workflows/" + Path.GetFileName(f)));
+        var floating = files.SelectMany(f => Lines(f).Select((line, i) => (f, i, line)))
+            .Where(x => Regex.IsMatch(x.line, @"^\s*(dotnet-version:\s*)?1[01]\.\d+\.x\s*$"))
+            .Select(x => $"{x.f}:{x.i + 1}: {x.line.Trim()}")
+            .ToList();
+
+        Assert.True(floating.Count == 0, "Floating SDK versions:\n" + string.Join('\n', floating));
+        Assert.Contains(Lines(CompositeActions[0]), line => Regex.IsMatch(line, @"^\s*10\.0\.\d{3}\s*$"));
+        Assert.Contains(Lines(CompositeActions[0]), line => Regex.IsMatch(line, @"^\s*11\.0\.\d{3}\s*$"));
+    }
+
     [Fact]
     public void Release_publishes_only_from_the_environment_that_needs_a_reviewer_with_a_short_lived_key()
     {
