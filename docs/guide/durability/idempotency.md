@@ -1,4 +1,16 @@
+---
+title: Idempotency, end to end
+description: The places a duplicate can appear in a durable flow and the mechanism that handles each, with what is built and what is not.
+type: concept
+area: durability
+verified: af13b92
+---
+
 # Idempotency, end to end
+
+::: info Status
+Built and tested on net10.0 and net11.0: receipts (layer 1, [idempotency receipts](/guide/durability/idempotency-receipts)), producer message IDs, the consumer inbox and saga state. Verified against: the in-memory store and PostgreSQL 17.6. Not verified: a real broker. Several code blocks below are design sketches that do not compile against the current API (`[Transactional]`, `[Idempotent]`, `IMessageContext`, `[Dedupe]`, `OffsetCheckpoint`, broker-native dedupe); the built forms are `IdempotentExecutor`, `.WithIdempotency()`, `ConsumeContext.IdempotencyKey` and `DedupeStrategies`. Decision records: [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+:::
 
 No network system delivers a message exactly once. Sinew promises **effectively-once processing**: delivery is at least once, and every effect is applied once. This page walks through the seven places a duplicate can appear in the checkout flow, the mechanism that stops each one, and what you have to do yourself.
 
