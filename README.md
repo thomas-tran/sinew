@@ -13,10 +13,11 @@
 </p>
 
 <p align="center">
-<a href="https://thomas-tran.github.io/sinew/">Documentation</a> ·
+<a href="https://thomas-tran.github.io/sinew/"><b>📖 Official documentation</b></a> ·
 <a href="https://thomas-tran.github.io/sinew/introduction/getting-started">Get started</a> ·
-<a href="https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md">What is built</a> ·
-<a href="https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-plan.md">Road to 1.0</a>
+<a href="https://thomas-tran.github.io/sinew/concepts/">Concepts</a> ·
+<a href="https://thomas-tran.github.io/sinew/tutorials/">Tutorials</a> ·
+<a href="https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr">Migrate from MediatR</a>
 </p>
 
 ---
@@ -146,7 +147,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 **Integration**
 - ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
 - Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready, for dispatch and messaging.
-- An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://github.com/thomas-tran/sinew/blob/develop/docs/guide/ai-assistants.md)).
+- An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://thomas-tran.github.io/sinew/guide/ai-assistants)).
 
 ## Packages
 
@@ -187,6 +188,19 @@ What you should know before adopting it:
 - Not built: Kafka, RabbitMQ, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
 
 [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything that is built, verified and not verified.
+
+## Learn more
+
+The full documentation is at **[thomas-tran.github.io/sinew](https://thomas-tran.github.io/sinew/)**.
+
+| Start here | |
+|---|---|
+| [What is Sinew](https://thomas-tran.github.io/sinew/introduction/what-is-sinew) | The idea, the vocabulary, and when to choose it |
+| [Getting started](https://thomas-tran.github.io/sinew/introduction/getting-started) | Your first message, handler and test, in a few minutes |
+| [Concepts](https://thomas-tran.github.io/sinew/concepts/) | Messages, handlers, the pipeline, the security model, the outbox and inbox, sagas |
+| [Tutorials](https://thomas-tran.github.io/sinew/tutorials/) | Build reliable messaging, a saga across services, and a service on Azure queues |
+| [Guides](https://thomas-tran.github.io/sinew/guide/) | Task-by-task help for HTTP, testing, stores, transports, security and operations |
+| [Choosing Sinew](https://thomas-tran.github.io/sinew/introduction/choosing) | How it compares, and migration from MediatR and Wolverine |
 
 ## Build from source
 
