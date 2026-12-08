@@ -1,6 +1,8 @@
 <p align="center"><img src="https://raw.githubusercontent.com/thomas-tran/sinew/develop/docs/public/sinew-logo.png" alt="Sinew" width="360"></p>
 
-<h3 align="center">Commands, queries and events for .NET, with access control on every call<br>and events that are not lost when the process dies.</h3>
+<h3 align="center">The connective tissue for event-driven .NET services.</h3>
+
+<p align="center">Secure by default. Reliable when things fail. Checked when you build.</p>
 
 <p align="center">
 <a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
@@ -19,39 +21,45 @@
 
 ---
 
-Most .NET services end up with the same hand-built layer around their business code: authorization checks copied into each endpoint, an `if (saved) publish()` that drops events when the process crashes between the two lines, and handler wiring that fails only when it runs. Sinew replaces that layer with one library. You write a message and its handler. Sinew checks the caller, validates the input, runs the handler, and, if the handler raised an event, stores it with your data and delivers it once.
+## Meet Sinew
+
+In your body, sinew is the tissue that connects muscle to bone. It carries the load so the rest can move.
+
+**Sinew the library does the same job for a .NET service.** It connects the three parts every service has: the requests coming in, the business code that handles them, and the events going out to other services. Your code stays small and focused on the business. Sinew carries the load around it:
+
+| | Sinew handles | So you never again write |
+|---|---|---|
+| 🔒 | **Who may call what.** Every operation states its allowed callers, and Sinew enforces it on every path in. | Authorization checks copied into each endpoint, and the one endpoint that forgot. |
+| 📬 | **Events that must not be lost.** Events are saved with your data in one transaction, delivered after the commit, and handled once. | An `if (saved) publish()` that drops the event when the process crashes between the two lines. |
+| 🧱 | **Wiring that cannot break at run time.** The routing is generated when you build, so a missing handler is a compile error. | Startup scanning, and a "no handler registered" error found in production. |
+
+Sinew is open source under Apache-2.0, runs on .NET 10 or later, and has no paid tier or licence key.
+
+## Why teams choose it
+
+**Developers get**
+
+- **One simple model.** Write a message and a handler. Call it with `SendAsync` or `PublishAsync`. That is the whole programming model.
+- **Errors you can see coming.** Missing or duplicate handlers fail the build. Denied and invalid calls come back from `TrySendAsync` as values that map straight to HTTP responses.
+- **Easy tests.** Run any handler as any kind of caller, with a fake clock and no server.
+- **A way off MediatR.** The calls look the same, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
+
+**Engineering leaders get**
+
+- **Access you can audit.** Every route and its rule is written to one manifest file. In CI, `sinew manifest check` compares it with the committed copy and can fail the build when a change widens access.
+- **Control over AI agents.** Agents are their own kind of caller, so you can let one read orders but not refund them, under the same rules as users and services.
+- **Reliability built in, not rebuilt by each team.** The transactional outbox and inbox ship in the library.
+- **No licence risk.** Apache-2.0, and no commercial or source-available dependencies.
+- **Lean deployments.** Native AOT is verified on .NET 10 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
+
+## One line of security
 
 ```csharp
 [Access(Policy = "Orders.Place", Callers = CallerKinds.User)]
 public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
 ```
 
-That attribute is the whole access rule. A caller who is not a user, or who fails the `Orders.Place` policy, is refused before your handler runs, whether the call came from HTTP, a queue or another handler. A message without the attribute cannot be called from outside the process at all.
-
-## Why it matters
-
-**For developers**
-
-- One call shape for everything: `SendAsync`, `PublishAsync`, and `TrySendAsync` that returns "denied", "invalid" or "not found" as a value you map to an HTTP response.
-- Mistakes fail the build. A source generator writes the routing, so a missing or duplicate handler is a compile error and startup scans nothing.
-- Tests in a few lines: run a handler as any kind of caller, with a fake clock and no server.
-- Familiar if you know MediatR, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
-
-**For engineering leaders**
-
-- **Access is reviewable.** Every route and its rule is written to a manifest file. In CI, `sinew manifest check` compares it with the committed copy and can fail the build when a change widens access, so it cannot slip through a pull request unnoticed.
-- **AI agents are a separate kind of caller.** You can let an agent read orders but not refund them, with the same rule system as users and services.
-- **Events survive crashes.** The transactional outbox and inbox are part of the library, not a pattern each team re-implements.
-- **No licence risk.** Apache-2.0, no paid tier, no licence key, and no commercial or source-available dependencies.
-- **Runs lean.** Native AOT is verified on .NET 10 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
-
-## The problems it solves
-
-| Problem | What usually happens | What Sinew does |
-|---|---|---|
-| **Who is allowed to call this?** | Rules are spread across controllers and filters. A new endpoint ships without one. | Each message declares its callers and policy, enforced on every entry path, recorded in one manifest that CI checks. |
-| **Did that event actually go out?** | The order is saved, the process crashes, and `OrderPlaced` is never sent. Or it is sent twice and the customer is charged twice. | The event is saved in the same transaction as the order and sent after the commit. The receiver's inbox runs the handler once, even if the event arrives twice. |
-| **Why did this only break in production?** | Handlers are found by reflection at startup. A missing one is a runtime error. | Wiring is generated at build time. A missing or duplicate handler is a compile error. |
+That attribute is the whole access rule. A caller who is not a user, or who fails the `Orders.Place` policy, is refused before your handler runs, whether the call came from HTTP, a queue or another handler. A message without the attribute cannot be called from outside the process at all: **closed unless you open it.**
 
 ## Try it
 
