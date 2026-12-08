@@ -110,8 +110,7 @@ test('check fails for a diagram file that no source produces', () => {
   generate({ root, cli })
   assert.deepEqual(check({ root }), [])
   writeFileSync(join(p.output, 'loose.svg'), '<svg/>')
-  assert.match(check({ root }).join('
-'), /loose\.svg: no source file produces it/)
+  assert.match(check({ root }).join(' '), /loose\.svg: no source file produces it/)
 })
 
 test('the committed diagrams match their sources', () => {
