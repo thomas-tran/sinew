@@ -74,7 +74,7 @@ public sealed partial class CheckoutSaga
         .Handles<OrderShipped>(static m => m.OrderId.ToString("D"), static (saga, m) => saga.Handle(m))
         .OnTimeout(static saga => saga.OnTimeout())
         .NotFound<PaymentAuthorized>(static (m, ctx) => ctx.Send(new VoidPayment(m.OrderId)));
-    #endregion
+    #endregion checkout-definition
 }
 
 /// <summary>
@@ -181,4 +181,4 @@ public sealed partial class CheckoutSaga : Saga<CheckoutState>
         Complete(new OrderCancelled(State.OrderId, reason));
     }
 }
-#endregion
+#endregion checkout-saga

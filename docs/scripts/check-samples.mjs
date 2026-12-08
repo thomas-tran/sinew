@@ -17,6 +17,10 @@ export function defaultPages(root = docsRoot) {
     .filter((name) => name.endsWith('.md'))
     .sort()
     .map((name) => join(root, 'guide', 'handlers', name))
+  const conceptPages = readdirSync(join(root, 'concepts'))
+    .filter((name) => name.endsWith('.md'))
+    .sort()
+    .map((name) => join(root, 'concepts', name))
   // The publishing, consumer host, EF Core store and Storage Queues pages are written only from compiled samples; the other messaging, store and transport pages still carry planned designs.
   return [
     join(root, 'introduction', 'getting-started.md'),
@@ -48,6 +52,7 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'http.md'),
     join(root, 'guide', 'sagas.md'),
     join(root, 'guide', 'durability', 'idempotency.md'),
+    ...conceptPages,
   ]
 }
 
