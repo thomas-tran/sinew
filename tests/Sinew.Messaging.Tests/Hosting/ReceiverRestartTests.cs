@@ -120,12 +120,13 @@ public class ReceiverRestartTests
         var healthyUntil = shared.Time.GetUtcNow() + TimeSpan.FromSeconds(40);
         await shared.WithClockAsync(() => shared.Time.GetUtcNow() > healthyUntil, TimeSpan.FromSeconds(1));
         transport.CreateAttempts.Clear();
-        var faultedAt = shared.Time.GetUtcNow();
         transport.Kill(new InvalidOperationException("two"));
         await shared.WithClockAsync(() => Status(app).Restarts == 2, Step);
         await app.StopAsync(Ct);
 
-        var gap = Assert.Single(transport.CreateAttempts) - faultedAt;
+        // The gap is measured from when the host saw the fault, not from when the test killed the receiver: the test clock keeps
+        // advancing while the host is scheduled, so on a loaded machine the host notices the fault several clock steps late.
+        var gap = Assert.Single(transport.CreateAttempts) - Status(app).LastFaultAt!.Value;
         Assert.InRange(gap, TimeSpan.FromSeconds(1) - Step, TimeSpan.FromSeconds(1.5));
     }
 
@@ -140,12 +141,12 @@ public class ReceiverRestartTests
         await shared.WithClockAsync(() => Status(app).Restarts == 1, Step);
 
         transport.CreateAttempts.Clear();
-        var faultedAt = shared.Time.GetUtcNow();
         transport.Kill(new InvalidOperationException("two"));
         await shared.WithClockAsync(() => Status(app).Restarts == 2, Step);
         await app.StopAsync(Ct);
 
-        var gap = Assert.Single(transport.CreateAttempts) - faultedAt;
+        // Measured from the host's own record of the fault; see the note in the test above.
+        var gap = Assert.Single(transport.CreateAttempts) - Status(app).LastFaultAt!.Value;
         Assert.InRange(gap, TimeSpan.FromSeconds(2) - Step, TimeSpan.FromSeconds(2.5));
     }
 
