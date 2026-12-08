@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Store.PostgreSql.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Sql\postgresql-store.sql" LogicalName="Sinew.Store.PostgreSql.schema.sql" />
   </ItemGroup>
 

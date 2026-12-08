@@ -4,7 +4,7 @@ Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files 
 
 **Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
 
-Counts refreshed on 2026-12-08 from the 16 `PublicAPI.Shipped.txt` files: 265 public types, 1892 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+Counts refreshed on 2026-12-08 from the 16 `PublicAPI.Shipped.txt` files: 265 public types, 1891 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
@@ -78,7 +78,7 @@ What was checked: every entry of the 16 files was read, in full for the 15 small
 | # | Item | Evidence | Severity | Confidence | Outcome |
 |---|---|---|---|---|---|
 | F1 | `SagaNotFoundContext` had an implicit public constructor | The host builds it (`SagaHost.HandleNotFoundAsync`) and passes it to a not-found handler; no test, sample or guide constructs one. A caller could build an object tied to no message | Low | High | **Fixed.** Constructor internal, line removed from the API file, test `Saga_not_found_context_is_built_by_the_host_only` (seen failing first) |
-| F2 | `PostgreSqlSchema.Quote(string)` is public | An identifier-quoting helper with validation rules. Used by `PostgreSqlMessageStore` and by `Sinew.Store.PostgreSql.Tests` only; no sample, guide or other package references it, and the project grants no `InternalsVisibleTo`. Freezing it freezes its validation rules | Medium | High that nobody outside needs it; medium that the owner wants it hidden (an adopter writing SQL against the same schema might use it) | **Not changed.** The store projects are being edited by the SQL extraction work ([ADR M15](../adr/M15-sql-assets.md)), and this method sits in the file they move. Decide before rc.1: make it internal and add `InternalsVisibleTo` for the test project, or keep it on purpose and document it. If M15 changes public members of `PostgreSqlSchema` or `EfCoreSchema`, the two store `Shipped` files must be updated in the same merge |
+| F2 | `PostgreSqlSchema.Quote(string)` is public | An identifier-quoting helper with validation rules. Used by `PostgreSqlMessageStore` and by `Sinew.Store.PostgreSql.Tests` only; no sample, guide or other package references it, and the project grants no `InternalsVisibleTo`. Freezing it freezes its validation rules | Medium | High that nobody outside needs it; medium that the owner wants it hidden (an adopter writing SQL against the same schema might use it) | **Fixed (2026-12-08).** `Quote` is internal, removed from the API file, and the test project gets `InternalsVisibleTo`. Decision: hide it, as it is not needed outside the package. An adopter who needs a quoted identifier writes their own |
 | F3 | `MessageConsumerOptions.IsolateBatchFailures` and `BatchOptions.IsolateFailures` name one setting two ways | `HostedServices.cs` copies one into the other. Guides and samples use both names | Low | High | **Not changed.** A rename touches docs, samples and tests and is free only until rc.1. Recommendation: leave it; the prefix distinguishes the consumer-level flag from the subscription-level one, and a reader meets each name in its own context. Owner may align the names now |
 | F4 | `PostgreSqlMessageStore.Join(...)` returns `IStoreTransaction`; `EfCoreMessageStore<T>.Join(...)` returns the concrete `EfCoreStoreTransaction<T>` | Inconsistent return types for the same idea. `PostgreSqlStoreTransaction.Connection` and `.Transaction` are public but reachable from `Join` only through a cast | Low | Medium (the guide only needs `Join` to return something that joins) | **Not changed** (store project, M15 in flight). Changing the return type to the concrete class is source compatible for callers, so it can also wait for 1.1 |
 | F5 | Public types with no public constructor: `AzureServiceBusTransport`, `AzureStorageQueuesTransport`, `ServiceBusTriggerAdapter`, `SubscriptionSinks`, `ReceiverMonitor` | Decision A6 made the constructors internal; the types stay public because DI hands them out and a public signature takes them (`ReceiversHealthCheck(ReceiverMonitor)`, `HandleAsync` on the adapter). Their public instance members (`PrepareTopologyAsync`, `Capabilities`, `CreateReceiverAsync`, `Snapshot`) are frozen too. `PrepareTopologyAsync` is called only by an internal startup check and is named in one exception summary, not in a guide | Low | High | Kept. Recorded so the owner knows the freeze covers these members |
@@ -468,13 +468,13 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.PostgreSql
 
-5 types, 46 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
+5 types, 45 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `PostgreSqlMessageStore` | sealed class | 16 | samples 2 | ext 2 |  |  |
 | `PostgreSqlMessagingRegistration` | static class | 2 | nothing | ext 2 |  |  |
-| `PostgreSqlSchema` | partial class | 5 | samples 2 | ext 1 | Keep | `EnsureAsync` takes an `NpgsqlDataSource`. |
+| `PostgreSqlSchema` | partial class | 4 | samples 2 | ext 1 | Keep | `EnsureAsync` takes an `NpgsqlDataSource`. |
 | `PostgreSqlStoreOptions` | sealed class | 3 | own tests only | set 1 |  |  |
 | `PostgreSqlStoreTransaction` | sealed class | 20 | samples 1 | ext 2 | Keep | Exposes `NpgsqlConnection` and `NpgsqlTransaction` on purpose, so application SQL joins the outbox transaction. |
 
@@ -567,7 +567,7 @@ The owner decided every item on 2026-12-07; the outcomes are in [v1-decisions.md
 2. Whether the store and transport SPI stay inside `Sinew.Messaging` (A9).
 3. Whether `byte[]` on records (B1) and positional records (B2) are worth a change before the freeze. These two have the largest cost after 1.0.
 4. Name changes D1 and D2.
-5. Then, and only then, move the files to `Shipped` and set the package-validation baseline. **Done on `wt/api-freeze` (2026-12-08):** the files are moved; the baseline stays empty until a version is published, with a documented switch ([release mechanics](release-mechanics.md)). Open before rc.1: F2 in section F needs a decision; F3, F4 and F8 are optional and are free to change only until rc.1.
+5. Then, and only then, move the files to `Shipped` and set the package-validation baseline. **Done on `wt/api-freeze` (2026-12-08):** the files are moved; the baseline stays empty until a version is published, with a documented switch ([release mechanics](release-mechanics.md)). Open before rc.1: F3, F4 and F8 are optional and are free to change only until rc.1.
 
 ## What this review did not do
 

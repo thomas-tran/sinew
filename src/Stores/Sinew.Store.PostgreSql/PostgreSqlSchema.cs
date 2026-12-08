@@ -36,7 +36,7 @@ public static partial class PostgreSqlSchema
     /// <param name="schema">The name.</param>
     /// <returns>The name, quoted for SQL.</returns>
     /// <exception cref="ArgumentException">The name is not a plain identifier.</exception>
-    public static string Quote(string schema)
+    internal static string Quote(string schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
         if (!IdentifierPattern().IsMatch(schema))
