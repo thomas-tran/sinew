@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Relay: claim, send and mark sent",
+    "output": "02b-relay-consume-sequence.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 700],
+    "column_fit": "spread"
+  },
+  "participants": [
+    { "id": "relay", "type": "backend", "label": "Relay", "sublabel": "OutboxRelay, one cycle" },
+    { "id": "db", "type": "database", "label": "Message store", "sublabel": "outbox and leases" },
+    { "id": "q", "type": "messagebus", "label": "Transport", "sublabel": "sender per destination" }
+  ],
+  "messages": [
+    { "from": "relay", "to": "db", "y": 190, "label": "1 acquire or renew the shard lease, get the fencing token", "variant": "default" },
+    { "from": "relay", "to": "db", "y": 236, "label": "2 claim due rows of the shard, in sequence order", "variant": "default" },
+    { "from": "relay", "to": "q", "y": 282, "label": "3 SendBatchAsync with the stored payload and message IDs", "variant": "dashed" },
+    { "from": "relay", "to": "db", "y": 328, "label": "4 MarkSentAsync, fenced by the token (success)", "variant": "emphasis" },
+    { "from": "relay", "to": "db", "y": 374, "label": "5 ReleaseOutboxAsync on a failed send, then back off", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "One sender per shard", "items": ["A shard has one lease holder at a time, and every state change carries its fencing token", "A relay that lost its lease marks no rows: MarkSentAsync returns fewer rows than asked and the relay drops the lease"] },
+    { "dot": "orange", "title": "At least once", "items": ["A crash between steps 3 and 4 leaves the rows claimed; they are claimed again when the claim expires and sent again with the same message ID", "The consumer's inbox turns the second delivery into a no-op"] },
+    { "dot": "emerald", "title": "Order", "items": ["Sequence order is commit order, so rows of one shard go out in the order their transactions committed", "After a partly failed batch only the rows before the first failure count as sent; the rest are released"] }
+  ]
+}

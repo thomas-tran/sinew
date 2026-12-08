@@ -8,6 +8,22 @@
       "svg": "02a-request-transaction-sequence.svg",
       "svgSha256": "82c06437443f2ec70a7974ae6cb53bf1dc5be0f72cef14b57509b176be3e887a"
     },
+    "02b-relay-consume-sequence": {
+      "source": "02b-relay-consume-sequence.archify.json",
+      "sourceSha256": "135fee24a04e11ca3b5f84c8e18a8dfec300ceaa562852c05dd296716ad12208",
+      "html": "02b-relay-consume-sequence.html",
+      "htmlSha256": "3e8b921082e8baefc523a5dd6c97d8613711bbb71e98a0a18a117d58478254fb",
+      "svg": "02b-relay-consume-sequence.svg",
+      "svgSha256": "316ddf38b7afdb4ee6d479dcc4fa302c4e796035e874a30cfdb3381cfa775245"
+    },
+    "02c-consume-sequence": {
+      "source": "02c-consume-sequence.archify.json",
+      "sourceSha256": "bd4d3f0119f4f3f592544172484e95563eadef4f3014769481e7fc50b8e386b0",
+      "html": "02c-consume-sequence.html",
+      "htmlSha256": "39fcff8a349bda7b3fb69e74920b45394f7fd2a219e15a6a805fd32de6dc507b",
+      "svg": "02c-consume-sequence.svg",
+      "svgSha256": "b0ee2307de4faa61d25c9d13f90ffbf682288496bf47395d1224afbce07a8ee7"
+    },
     "09a-aspire-shop-containers": {
       "source": "09a-aspire-shop-containers.archify.json",
       "sourceSha256": "a94051f7dd0cb94428b21441c064dd89225fd74ddc4bf5fc567a36d2dbece7f2",
