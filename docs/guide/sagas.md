@@ -19,67 +19,9 @@ Sinew sagas are deliberately lightweight. Saga handlers are synchronous and do n
 
 ## Quick start
 
-```csharp
-public sealed class CheckoutState : SagaState
-{
-    public Guid OrderId { get; set; }          // correlation value, set by the framework
-    public decimal Total { get; set; }
-    public string Stage { get; set; } = "Placed";
-    public string? CancelReason { get; set; }
-}
+<<< @/../samples/AspireShop/AspireShop.Notifications/OrderSaga.cs#order-saga{csharp}
 
-[Saga(CorrelateBy = "OrderId", Timeout = "00:15:00", StartedBy = typeof(OrderPlaced))]
-public sealed class CheckoutSaga : Saga<CheckoutState>
-{
-    public void Handle(OrderPlaced e) => State.Total = e.Total;
-
-    public void Handle(StockReserved e)
-    {
-        if (State.CancelReason is not null)          // reserved after we gave up: undo it
-        {
-            Send(new ReleaseStock(e.OrderId));
-            return;
-        }
-        State.Stage = "StockReserved";
-        Send(new AuthorizePayment(e.OrderId, State.Total));
-    }
-
-    public void Handle(StockReservationFailed e) =>
-        Complete(new OrderCancelled(e.OrderId, State.CancelReason ?? "OutOfStock"));
-
-    public void Handle(PaymentAuthorized e)
-    {
-        if (State.CancelReason is not null)          // arrived after a timeout or decline
-        {
-            Send(new VoidPayment(e.OrderId));
-            return;
-        }
-        State.Stage = "Confirmed";
-        Publish(new OrderConfirmed(e.OrderId));
-    }
-
-    public void Handle(PaymentDeclined e) => Compensate("PaymentDeclined");
-
-    public void OnTimeout()
-    {
-        if (State.Stage == "Confirmed") return;      // paid and confirmed: wait for shipping
-        Compensate("Timeout");
-    }
-
-    public void Handle(StockReleased e) => Complete(new OrderCancelled(e.OrderId, State.CancelReason!));
-    public void Handle(OrderShipped e)  => Complete();
-
-    private void Compensate(string reason)
-    {
-        if (State.CancelReason is not null) return;  // already compensating
-        State.CancelReason = reason;
-        State.Stage = "Compensating";
-        Send(new ReleaseStock(State.OrderId));
-    }
-}
-```
-
-That is the whole saga. There is no registration, no repository and no `SaveChangesAsync`. The [checkout saga diagram](/diagrams/06-checkout-saga-lifecycle.html) shows its states from placed to shipped, with compensation.
+This is a compiled saga from the Aspire shop. Its `Definition` method registers it explicitly, and there is no repository and no `SaveChangesAsync`. The [checkout saga diagram](/diagrams/06-checkout-saga-lifecycle.html) shows its states from placed to shipped, with compensation.
 
 ## How it works
 
@@ -109,9 +51,7 @@ A `PaymentAuthorized` that arrives in Compensating or Cancelled triggers `VoidPa
 
 ## Saga state
 
-```csharp
-public abstract class SagaState { public Guid Id { get; set; } public int Version { get; set; } }
-```
+> Not built: no compiled example exists, so none is shown.
 
 - `Id` is the correlation value. The framework also sets the property named by `CorrelateBy` (`OrderId`) on your state, so you can use whichever reads better.
 - `Version` is the optimistic-concurrency token. Do not set it.
@@ -184,19 +124,7 @@ If a decision needs data the saga does not have, put that data in the message th
 
 For other deadlines, schedule a message to the saga yourself:
 
-```csharp
-public void Handle(StockReserved e)
-{
-    // ...
-    Schedule(new RemindCustomerToPay(e.OrderId), TimeSpan.FromMinutes(10));
-}
-
-public void Handle(RemindCustomerToPay m)
-{
-    if (State.Stage == "StockReserved")
-        Send(new SendPaymentReminder(m.OrderId));
-}
-```
+> No compiled example is available for this step yet, so none is shown.
 
 Scheduled messages are not cancelled automatically; check the state when they arrive.
 
@@ -241,12 +169,7 @@ A message that is not the `StartedBy` type, for a correlation value with no inst
 - **Without a `NotFound` method**, it is quarantined with reason `SagaNotFound`. An operator sees it with its correlation ID and decides.
 - **With a `NotFound` method**, the method runs and the message is settled as handled. Use the one-argument form for messages that are safe to drop, and log why. Use the two-argument form when the late message needs a compensating action: `ctx.Send` and `ctx.Publish` stage messages in the outbox in the same transaction as the dedupe record.
 
-```csharp
-public static void NotFound(OrderShipped m) { /* shipment for an order older than retention: nothing to do */ }
-
-public static void NotFound(PaymentAuthorized m, SagaNotFoundContext ctx) =>
-    ctx.Send(new VoidPayment(m.OrderId));            // the checkout is long gone: release the money
-```
+> No compiled example is available for this step yet, so none is shown.
 
 `NotFound` has no saga state and cannot create an instance. Alert on `SagaNotFound` quarantines for payment messages, and size retention so that the two-argument form is a backstop, not the normal path.
 
@@ -289,51 +212,7 @@ Because saga messages are ordered by correlation ID, a poison message parks that
 
 Use the test host. It runs the real saga store, outbox and timeouts on the in-memory transport and a fake clock.
 
-```csharp
-[Fact]
-public async Task Declined_payment_releases_stock_and_cancels_the_order()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-    var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-
-    await host.DeliverAsync(new StockReserved(receipt.OrderId));
-    await host.DeliverAsync(new PaymentDeclined(receipt.OrderId, "InsufficientFunds"));
-    host.Sent<ReleaseStock>().Should().ContainSingle(c => c.OrderId == receipt.OrderId);
-
-    await host.DeliverAsync(new StockReleased(receipt.OrderId));
-    host.Published<OrderCancelled>().Should().ContainSingle(e => e.Reason == "PaymentDeclined");
-}
-
-[Fact]
-public async Task Timeout_compensates_and_a_late_authorization_is_voided()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-    var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-    await host.DeliverAsync(new StockReserved(receipt.OrderId));
-
-    host.Time.Advance(TimeSpan.FromMinutes(15));
-    await host.ExecuteAndWaitAsync(() => ValueTask.CompletedTask);
-    host.Sent<ReleaseStock>().Should().ContainSingle();
-
-    await host.DeliverAsync(new PaymentAuthorized(receipt.OrderId, authId));
-    host.Sent<VoidPayment>().Should().ContainSingle(c => c.OrderId == receipt.OrderId);
-    host.Published<OrderConfirmed>().Should().BeEmpty();
-}
-
-[Fact]
-public async Task Confirmed_orders_are_not_compensated_by_the_timeout()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-    var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-    await host.DeliverAsync(new StockReserved(receipt.OrderId));
-    await host.DeliverAsync(new PaymentAuthorized(receipt.OrderId, authId));
-
-    host.Time.Advance(TimeSpan.FromHours(1));
-    await host.ExecuteAndWaitAsync(() => ValueTask.CompletedTask);
-
-    host.Sent<ReleaseStock>().Should().BeEmpty();
-}
-```
+> No compiled example is available for this step yet, so none is shown.
 
 Test each late-reply row in the table above; they are where saga bugs live. The framework's deterministic simulator covers saga transitions under crashes, delays and reordering, so you do not need to test the store or the concurrency check yourself.
 
