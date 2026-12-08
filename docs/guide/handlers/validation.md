@@ -1,8 +1,20 @@
+---
+title: Validation
+description: How the validation stage checks a message with IValidator&lt;TMessage&gt; or opt-in DataAnnotations before any behavior or handler runs.
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Validation
 
 Validation checks that a message is well-formed before any behavior or handler runs. Sinew runs it as a fixed pipeline stage on every command, query and stream query. Today you write rules in code with `IValidator<TMessage>`. Failures become a `FailureKind.Invalid` result from `TrySendAsync` and a `DispatchFailedException` from `SendAsync`.
 
-Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). DataAnnotations attributes, the `Microsoft.Extensions.Validation` adapter and the HTTP and messaging mappings are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
+
+::: info Status
+Built and tested on net10.0 and net11.0: the validation stage, `IValidator<TMessage>`, opt-in attribute validation in `Sinew.Validation`, and the HTTP 400 mapping in `Sinew.AspNetCore`. Not verified: validation of messages that arrive from a transport.
+:::
 
 ## Quick start
 
@@ -15,7 +27,7 @@ A request with a bad postal code never reaches `PlaceOrderHandler`, and the call
 The generator finds the validator; there is nothing to register apart from the module (`AddDocSamplesModule()`) and whatever services your validators take.
 
 ::: warning What is built
-Attribute validation is an opt-in package in stage 2, not automatic. Add `Sinew.Validation`, mark the message with `[ValidatableType]` (namespace `Microsoft.Extensions.Validation`), call `services.AddValidation()` and `services.AddSinewAttributeValidation()`, and declare one validator per message: `public sealed class PlaceOrderValidator(AttributeValidationEngine engine) : AttributeValidator<PlaceOrder>(engine);`. Sinew finds that class like any hand-written `IValidator<TMessage>`. Without the package, hand-written `IValidator<TMessage>` classes work as before and attributes are not read. The "no registration" behaviour described below is the target, not the current state.
+Attribute validation is an opt-in package, not automatic. Add `Sinew.Validation`, mark the message with `[ValidatableType]` (namespace `Microsoft.Extensions.Validation`), call `services.AddValidation()` and `services.AddSinewAttributeValidation()`, and declare one validator per message: `public sealed class PlaceOrderValidator(AttributeValidationEngine engine) : AttributeValidator<PlaceOrder>(engine);`. Sinew finds that class like any hand-written `IValidator<TMessage>`. Without the package, hand-written `IValidator<TMessage>` classes work as before and attributes are not read.
 :::
 
 ## How it works
@@ -119,28 +131,28 @@ You must call `AddValidation()` yourself in the project that declares the messag
 | A before hook returns `HookResult.Invalid` | The handler does not run; the caller sees `Invalid` with the hook's detail |
 | Validation and the before hook both fail | Validation wins, because it runs first |
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text`.
-:::
+- Attributes on a message are ignored unless you add `Sinew.Validation`. It works over `Microsoft.Extensions.Validation`; the message needs `[ValidatableType]` and the host calls `AddValidation()`.
+- Validators stop at the first failing validator (see above).
+- The HTTP binding returns 400 with a problem whose `errors` map holds the validator's errors: see [HTTP endpoints](/guide/http).
+- Whether a message from a transport runs the validation stage before its handler is not verified on this page. Check [consumer lifecycle](/guide/messaging/consumer-lifecycle) before relying on it.
 
-**DataAnnotations and `Microsoft.Extensions.Validation`.** The design validates attributes on message records and nested types through an adapter, then runs every `IValidator<T>`, and merges the errors. Today attributes on a message are ignored:
+## Troubleshooting
 
-```text
-public sealed record AddToCart(
-    Guid CartId,
-    [Required, StringLength(32)] string Sku,
-    [Range(1, 20)] int Quantity) : ICommand;
-```
+| Symptom | Cause | Fix |
+|---|---|---|
+| Attributes such as `[Required]` have no effect | `Sinew.Validation` is not added | Add the package, `[ValidatableType]`, `AddValidation()` and `AddSinewAttributeValidation()`, and a validator class |
+| A second validator's errors never show | Validators stop at the first that fails | Merge the rules into one validator |
+| Validator throws `InvalidOperationException` | Its dependency is not registered | Register the service the validator takes |
 
-On .NET 10 the adapter would sit over an experimental resolver API (diagnostic ASP0029) and on .NET 11 over the stable API; whether to use it or to generate Sinew's own validators on .NET 10 is an open decision. See [target frameworks](/introduction/target-frameworks).
+## Security considerations
 
-**ProblemDetails mapping.** The HTTP binding (`Sinew.AspNetCore`) would return 400 with `HttpValidationProblemDetails`, with errors keyed by wire names of properties (`shipTo.postalCode`). An MCP tool would return the same problem as a tool error.
+Validation runs after the access check, so a caller who may not use the route cannot probe your rules. Error messages go back to the caller: do not put secrets or internal detail in them.
 
-**Validation on message routes.** A message from a transport would be validated after deserialization and before the handler's transaction. An invalid message is permanent: it would skip the error policy and go to quarantine with reason `Invalid` and the errors attached. Do not tighten consumer rules for messages already in flight; tighten the producer first.
+## Compare and choose
 
-**Test host additions** such as `host.DeliverAsync(...)` and `host.Quarantined()` would arrive with the messaging package.
+Use validation for the shape of a message. Use a before hook for a check that needs the caller or loaded data. Use a [resource authorizer](/guide/security/access) for ownership.
 
 ## Related
 

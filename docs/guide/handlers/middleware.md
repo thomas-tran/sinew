@@ -1,8 +1,20 @@
+---
+title: Middleware
+description: Behaviors and before, after and finally hooks, how the source generator weaves them into each route, and how to apply them.
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Middleware
 
 Middleware is code that runs around or beside a handler: timing, caching, auditing, loading and checking data before a handler runs, and recording the outcome afterwards. Sinew has behaviors (around the whole route), before hooks, after hooks and finally hooks. The source generator weaves them into each route at build time, so a route pays only for the middleware that applies to it.
 
-Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Exception handlers, exception actions, after-commit hooks, transactions, the `[Order]` attribute, a global behavior list and `dotnet sinew explain` are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
+
+::: info Status
+Built and tested on net10.0 and net11.0: behaviors, stream behaviors, before, after and finally hooks, `[Use]` and `[assembly: ApplyBehavior]`. Not built: exception handlers and actions, after-commit hooks, a unit of work, `[Order]`, a global behavior list. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
+:::
 
 ## Quick start
 
@@ -162,38 +174,29 @@ MediatR resolves behaviors at runtime from DI, so a missing registration silentl
 
 The test host runs the generated pipeline, so a test proves that the middleware is woven into the route. The tests above use `TestHost.SendAsync` and `TrySendAsync`. Middleware classes are plain classes, so you can also unit-test them with a hand-written `next`.
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text`.
-:::
+- No global behavior list (`o.Behaviors.Add`) and no `[Order]` attribute. Order is fixed by the generator: see [applying middleware](#applying-middleware).
+- No transactions around local handlers and no `IAfterCommit` hooks. For durable work use the outbox: [outbox and relay](/guide/messaging/outbox-and-relay).
+- No `IExceptionHandler` or `IExceptionAction` types. Catch inside a behavior and return a result, or rethrow.
+- `sinew explain` prints the route and its pipeline from the manifest: see [diagnostics](/guide/diagnostics).
+- `Sinew.Compat.MediatR` maps MediatR pipeline types to these interfaces for migration; see [migrating from MediatR](/introduction/from-mediatr).
 
-**Global behaviors and `[Order]` on hooks.** `o.Behaviors.Add(typeof(Timing<,>), order: 100)` and `[Order(-100)]` on hook classes:
+## Troubleshooting
 
-```text
-builder.Services.AddSinew(o => o.Behaviors.Add(typeof(Timing<,>), order: 100));
+| Symptom | Cause | Fix |
+|---|---|---|
+| `error SNW0011` | `[Use]` names a type that is not an open generic behavior with two type parameters | Use `typeof(Timing<,>)` |
+| `error SNW0012` | The message does not satisfy the behavior's constraints | Relax the constraint or remove `[Use]` |
+| A behavior never runs | Its constraints exclude the message, or it is not applied by `[Use]` or `ApplyBehavior` | Check the applied list in `sinew explain` |
 
-[Order(-100)]
-public sealed class OrderMustExist(OrdersDb db) : IBeforeHandler<CancelOrder> { }
-```
+## Security considerations
 
-**Transactions and after-commit hooks.** With a unit of work, before hooks, the handler and after hooks would run in one transaction, and `IAfterCommit<TMessage, TResult>` hooks would run once it committed:
+Admission, access and validation run before behaviors, so a behavior never sees a message the caller may not send. A behavior that logs messages must not log secrets: the message is passed whole.
 
-```text
-public sealed class PushOrderStatus(IHubContext<OrderStatusHub> hub)
-    : IAfterCommit<PlaceOrder, OrderReceipt> { }
-```
+## Compare and choose
 
-**Exception handlers and actions.** `IExceptionHandler<TMessage, TResult, TException>` would return a fallback result; `IExceptionAction<TMessage, TException>` would run a side effect and rethrow:
-
-```text
-public sealed class FlatRateWhenCarrierTimesOut(IShippingRates rates)
-    : IExceptionHandler<QuoteShipping, ShippingQuote, TimeoutRejectedException> { }
-```
-
-**Manifest and `explain`.** The per-route pipeline would be recorded in the manifest and printed with `dotnet sinew explain PlaceOrder`.
-
-**Compatibility.** `Sinew.Compat.MediatR` is not built.
+Use a behavior for cross-cutting work around the handler. Use a before hook for a check that stops a message. Use a finally hook for cleanup that must run.
 
 ## Related
 

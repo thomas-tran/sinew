@@ -1,61 +1,65 @@
+---
+title: Batching
+description: How batch handling relates to ordinary handlers, and where the built batch subscription is documented.
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Batching
 
-::: tip Built for messaging
-Batch subscriptions for integration messages are built: see [Batch processing](/guide/messaging/batch-processing). The rest of this page describes local handler batching, which is not.
+::: info Status
+Built and tested in memory for integration messages, through `IBatchHandler<T>` in `Sinew.Messaging`. Not run against a real broker. There is no batch handler for local commands, queries or events. Decision record: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption).
 :::
 
-::: warning Planned, not yet available
-Batch handling does not exist in the code. `IBatchHandler<T>`, `[Batch]` and `[Dedupe]` are not defined anywhere in `src`, and there is no consumer host to collect messages. This page records the intended design so that it can be reviewed. Every code block is fenced as `text` because none of it compiles today.
-:::
+Handlers in `Sinew` take one message at a time. Batching, where one call receives many messages, exists only for messages that arrive through a transport. This page explains the split and what to do for a local bulk operation.
 
-A batch handler would receive many messages of one type in a single call and commit their effects and their dedupe records in one transaction. The case for it is per-message overhead: upserting price changes into a search index, writing clickstream to a warehouse, or applying stock changes in bulk. One round trip for 500 messages costs far less than 500 round trips.
+## Definition
 
-## What exists today
+A **batch handler** (`IBatchHandler<T>`) receives a `MessageBatch<T>` holding many messages of one contract and commits their effects, and their inbox records, in one store transaction. See the [glossary](/reference/glossary) for related terms.
 
-Handlers take one message at a time: `ICommandHandler<,>`, `IQueryHandler<,>`, `IStreamQueryHandler<,>` and `IEventHandler<>`. To apply many changes in one call today, send one command that carries the list:
+## Context
 
-- a command such as `ApplyPriceChanges(IReadOnlyList<PriceChange> Changes)` with one handler that does the bulk write;
-- a validator on that command that limits the list size.
+Per-message overhead matters when the work is a bulk write: a search-index update, a warehouse load, a stock adjustment. One round trip for many messages costs less than one round trip for each. The dispatcher does not collect messages over time, so it has nothing to batch. The consumer host does, because it owns the receivers.
 
-This is an ordinary command. It has no timed collection of messages, no dedupe and no partial-failure handling. See [handlers](/guide/handlers/).
+## Concepts
 
-## Intended design
+### Local handlers are single-message
 
-```text
-[Message("pricing.price-changed", Version = 1)]
-[Topic("pricing.{Region}.{Category}")]
-public sealed record PriceChanged(string Sku, string Region, string Category, decimal Price) : IIntegrationEvent;
+`ICommandHandler<,>`, `IQueryHandler<,>`, `IStreamQueryHandler<,>` and `IEventHandler<>` each take one message. There are no `[Batch]` or `[Dedupe]` attributes. To apply many changes in one local call, send one command that carries the list and give it a validator that limits the list size. See [validation](/guide/handlers/validation).
 
-[Batch(MaxSize = 1000, MaxWaitMilliseconds = 50)]
-[Dedupe(DedupeStrategy.HandlerIsIdempotent)]
-public sealed class IndexPriceChanges(ISearchIndex index) : IBatchHandler<PriceChanged>
-{
-    public ValueTask HandleAsync(ReadOnlyMemory<PriceChanged> batch, CancellationToken ct) =>
-        index.UpsertPricesAsync(batch, ct);
-}
-```
+### Batch subscriptions are a messaging feature
 
-The consumer would collect `PriceChanged` messages until it has 1,000 or 50 ms have passed since the first one arrived, then call the handler once. The pipeline would run once per batch: access checked once, one DI scope and one unit of work. On success the handler's writes and the batch's dedupe write would commit together, then every message in the batch would be settled with the broker.
+`IBatchHandler<T>` is subscribed through the messaging builder. The batch closes at `MaxSize` messages or after `MaxWait`, one tenant at a time. Failure isolation re-runs each message alone when a batch fails. The settings, defaults and failure behaviour are on [batch processing](/guide/messaging/batch-processing).
 
-| Option | Intended default | Meaning |
+## Using it
+
+1. Decide whether the messages arrive through a transport. If yes, follow [batch processing](/guide/messaging/batch-processing).
+2. If the work is local, model it as one command with a list and a size-limiting validator.
+
+## Behaviour under failure
+
+| Failure | What happens | What you do |
 |---|---|---|
-| `MaxSize` | 100 | Most messages per batch |
-| `MaxWaitMilliseconds` | 50 | Longest wait after the first message before releasing a partial batch |
-| `[Dedupe(...)]` | From configuration | Duplicate-handling strategy |
-| `[Timeout(Seconds = ...)]` | From configuration | Applies to the whole batch call |
+| Local bulk command fails | The whole command fails and returns a `DispatchResult` failure or throws | Retry the command; make the handler idempotent |
+| Batch subscription handler throws | Isolation re-runs each message alone (default) | See [batch processing](/guide/messaging/batch-processing) |
 
-Open questions that the design does not settle:
+## Security considerations
 
-- How partial failure inside a batch is reported, and whether a failing batch is split and retried.
-- Which dedupe strategies a batch can use on stores with small transaction limits (Cosmos DB and DynamoDB cap a transaction at 100 operations).
-- How batches interact with ordered routes and with multiple tenants.
-- The performance targets. None has been measured.
+A batch holds one tenant's messages and runs as that tenant's workload caller. A local bulk command goes through the same access check as any command: put `[Access]` on it.
 
-Batching depends on the consumer host, the outbox and inbox, and error policies, none of which are built. See [events](/guide/handlers/events#planned-not-yet-available) and [error handling](/guide/handlers/error-handling#planned-not-yet-available).
+## Limits and non-goals
+
+- No local batch handler and no timed collection of local messages.
+- Batch subscriptions do not combine with [ordered processing](/guide/messaging/ordered-processing) (see the status of that page).
+- Not verified against a real broker.
+
+## Compare and choose
+
+Use a list-carrying command for a local bulk write you trigger yourself. Use a batch subscription when a transport delivers the messages and you want one transaction per batch.
 
 ## Related
 
+- [Batch processing](/guide/messaging/batch-processing)
 - [Handlers](/guide/handlers/)
-- [Events](/guide/handlers/events)
-- [Error handling](/guide/handlers/error-handling)
-- [Durability and the outbox](/guide/durability/)
+- [ADR M13](/adr/M13-batch-processing-and-ordered-consumption)

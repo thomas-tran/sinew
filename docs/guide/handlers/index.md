@@ -1,11 +1,19 @@
+---
+title: Handlers
+description: The handler interfaces, how the source generator discovers and registers them, lifetimes, cancellation, polymorphic and generic handlers, and the build-time diagnostics.
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Handlers
 
 A handler is the class that does the work for a message. You implement one interface per message, take your dependencies through the constructor, and the source generator does the rest: it finds the handler, registers it in DI and writes the code that calls it. There is no assembly scanning at runtime.
 
-This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, generic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are designed but not built are in [Planned, not yet available](#planned-not-yet-available), fenced as `text`.
+This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, generic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Stage 1 is built: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors and `Sinew.Testing`. `IMessageContext`, pure handlers, batch handlers and the analyzer `SNW0201` are not. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+Built and tested on net10.0 and net11.0: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors, the analyzer SNW0201 and `Sinew.Testing`. Verified against the in-process dispatcher and the test host. Not built: `IMessageContext`, pure handlers, a unit of work (`[Transactional]`) for local handlers. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
 :::
 
 ## Quick start
@@ -18,7 +26,7 @@ Register Sinew and the generated module of the project, then dispatch from anywh
 
 <<< @/../samples/DocSamples/Handlers.cs#quick-start-caller{csharp}
 
-`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The only adapter today is the test host, and a program can set `CallerContext.System(reason)` itself.
+`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host and the HTTP bindings of `Sinew.AspNetCore` (see [HTTP endpoints](/guide/http)); a program can also set `CallerContext.System(reason)` itself.
 
 ## Handler interfaces
 
@@ -42,7 +50,7 @@ A command that returns a result uses `ICommandHandler<TCommand, TResult>`. `ICal
 
 An expected failure (unknown SKU, unknown cart) is reported by throwing `DispatchFailedException` with a `DispatchProblem`. `TrySendAsync` returns it as a value; `SendAsync` lets it propagate. Any other exception is unexpected and is never swallowed. See [error handling](/guide/handlers/error-handling).
 
-There is no unit of work yet: nothing commits or rolls back after the handler returns, so a handler that writes to a database calls its own `SaveChangesAsync`. `[Transactional]`, `[Idempotent]` and the outbox are designed for stage 2.
+There is no unit of work yet: nothing commits or rolls back after the handler returns, so a handler that writes to a database calls its own `SaveChangesAsync`. There is no `[Transactional]` attribute. For messages that travel through a transport, the outbox and inbox in `Sinew.Messaging` provide transactions: see [outbox and relay](/guide/messaging/outbox-and-relay).
 
 ### Event handlers
 
@@ -137,7 +145,7 @@ Every handler receives the `CancellationToken` that the caller passed to `SendAs
 
 A handler that ignores its token keeps running; the framework cannot abort it.
 
-The entries that cancel the token for you (HTTP disconnect, consumer shutdown, `[Timeout]`) belong to packages that are not built yet.
+An HTTP disconnect cancels the token of a handler reached through `MapCommand` or `MapQuery`, and the consumer host cancels it on shutdown. There is no `[Timeout]` attribute.
 
 ## Polymorphic handlers
 
@@ -246,7 +254,7 @@ See [source generator design](/design/source-generator) for details.
 
 ## Diagnostics
 
-The generator reports these at build time. Only these exist today.
+The generator reports these at build time. These are the IDs the code reports.
 
 | ID | Severity | Rule |
 |---|---|---|
@@ -261,8 +269,9 @@ The generator reports these at build time. Only these exist today.
 | SNW0009 | Warning | A transient handler is disposable, so the scope keeps every instance until it ends |
 | SNW0011 | Error | A type named by `[Use]` or `[assembly: ApplyBehavior]` is not an open generic behavior with two type parameters |
 | SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
+| SNW0201 | Warning | A handler, behavior or hook blocks on a task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`); reported by `Sinew.Analyzers`, with a code fix that awaits |
 
-SNW0001 does not apply to events: zero handlers is valid. It also applies to a closed generic message written in the project that no handler covers. The analyzers (`SNW0101`, `SNW0102`, `SNW0201` and the code fixes) are designed and not built; the [analyzer reference](/reference/analyzers) lists them with their planned behaviour.
+SNW0001 does not apply to events: zero handlers is valid. It also applies to a closed generic message written in the project that no handler covers. `SNW0101` and `SNW0102` are not built; the [analyzer reference](/reference/analyzers) lists the rules.
 
 ## Failure behaviour
 
@@ -282,31 +291,29 @@ For a handler with no pipeline involvement, construct it directly and pass a `Fa
 
 See [testing](/guide/testing).
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text` so it is not mistaken for working code.
-:::
+- `IMessageContext` (message ID, attempt and idempotency key inside a handler) is not built. A handler that needs the key reads it from the `ConsumeContext` of a messaging handler instead: see [consumer and inbox](/guide/messaging/consumer-and-inbox).
+- Pure handlers (a handler that returns the messages to send) are not built.
+- A handler is single-message. Batch handlers exist only for transport messages: see [batching](/guide/handlers/batching).
+- Handlers are found at build time only. A handler in an unreferenced assembly does not exist for the dispatcher.
+- Concurrent dispatches in one scope share one nesting counter (`MaxNestingDepth`, default 16).
 
-**`IMessageContext`** would expose `MessageId`, `CorrelationId`, `CausationId`, `Tenant`, `Attempt`, `IdempotencyKey`, `Headers`, `ReceivedAt` and `Transport` to a handler. Its main use is passing a stable `IdempotencyKey` to a downstream call so a retried handler does not charge a card twice:
+## Troubleshooting
 
-```text
-public sealed class AuthorizePaymentHandler(IPaymentGateway gateway, IMessageContext message, IDispatcher dispatcher)
-    : ICommandHandler<AuthorizePayment>
-{
-    public async ValueTask HandleAsync(AuthorizePayment cmd, CancellationToken ct)
-    {
-        var auth = await gateway.AuthorizeAsync(cmd.OrderId, cmd.Amount, message.IdempotencyKey, ct);
-        await dispatcher.PublishAsync(new PaymentAuthorized(cmd.OrderId, auth.Id), ct);
-    }
-}
-```
+| Symptom | Cause | Fix |
+|---|---|---|
+| `route-not-found` at run time | The module is not registered, or a generic closed type is never written in the source | Call the project's `Add{Name}Module()`; write the closed type once |
+| `error SNW0001` | A command or query has no handler | Add the handler, or use the code fix to generate a stub |
+| `Cannot consume scoped service ... from singleton` | A `[HandlerLifetime(Singleton)]` handler takes a scoped service | Make the handler scoped, or inject `IServiceScopeFactory` |
 
-**Pure handlers** would return the messages to send with the result instead of injecting `IDispatcher`, so unit tests need no fakes. A command handler implements `IPureCommandHandler<TCommand, TResult>` and returns `Handled.With(result).Publish(evt).Send(cmd)`; with no result it returns `Handled.Empty.Publish(...)`. The messages would be staged as `PublishAsync` and `SendAsync` stage them.
+## Security considerations
 
-**Integration events, batch handlers and sagas**: see [events](/guide/handlers/events), [batching](/guide/handlers/batching) and [sagas](/guide/sagas).
+Every route is checked for access before the handler runs, and a missing caller is denied with `no-caller-context`. Handlers share the caller's DI scope, so a scoped service sees the caller's identity. See [access policy](/guide/security/access).
 
-**Analyzer SNW0201** would warn on blocking calls (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`) inside a handler and offer a code fix to `await`. SNW0204 would warn when a handler on a durable route calls `HttpClient` without the idempotency key.
+## Compare and choose
+
+Use a handler for work done in your service. Use a [saga](/guide/sagas) to coordinate several messages over time. Use a [local event](/guide/handlers/events) when other parts of the same service react to a fact.
 
 ## Related
 

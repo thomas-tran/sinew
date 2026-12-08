@@ -1,6 +1,18 @@
+---
+title: Local events
+description: How local events (IEvent) are published, how their handlers run, the publish strategies and what happens when a handler fails.
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Events
 
-An event records that something happened. Today Sinew has one kind: the **local event** (`IEvent`), which stays inside the process and runs its handlers in the publisher's call. Integration events (`IIntegrationEvent`), which go through an outbox to other services and run each handler as an independent consumer, are designed but not built; they are described under [Planned, not yet available](#planned-not-yet-available).
+An event records that something happened. This page covers the **local event** (`IEvent`), which stays inside the process and runs its handlers in the publisher's call. Integration events (`IIntegrationEvent`) go through the outbox to other services; they are built in `Sinew.Messaging` and described in [publishing integration events](/guide/messaging/publishing-integration-events).
+
+::: info Status
+Built and tested on net10.0 and net11.0, in-process. Not built: `IEventPublisher` (custom publishers), `[Order(n)]` on handler classes, `[LocalQueue]`. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
+:::
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).
 
@@ -100,48 +112,33 @@ The test host runs the real pipeline and records every published event in `host.
 
 <<< @/../tests/DocSamples.Tests/EventsTests.cs#test-handler-unit{csharp}
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text`.
-:::
+- A local event is not durable. If the process stops mid-publish, handlers that did not run are not retried. Use an integration event when delivery must survive a crash.
+- `IEventPublisher`, `[Order(n)]` and `[LocalQueue]` do not exist. The only strategies are sequential and parallel.
+- `dispatcher.ScheduleAsync` and publish options belong to `Sinew.Messaging`: see [scheduling](/guide/messaging/scheduling).
 
-**Integration events** (`IIntegrationEvent`) go through the outbox to other services. Both kinds would use `IEventHandler<TEvent>` and `dispatcher.PublishAsync`, so moving an event from one kind to the other would not change handler code:
+## Compare and choose
 
-```text
-[Message("orders.order-placed", Version = 1)]
-public sealed record OrderPlaced(
-    [property: OrderingKey] Guid OrderId,
-    Guid CustomerId,
-    IReadOnlyList<OrderLine> Lines,
-    decimal Total) : IIntegrationEvent;
-```
-
-| | Local event (`IEvent`), built | Integration event (`IIntegrationEvent`), planned |
+| | Local event (`IEvent`) | Integration event (`IIntegrationEvent`) |
 |---|---|---|
-| Reaches | Handlers in this process | Handlers in any service, including this one |
-| `[Message]` name | Not needed | Required (SNW0102) |
-| When handlers run | Inside `PublishAsync`, before it returns | After the publisher's transaction commits |
-| A handler fails | The exception reaches the publisher | Only that handler retries; others are unaffected |
-| Delivery | In-process call | At least once, effects deduplicated |
+| Reaches | Handlers in this process | Handlers in any service, including this one, through a transport |
+| `[Message]` name | Not needed | Required |
+| When handlers run | Inside `PublishAsync`, before it returns | After the publisher's transaction commits, through the outbox |
+| A handler fails | The exception reaches the publisher | Only that handler retries; see [consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| Delivery | In-process call | At least once, with inbox deduplication |
 
-Each integration handler would be an independent consumer with its own subscription, dedupe record, transaction, retries and quarantine entry. If the email provider is down, the email handler retries on its own schedule and the shipment handler is not re-run. A handler in the publishing service would still run after commit, never inline.
+## Troubleshooting
 
-**Custom publishers** would implement `IEventPublisher` and receive the handlers as `EventHandlerExecutor` values:
+| Symptom | Cause | Fix |
+|---|---|---|
+| `AggregateException` from `PublishAsync` | The event uses the parallel strategy and more than one handler failed | Catch `AggregateException` when the strategy can change |
+| A handler never runs | The module is not registered, or the event type is not public and concrete | Register `Add{Name}Module()`; see [handlers](/guide/handlers/) |
+| Publisher sees a handler's exception | Local handlers run inline | Catch inside the handler, or use an integration event |
 
-```text
-public interface IEventPublisher
-{
-    ValueTask PublishAsync(IReadOnlyList<EventHandlerExecutor> handlers, IEvent evt, CancellationToken ct);
-}
-[PublishStrategy(Publisher = typeof(ContinueOnErrorPublisher))]
-```
+## Security considerations
 
-**Ordering attribute and local queues**: `[Order(n)]` on handler classes and `[LocalQueue]` are designed, not built. See [local queues](/guide/messaging/local-queues).
-
-**Scheduling** (`dispatcher.ScheduleAsync`) and publish options (`PublishAsync(evt, o => o.OrderingKey = ...)`) belong to the messaging package.
-
-**Test host additions** (`DeliverAsync`, `ExecuteAndWaitAsync`, `Scheduled<T>()`, `Quarantined()`) would arrive with the outbox.
+Event handlers run with the publisher's caller and DI scope. A handler cannot widen access: its work is done as the caller who published.
 
 ## Related
 
