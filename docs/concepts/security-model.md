@@ -1,6 +1,6 @@
 ---
 title: Security model
-description: The Sinew security model: caller kinds, internal-by-default routes, the access guard and resource authorizers, rejection of unknown contracts, and message-body encryption.
+description: The Sinew security model, covering caller kinds, internal-by-default routes, the access guard and resource authorizers, rejection of unknown contracts, and message-body encryption.
 type: concept
 area: security
 verified: 0e051d9
