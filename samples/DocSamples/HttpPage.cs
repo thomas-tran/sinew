@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,7 +58,7 @@ public static class Wiring
     // #region services
     public static void AddShopServices(IServiceCollection services)
     {
-        services.AddAuthentication().AddJwtBearer();
+        services.AddAuthentication();
         services.AddAuthorizationBuilder()
             .AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
         services.AddProblemDetails();
@@ -106,18 +107,6 @@ public static class Wiring
     }
     // #endregion request-timeout
 
-    // #region messaging-for-idempotency
-    public static void AddMessagingForKeys(IServiceCollection services)
-    {
-        // WithIdempotency stores its receipts through Sinew.Messaging, so the host registers it.
-        services.AddSinewMessaging(messaging =>
-        {
-            messaging.ServiceName = "shop";
-            messaging.UseInMemoryStore();       // development only; use a database store in production
-            messaging.UseInMemoryTransport();
-        });
-    }
-    // #endregion messaging-for-idempotency
 
     // #region customise-problem
     public static void CustomiseProblems(IServiceCollection services) =>
