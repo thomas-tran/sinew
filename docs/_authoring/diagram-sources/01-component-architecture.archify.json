@@ -101,11 +101,11 @@
       "label": "Transport",
       "sublabel": "in-memory, Service Bus, Storage Queues",
       "pos": [
-        700,
+        695,
         310
       ],
       "size": [
-        190,
+        205,
         84
       ]
     },

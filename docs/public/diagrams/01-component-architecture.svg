@@ -221,8 +221,8 @@ svg .brand-mark-fallback { fill: none;
         <path data-edge-from="entry" data-edge-to="dispatcher" data-edge-label="SendAsync" data-edge-key="1" data-edge-id="c2" data-composition-points="370,132;440,132" d="M 370 132 L 440 132" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="dispatcher" data-edge-to="handlers" data-edge-label="pipeline" data-edge-key="2" data-edge-id="c3" data-composition-points="630,132;700,132" d="M 630 132 L 700 132" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         <path data-edge-from="dispatcher" data-edge-to="outbox" data-edge-label="PublishAsync" data-edge-key="3" data-edge-id="c4" data-composition-points="535,174;535,310" d="M 535 174 L 535 310" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="outbox" data-edge-to="transport" data-edge-label="send" data-edge-key="4" data-edge-id="c5" data-composition-points="630,352;700,352" d="M 630 352 L 700 352" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="transport" data-edge-to="consumer" data-edge-label="deliver" data-edge-key="5" data-edge-id="c6" data-composition-points="890,345;960,345" d="M 890 345 L 960 345" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="outbox" data-edge-to="transport" data-edge-label="send" data-edge-key="4" data-edge-id="c5" data-composition-points="630,352;695,352" d="M 630 352 L 695 352" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="transport" data-edge-to="consumer" data-edge-label="deliver" data-edge-key="5" data-edge-id="c6" data-composition-points="900,345;960,345" d="M 900 345 L 960 345" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="functions" data-edge-to="consumer" data-edge-label="trigger" data-edge-key="6" data-edge-id="c7" data-composition-points="1055,520;1055,394" d="M 1055 520 L 1055 394" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="outbox" data-edge-to="store" data-edge-label="stage, claim" data-edge-key="7" data-edge-id="c8" data-composition-points="535,394;535,520" d="M 535 394 L 535 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <path data-edge-from="consumer" data-edge-to="handlers" data-edge-label="event delivery" data-edge-key="8" data-edge-id="c9" data-composition-points="1055,310;1055,242;795,242;795,174" d="M 1055 310 L 1055 250 Q 1055 242 1047 242 L 803 242 Q 795 242 795 234 L 795 174" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
@@ -302,16 +302,16 @@ svg .brand-mark-fallback { fill: none;
 
         <g id="node-transport" data-node-id="transport" data-node-label="Transport" tabindex="0" role="button" aria-label="Focus Transport, in-memory, Service Bus, Storage Queues, Architecture component" aria-pressed="false" data-node-kind="messagebus" data-node-sublabel="in-memory, Service Bus, Storage Queues" data-node-context="Architecture component">
           <title>Transport · in-memory, Service Bus, Storage Queues · Architecture component</title>
-          <rect x="700" y="310" width="190" height="84" rx="6" class="c-mask"/>
-          <rect x="700" y="310" width="190" height="84" rx="6" class="c-messagebus" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(706 316) scale(0.6875)">
+          <rect x="695" y="310" width="205" height="84" rx="6" class="c-mask"/>
+          <rect x="695" y="310" width="205" height="84" rx="6" class="c-messagebus" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="messagebus" class="semantic-sigil s-messagebus" transform="translate(701 316) scale(0.6875)">
             <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/>
             <circle cx="5" cy="4.5" r="1" class="sigil-fill"/>
             <circle cx="10.5" cy="8" r="1" class="sigil-fill"/>
             <circle cx="7" cy="11.5" r="1" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="795" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Transport</text>
-        <text data-detail="context" x="795" y="366" class="t-muted" font-size="7.9" text-anchor="middle">in-memory, Service Bus, Storage Queues</text>
+          <text data-node-label="" data-detail-anchor="" x="797.5" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Transport</text>
+        <text data-detail="context" x="797.5" y="366" class="t-muted" font-size="8.6" text-anchor="middle">in-memory, Service Bus, Storage Queues</text>
         </g>
 
         <g id="node-consumer" data-node-id="consumer" data-node-label="Consumer host" tabindex="0" role="button" aria-label="Focus Consumer host, inbox, quarantine, sagas, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="inbox, quarantine, sagas" data-node-context="Architecture component">
@@ -381,12 +381,12 @@ svg .brand-mark-fallback { fill: none;
           <text x="535" y="215" class="t-muted" font-size="8" text-anchor="middle">PublishAsync</text>
         </g>
         <g data-detail="context" data-edge-from="outbox" data-edge-to="transport" data-edge-label="send" data-edge-key="4" data-edge-id="c5">
-          <rect x="650" y="332" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="665" y="342" class="t-muted" font-size="8" text-anchor="middle">send</text>
+          <rect x="647.5" y="332" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="662.5" y="342" class="t-muted" font-size="8" text-anchor="middle">send</text>
         </g>
         <g data-detail="context" data-edge-from="transport" data-edge-to="consumer" data-edge-label="deliver" data-edge-key="5" data-edge-id="c6">
-          <rect x="903.2" y="325" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="925" y="335" class="t-muted" font-size="8" text-anchor="middle">deliver</text>
+          <rect x="908.2" y="325" width="43.6" height="14" rx="3" class="c-mask"/>
+          <text x="930" y="335" class="t-muted" font-size="8" text-anchor="middle">deliver</text>
         </g>
         <g data-detail="context" data-edge-from="functions" data-edge-to="consumer" data-edge-label="trigger" data-edge-key="6" data-edge-id="c7">
           <rect x="1033.2" y="500" width="43.6" height="14" rx="3" class="c-mask"/>

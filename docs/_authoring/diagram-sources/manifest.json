@@ -2,11 +2,11 @@
   "diagrams": {
     "01-component-architecture": {
       "source": "01-component-architecture.archify.json",
-      "sourceSha256": "f2bec8c3b6e18f5a6edc1f6d537f7eab264c76f020c7a549943b1321fef948bb",
+      "sourceSha256": "01c3241941461de147352acc71a7b3b52b37c52f63cd5fc81139d3aa433506ee",
       "html": "01-component-architecture.html",
-      "htmlSha256": "cc77b45440e8255646d9afc8548b7809576dac6086e2826081b7c3a65ff58038",
+      "htmlSha256": "7317403ec6829096c63ea51288de8c5dfc718ab7aea5bcf42c51bad7ea9f6b23",
       "svg": "01-component-architecture.svg",
-      "svgSha256": "044f447bfc6811a1868df9d96c3710268a20749e6ce79c01ef6051d4ab72d125"
+      "svgSha256": "c5e387b16eca619e7f4b31f319cacab649cd771a31faaf1e315942c4b3f0c797"
     },
     "02a-request-transaction-sequence": {
       "source": "02a-request-transaction-sequence.archify.json",
