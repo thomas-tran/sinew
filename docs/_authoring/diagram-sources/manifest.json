@@ -40,6 +40,14 @@
       "svg": "06-checkout-saga-lifecycle.svg",
       "svgSha256": "fd89779a66e3eefc8d4e3457404a515d6db6e91ade730e67124645e915bf52d7"
     },
+    "07-partitioned-sequential-processing": {
+      "source": "07-partitioned-sequential-processing.archify.json",
+      "sourceSha256": "4ebbabc3fdfa2ef0202db83244adf86f64fe9aa159a814c3ef8b5ac8da0677bc",
+      "html": "07-partitioned-sequential-processing.html",
+      "htmlSha256": "9ca9247ffa5e10420a388edb76fdcc7d96d484db693bfc46e1b2caec69c3ce84",
+      "svg": "07-partitioned-sequential-processing.svg",
+      "svgSha256": "7c4d0c8f275951faf585080fe95bcdcb7625156be8c467e3f54a3a2537d7ee8b"
+    },
     "09a-aspire-shop-containers": {
       "source": "09a-aspire-shop-containers.archify.json",
       "sourceSha256": "a94051f7dd0cb94428b21441c064dd89225fd74ddc4bf5fc567a36d2dbece7f2",
