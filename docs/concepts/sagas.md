@@ -55,7 +55,7 @@ A non-starter message that finds no instance may have overtaken its starter or a
 
 ![Failure paths of the order flow: the order saga starts, requests a stock reservation, handles StockReserved, times out and releases stock, and a rejected reserve request goes to quarantine where an operator fixes the data and replays it.](/diagrams/09c-aspire-shop-failure-paths.svg)
 
-[Open the interactive version](/diagrams/09c-aspire-shop-failure-paths.html)
+<DiagramInteractive name="09c-aspire-shop-failure-paths" />
 
 ### Reading the diagram
 

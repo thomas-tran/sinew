@@ -53,7 +53,7 @@ The sequence below is the Aspire shop sample's order flow.
 
 ![Sequence of placing an order in the Aspire shop sample, from the HTTP request through the outbox and relay to the consumer.](/diagrams/09b-aspire-shop-order-sequence.svg)
 
-[Open the interactive version](/diagrams/09b-aspire-shop-order-sequence.html)
+<DiagramInteractive name="09b-aspire-shop-order-sequence" />
 
 ### Reading the diagram
 

@@ -50,7 +50,7 @@ Rows are spread over shards by a stable hash of tenant and ordering key, so all 
 
 ![Sequence of the durable path: the service commits the order and the staged event together, the relay claims and sends the row and marks it sent, and the consumer commits an inbox row with the handler's effects before completing the message.](/diagrams/dur-outbox-publish-sequence.svg)
 
-[Open the interactive version](/diagrams/dur-outbox-publish-sequence.html)
+<DiagramInteractive name="dur-outbox-publish-sequence" />
 
 ### Reading the diagram
 

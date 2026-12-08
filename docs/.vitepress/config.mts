@@ -27,6 +27,24 @@ export default defineConfig({
     ['link', { rel: 'icon', href: `${process.env.DOCS_BASE ?? '/'}favicon.ico` }]
   ],
   lastUpdated: true,
+  markdown: {
+    config(md) {
+      // The generated diagrams under /diagrams are static files, not VitePress pages. The client router opens an internal link as a
+      // page and, finding none, shows its 404 page, even though the file is deployed. A link with target="_blank" is not routed, so
+      // every markdown link into /diagrams opens the file itself in a new tab.
+      const fallback = md.renderer.rules.link_open ?? ((tokens, i, options, _env, self) => self.renderToken(tokens, i, options))
+      md.renderer.rules.link_open = (tokens, i, options, env, self) => {
+        const href = tokens[i].attrGet('href') ?? ''
+        if (href.startsWith('/diagrams/')) {
+          // The base path is added here because VitePress leaves a link that already has a target alone.
+          tokens[i].attrSet('href', (process.env.DOCS_BASE ?? '/').replace(/\/$/, '') + href)
+          tokens[i].attrSet('target', '_blank')
+          tokens[i].attrSet('rel', 'noopener')
+        }
+        return fallback(tokens, i, options, env, self)
+      }
+    }
+  },
   srcExclude: ['_authoring/**', 'architecture/**', 'engineering/**', 'scripts/**', 'node_modules/**', 'README.md'],
   ignoreDeadLinks: [/^\/diagrams\//],
   themeConfig: {

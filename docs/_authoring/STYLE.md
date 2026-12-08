@@ -116,7 +116,7 @@ Diagrams are part of the explanation, not decoration. Every concept page that de
 
 ### Rules
 
-1. Embed the diagram as an SVG in the page: `![Alt text](/diagrams/<name>.svg)`. Alt text describes what the diagram shows in one sentence. Link to the interactive HTML below it: `[Open the interactive version](/diagrams/<name>.html)`.
+1. Embed the diagram as an SVG in the page: `![Alt text](/diagrams/<name>.svg)`. Alt text describes what the diagram shows in one sentence. Show the interactive HTML below it with `<DiagramInteractive name="<name>" />` (a theme component that embeds it under a toggle and links it in a new tab). Do not use a plain markdown link to the HTML file: VitePress tries to route it as a page and shows a not-found page.
 2. Directly under every diagram write **Reading the diagram**: what each shape and arrow type means, the order to read it in, and the one thing a reader should take away. Then give the legend table for that diagram type from the table above.
 3. A sequence diagram has numbered steps that match a numbered list underneath. Say what is atomic and what is not, and mark the failure points.
 4. Keep a diagram to one question. If it needs more than about 12 shapes, split it.

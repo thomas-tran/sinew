@@ -99,7 +99,7 @@ Each transport declares capabilities (ordering, deduplication, delay, dead lette
 
 ![Containers of the Aspire shop sample: the order service, inventory and notification services, PostgreSQL and Azurite, and the messages between them.](/diagrams/09a-aspire-shop-containers.svg)
 
-[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+<DiagramInteractive name="09a-aspire-shop-containers" />
 
 ### Reading the diagram
 

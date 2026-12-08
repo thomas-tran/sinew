@@ -57,7 +57,7 @@ A relay holds one lease per shard. Each new acquisition gets a larger fencing to
 
 ![Sequence of the durable path: the service commits the order and the staged event together, the relay claims and sends the row and marks it sent, and the consumer commits an inbox row with the handler's effects before completing the message.](/diagrams/dur-outbox-publish-sequence.svg)
 
-[Open the interactive version](/diagrams/dur-outbox-publish-sequence.html)
+<DiagramInteractive name="dur-outbox-publish-sequence" />
 
 **Reading the diagram.** Participants run left to right: the Orders service, its database, the relay, the transport, the Inventory consumer and its database. Solid arrows are calls, dashed arrows are messages sent to the broker, return arrows settle a message. Read top to bottom. The point to take away: the two COMMIT steps are the only places where business data and message state change together, and everything between them is at least once.
 

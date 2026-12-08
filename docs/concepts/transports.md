@@ -68,7 +68,7 @@ The picture below shows the transport as the queue between three services in the
 
 ![Containers of the Aspire shop: three services each with a PostgreSQL database, connected through Azurite queues that carry OrderPlaced, the saga and writer queues, and the stock requests and answers.](/diagrams/09a-aspire-shop-containers.svg)
 
-[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+<DiagramInteractive name="09a-aspire-shop-containers" />
 
 ### Reading the diagram
 

@@ -37,7 +37,7 @@ saga -> queue "order-status" -> order-api updates the order      saga -> queue "
 
 ![Containers of the Aspire shop: three services, one PostgreSQL server with a database each, and one Azurite storage account](/diagrams/09a-aspire-shop-containers.svg)
 
-[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+<DiagramInteractive name="09a-aspire-shop-containers" />
 
 ### Reading the diagram
 
