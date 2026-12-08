@@ -18,14 +18,14 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <summary>The pinned image.</summary>
     public const string Image = "mcr.microsoft.com/azure-storage/azurite:3.38.0";
 
-    private readonly AzuriteContainer _container = new AzuriteBuilder(Image)
-        // The emulator rejects a request whose service API version is newer than it knows. The SDK moves faster than the image.
-        .WithCommand("--skipApiVersionCheck")
-        .Build();
+    // Built inside InitializeAsync, not in a field initializer: Build() already asks Docker for its endpoint, and where Docker cannot
+    // be reached (seen on the Windows CI runner) it throws. In a field initializer that throw is in the fixture's constructor and fails
+    // every test of the assembly, including the ones that need no container.
+    private AzuriteContainer? _container;
 
     /// <summary>The connection string of the container's storage account.</summary>
     public string ConnectionString => _startFailure is null
-        ? _container.GetConnectionString()
+        ? _container!.GetConnectionString()
         : throw new InvalidOperationException("The Azurite container did not start, so this integration test cannot run. Start Docker, or run without these tests using --filter-not-trait \"Category=Integration\".", _startFailure);
 
     private Exception? _startFailure;
@@ -37,6 +37,10 @@ public sealed class AzuriteFixture : IAsyncLifetime
         // Docker cannot run Linux containers, such as the Windows CI runner. Tests that do need it fail with the cause.
         try
         {
+            _container = new AzuriteBuilder(Image)
+                // The emulator rejects a request whose service API version is newer than it knows. The SDK moves faster than the image.
+                .WithCommand("--skipApiVersionCheck")
+                .Build();
             await _container.StartAsync();
         }
         catch (Exception e)
@@ -46,7 +50,13 @@ public sealed class AzuriteFixture : IAsyncLifetime
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
 
     /// <summary>A queue name no other test uses, so tests share the container without sharing state.</summary>
     /// <returns>A valid, fresh queue name.</returns>
