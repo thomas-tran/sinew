@@ -1,6 +1,6 @@
 ---
 title: Error handling
-description: How expected and unexpected failures reach the caller of a local dispatch, and where consumer failure policies and quarantine are documented.
+description: "How expected and unexpected failures reach the caller of a local dispatch, and where consumer failure policies and quarantine are documented."
 type: concept
 area: dispatch
 verified: af13b92

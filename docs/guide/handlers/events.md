@@ -1,6 +1,6 @@
 ---
 title: Local events
-description: How local events (IEvent) are published, how their handlers run, the publish strategies and what happens when a handler fails.
+description: "How local events (IEvent) are published, how their handlers run, the publish strategies and what happens when a handler fails."
 type: concept
 area: dispatch
 verified: af13b92

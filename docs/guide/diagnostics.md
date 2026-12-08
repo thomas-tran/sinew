@@ -1,3 +1,11 @@
+---
+title: "Diagnostics and the sinew CLI"
+description: "The sinew command line tool and the diagnostics Sinew reports at build time and startup."
+type: guide
+area: tooling
+verified: af13b92
+---
+
 # Diagnostics
 
 Sinew moves as many mistakes as possible to build time, and makes the rest visible at startup or from the command line. This page covers the `dotnet sinew` CLI, the startup reports the host writes, and an overview of the analyzers. Use it when you want to know what a route actually does, why the host refused to start, or what is sitting in quarantine.

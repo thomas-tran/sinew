@@ -1,6 +1,6 @@
 ---
 title: Streaming
-description: Stream queries return IAsyncEnumerable items through the dispatcher, with stream behaviors and the stages that apply.
+description: "Stream queries return IAsyncEnumerable items through the dispatcher, with stream behaviors and the stages that apply."
 type: concept
 area: dispatch
 verified: af13b92

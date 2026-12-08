@@ -1,4 +1,17 @@
+---
+title: "Envelope and codecs design"
+description: "The design of the message envelope and codecs, with the shipped string-identity decision noted."
+type: design
+area: messaging
+verified: af13b92
+---
+
 # Envelope and codecs design
+
+::: warning Status: design, partly built
+Built: the CloudEvents-based envelope, string message IDs (a UUIDv7 text by default, up to 128 characters, [ADR M8](/adr/M8-string-identity-and-wire-profiles)), the contract registry with allowlist, JSON codec, optional custom `IContractCodec<T>`, encryption. The sections on `Guid` IDs, `binary(16)` columns, a compact binary envelope, Protobuf, MessagePack and Avro codecs, and the inbox time partition by ID timestamp describe the earlier design and are not built. The current behaviour is on [envelope and contracts](/guide/messaging/envelope-and-contracts) and [messages](/guide/messages). This page has not yet been rewritten against the code.
+:::
+
 
 Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Sinew extensions) and a payload (bytes produced once by a codec at staging and never re-serialized). This page defines the envelope fields, their mapping to each transport's headers, the compact binary envelope, payload hashing, the contract allowlist, size limits with claim-check thresholds, and message IDs. The user-facing view is in [headers and metadata](/guide/messaging/headers-and-metadata).
 

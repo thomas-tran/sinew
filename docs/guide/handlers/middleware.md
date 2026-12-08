@@ -1,6 +1,6 @@
 ---
 title: Middleware
-description: Behaviors and before, after and finally hooks, how the source generator weaves them into each route, and how to apply them.
+description: "Behaviors and before, after and finally hooks, how the source generator weaves them into each route, and how to apply them."
 type: concept
 area: dispatch
 verified: af13b92

@@ -1,6 +1,6 @@
 ---
 title: Validation
-description: How the validation stage checks a message with IValidator&lt;TMessage&gt; or opt-in DataAnnotations before any behavior or handler runs.
+description: "How the validation stage checks a message with IValidator&lt;TMessage&gt; or opt-in DataAnnotations before any behavior or handler runs."
 type: concept
 area: dispatch
 verified: af13b92

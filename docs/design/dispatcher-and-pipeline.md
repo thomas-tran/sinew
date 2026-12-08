@@ -1,4 +1,17 @@
+---
+title: "Dispatcher and pipeline design"
+description: "The design of the generated dispatch pipeline: stages, order, failures and the unit of work target."
+type: design
+area: dispatch
+verified: af13b92
+---
+
 # Dispatcher and pipeline design
+
+::: warning Status: design target, partly built
+Built: telemetry, admission, access, validation, resource authorization, behaviors, before, after and finally hooks, events and streams (see [handlers](/guide/handlers/) and [middleware](/guide/handlers/middleware)). Not built: the unit of work (`[Transactional]`), after-commit hooks, exception handlers and actions, the rate limit stage, and time-partitioned idempotency receipts as described below. The shipped message store keeps receipts as described in [message store schema](/design/message-store-schema) and [idempotency receipts](/guide/durability/idempotency-receipts); where this page disagrees, the code and that page win. This page has not yet been rewritten against the code.
+:::
+
 
 The dispatcher runs every message through one fixed, generated pipeline: telemetry, admission, access, rate limit, validation, resource authorization, behaviors, unit of work and handler. This page defines the stage contracts, the zero-allocation continuation, the unit-of-work algorithm with idempotency reservation, hook and exception semantics, local event publishing, and cancellation.
 

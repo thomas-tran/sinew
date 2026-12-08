@@ -1,6 +1,6 @@
 ---
 title: Batching
-description: How batch handling relates to ordinary handlers, and where the built batch subscription is documented.
+description: "How batch handling relates to ordinary handlers, and where the built batch subscription is documented."
 type: concept
 area: dispatch
 verified: af13b92

@@ -1,6 +1,6 @@
 ---
 title: Handlers
-description: The handler interfaces, how the source generator discovers and registers them, lifetimes, cancellation, polymorphic and generic handlers, and the build-time diagnostics.
+description: "The handler interfaces, how the source generator discovers and registers them, lifetimes, cancellation, polymorphic and generic handlers, and the build-time diagnostics."
 type: concept
 area: dispatch
 verified: af13b92
