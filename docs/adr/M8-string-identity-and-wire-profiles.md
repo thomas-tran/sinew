@@ -1,4 +1,16 @@
+---
+title: "M8: String identity and wire profiles"
+description: Decision to make message identity a string and to add wire profiles for interop.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M8: String identity and wire profiles
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: unit tests, golden files, the in-memory transport and PostgreSQL. Not verified: messages recorded from a real system, a real broker.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented · **Roadmap:** item 1.6 in `docs/engineering/roadmap.md` (SG-01 to SG-05 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (envelope, serializer, stager, relay, consumer, in-memory store and transport), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, the conformance kit, the new `Sinew.Interop` package, `tests/Sinew.Interop.Tests`
 

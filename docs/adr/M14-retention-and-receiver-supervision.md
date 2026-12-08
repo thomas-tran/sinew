@@ -1,4 +1,16 @@
+---
+title: "M14: Retention, observability gauges and receiver supervision"
+description: Decision on retention of outbox, inbox and quarantine rows, observability gauges and receiver restart.
+type: design
+area: operations
+verified: 0e051d9
+---
+
 # M14: Retention, observability gauges and receiver supervision
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory, PostgreSQL and EF Core stores (SQL Server on LocalDB). Not verified: a real broker, deletion on tables of millions of rows. Not built: per-tenant retention, giving up after n receiver restarts.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. Retention is off unless configured · **Roadmap:** 0.2 (retention), 0.3 (audit of replay), 0.7 (observability remainder) · **Scope:** `Sinew.Messaging` (store SPI, hosting, telemetry), `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Testing.Conformance`, the guide pages [Retention](/guide/messaging/retention), [Consumer host](/guide/messaging/consumer-host) and [Messaging telemetry](/guide/messaging/telemetry)
 

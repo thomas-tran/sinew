@@ -1,4 +1,16 @@
+---
+title: "M10: Consumer lifecycle, failure policies and quarantine"
+description: Decision on the consumer lifecycle order, failure policies, store-less consumers and quarantine with replay.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M10: Consumer lifecycle, failure policies and quarantine
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, the in-memory and PostgreSQL stores. Not verified: any real broker, Native AOT of the new code. Not built: a CLI for quarantine, a circuit breaker, parking an ordering key behind a retried message.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. Risks and their mitigations are recorded below; no real broker has run it · **Roadmap:** 1.7 (interop tier), 0.3 (error policies, quarantine and replay) · **Requirements:** SG-08 to SG-11, SG-10 folded into 0.3 · **Scope:** `Sinew.Messaging` (consumer, hosting, stores), `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues` (documentation only), `Sinew.Store.PostgreSql`, `Sinew.Testing.Conformance`, the guide page [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
 

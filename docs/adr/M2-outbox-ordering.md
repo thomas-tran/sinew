@@ -1,4 +1,16 @@
+---
+title: "M2: The outbox sequence is assigned at commit, not at insert"
+description: Decision to assign the outbox sequence at commit so that relay order is commit order.
+type: design
+area: durability
+verified: 0e051d9
+---
+
 # M2: The outbox sequence is assigned at commit, not at insert
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docker and the in-memory store. Not verified: a standby, production scale.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06, implemented and merged · **Roadmap:** 0.6 · **Scope:** the store layer (PostgreSQL schema script, in-memory store, conformance kit)
 

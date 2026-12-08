@@ -1,4 +1,16 @@
+---
+title: "A1: Integrate with Microsoft Agent Framework durable agents; do not rebuild them"
+description: Decision to integrate with Microsoft Agent Framework durable agents instead of building a durable agent runtime.
+type: design
+area: durability
+verified: 0e051d9
+---
+
 # A1: Integrate with Microsoft Agent Framework durable agents; do not rebuild them
+
+::: info Status
+Not built. This record states a decision for the Azure stack step. No durable-agent or Durable Task package exists yet, and nothing here is verified against code.
+:::
 
 **Status:** Accepted by the product owner (2026-12-06) · **Scope:** Azure stack step, after the core is verified
 

@@ -1,4 +1,16 @@
+---
+title: "M6: Message-body encryption"
+description: Decision on AES-256-GCM message-body encryption, the key-provider interface and the threat model.
+type: design
+area: security
+verified: 0e051d9
+---
+
 # M6: Message-body encryption
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: unit and property tests and PostgreSQL 17.6, including a search of stored bytes. Not verified: an independent cryptography review, FIPS mode, any remote key service. Not built: AWS KMS and Google Cloud KMS providers, field-level encryption, crypto-shredding.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06; implemented. Still no independent cryptography review · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
 

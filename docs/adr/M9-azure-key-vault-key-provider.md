@@ -1,4 +1,16 @@
+---
+title: "M9: Azure Key Vault key provider"
+description: Decision on the Azure Key Vault key provider that wraps message-encryption data keys.
+type: design
+area: security
+verified: 0e051d9
+---
+
 # M9: Azure Key Vault key provider
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: a fake `CryptographyClient`. Not verified: any real Key Vault, an independent cryptography review. Not built: re-wrapping under a newer key version, per-tenant keys.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. No independent cryptography review. Not run against a real Key Vault · **Roadmap:** Azure stack item 3, version 1.0 plan M4 rc.1 (Key Vault provider), interop requirement SG-15 · **Scope:** `src/Providers/Sinew.Messaging.KeyVault`, `tests/Sinew.Messaging.KeyVault.Tests`, the guide page [Key Vault key provider](/guide/security/key-vault)
 

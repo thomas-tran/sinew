@@ -1,4 +1,16 @@
+---
+title: "M5: scheduling and idempotency share the outbox transaction path and the store's capability interfaces"
+description: Decision to let scheduling and idempotency share the outbox transaction path and the store capability interfaces.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M5: scheduling and idempotency share the outbox transaction path and the store's capability interfaces
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory and PostgreSQL stores. Not verified: any broker, clock skew between instances. Status note: the record was written as proposed; the code it describes exists, so read it as the decision that was implemented. Not built: `[Idempotent]`, the `[Transactional]` unit of work, native broker scheduling.
+:::
 
 **Status:** Proposed by the implementer on 2026-12-06, not yet reviewed by the product owner. Open to change until the public API is frozen (release gate 1) · **Roadmap:** 0.4, 0.5 · **Builds on:** [M1](M1-dispatcher-to-outbox.md)
 

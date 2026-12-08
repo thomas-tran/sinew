@@ -1,4 +1,16 @@
+---
+title: "M1: PublishAsync stages integration events in a scope-bound store transaction"
+description: Decision to stage integration events in a store transaction bound to the DI scope.
+type: design
+area: durability
+verified: 0e051d9
+---
+
 # M1: PublishAsync stages integration events in a scope-bound store transaction
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Not verified: a real broker. Not built: contract registration by the source generator, the `[Transactional]` unit of work, `PublishToTopicAsync`.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06, open to change until the public API is frozen (release gate 1) · **Roadmap:** 0.1
 
