@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Component architecture: what the packages do at run time",
+    "output": "01-component-architecture.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1230,
+      780
+    ]
+  },
+  "components": [
+    {
+      "id": "callers",
+      "type": "external",
+      "label": "Callers",
+      "sublabel": "HTTP, your code",
+      "pos": [
+        20,
+        100
+      ],
+      "size": [
+        110,
+        64
+      ]
+    },
+    {
+      "id": "entry",
+      "type": "frontend",
+      "label": "Entry adapters",
+      "sublabel": "ASP.NET Core, MediatR compat",
+      "pos": [
+        180,
+        90
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "type": "backend",
+      "label": "Dispatcher",
+      "sublabel": "generated pipeline per route",
+      "pos": [
+        440,
+        90
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "handlers",
+      "type": "backend",
+      "label": "Handlers",
+      "sublabel": "commands, queries, events",
+      "pos": [
+        700,
+        90
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "telemetry",
+      "type": "cloud",
+      "label": "Telemetry",
+      "sublabel": "meter and ActivitySource Sinew",
+      "pos": [
+        960,
+        90
+      ],
+      "size": [
+        210,
+        84
+      ]
+    },
+    {
+      "id": "outbox",
+      "type": "backend",
+      "label": "Outbox and relay",
+      "sublabel": "stager, relay, shard leases",
+      "pos": [
+        440,
+        310
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "transport",
+      "type": "messagebus",
+      "label": "Transport",
+      "sublabel": "in-memory, Service Bus, Storage Queues",
+      "pos": [
+        700,
+        310
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "consumer",
+      "type": "backend",
+      "label": "Consumer host",
+      "sublabel": "inbox, quarantine, sagas",
+      "pos": [
+        960,
+        310
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "functions",
+      "type": "frontend",
+      "label": "Functions adapter",
+      "sublabel": "Service Bus trigger",
+      "pos": [
+        960,
+        520
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Message store",
+      "sublabel": "in-memory, PostgreSQL, EF Core",
+      "pos": [
+        440,
+        520
+      ],
+      "size": [
+        190,
+        84
+      ]
+    },
+    {
+      "id": "keyvault",
+      "type": "security",
+      "label": "Key Vault",
+      "sublabel": "wraps keys, both ends",
+      "pos": [
+        700,
+        520
+      ],
+      "size": [
+        190,
+        84
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "from": "callers",
+      "to": "entry",
+      "label": "request",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c2",
+      "from": "entry",
+      "to": "dispatcher",
+      "label": "SendAsync",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c3",
+      "from": "dispatcher",
+      "to": "handlers",
+      "label": "pipeline",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c4",
+      "from": "dispatcher",
+      "to": "outbox",
+      "label": "PublishAsync",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        535,
+        215
+      ]
+    },
+    {
+      "id": "c5",
+      "from": "outbox",
+      "to": "transport",
+      "label": "send"
+    },
+    {
+      "id": "c6",
+      "from": "transport",
+      "to": "consumer",
+      "label": "deliver"
+    },
+    {
+      "id": "c7",
+      "from": "functions",
+      "to": "consumer",
+      "label": "trigger",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "c8",
+      "from": "outbox",
+      "to": "store",
+      "label": "stage, claim",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        535,
+        430
+      ]
+    },
+    {
+      "id": "c9",
+      "from": "consumer",
+      "to": "handlers",
+      "label": "event delivery",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "c10",
+      "from": "keyvault",
+      "to": "consumer",
+      "label": "unwrap keys",
+      "variant": "security"
+    },
+    {
+      "id": "c11",
+      "from": "dispatcher",
+      "to": "telemetry",
+      "label": "spans, metrics",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Request path",
+      "items": [
+        "Entry adapter creates the caller context, then the dispatcher runs the generated pipeline and the handler",
+        "PublishAsync of an integration event stages an outbox row in the current store transaction"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Message path",
+      "items": [
+        "The relay sends committed outbox rows to the transport; the consumer host records the inbox row and delivers events to handlers",
+        "Sagas and quarantine run inside the consumer host and keep their rows in the message store"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Optional parts",
+      "items": [
+        "Key Vault wraps the payload keys of encrypted contracts for the stager and the consumer",
+        "The Functions adapter replaces the consumer host's receiver with a Service Bus trigger"
+      ]
+    }
+  ]
+}
