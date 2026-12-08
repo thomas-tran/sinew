@@ -33,7 +33,47 @@ The consumer host receives messages from transports, validates them before any d
 
 ## Context
 
-The host sits between transport receivers and the dispatcher in the [component architecture](/diagrams/01-component-architecture.html). [Diagram 2b](/diagrams/02b-relay-consume-sequence.html) shows Inventory consuming `OrderPlaced`, and [diagram 7](/diagrams/07-partitioned-sequential-processing.html) shows keyed lanes, parked keys and shard leases. Tables (inbox, offset checkpoint, parked messages, quarantine) are defined in [message store schema](/design/message-store-schema).
+The host sits between transport receivers and the dispatcher (see the [component architecture](/design/#component-map)). The first diagram shows one delivery, and the second shows how per-key order is kept on the send and receive sides. The inbox and quarantine tables are defined in [message store schema](/design/message-store-schema); offset checkpoints and a parked-key table are not built.
+
+![Sequence of one delivery: the transport delivers an envelope, the consumer records an inbox row, runs the handler, commits and completes; a refused message is quarantined when quarantine is on and settled as retry later or reject.](/diagrams/02c-consume-sequence.svg)
+
+<DiagramInteractive name="02c-consume-sequence" />
+
+**Reading the diagram.** Read it top to bottom. Steps 1 to 6 are the success path. Steps 7 and 8 are the failure path and replace step 6. The one thing to take away: the inbox row, the handler's writes and the follow-up messages it stages commit together at step 5, so a redelivered message finds the inbox row at step 2 and the handler does not run again.
+
+1. **Transport to Consumer.** Delivers the envelope. Delivery is at least once.
+2. **Consumer to message store.** Begins a transaction and records the inbox row for this consumer and message ID. A duplicate with the same payload skips steps 3 to 5; the same ID with another payload is refused as `IdConflict`.
+3. **Consumer to Handler.** Runs the handler with the transaction, on the first delivery only.
+4. **Handler to message store.** Writes its effects and stages follow-up messages in the same transaction.
+5. **Consumer to message store.** Commits the inbox row, the effects and the staged rows. This is the atomic point.
+6. **Consumer to Transport.** Settles the message as `Complete`.
+7. **Consumer to message store (refused message).** Writes the quarantine row, when the subscription has `QuarantineRejected` on.
+8. **Consumer to Transport (refused or failed message).** Settles as `RetryLater` with a delay, or as `Reject` with a reason code.
+
+| Step | Who | What is committed | What can fail |
+|---|---|---|---|
+| 1 | Transport | Nothing | Envelope unreadable, contract unknown, payload undecodable: steps 7 and 8 |
+| 2 | Consumer, store | Nothing yet | Store outage: the broker redelivers |
+| 3 to 4 | Handler, store | Nothing yet | Handler throws: the failure policy picks step 8 |
+| 5 | Consumer, store | Inbox row, effects, staged rows | Commit failure: nothing applies |
+| 6 | Consumer, transport | Broker settlement | Lock lost: the broker redelivers and the inbox row makes it a no-op |
+| 7 to 8 | Consumer, store, transport | Quarantine row | A failure here is not swallowed, so the broker redelivers |
+
+![Data flow of per-key order: the stager picks a shard from the ordering key, the outbox keeps rows in commit order, one relay holds each shard lease, the transport hands one key to one receiver, and the OrderedMessageSink runs one message per key at a time before the consumer. A host start check refuses a transport that cannot order.](/diagrams/07-partitioned-sequential-processing.svg)
+
+<DiagramInteractive name="07-partitioned-sequential-processing" />
+
+**Reading the diagram.** Read it left to right. Each box is a step that a message with an ordering key passes through; the arrows are labelled with what moves. The box at the bottom, with the security style, is a start-up check and not part of the message flow. The one thing to take away: order is kept in two separate places, the send side (one shard, one relay, commit order) and the receive side (one lane per key), and it only holds end to end when the transport also delivers one key to one receiver.
+
+| Step | Source | What happens | Sink |
+|---|---|---|---|
+| Stager | The contract's ordering key and the tenant | A stable hash picks the shard, so one key always uses one shard | An outbox row with its shard |
+| Outbox | The staging transaction | The row gets its sequence at commit, so sequence order is commit order | The relay's claim |
+| Relay | The outbox | One lease holder per shard sends the rows in sequence order | The transport |
+| Transport | The relay | Delivers one key to one receiver in order, when its capabilities say it can | The sink |
+| OrderedMessageSink | The receiver | Keeps one lane per tenant and key: one message at a time, other keys in parallel, a retry keeps its key | The consumer |
+| Host start check | The transport's declared ordering | Refuses to start an `OrderedByKey` subscription on `OrderingModel.None` | A start-up error |
+
 
 ## Data structures and contracts
 

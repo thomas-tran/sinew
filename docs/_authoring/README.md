@@ -45,7 +45,7 @@ Not checked: that `verified` is not older than the last change to the code the p
 
 ## Diagrams
 
-Sources are Archify JSON files (Archify is MIT-licensed, version 2.17 was used) in `docs/_authoring/diagram-sources/`, named `<name>.archify.json`. Each names its diagram type (`diagram_type`) and output file (`meta.output`, an `.html` name). The script renders the source to the interactive HTML page and writes a standalone SVG next to it in `docs/public/diagrams/`. The 09a to 09c diagrams were made this way; the older 01 to 08 diagrams have no source and are not covered.
+Sources are Archify JSON files (Archify is MIT-licensed, version 2.17 was used) in `docs/_authoring/diagram-sources/`, named `<name>.archify.json`. Each names its diagram type (`diagram_type`) and output file (`meta.output`, an `.html` name). The script renders the source to the interactive HTML page and writes a standalone SVG next to it in `docs/public/diagrams/`. The 09a to 09c diagrams were made this way, and so are the diagrams 01 to 07 and the home page picture, which were redrawn from the code.
 
 Archify is not an npm dependency of the site. For generating, install it and point the script at it:
 
@@ -66,9 +66,10 @@ node docs/scripts/gen-diagrams.mjs --check --rebuild   # also renders again and 
 
 - a source has no manifest entry, or a manifest entry has no source;
 - a source changed after the files were generated (its SHA-256 differs from the manifest);
-- a generated HTML or SVG file is missing, or its hash differs from the manifest (hand edit or stale file).
+- a generated HTML or SVG file is missing, or its hash differs from the manifest (hand edit or stale file);
+- a diagram file in `docs/public/diagrams` has no source.
 
-It also lists diagrams in `docs/public/diagrams` that have no source. Hashes are taken after normalising line endings.
+Hashes are taken after normalising line endings.
 
 Light and dark: the HTML page has a theme toggle and follows the system setting. The SVG carries both colour sets and switches with `prefers-color-scheme`, so it reads in both themes when embedded as an image. The SVG keeps only static styling: hover, focus, animation and the non-default Archify presets are dropped. Archify draws every node with a text label and gives edges text labels, so meaning does not rest on colour alone; check this when you write a source, and prefer different node types and labelled edges over colour. The script does not verify it.
 

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Per-key order: shards on the send side, OrderedByKey on the receive side",
+    "output": "07-partitioned-sequential-processing.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      700
+    ]
+  },
+  "stages": [
+    {
+      "label": "Stage"
+    },
+    {
+      "label": "Store"
+    },
+    {
+      "label": "Send"
+    },
+    {
+      "label": "Transport"
+    },
+    {
+      "label": "Receive"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stager",
+      "type": "backend",
+      "label": "Stager",
+      "sublabel": "shard from key",
+      "stage": 0,
+      "row": 0,
+      "tag": "ordering key"
+    },
+    {
+      "id": "outbox",
+      "type": "database",
+      "label": "Outbox",
+      "sublabel": "shard and sequence",
+      "stage": 1,
+      "row": 0,
+      "tag": "commit order"
+    },
+    {
+      "id": "relay",
+      "type": "backend",
+      "label": "Relay",
+      "sublabel": "one holder per shard",
+      "stage": 2,
+      "row": 0,
+      "tag": "fenced"
+    },
+    {
+      "id": "transport",
+      "type": "messagebus",
+      "label": "Transport",
+      "sublabel": "one key, one receiver",
+      "stage": 3,
+      "row": 0,
+      "tag": "capability"
+    },
+    {
+      "id": "check",
+      "type": "security",
+      "label": "Host start check",
+      "sublabel": "None is refused",
+      "stage": 3,
+      "row": 2,
+      "tag": "fails at start"
+    },
+    {
+      "id": "sink",
+      "type": "backend",
+      "label": "OrderedMessageSink",
+      "sublabel": "one lane per key",
+      "stage": 4,
+      "row": 0,
+      "tag": "OrderedByKey"
+    },
+    {
+      "id": "consumer",
+      "type": "backend",
+      "label": "Consumer",
+      "sublabel": "inbox, handler, settle",
+      "stage": 4,
+      "row": 1,
+      "tag": "one at a time"
+    }
+  ],
+  "flows": [
+    {
+      "from": "stager",
+      "to": "outbox",
+      "label": "stage row",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "outbox",
+      "to": "relay",
+      "label": "claim",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "relay",
+      "to": "transport",
+      "label": "send",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "transport",
+      "to": "sink",
+      "label": "deliver",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "from": "sink",
+      "to": "consumer",
+      "label": "next of key",
+      "variant": "default",
+      "route": "vertical-channel"
+    },
+    {
+      "from": "check",
+      "to": "transport",
+      "label": "refused",
+      "variant": "security",
+      "route": "vertical-channel"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Send side",
+      "items": [
+        "SinewMessagingBuilder.Shards sets the shard count; a stable hash of tenant and ordering key picks the shard",
+        "A shard is sent in commit order by one lease holder at a time"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Receive side",
+      "items": [
+        "OrderedByKey runs one message per tenant and key at a time and different keys in parallel, up to MaxInFlight",
+        "A retried message keeps its key in this process, so the next message of the key waits"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Limits",
+      "items": [
+        "The transport must hand one key to one receiver: Service Bus with sessions does, Azure Storage Queues cannot",
+        "OrderedByKey does not combine with SubscribeBatch or FailurePolicies.BrokerManaged"
+      ]
+    }
+  ]
+}

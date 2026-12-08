@@ -1,5 +1,69 @@
 {
   "diagrams": {
+    "01-component-architecture": {
+      "source": "01-component-architecture.archify.json",
+      "sourceSha256": "01c3241941461de147352acc71a7b3b52b37c52f63cd5fc81139d3aa433506ee",
+      "html": "01-component-architecture.html",
+      "htmlSha256": "7317403ec6829096c63ea51288de8c5dfc718ab7aea5bcf42c51bad7ea9f6b23",
+      "svg": "01-component-architecture.svg",
+      "svgSha256": "c5e387b16eca619e7f4b31f319cacab649cd771a31faaf1e315942c4b3f0c797"
+    },
+    "02a-request-transaction-sequence": {
+      "source": "02a-request-transaction-sequence.archify.json",
+      "sourceSha256": "db4c88ba74226ed4915ef18d86bf899ec6f1ae41b433ed1c42d5930b272594fc",
+      "html": "02a-request-transaction-sequence.html",
+      "htmlSha256": "4e07867bd9b0e98a5322963533ae66bfc0c8c69809a728a357acda5dfc29a6cf",
+      "svg": "02a-request-transaction-sequence.svg",
+      "svgSha256": "82c06437443f2ec70a7974ae6cb53bf1dc5be0f72cef14b57509b176be3e887a"
+    },
+    "02b-relay-consume-sequence": {
+      "source": "02b-relay-consume-sequence.archify.json",
+      "sourceSha256": "135fee24a04e11ca3b5f84c8e18a8dfec300ceaa562852c05dd296716ad12208",
+      "html": "02b-relay-consume-sequence.html",
+      "htmlSha256": "3e8b921082e8baefc523a5dd6c97d8613711bbb71e98a0a18a117d58478254fb",
+      "svg": "02b-relay-consume-sequence.svg",
+      "svgSha256": "316ddf38b7afdb4ee6d479dcc4fa302c4e796035e874a30cfdb3381cfa775245"
+    },
+    "02c-consume-sequence": {
+      "source": "02c-consume-sequence.archify.json",
+      "sourceSha256": "bd4d3f0119f4f3f592544172484e95563eadef4f3014769481e7fc50b8e386b0",
+      "html": "02c-consume-sequence.html",
+      "htmlSha256": "39fcff8a349bda7b3fb69e74920b45394f7fd2a219e15a6a805fd32de6dc507b",
+      "svg": "02c-consume-sequence.svg",
+      "svgSha256": "b0ee2307de4faa61d25c9d13f90ffbf682288496bf47395d1224afbce07a8ee7"
+    },
+    "03-developer-workflow": {
+      "source": "03-developer-workflow.archify.json",
+      "sourceSha256": "2549db94f1b06205c1f92a6baa1aa99c513d797fe5eb0b73df4a2509c79b00d3",
+      "html": "03-developer-workflow.html",
+      "htmlSha256": "ef9fed243b5ac4d03bb5e5af8b0db5b7d78f6336674cfff75a91db2c212864f3",
+      "svg": "03-developer-workflow.svg",
+      "svgSha256": "96dd3838af1c1e8dbb8dd6c18a6330df9b38a16651b63b9b796b107a04e026a0"
+    },
+    "04-message-lifecycle": {
+      "source": "04-message-lifecycle.archify.json",
+      "sourceSha256": "eec51a28578ddba392ab6992ba454dc8bd2cb98dc35d0914f7183d1943bc9909",
+      "html": "04-message-lifecycle.html",
+      "htmlSha256": "4bd99c347c4e0c5ca9f81d6a76e416b6955a9badcd18b105fa8d6d6e76605b8b",
+      "svg": "04-message-lifecycle.svg",
+      "svgSha256": "fc04a2e72a41d88e0dd2ba92a3b1c1f8b27c6afffbeb87cbbe7273bb68e3ff74"
+    },
+    "06-checkout-saga-lifecycle": {
+      "source": "06-checkout-saga-lifecycle.archify.json",
+      "sourceSha256": "aacbd45603bfb63bfc41178a3e4fdbde6594cf0cff4e37857ab0976bdd68e3ff",
+      "html": "06-checkout-saga-lifecycle.html",
+      "htmlSha256": "248155d4cf87d674fb4e818590269da6784cbf9f2d9f24ebfde156921c9034fd",
+      "svg": "06-checkout-saga-lifecycle.svg",
+      "svgSha256": "fd89779a66e3eefc8d4e3457404a515d6db6e91ade730e67124645e915bf52d7"
+    },
+    "07-partitioned-sequential-processing": {
+      "source": "07-partitioned-sequential-processing.archify.json",
+      "sourceSha256": "4ebbabc3fdfa2ef0202db83244adf86f64fe9aa159a814c3ef8b5ac8da0677bc",
+      "html": "07-partitioned-sequential-processing.html",
+      "htmlSha256": "9ca9247ffa5e10420a388edb76fdcc7d96d484db693bfc46e1b2caec69c3ce84",
+      "svg": "07-partitioned-sequential-processing.svg",
+      "svgSha256": "7c4d0c8f275951faf585080fe95bcdcb7625156be8c467e3f54a3a2537d7ee8b"
+    },
     "09a-aspire-shop-containers": {
       "source": "09a-aspire-shop-containers.archify.json",
       "sourceSha256": "a94051f7dd0cb94428b21441c064dd89225fd74ddc4bf5fc567a36d2dbece7f2",
@@ -31,6 +95,14 @@
       "htmlSha256": "a1abc2f7f64225360e1665de0841fb6b9f9ff14eba3761ed41f27fbaf75b32af",
       "svg": "dur-outbox-publish-sequence.svg",
       "svgSha256": "c11ecb7d62b9fd006f5a58e308c6803826bf7e5054bd8d3b1b21e483cb999842"
+    },
+    "sinew-architecture": {
+      "source": "sinew-architecture.archify.json",
+      "sourceSha256": "a5d790140b065602493cab6c366960cf2f64eb98edc1a58127f47659887edac3",
+      "html": "sinew-architecture.html",
+      "htmlSha256": "e64e3f65a05a9a67a2946841d8a2e8070388778d0acc8c92f7cf664afaf9de83",
+      "svg": "sinew-architecture.svg",
+      "svgSha256": "09efd2db655773c3afa024bf1d95c7f530063edd0521d4bb199318c07303cbdf"
     }
   }
 }

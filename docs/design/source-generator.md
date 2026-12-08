@@ -34,7 +34,28 @@ The generator is the part of Sinew that runs at build time. It turns message rec
 
 The generator and analyzers ship in the `Sinew` package under `analyzers/dotnet/cs/`. Code fixes ship in a separate assembly in the same folder, because code fixes depend on `Microsoft.CodeAnalysis.Workspaces`, which a generator must not load. `Sinew.Abstractions` carries no generator: a contracts project that references only Abstractions (including a `netstandard2.0` one) produces no generated code, and its messages are processed in the projects that reference it.
 
-In the [component architecture](/diagrams/01-component-architecture.html) the generator feeds three runtime consumers: the dispatcher core (invokers and pipelines), the entry adapters (endpoint delegates and MCP tool descriptors) and the manifest tool (embedded manifest). The [developer path diagram](/diagrams/03-developer-workflow.html) shows what a feature developer writes and what the generator adds.
+In the [component architecture](/design/#component-map) the generator feeds the dispatcher core (routes and pipelines) and the manifest tool (the `SinewRoute` attributes in the assembly). Endpoint delegates are written by the entry adapter at run time, and MCP tool descriptors are not built. The diagram shows what a feature developer writes and what the build and CI add.
+
+![Workflow of a change: the developer writes a message and handler, the build runs the generator and analyzers and emits routes, CI checks the route manifest against the committed baseline and runs tests, and a failed build or a changed route stops the change before merge.](/diagrams/03-developer-workflow.svg)
+
+<DiagramInteractive name="03-developer-workflow" />
+
+**Reading the diagram.** Read it left to right, one row per place where the work happens. The top row is what you do; the next rows are what the build and CI do for you; the bottom row is where a change stops. The dashed arrow from the code fixes back to your code is an editor suggestion that you accept or not. The one thing to take away: a missing handler fails the build, and a route whose access changed fails CI until someone commits the new manifest.
+
+1. **Message and handler.** You write the message record and its handler.
+2. **Code fixes.** In the editor, the analyzer `SNW0201` reports blocking on async inside a handler, and its code fixes convert the call to `await` or generate a handler stub.
+3. **Generator and analyzers.** `dotnet build` runs the source generator, which reports the `SNW0001` to `SNW0012` diagnostics. A message with no handler or a command with two handlers is an error and the build fails.
+4. **Generated code.** The generator emits one route per message, the `Add{Name}Module()` registration and one `SinewRoute` attribute per route.
+5. **sinew manifest check.** In CI, `sinew manifest check` reads the attributes from the built assembly without running it and compares the routes with the committed `sinew-manifest.json`. Refresh the baseline with `sinew manifest --out`.
+6. **Tests.** CI runs the unit and integration tests, which use `TestHost` and `FakeDispatcher` for handlers and the conformance kits for stores and transports.
+7. **Merge.** The pull request is ready to merge when both CI jobs pass.
+
+| Stage | Who runs it | Input | Output | Stops the change when |
+|---|---|---|---|---|
+| Generator and analyzers | `dotnet build` | Your source | Routes, module, route attributes, diagnostics | An error diagnostic is reported |
+| Manifest gate | CI | Built assembly and committed manifest | Exit code 0 or 1 | The built routes differ from the baseline in a class named in `--fail-on` |
+| Tests | CI | Test projects | Pass or fail | A test fails |
+
 
 ## What is built
 

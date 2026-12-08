@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Consumer: receive, record in the inbox, handle, settle",
+    "output": "02c-consume-sequence.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 780],
+    "column_fit": "spread"
+  },
+  "participants": [
+    { "id": "q", "type": "messagebus", "label": "Transport", "sublabel": "receiver" },
+    { "id": "consumer", "type": "backend", "label": "Consumer", "sublabel": "MessageConsumer" },
+    { "id": "handler", "type": "backend", "label": "Handler", "sublabel": "your code" },
+    { "id": "db", "type": "database", "label": "Message store", "sublabel": "inbox, quarantine" }
+  ],
+  "messages": [
+    { "from": "q", "to": "consumer", "y": 190, "label": "1 deliver the envelope (at least once)", "variant": "emphasis" },
+    { "from": "consumer", "to": "db", "y": 236, "label": "2 begin transaction, record the inbox row", "variant": "default" },
+    { "from": "consumer", "to": "handler", "y": 282, "label": "3 first time only: run the handler with the transaction", "variant": "default" },
+    { "from": "handler", "to": "db", "y": 328, "label": "4 write effects, stage follow-up messages", "variant": "default" },
+    { "from": "consumer", "to": "db", "y": 374, "label": "5 COMMIT inbox row, effects and staged rows (atomic)", "variant": "emphasis" },
+    { "from": "consumer", "to": "q", "y": 420, "label": "6 settle: Complete", "variant": "return" },
+    { "from": "consumer", "to": "db", "y": 466, "label": "7 refused message: write the quarantine row", "variant": "security" },
+    { "from": "consumer", "to": "q", "y": 512, "label": "8 settle: RetryLater with a delay, or Reject", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Atomic", "items": ["Step 5 commits the inbox row, the handler's writes and the staged outbox rows together", "A duplicate finds the inbox row at step 2, skips steps 3 to 5 and is completed"] },
+    { "dot": "rose", "title": "Failure points", "items": ["A handler that throws rolls back step 5. The failure policy picks step 8: retry until MaxDeliveryAttempts, then reject", "Rejected messages are quarantined only when QuarantineRejected is on for the subscription; steps 7 and 8 also cover an unknown contract, a decode failure and a reused ID with another payload"] }
+  ]
+}
