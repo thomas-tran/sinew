@@ -124,7 +124,18 @@ internal sealed class EmulatorHarness : IAsyncDisposable
     public async Task<IReadOnlyList<ServiceBusReceivedMessage>> DeadLettersAsync(string queue, int max = 10, TimeSpan? wait = null)
     {
         await using var receiver = Raw.CreateReceiver(queue, new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
-        return await receiver.ReceiveMessagesAsync(max, wait ?? TimeSpan.FromSeconds(10));
+        // The emulator can answer a receive on the dead-letter sub-queue with an empty batch well before the wait is up, when the
+        // dead-lettering was only just acknowledged (seen once in a full run, never when the test ran alone). Ask again until the
+        // deadline instead of treating the first empty answer as "nothing there".
+        var deadline = DateTimeOffset.UtcNow + (wait ?? TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var batch = await receiver.ReceiveMessagesAsync(max, TimeSpan.FromSeconds(2));
+            if (batch.Count > 0 || DateTimeOffset.UtcNow >= deadline)
+            {
+                return batch;
+            }
+        }
     }
 
     /// <summary>Reads (and completes) everything a subscription holds until it has been quiet for <paramref name="quiet"/>.</summary>
