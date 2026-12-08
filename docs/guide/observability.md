@@ -1,116 +1,90 @@
+---
+title: Observability
+description: The traces, metrics, health checks and alerts Sinew provides today, with names checked against the code, and a runbook per failure.
+type: operations
+area: operations
+verified: af13b92
+---
+
 # Observability
 
-Sinew emits OpenTelemetry traces, metrics and logs for every dispatch, every outbox message and every consumed message, following the OpenTelemetry messaging semantic conventions where they apply. It also provides health check classes for the relay, the store and the receivers. This page shows how to wire it up, what to sample, what never gets logged, which alerts to start with, and what to do when they fire.
+::: info Status
+Built and tested on net10.0 and net11.0: one `ActivitySource` and one `Meter`, both named `Sinew`, the spans and metrics below, and three health check classes. Verified against: unit and host tests, and the [Aspire shop sample](/guide/samples/aspire-shop) run locally. Not verified: any exporter backend, the Aspire dashboard pages, a real broker. Not built: `AddSinewInstrumentation()`, `AddHealthChecks().AddSinew()`, trace sampling settings (`Telemetry:*`), `[Audited]` properties, `IAuditSink`, admission and CDC metrics, `sinew.consumer.lag`, `sinew.ordering.*`, `sinew.listener.state`. The earlier version of this page described them.
+:::
 
-## Quick start
+Sinew emits OpenTelemetry traces and metrics for every dispatch, outbox message and consumed message, and has health check classes for the relay, the store and the receivers. You subscribe to the source and meter yourself. This page lists what exists, what to alert on, and what to do when an alert fires.
 
-Two subscriptions and a few health check registrations are all there is. Sinew has one `ActivitySource` and one `Meter`, both named `Sinew`, and no call that subscribes to them for you. Add them to the OpenTelemetry providers yourself:
+## Signals to watch
+
+### Wiring
+
+`AddSource("Sinew")` subscribes the tracer and `AddMeter("Sinew")` the meter:
 
 <<< @/../samples/AspireShop/AspireShop.ServiceDefaults/ServiceDefaultsExtensions.cs#service-defaults{csharp}
 
-`AddSource("Sinew")` is the tracer subscription and `AddMeter("Sinew")` the meter subscription. The same file maps the readiness and liveness endpoints, and the shared messaging setup of the [Aspire shop sample](/guide/samples/aspire-shop) registers the Sinew health checks one by one and runs the consumer host with `UseHost`:
+The shared messaging setup of the sample registers the health checks and runs the consumer host:
 
 <<< @/../samples/AspireShop/AspireShop.Common/ShopInfrastructure.cs#add-shop-messaging{csharp}
 
-With Aspire's service defaults the telemetry goes to the Aspire dashboard with no extra code; see [hosting](/guide/hosting).
+When no listener is attached, dispatch telemetry is skipped (`ActivitySource.HasListeners()` is false). Log messages use `LoggerMessage` source generation.
 
-::: warning Not built
-`AddSinewInstrumentation()` and `AddHealthChecks().AddSinew()` do not exist. See [health checks](#health-checks) for what is built.
-:::
+### Traces
 
-## How it works
-
-- Telemetry is pipeline stage 1. When no listener is attached (`ActivitySource.HasListeners()` is false) it is skipped entirely, so an uninstrumented test host pays nothing.
-- Logging uses `LoggerMessage` source generation, so disabled log levels cost a branch.
-- Metric tags are bounded: route IDs, caller kinds, outcomes, transports and destinations come from the manifest, never from message content. Tenant tags go through a top-N guard.
-- Trace context travels in each transport's native W3C `traceparent` header, so a trace follows `POST /orders` through the outbox, Kafka, Inventory and back to the checkout saga.
-
-## Traces
-
-| Span | Kind | When | Key attributes |
+| Span | Kind | When | Main tags |
 |---|---|---|---|
-| `dispatch {route}` | Internal | Each in-process dispatch (sampled per route) | `sinew.route`, `sinew.message.kind`, `sinew.caller.kind`, `sinew.outcome` |
-| `create {destination}` | Producer | A message is staged in the outbox | `messaging.system`, `messaging.destination.name`, `messaging.message.id`, `messaging.message.conversation_id`, `sinew.business_key.*`, `sinew.producer`, `messaging.operation.type = create` |
-| `publish {destination}` | Producer | A message is sent by a [direct publish](/guide/messaging/direct-publish), with no outbox | The tags of `create`, with `messaging.operation.type = publish` |
-| `send {destination}` | Producer | The relay sends a batch; links to each `create` span | `messaging.batch.message_count`, `messaging.operation.type = send` |
-| `process {contract}` | Consumer | A consumer handles a message; parent from `traceparent`. Emitted by the consumer host. The name is the contract name, not the destination | `messaging.consumer.group.name`, `messaging.message.id`, `messaging.message.conversation_id`, `sinew.business_key.*`, `sinew.producer`, `sinew.attempt` (the delivery count), `sinew.outcome` |
-| `settle {destination}` | Client | Complete, retry-later or reject with the broker. Started by the transport; built for in-memory and Storage Queues ([details](/guide/messaging/telemetry#settle-and-saga-spans)) | `messaging.operation.type = settle`, `sinew.settlement` |
-| `saga {saga}` | Internal | A saga step, one per attempt ([details](/guide/messaging/telemetry#settle-and-saga-spans)) | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger`, `sinew.saga.outcome` |
+| `dispatch {route}` | Internal | Each dispatch | `sinew.route`, `sinew.outcome` |
+| `create {destination}` | Producer | A message is staged in the outbox | `messaging.operation.type=create`, `messaging.destination.name`, `messaging.message.id`, `sinew.producer`, `messaging.message.conversation_id`, `sinew.business_key.name`, `sinew.business_key.value` |
+| `publish {destination}` | Producer | A direct publish | as `create`, with `publish` |
+| `send {destination}` | Producer | The relay sends a batch; links to each `create` span | `messaging.operation.type=send`, `messaging.batch.message_count` |
+| `process {contract}` | Consumer | A consumer handles a message, or a batch (one span with links) | `messaging.operation.type=process`, `messaging.consumer.group.name`, `sinew.attempt` |
+| `settle {destination}` | Client | A transport settles a message; in-memory and Storage Queues start it | `messaging.operation.type=settle`, `sinew.settlement` |
+| `saga {saga}` | Internal | One saga attempt | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger`, `sinew.attempt` |
 
-What the messaging spans carry, where the trace context travels on the broker (and how to rename that property), and the log scope of a handler are on the [messaging telemetry](/guide/messaging/telemetry) page.
+Trace context travels in the message headers; see [Messaging telemetry](/guide/messaging/telemetry). No message property value is written to a span unless a feature documents it.
 
-Exceptions are recorded as span events with `error.type`. Denials, shed requests and validation failures set `sinew.outcome` but are not span errors, because they are expected results.
+### Metrics
 
-Messages consumed in batches create one `process` span per batch with span links to each message's producer context, as the messaging conventions recommend.
+| Name | Type | Unit | Tags | Meaning |
+|---|---|---|---|---|
+| `sinew.dispatch.duration` | Histogram | `s` | `sinew.route`, `sinew.outcome` | Dispatch time |
+| `sinew.outbox.publish` | Counter | `{message}` | `sinew.staging` | Events staged |
+| `sinew.outbox.backlog` | Gauge | `{message}` | none | Due, unsent outbox rows at the last sample. Take the max across instances |
+| `sinew.outbox.oldest_age` | Gauge | `s` | none | Age past due of the oldest unsent row; 0 when none |
+| `sinew.relay.sent` | Counter | `{message}` | `sinew.shard` | Accepted by the broker |
+| `sinew.relay.resent` | Counter | `{message}` | `sinew.shard` | Sent after an earlier failed attempt |
+| `sinew.relay.batch.size` | Histogram | `{message}` | | Batch size |
+| `sinew.relay.send.duration` | Histogram | `s` | | Broker accept time |
+| `sinew.relay.latency` | Histogram | `s` | | Staging to broker accept |
+| `sinew.relay.lease.lost` | Counter | `{lease}` | `sinew.shard` | Lease lost or fenced |
+| `sinew.relay.shard.failures` | Counter | `{failure}` | `sinew.shard` | A claimed row could not be prepared |
+| `sinew.relay.leases.held` | Gauge | `{lease}` | | Shard leases held by this relay |
+| `sinew.relay.shards.backing_off` | Gauge | `{shard}` | | Shards skipped after a failed send |
+| `sinew.relay.shards.failing` | Gauge | `{shard}` | | Shards blocked on an unpreparable row; above 0 needs an operator |
+| `sinew.relay.cycle.age` | Gauge | `s` | | Seconds since the last completed cycle |
+| `sinew.consumer.handled` | Counter | | `sinew.consumer`, `sinew.outcome` | Messages settled |
+| `sinew.consumer.duration` | Histogram | `s` | | Delivery time |
+| `sinew.consumer.in_flight` | UpDownCounter | `{message}` | `sinew.consumer` | Deliveries being handled |
+| `sinew.consumer.backlog` | Gauge | `{message}` | `sinew.consumer` | Messages waiting; only for transports with `IBacklogReportingReceiver` (Storage Queues) |
+| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system`, `messaging.destination.name` | Lock lost mid-handler (Service Bus, Storage Queues, Functions) |
+| `sinew.consumer.hook.failures` | Counter | `{failure}` | `sinew.hook` | A lifecycle hook threw |
+| `sinew.duplicates` | Counter | `{message}` | `sinew.layer`, `sinew.consumer` | Duplicates caught |
+| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` | Messages quarantined |
+| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` | Replayed or discarded |
+| `sinew.receiver.running` | Gauge | `{receiver}` | `sinew.consumer` | 1 while delivering |
+| `sinew.receiver.restarts` | Counter | `{restart}` | `sinew.consumer` | Receiver replaced after a fault |
+| `sinew.ordered.retries`, `sinew.ordered.interrupted`, `sinew.ordered.wait` | Counter, Counter, Histogram | `{message}`, `{message}`, `s` | | Ordered subscriptions |
+| `sinew.batch.size`, `sinew.batch.wait`, `sinew.batch.duration`, `sinew.batch.isolations` | Histogram and Counter | | | Batch handlers |
+| `sinew.saga.started`, `completed`, `timeouts`, `timeout.stale`, `conflicts`, `late_messages`, `not_found` | Counter | | | Saga activity |
+| `sinew.schedule.scheduled`, `sinew.schedule.cancelled`, `sinew.recurring.runs`, `sinew.idempotency.requests` | Counter | | | Scheduling and idempotency |
+| `sinew.direct.publish` | Counter | `{message}` | `messaging.destination.name`, `sinew.outcome` | Direct publishes |
+| `sinew.retention.deleted`, `sinew.retention.failures` | Counter | | `sinew.kind` | Retention loop |
+| `sinew.keyvault.calls`, `sinew.keyvault.cache.hits` | Counter | | | Key Vault provider |
 
-## Sampling
+Units not shown above are in the instrument description. A reference page with generated checks is the metrics reference's job: [Metrics reference](/reference/metrics).
 
-Tracing every dispatch at T3 would cost more than the dispatch. Sampling is per route, decided at the root:
+### Health checks
 
-| Key | Default | Meaning |
-|---|---|---|
-| `Telemetry:SampleRatio` | 1.0 at T1–T2, 0.1 at T3, 0.01 at T4 | Default head-sampling ratio for routes |
-| `Telemetry:Routes:{route}:SampleRatio` | inherits | Per-route override, for example `1.0` for `Shop.Orders.PlaceOrder` |
-| `Telemetry:AlwaysSampleFailures` | `true` | Failed dispatches start a trace even when not sampled (from the point of failure) |
-
-```json
-{
-  "Sinew": {
-    "Telemetry": {
-      "SampleRatio": 0.1,
-      "Routes": {
-        "Shop.Orders.PlaceOrder": { "SampleRatio": 1.0 },
-        "storefront.product-viewed": { "SampleRatio": 0.001 }
-      }
-    }
-  }
-}
-```
-
-Consumers respect the producer's sampling decision in `traceparent`, so a sampled order is traced end to end. For "keep every slow or failed trace" use tail sampling in the OpenTelemetry Collector; head sampling in the service keeps the export volume manageable.
-
-Metrics are never sampled.
-
-## Metrics
-
-All framework metrics are prefixed `sinew.`; transport operations also emit the standard `messaging.*` metrics. The [metrics reference](/reference/metrics) lists every instrument with units and tags. The ones you will look at first:
-
-| Metric | Unit | Tells you |
-|---|---|---|
-| `sinew.dispatch.duration` | s | Latency and outcome per route |
-| `sinew.admission.rejected` | {request} | Shed and rate-limited requests by priority and reason |
-| `sinew.outbox.oldest_age` | s | How far behind the relay is |
-| `sinew.consumer.lag` | {message} | How far behind a consumer is |
-| `messaging.process.duration` | s | Handler time per destination |
-| `sinew.duplicates` | {message} | Duplicates caught, per idempotency layer |
-| `sinew.quarantine.added` | {message} | New quarantined messages, by reason |
-| `sinew.ordering.parked_keys` | {key} | Keys blocked behind a failing message |
-| `sinew.saga.timeouts` | {saga} | Sagas that timed out and compensated |
-
-## Logs
-
-Logs use stable event IDs per category (`Sinew.Dispatch`, `Sinew.Relay`, `Sinew.Consumer`, `Sinew.Saga`, `Sinew.Audit`, `Sinew.Startup`) so you can alert on an event ID rather than a message string. Every log entry inside a dispatch carries the trace ID, route and message ID.
-
-## Audited properties and redaction
-
-By default **no message property values** are written to logs, spans or audit records: only the route, message ID, correlation ID, tenant and outcome. To include a value, mark the property:
-
-```csharp
-[Message("orders.order-placed", Version = 1)]
-public sealed record OrderPlaced(
-    [property: OrderingKey, Audited] Guid OrderId,
-    [property: Audited] Guid CustomerId,
-    IReadOnlyList<OrderLine> Lines,
-    [property: Audited] decimal Total) : IIntegrationEvent;
-```
-
-`[Audited]` properties appear as `sinew.message.<name>` span attributes and in log and audit scopes. If a property is also `[PersonalData]`, its value passes through the redactor registered for that classification first (erasing by default). Redaction by classification is planned, not built; see [encryption](/guide/security/encryption).
-
-Audit records are separate from diagnostic logs. They are written for `AsSystem` and `ForTenant` elevation, `Discard` error actions, quarantine replay and discard, recurring-message operator actions, access denials and every AI tool call. They go to `IAuditSink`, which by default logs to `Sinew.Audit`; implement it to send them to your SIEM.
-
-## Health checks
-
-Three checks are built. Register each with `AddCheck<T>` (the sample uses the names `outbox-relay`, `message-store` and `receivers`); there is no single call that registers them all. The behaviour of each is described on the [consumer host](/guide/messaging/consumer-host#health-checks) page.
+Register each with `AddCheck<T>`; no single call registers them all.
 
 | Class | Unhealthy when | Degraded when |
 |---|---|---|
@@ -118,54 +92,69 @@ Three checks are built. Register each with `AddCheck<T>` (the sample uses the na
 | `MessageStoreHealthCheck` | A transaction cannot be opened | Never |
 | `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | Never |
 
-The relay check does not read `sinew.outbox.oldest_age`, which is not built. A failing check does not attach an exception to its result, so a response writer cannot print one; see [failure behaviour](/guide/operations/failure-behaviour).
+Keep liveness separate from readiness: a broker outage should take an instance out of rotation, not restart it. Details: [Consumer host](/guide/messaging/consumer-host#health-checks) and [Failure behaviour](/guide/operations/failure-behaviour).
 
-::: warning Planned, not built
-These checks have no implementation: `sinew.transport.{name}` (transport cannot connect, listener paused or circuit open), `sinew.consumers` (a key is parked), `sinew.startup` (startup validation failed), a degraded state on the store check for an exhausted connection pool, and the `Health:OutboxAgeDegraded` threshold on the relay check. No check carries a `ready` or `live` tag unless you add one at registration, as the sample does for its `self` liveness check.
-:::
+### Logs
 
-Keep liveness separate from readiness. A broker outage should take the instance out of the load balancer (readiness), not restart it in a loop (liveness): restarting does not fix the broker, and committed messages wait safely in the outbox. The sample tags only its own `self` check as `live`, so the Sinew checks affect readiness only.
+Categories and event IDs are defined with the messaging code; see [Messaging telemetry](/guide/messaging/telemetry) for the log scope of a handler. Secrets and payloads are not logged; `NoSecretsInTelemetryTests` and the connection-secret tests cover this.
 
-## Alert starter set
+## Suggested alerts
 
-Start with these. Thresholds are starting points for a T2 service; tune them from your own baseline. Prometheus names follow the OpenTelemetry-to-Prometheus conversion (dots to underscores, unit suffix).
+Starting points; tune them from your own baseline. Prometheus names follow the OpenTelemetry conversion (dots to underscores, unit suffix).
 
-| Alert | Condition (starting point) | Severity |
-|---|---|---|
-| Outbox falling behind | `sinew_outbox_oldest_age_seconds > 60` for 5 min | Page |
-| Consumer lag | `sinew_consumer_lag > 10000` and growing for 10 min | Page |
-| Shedding critical routes | `rate(sinew_admission_rejected_total{sinew_priority="critical"}[5m]) > 0` | Page |
-| Quarantine growth | `increase(sinew_quarantine_added_total[15m]) > 50` | Ticket; page if `reason="IdConflict"` |
-| Saga timeouts | Saga timeout rate above 2% of started sagas over 15 min | Ticket |
-| Parked keys | `sinew_ordering_parked_keys > 0` for 10 min | Ticket |
-| Lease losses | `increase(sinew_consumer_lease_lost_total[10m]) > 5` | Ticket |
-| CDC slot retention | `sinew_cdc_retained_bytes` above 50% of `max_slot_wal_keep_size` | Page |
-
-## Runbook
-
-| Symptom | Likely cause | Check | Next action |
+| Alert | Condition | Why it matters | Severity |
 |---|---|---|---|
-| Outbox backlog growing | Broker down, relay stopped, slow claims | `sinew.outbox.oldest_age`, relay logs, `sinew.relay.lease.lost` | Restore the broker; scale relay shards or switch to CDC |
-| Consumer lag on one partition | Hot key | `sinew.ordering.key_skew` | Bucket the key's data; check key-parallel settings |
-| Stock reserved twice | Handler wrote outside the dedupe transaction (other database or external call) | Handler code; `sinew.duplicates` | Use the same unit of work; pass `IMessageContext.IdempotencyKey` downstream |
-| Orders stuck in Stock reserved | Payment gateway down, saga waiting | `sinew.listener.state`, `sinew.saga.timeouts` | Restore the gateway; timeouts compensate automatically |
-| Redelivery loop on one message | Handler longer than lock or poll interval | `sinew.consumer.lease.lost` | Raise lock duration, batch, or move work out of the handler |
-| Messages out of order | No `[OrderingKey]`, or the transport lacks ordering | Startup capability report | Add the key; use partitions or sessions |
-| `PlaceOrder` returns 503 at normal load | Concurrency limit too low or a slow dependency | `sinew.admission.limit`, dependency latency | Fix the dependency; then tune limits |
-| Host refuses to start | A route needs a capability the transport lacks | Startup error text | Change the transport or relax the requirement |
-| Background job denied | No caller context set | Logs: caller kind | Use `CallerContext.System(...)` |
-| Quarantine spikes after a deploy | New contract version emitted before readers updated | `sinew.quarantine.added` by reason | Deploy readers first, then replay |
-| Key parked for a long time | Poison message on an ordered route | `sinew.ordering.parked_keys`, quarantine | Fix and replay, or skip the message deliberately |
-| CDC lag rising, broker healthy | Relay cannot keep up with one slot | `sinew.cdc.lag` | Shard the outbox across more databases |
+| Outbox falling behind | `sinew_outbox_oldest_age_seconds > 60` for 5 minutes | Committed messages are not leaving | Page |
+| Blocked shard | `sinew_relay_shards_failing > 0` for 5 minutes | A row the relay cannot prepare blocks its shard | Page |
+| Stalled relay | `sinew_relay_cycle_age_seconds` above the lease lifetime | No relay is cycling | Page |
+| Receiver down | `sinew_receiver_running == 0` for 2 minutes | A consumer delivers nothing | Page |
+| Consumer backlog | `sinew_consumer_backlog` growing for 10 minutes | Consumers are behind (Storage Queues only) | Ticket |
+| Quarantine growth | `increase(sinew_quarantine_added_total[15m]) > 50` | Poison messages | Ticket |
+| Lock losses | `increase(sinew_consumer_lease_lost_total[10m]) > 5` | Handlers outlast the lock | Ticket |
+| Receiver restarts | `increase(sinew_receiver_restarts_total[15m]) > 0` | A delivery loop died | Ticket |
 
-## Testing
+## Runbooks
 
-To assert that a route emits the span or metric a dashboard relies on, attach an `ActivityListener` for the source `Sinew` or a `MeterListener` for the meter `Sinew` in the test and read what they record. `Sinew.Testing` has no helper for this, and there is no in-memory exporter integration to show here. The [telemetry](/guide/messaging/telemetry) page lists the span tags and log scope a test can check.
+### Outbox backlog growing
+
+- **Symptom:** `sinew.outbox.oldest_age` rising.
+- **Cause:** broker unavailable, relay stopped, or a blocked shard.
+- **Check:** `sinew.relay.cycle.age`, `sinew.relay.shards.failing`, `sinew.relay.lease.lost`, relay logs.
+- **Fix:** restore the broker or start a relay; for a blocked shard follow [the outbox runbook](/guide/operations/outbox-runbook).
+- **Confirm:** `oldest_age` returns to 0.
+
+### Redelivery loop on one message
+
+- **Symptom:** `sinew.consumer.lease.lost` rising, one message repeating.
+- **Cause:** the handler outlasts the lock or lease.
+- **Check:** handler duration (`sinew.consumer.duration`), the transport's lock or visibility option.
+- **Fix:** lengthen the lock within the renewal limit, or shorten the handler.
+- **Confirm:** lease losses stop.
+
+### Quarantine spike
+
+- **Symptom:** `sinew.quarantine.added` by `sinew.reason` rising.
+- **Cause:** a contract version that readers do not know, or a poison message.
+- **Check:** the reason tag and [Quarantine](/guide/durability/quarantine).
+- **Fix:** deploy the readers, then replay.
+- **Confirm:** `sinew.quarantine.resolved` with `replayed`.
+
+### Receiver not running
+
+- **Symptom:** `sinew.receiver.running` is 0, `ReceiversHealthCheck` unhealthy.
+- **Cause:** the delivery loop died and replacement is pending or failing.
+- **Check:** `sinew.receiver.restarts`, logs.
+- **Fix:** correct the broker access or settings the log names.
+- **Confirm:** the gauge returns to 1.
+
+## Capacity and limits
+
+Metric tags come from fixed names and the manifest, not from message content. No tail or head sampling setting exists in Sinew: sample in the OpenTelemetry SDK or Collector. No performance figure is recorded for telemetry cost.
 
 ## Related
 
 - [Metrics reference](/reference/metrics)
+- [Messaging telemetry](/guide/messaging/telemetry)
 - [Diagnostics CLI](/guide/diagnostics)
 - [Quarantine](/guide/durability/quarantine)
-- [Encryption and classification](/guide/security/encryption)
-- [Hosting with Aspire](/guide/hosting)
+- [Hosting](/guide/hosting)
