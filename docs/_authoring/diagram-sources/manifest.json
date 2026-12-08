@@ -24,6 +24,22 @@
       "svg": "02c-consume-sequence.svg",
       "svgSha256": "b0ee2307de4faa61d25c9d13f90ffbf682288496bf47395d1224afbce07a8ee7"
     },
+    "04-message-lifecycle": {
+      "source": "04-message-lifecycle.archify.json",
+      "sourceSha256": "eec51a28578ddba392ab6992ba454dc8bd2cb98dc35d0914f7183d1943bc9909",
+      "html": "04-message-lifecycle.html",
+      "htmlSha256": "4bd99c347c4e0c5ca9f81d6a76e416b6955a9badcd18b105fa8d6d6e76605b8b",
+      "svg": "04-message-lifecycle.svg",
+      "svgSha256": "fc04a2e72a41d88e0dd2ba92a3b1c1f8b27c6afffbeb87cbbe7273bb68e3ff74"
+    },
+    "06-checkout-saga-lifecycle": {
+      "source": "06-checkout-saga-lifecycle.archify.json",
+      "sourceSha256": "aacbd45603bfb63bfc41178a3e4fdbde6594cf0cff4e37857ab0976bdd68e3ff",
+      "html": "06-checkout-saga-lifecycle.html",
+      "htmlSha256": "248155d4cf87d674fb4e818590269da6784cbf9f2d9f24ebfde156921c9034fd",
+      "svg": "06-checkout-saga-lifecycle.svg",
+      "svgSha256": "fd89779a66e3eefc8d4e3457404a515d6db6e91ade730e67124645e915bf52d7"
+    },
     "09a-aspire-shop-containers": {
       "source": "09a-aspire-shop-containers.archify.json",
       "sourceSha256": "a94051f7dd0cb94428b21441c064dd89225fd74ddc4bf5fc567a36d2dbece7f2",

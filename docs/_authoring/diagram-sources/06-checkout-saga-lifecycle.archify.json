@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "OrderSaga: stages of one order in the Aspire shop",
+    "output": "06-checkout-saga-lifecycle.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 640]
+  },
+  "lanes": [
+    { "id": "main", "label": "Saga instance" },
+    { "id": "terminal", "label": "Completed and removed" }
+  ],
+  "states": [
+    { "id": "none", "type": "start", "label": "No instance", "sublabel": "no saga record yet", "lane": "main", "col": 0, "step": "01" },
+    { "id": "placed", "type": "active", "label": "Placed", "sublabel": "OrderPlaced starts it", "lane": "main", "col": 1, "step": "02", "tag": "active" },
+    { "id": "confirmed", "type": "success", "label": "Confirmed", "sublabel": "on StockReserved", "lane": "main", "col": 2, "step": "03", "tag": "completed" },
+    { "id": "cancelled", "type": "failure", "label": "Cancelled", "sublabel": "on failure or timeout", "lane": "terminal", "col": 0, "tag": "completed" },
+    { "id": "purged", "type": "neutral", "label": "Purged", "sublabel": "after the retention time", "lane": "terminal", "col": 1 }
+  ],
+  "transitions": [
+    { "id": "t-start", "from": "none", "to": "placed", "route": "straight", "variant": "emphasis", "note": "OrderPlaced: the saga stages StockReservationRequested and a SagaTimeout in the transaction that saves the state" },
+    { "id": "t-confirm", "from": "placed", "to": "confirmed", "route": "straight", "variant": "emphasis", "note": "StockReserved: publish OrderStatusChanged and NotificationRequested, schedule the feedback request, complete, cancel the timeout" },
+    { "id": "t-cancel", "from": "placed", "to": "cancelled", "variant": "security", "note": "StockReservationFailed, or the timeout: publish OrderStatusChanged and NotificationRequested, complete; a timeout also sends StockReleaseRequested" },
+    { "id": "t-purge-confirmed", "from": "confirmed", "to": "purged", "variant": "default", "note": "Retention passed: the record is deleted" },
+    { "id": "t-purge-cancelled", "from": "cancelled", "to": "purged", "variant": "default", "route": "straight", "note": "Retention passed: the record is deleted" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Stage and status", "items": ["Placed, Confirmed and Cancelled are values of OrderSagaState.Stage", "Confirmed and Cancelled both complete the saga: SagaStatus becomes Completed and the record stays as a tombstone"] },
+    { "dot": "amber", "title": "Late messages", "items": ["A StockReserved that arrives while the stage is Cancelled makes the saga send StockReleaseRequested", "After the tombstone is purged, the NotFound handler sends StockReleaseRequested for a late StockReserved"] },
+    { "dot": "cyan", "title": "Atomic", "items": ["The state, the staged messages and the timeout change commit in one transaction with the inbox row", "A timeout that arrives after the order was decided is ignored"] }
+  ]
+}
