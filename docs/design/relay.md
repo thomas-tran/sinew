@@ -1,4 +1,16 @@
+---
+title: Relay design
+description: "Design of the outbox relay: claiming, sending, ordering and failure handling."
+type: design
+area: messaging
+verified: af13b92
+---
+
 # Relay design
+
+::: info Status
+Built and tested in memory and on PostgreSQL: the signal-and-sweeper relay (`OutboxRelay`), claims with leases and fencing, shards by ordering key, backoff per shard, resend with the same ID, and the metrics `sinew.relay.*`. Not built: Cdc mode (change-log tailing), and anything below that depends on it. Sections that describe Cdc, hyperscale tiers or numbers are design intent and were not verified against the code. Where this page and the [outbox and relay guide](/guide/messaging/outbox-and-relay) differ, the guide and the code win. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering).
+:::
 
 The relay moves committed outbox rows from a service's own database to a transport. It is the only component that turns "committed in the database" into "accepted by the broker", so its correctness defines whether a durable message can be lost, duplicated or reordered on the way out.
 

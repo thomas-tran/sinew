@@ -1,6 +1,14 @@
+---
+title: Scheduling design
+description: "Design of scheduled and recurring messages: storage, claiming, cancellation and clocks."
+type: design
+area: messaging
+verified: af13b92
+---
+
 # Scheduling design
 
-::: warning Built so far (roadmap 0.4)
+::: info Status
 `ScheduleAsync`, cancel before the claim, and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`) are built, with differences from this design: the entry point is `IMessageScheduler`, not `IDispatcher`; recurring rows are advanced by a version compare-and-set in the staging transaction, not a lease; the cron dialect is the one on the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation marker, expiry, `Overlap`, pause, resume, trigger, time zones. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 

@@ -1,6 +1,6 @@
 ---
 title: Batch processing
-description: Batch subscriptions: one handler call for many messages of one contract, committed together.
+description: "Batch subscriptions: one handler call for many messages of one contract, committed together."
 type: guide
 area: messaging
 verified: af13b92
