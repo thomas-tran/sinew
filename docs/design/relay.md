@@ -1,4 +1,16 @@
+---
+title: Relay design
+description: How the outbox relay claims, sends and marks rows, with leases, fencing and ordering, and which parts are built.
+type: design
+area: durability
+verified: af13b92
+---
+
 # Relay design
+
+::: info Status
+Built: the polling relay (shards, leases, fencing tokens, backoff with jitter, commit-order claims) on the in-memory, PostgreSQL and EF Core stores. Not built: Cdc mode, signal wake-up, circuit breaker and per-tenant fair scheduling; sections below that describe them are design intent only. Verified against: PostgreSQL 17.6 and the conformance kit. Not verified: a real broker. See [outbox and relay](/guide/messaging/outbox-and-relay) for the built behaviour. Decision records: [ADR M2](/adr/M2-outbox-ordering).
+:::
 
 The relay moves committed outbox rows from a service's own database to a transport. It is the only component that turns "committed in the database" into "accepted by the broker", so its correctness defines whether a durable message can be lost, duplicated or reordered on the way out.
 

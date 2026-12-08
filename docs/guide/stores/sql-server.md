@@ -1,6 +1,6 @@
 ---
 title: SQL Server
-description: How Sinew supports SQL Server: through the EF Core message store, with a commit-order step and binary key collations.
+description: "How Sinew supports SQL Server: through the EF Core message store, with a commit-order step and binary key collations."
 type: guide
 area: durability
 verified: af13b92
