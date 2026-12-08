@@ -219,10 +219,13 @@ export function check({ root = docsRoot, rebuildWith = null } = {}) {
   for (const name of Object.keys(manifest)) {
     if (!sources.some((s) => s.name === name)) problems.push(`${name}: in the manifest but its source file is gone; remove the entry and the generated files`)
   }
+  for (const file of unsourcedDiagrams(root)) {
+    problems.push(`${file}: no source file produces it; add a source in _authoring/diagram-sources or delete the file`)
+  }
   return problems
 }
 
-/** Diagrams in the output folder that no source produces (hand-made or older). Informational only. */
+/** Diagrams in the output folder that no source produces (hand-made or older). `check` reports each one as a problem. */
 export function unsourcedDiagrams(root = docsRoot) {
   const p = paths(root)
   const made = new Set(Object.values(readManifest(root).diagrams).flatMap((d) => [d.html, d.svg]))
@@ -243,8 +246,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
       const count = listSources().length
       console.log(`${count} diagram source(s) match their generated files${flags.has('--rebuild') ? ' (re-rendered)' : ''}.`)
-      const loose = unsourcedDiagrams()
-      if (loose.length > 0) console.log(`Not covered (no source file): ${loose.join(', ')}`)
     } else {
       console.log(`${generate({ names })} diagram(s) generated.`)
     }

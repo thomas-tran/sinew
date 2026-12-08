@@ -105,6 +105,15 @@ test('check fails for a source with no manifest entry and a manifest entry with 
   assert.match(check({ root }).join('\n'), /ghost: in the manifest but its source file is gone/)
 })
 
+test('check fails for a diagram file that no source produces', () => {
+  const { root, p, cli } = workspace()
+  generate({ root, cli })
+  assert.deepEqual(check({ root }), [])
+  writeFileSync(join(p.output, 'loose.svg'), '<svg/>')
+  assert.match(check({ root }).join('
+'), /loose\.svg: no source file produces it/)
+})
+
 test('the committed diagrams match their sources', () => {
   assert.deepEqual(check({ root: docsRoot }), [])
 })
