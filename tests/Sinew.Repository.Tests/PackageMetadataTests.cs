@@ -67,6 +67,19 @@ public class PackageMetadataTests
         Assert.True(File.Exists(RepositoryRoot.Combine("LICENSE")));
     }
 
+    // nuget.org shows HTML tags in a package readme as text, so the packages carry their own Markdown-only readme, not the
+    // repository README.md (which uses HTML for centring on GitHub).
+    [Fact]
+    public void Packages_carry_a_Markdown_only_readme()
+    {
+        var packaging = File.ReadAllText(RepositoryRoot.Combine("build/Packaging.props"));
+        Assert.Contains("nuget-readme.md\" Pack=\"true\" PackagePath=\"README.md\"", packaging, StringComparison.Ordinal);
+
+        var readme = File.ReadAllText(RepositoryRoot.Combine("build/nuget-readme.md"));
+        Assert.DoesNotMatch(@"<\s*/?\s*(p|h[1-6]|img|a|br|div|details|summary|b|table)\b", readme);
+        Assert.Contains("https://thomas-tran.github.io/sinew/", readme, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Build_is_deterministic_and_has_no_SourceLink()
     {
