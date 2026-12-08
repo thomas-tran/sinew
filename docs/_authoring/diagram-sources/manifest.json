@@ -23,6 +23,14 @@
       "htmlSha256": "2b8f39d1f09a0e4ae353d2c14795b7359530e176b3c363aa874af57b0063c40c",
       "svg": "09c-aspire-shop-failure-paths.svg",
       "svgSha256": "d61d58ffbe64b5fbe9ba5f89348b704730f863de57fcd7f169038083496af669"
+    },
+    "dur-outbox-publish-sequence": {
+      "source": "dur-outbox-publish-sequence.archify.json",
+      "sourceSha256": "86ede00744d50e109a3ddbec09b8bf82d681db0fad9e4cd7af19557a2e148f25",
+      "html": "dur-outbox-publish-sequence.html",
+      "htmlSha256": "a1abc2f7f64225360e1665de0841fb6b9f9ff14eba3761ed41f27fbaf75b32af",
+      "svg": "dur-outbox-publish-sequence.svg",
+      "svgSha256": "c11ecb7d62b9fd006f5a58e308c6803826bf7e5054bd8d3b1b21e483cb999842"
     }
   }
 }

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Durable path: publish, relay, consume",
+    "output": "dur-outbox-publish-sequence.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      640
+    ],
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "handler"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Orders DB",
+      "sublabel": "message store"
+    },
+    {
+      "id": "relay",
+      "type": "backend",
+      "label": "Relay",
+      "sublabel": "in the service"
+    },
+    {
+      "id": "q",
+      "type": "messagebus",
+      "label": "Transport",
+      "sublabel": "broker"
+    },
+    {
+      "id": "inv",
+      "type": "backend",
+      "label": "Inventory consumer",
+      "sublabel": "handler"
+    },
+    {
+      "id": "idb",
+      "type": "database",
+      "label": "Inventory DB",
+      "sublabel": "inbox"
+    }
+  ],
+  "messages": [
+    {
+      "from": "app",
+      "to": "db",
+      "y": 190,
+      "label": "1 insert order, stage OrderPlaced, COMMIT (atomic)",
+      "variant": "emphasis"
+    },
+    {
+      "from": "relay",
+      "to": "db",
+      "y": 236,
+      "label": "2 claim due rows under a shard lease",
+      "variant": "default"
+    },
+    {
+      "from": "relay",
+      "to": "q",
+      "y": 282,
+      "label": "3 send with the original message ID",
+      "variant": "dashed"
+    },
+    {
+      "from": "relay",
+      "to": "db",
+      "y": 328,
+      "label": "4 mark sent (fenced); crash before this resends",
+      "variant": "default"
+    },
+    {
+      "from": "q",
+      "to": "inv",
+      "y": 374,
+      "label": "5 deliver OrderPlaced (at least once)",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inv",
+      "to": "idb",
+      "y": 420,
+      "label": "6 inbox row, reserve stock, COMMIT (atomic)",
+      "variant": "default"
+    },
+    {
+      "from": "inv",
+      "to": "q",
+      "y": 466,
+      "label": "7 complete the message; a duplicate stops at the inbox row",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Atomic steps",
+      "items": [
+        "Step 1 and step 6 each commit business rows and message state together",
+        "The relay sends only committed rows"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "At least once",
+      "items": [
+        "A crash between 3 and 4 sends the row again with the same ID",
+        "The inbox row turns the second delivery into a no-op"
+      ]
+    }
+  ]
+}
