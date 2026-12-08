@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.AspNetCore</RootNamespace>
+    <Description>ASP.NET Core entry adapter for Sinew: binds commands and queries to minimal API endpoints, sets the caller from the authenticated user and maps every dispatch failure to ProblemDetails. Native AOT compatible.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Sinew\Sinew.csproj" />
+    <ProjectReference Include="..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.AspNetCore.Tests" />
+  </ItemGroup>
+
+</Project>

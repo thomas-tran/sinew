@@ -1,0 +1,19 @@
+{
+  "format": "sinew-interop-fixture/1",
+  "origin": "SYNTHETIC",
+  "description": "Invented partner message whose type property and subject name different types: refused, not guessed.",
+  "message": {
+    "messageId": "FUL-2026-80",
+    "subject": "Fulfilment.Ping",
+    "contentType": "application/json",
+    "properties": {
+      "MessageType": "Fulfilment.ShipmentDispatched",
+      "Timestamp": "2026-12-05T11:30:00.000Z"
+    },
+    "body": "{}"
+  },
+  "expect": {
+    "outcome": "rejected",
+    "failureContains": "two different types"
+  }
+}

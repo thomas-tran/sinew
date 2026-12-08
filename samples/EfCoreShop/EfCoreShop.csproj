@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    E-commerce sample for the EF Core store: PlaceOrder adds an order to the application's DbContext and publishes OrderPlaced; one
+    SaveChanges writes both, the relay sends it, and an inventory consumer reserves stock once. It runs the broker in memory, in the
+    same process; a real broker transport is not built yet. EF Core is not trim- or AOT-safe, so this sample is not published with
+    Native AOT. Both EF Core providers are referenced so Program.cs can run on either.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EfCoreShop</RootNamespace>
+    <!-- Microsoft.Data.SqlClient does not run in invariant globalization mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew\Sinew.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\Stores\Sinew.Store.EntityFrameworkCore\Sinew.Store.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+</Project>

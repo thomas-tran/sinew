@@ -1,0 +1,128 @@
+---
+title: Scheduling
+description: Schedule a message for later, cancel it, and send recurring messages.
+type: guide
+area: messaging
+verified: af13b92
+---
+
+# Scheduling
+
+Scheduling sends a message later: a payment reminder in 24 hours, a report every morning. A scheduled message is an outbox row with a due time, so it is stored with your business data when a transaction is current, survives a restart, and is sent by the relay once it is due. Recurring schedules are stored in the message store and staged once per due time, however many instances run.
+
+::: info Status
+Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. `UseHost()` runs the relay, but nothing starts the recurring scheduler for you; run `RecurringScheduler.RunAsync` yourself, as the sample does. Message expiry, native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+:::
+
+The sample is `samples/OutboxShop`, and tests run it against PostgreSQL.
+
+## Schedule a message
+
+Inject `IMessageScheduler`. It is registered by `AddSinewMessaging` and has the same transaction rule as `PublishAsync`: it stages into the transaction made current with `StoreTransactionAccessor.Use`, and when there is none it commits in a short transaction of its own.
+
+<<< @/../samples/OutboxShop/Scheduling.cs#schedule-reminder{csharp}
+
+`ScheduleAsync` takes a `TimeSpan` from now or an absolute `DateTimeOffset`, and returns a `ScheduledMessageId`. The message needs a `[Message]` contract registered with `AddContract`, like any message that leaves the process.
+
+| Behaviour | Detail |
+|---|---|
+| Due time in the past | Sent as soon as the relay runs |
+| Negative delay | Throws `ArgumentOutOfRangeException` |
+| Clock | The `TimeProvider` in the container. A test passes a `FakeTimeProvider` and advances it |
+| Tenant | The caller's tenant is stored with the message. The user identity is not |
+| Precision | One relay cycle: a message can arrive late by the relay's poll delay, never early |
+| No transaction current | Durable when the call returns, but not atomic with your other writes. The counter `sinew.schedule.scheduled` with tag `sinew.staging` = `own-transaction` shows it |
+
+## Cancel
+
+<<< @/../samples/OutboxShop/Scheduling.cs#cancel-reminder{csharp}
+
+| Situation | Result |
+|---|---|
+| Waiting, not yet claimed by a relay | `true`; the message is never sent |
+| Cancelled inside a transaction that has not committed | The relay already skips it. If the transaction rolls back, the message is sent as scheduled |
+| Already sent, claimed by a relay, or already cancelled | `false`; nothing changes |
+| Unknown ID, an ID of another tenant, or text that is not an ID | `false` |
+
+There is no tombstone. A cancel that loses a race with the relay's claim returns `false` and the message is sent, so the receiving handler must check the state it acts on: a reminder handler checks that the order is still unpaid.
+
+`ScheduledMessageId` is a wrapper over text. Store it as a string next to the entity it belongs to.
+
+## Recurring messages
+
+Register a recurring message on the builder. The schedule is `RecurringSchedule.Every(interval)` or `RecurringSchedule.Cron(text)`.
+
+<<< @/../samples/OutboxShop/Scheduling.cs#recurring-options{csharp}
+
+The same message instance is sent at every due time, so it carries only what is constant. A name is unique in a service, and renaming one creates a new schedule.
+
+### Run it
+
+<<< @/../samples/OutboxShop/Scheduling.cs#run-recurring{csharp}
+
+`SyncAsync` writes the definitions to the store. It creates new schedules, gives a schedule whose expression changed a new next due time, and keeps the state of an unchanged one. It refuses, at start, a message with no registered contract and a schedule that can never fire. `RunAsync` then calls `TickAsync` every `TickInterval` and logs a failed tick (event 300) instead of stopping. Each tick stages every occurrence that is due.
+
+Run it in every instance. An occurrence is staged in the same transaction that advances the schedule, guarded by a version compare-and-set, so two instances staging the same due time end with one message. The message ID is derived from the schedule name and the due time (`RecurringScheduler.OccurrenceId`), so even a repeated staging has one ID.
+
+### Interval and cron
+
+`RecurringSchedule.Every(interval)` needs whole seconds, at least one. It is anchored to the Unix epoch, so the same interval fires at the same instants after a restart.
+
+`RecurringSchedule.Cron(text)` takes five fields (minute first) or six (second first), evaluated in UTC.
+
+| Syntax | Meaning |
+|---|---|
+| `*`, `5`, `1,15`, `10-20`, `*/15`, `10-50/10` | Any value, a value, a list, a range, a step |
+| `JAN`-`DEC`, `SUN`-`SAT` | Month and weekday names. Sunday is `0` or `7` |
+| `?` | Accepted in the day fields, same as `*` |
+| Day of month and day of week both restricted | Either matching is enough (the Vixie rule). A field that starts with `*` counts as unrestricted |
+
+| Expression | Runs |
+|---|---|
+| `0 */15 * * * *` | Every 15 minutes, on the minute |
+| `0 0 6 * * *` | Daily at 06:00 UTC |
+| `0 30 9 * * MON-FRI` | Weekdays at 09:30 UTC |
+| `0 0 0 30 FEB *` | Never; `SyncAsync` refuses it |
+
+No cron library is used. Not supported: time zones, `L`, `W` and `#`, and year fields.
+
+### Missed runs
+
+An occurrence is missed when the tick that finds it is later than `RecurringOptions.MissedThreshold` (one minute by default) after its due time: a deployment or an outage. A tick a few seconds late is not missed.
+
+| Value | Behaviour |
+|---|---|
+| `Missed.RunOnce` (default) | One catch-up occurrence, for the latest missed due time, however many were missed |
+| `Missed.Skip` | Nothing staged for the missed due times; the next due time runs |
+
+## Time in tests
+
+Everything reads `TimeProvider`. Register a `FakeTimeProvider`, call `SyncAsync`, advance the clock, and call `TickAsync` or run the relay. Nothing waits for real time. The tests under `tests/Sinew.Messaging.Tests/Scheduling` do this, including a restart (a second scheduler over the same store) and two schedulers ticking at once.
+
+## What happens when something fails
+
+Each row has an automated test, on the in-memory store, and on PostgreSQL where marked.
+
+| Failure | Outcome |
+|---|---|
+| The process restarts before a scheduled message is due | The row is in the store; any relay sends it when due (PostgreSQL) |
+| One process cancels what another scheduled | Works: the row is the record (PostgreSQL) |
+| A transaction that scheduled a message rolls back | Nothing is stored |
+| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it |
+| Two schedulers tick at one due time | One occurrence is staged (both stores) |
+| A schedule in the store that this service no longer defines | Not fired. It stays stored |
+
+## Limits
+
+- Not built: message expiry (`[Expires]`), native broker scheduling and its hand-off window, `PublishOptions.DeliverAt`, `dotnet sinew schedule` commands, `Overlap`, pause and resume, time zones, and marking a removed schedule as orphaned.
+- Cancel after the relay claimed the row is a no-op ([above](#cancel)).
+- Nothing runs `SyncAsync` or the recurring loop for you. `UseHost()` runs the relay (and the receivers and maintenance), not the recurring scheduler.
+- The page [Scheduling design](/design/scheduling) describes the full intended design; where it differs from this page, this page is what the code does. Differences: the entry point is `IMessageScheduler`, not `dispatcher.ScheduleAsync`; the recurring registration is `builder.Recurring(name, schedule, message, missed)`, not `o.Recurring<T>(cron, overlap, missed)`; a recurring row is advanced by a version compare-and-set, not a lease.
+- Schedule IDs are text, and so are message IDs. An ID that matches no row cancels nothing.
+
+## Related
+
+- [Publishing integration events](/guide/messaging/publishing-integration-events)
+- [Idempotency receipts](/guide/durability/idempotency-receipts)
+- [Scheduling design](/design/scheduling)
+- [ADR M5](/adr/M5-scheduling-and-idempotency)

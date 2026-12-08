@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew</RootNamespace>
+    <Description>Sinew dispatcher, source generator and analyzers: typed commands, queries and events dispatched through a generated, reflection-free pipeline with access control, validation, behaviors and hooks. Native AOT compatible.</Description>
+    <!--
+      CA1716: Next and Set are the documented API names; Visual Basic callers escape them with brackets.
+      RS0022: generated routes in user assemblies must derive from Route and EventRoute through the generic subclasses.
+      RS0026: see Sinew.Abstractions.
+    -->
+    <NoWarn>$(NoWarn);CA1716;RS0022;RS0026</NoWarn>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageTags>$(PackageTags);aot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew.Abstractions\Sinew.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <!-- The generator, the analyzers and their code fixes ship inside this package, so consumers need no extra reference. -->
+  <Import Project="..\..\build\Generator.targets" />
+
+  <ItemGroup>
+    <None Include="buildTransitive\Sinew.props" Pack="true" PackagePath="buildTransitive/Sinew.props" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Testing" />
+    <InternalsVisibleTo Include="Sinew.AspNetCore" />
+    <InternalsVisibleTo Include="Sinew.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="Sinew.Tool" />
+    <InternalsVisibleTo Include="Sinew.Tool.Tests" />
+    <InternalsVisibleTo Include="Sinew.Tests" />
+    <InternalsVisibleTo Include="Sinew.Compat.MediatR" />
+    <InternalsVisibleTo Include="Sinew.Messaging" />
+  </ItemGroup>
+
+</Project>

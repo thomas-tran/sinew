@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Transport.AzureServiceBus</RootNamespace>
+    <Description>Azure Service Bus transport for Sinew: queues and topics with subscriptions, native duplicate detection, dead-lettering with reason and description, scheduled delivery, sessions for per-key ordering, and lock renewal. Authenticates with Microsoft Entra ID (DefaultAzureCredential, managed identity). An existing-topology mode creates nothing and checks at startup that every queue, topic and subscription exists.</Description>
+    <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set (see docs/engineering/stages.md). -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Messaging.ServiceBus" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Transport.AzureServiceBus.Tests" />
+    <InternalsVisibleTo Include="Sinew.Transport.AzureFunctions" />
+    <InternalsVisibleTo Include="Sinew.Transport.AzureFunctions.Tests" />
+    <InternalsVisibleTo Include="Sinew.Interop.Tests" />
+  </ItemGroup>
+
+</Project>

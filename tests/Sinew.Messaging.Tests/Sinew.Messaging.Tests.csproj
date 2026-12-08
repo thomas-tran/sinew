@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Messaging.Tests</RootNamespace>
+    <!-- Generated event routes are what the consumer host delivers integration events to. "Tests" alone would collide with other test assemblies. -->
+    <SinewModuleName>MessagingTests</SinewModuleName>
+  </PropertyGroup>
+
+  <!-- Inside this repository the package is a project reference, so the props that let the generator read SinewModuleName are imported by hand. -->
+  <Import Project="../../src/Sinew/buildTransitive/Sinew.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Golden\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CsCheck" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+
+</Project>

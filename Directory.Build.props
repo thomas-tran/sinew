@@ -1,0 +1,45 @@
+<Project>
+
+  <Import Project="$(MSBuildThisFileDirectory)build/Analyzers.props" />
+
+  <!--
+    Target frameworks. net10.0 (LTS) is always built. net11.0 (STS) is added only when the .NET 11 SDK
+    is installed, so a machine with only the .NET 10 SDK still builds. CI installs both SDKs.
+    NETCoreSdkVersion is not defined when this file is evaluated, so the SDK version is read from
+    the SDK folder name (for example .../sdk/10.0.301/).
+  -->
+  <PropertyGroup>
+    <SinewSdkVersion>$([System.IO.Path]::GetFileName($(MSBuildExtensionsPath.TrimEnd('\').TrimEnd('/'))))</SinewSdkVersion>
+    <SinewHasNet11Sdk>$([MSBuild]::VersionGreaterThanOrEquals($(SinewSdkVersion), '11.0.100'))</SinewHasNet11Sdk>
+    <SinewTargetFrameworks>net10.0</SinewTargetFrameworks>
+    <SinewTargetFrameworks Condition="'$(SinewHasNet11Sdk)' == 'true'">net10.0;net11.0</SinewTargetFrameworks>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!--
+      This repository uses the SHA-256 git object format (64-character commit IDs). The SourceLink GitHub
+      task only accepts 40-character IDs and fails the build. Re-enable when the repository is SHA-1 or
+      SourceLink supports SHA-256. Symbols are still embedded; only the source URL mapping is missing.
+    -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+  <!--
+    Lock files: every project commits packages.lock.json, so a restore resolves the same package graph on every machine.
+    CI turns on locked mode (ContinuousIntegrationBuild is true when GITHUB_ACTIONS is true), where a restore that would
+    change a lock file fails with NU1004. Locally the lock file is updated by a normal restore.
+    The lock files hold both the net10.0 and the net11.0 graph. A build with only the .NET 10 SDK has a different
+    target framework set, which locked mode rejects (NU1004), so locked mode is on only when the .NET 11 SDK is present.
+    Regenerate the lock files with both SDKs installed (CONTRIBUTING.md): a restore with only the .NET 10 SDK drops the net11.0 graph.
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(ContinuousIntegrationBuild)' == 'true' and '$(SinewHasNet11Sdk)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
+</Project>

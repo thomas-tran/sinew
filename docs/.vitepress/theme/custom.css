@@ -1,0 +1,108 @@
+/*
+  Sinew docs theme: warm dark surfaces, cream text, amber-to-rose accent taken from the logo, card-style feature tiles.
+  Only VitePress CSS variables and a few selectors are overridden. Fonts are system fonts (Inter first if installed),
+  so the site makes no third-party requests.
+*/
+:root {
+  --vp-font-family-base: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sinew-amber: #f59e0b;
+  --sinew-rose: #f43f5e;
+  --sinew-teal: #14a39a;
+  --sinew-teal-deep: #0f7f78;
+  --sinew-navy: #0f2a43;
+  --vp-c-brand-1: #c2410c;
+  --vp-c-brand-2: #ea580c;
+  --vp-c-brand-3: #f97316;
+  --vp-c-brand-soft: rgba(249, 115, 22, 0.14);
+  --vp-button-brand-bg: #ea580c;
+  --vp-button-brand-hover-bg: #f97316;
+  --vp-button-brand-active-bg: #f97316;
+  --vp-button-brand-text: #fff;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #f59e0b 10%, #f43f5e 90%);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, rgba(245,158,11,.35) 30%, rgba(244,63,94,.35) 70%);
+  --vp-home-hero-image-filter: blur(48px);
+  --vp-c-bg-alt: #f5f3ee;
+  --vp-c-bg-soft: #f5f3ee;
+}
+
+.dark {
+  --vp-c-bg: #262624;
+  --vp-c-bg-alt: #1f1e1d;
+  --vp-c-bg-elv: #30302e;
+  --vp-c-bg-soft: #2d2d2b;
+  --vp-c-text-1: #ece8de;
+  --vp-c-text-2: #c2c0b6;
+  --vp-c-text-3: #8d8b82;
+  --vp-c-divider: #3a3a37;
+  --vp-c-gutter: #1f1e1d;
+  --vp-c-brand-1: #fbbf24;
+  --vp-c-brand-2: #f59e0b;
+  --vp-c-brand-soft: rgba(251, 191, 36, 0.16);
+  --vp-home-hero-name-background: linear-gradient(120deg, #fbbf24 10%, #fb7185 90%);
+}
+
+/* Home page: roomy hero, softer tiles */
+.VPHero .text { max-width: 640px; letter-spacing: -0.01em; }
+.VPHero .tagline { color: var(--vp-c-text-2); }
+.VPFeature {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 14px;
+  background: var(--vp-c-bg-soft);
+  transition: border-color 0.2s, transform 0.2s;
+}
+.VPFeature:hover { border-color: var(--vp-c-brand-2); transform: translateY(-2px); }
+.VPButton.brand { border-radius: 999px; }
+.VPButton.alt { border-radius: 999px; }
+
+/* Content */
+.vp-doc h1, .vp-doc h2 { letter-spacing: -0.01em; }
+.vp-doc h2 { border-top: none; padding-top: 16px; }
+.vp-doc div[class*='language-'] { border-radius: 10px; }
+.vp-doc table { display: table; width: 100%; }
+.custom-block { border-radius: 10px; }
+.VPNavBar .logo { height: 28px; }
+.VPNavBarTitle .title { font-weight: 650; }
+
+@media (prefers-reduced-motion: reduce) {
+  .VPFeature { transition: none; }
+  .VPFeature:hover { transform: none; }
+}
+
+/* The hero mark is a 512px tile; keep it to a size that does not crowd the headline. */
+.VPHero .image-src { max-width: 280px; max-height: 280px; }
+
+/* Home: logo on the left, text on the right (desktop); stacked on small screens. */
+@media (min-width: 960px) {
+  .VPHero .container { justify-content: center; gap: 48px; }
+  .VPHero .main { order: 2; max-width: 640px; }
+  .VPHero.has-image .image { order: 1; margin: 0; flex: 0 0 280px; width: 280px; }
+  .VPHero .image-container { width: 280px; height: 280px; }
+  .VPHero .image-container { justify-content: center; }
+}
+.VPHero .name .clip { background-image: linear-gradient(120deg, #fbbf24 10%, #fb7185 90%); -webkit-background-clip: text; background-clip: text; }
+.home-section { max-width: 1152px; margin: 0 auto; padding: 24px 24px 8px; }
+.home-section h2 { border-top: none; margin-top: 24px; }
+
+/* Home sections: stats band, problem cards, closing call to action. */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 8px; }
+.stat { border: 1px solid var(--vp-c-divider); border-radius: 14px; padding: 20px; background: var(--vp-c-bg-soft); }
+.stat strong { display: block; font-size: 28px; line-height: 1.2; background: linear-gradient(120deg, #f59e0b, #f43f5e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat span { color: var(--vp-c-text-2); font-size: 14px; }
+.problems { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.problem { border: 1px solid var(--vp-c-divider); border-radius: 14px; padding: 4px 20px 12px; background: var(--vp-c-bg-soft); }
+.problem h3 { margin-top: 16px; font-size: 18px; }
+.problem p { color: var(--vp-c-text-2); font-size: 15px; }
+.home-section .vp-doc h2, .home-section h2 { font-size: 28px; }
+.cta { text-align: center; padding-bottom: 64px; }
+.cta-button { display: inline-block; margin-top: 8px; padding: 10px 28px; border-radius: 999px; background: var(--vp-button-brand-bg); color: #fff !important; font-weight: 600; text-decoration: none !important; }
+.cta-button:hover { background: var(--vp-button-brand-hover-bg); }
+
+/* Architecture diagram and advantage cards on the home page. */
+.home-section img.arch { width: 100%; height: auto; border-radius: 16px; margin: 8px 0 16px; }
+.adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
+.adv-card { border: 1px solid var(--vp-c-divider); border-radius: 14px; padding: 18px 20px; background: var(--vp-c-bg-soft); position: relative; overflow: hidden; }
+.adv-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: linear-gradient(180deg, #f59e0b, #f43f5e); }
+.adv-card span { font-size: 22px; }
+.adv-card h3 { margin: 8px 0 6px; font-size: 17px; }
+.adv-card p { margin: 0; color: var(--vp-c-text-2); font-size: 14.5px; line-height: 1.55; }

@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" font-family="Inter, 'Segoe UI', Roboto, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">How Sinew works</title>
+  <desc id="d">At build time a source generator turns your messages and handlers into generated routes and a route manifest. At run time users, services, AI agents and workloads reach the dispatch pipeline through ASP.NET Core, a direct call or a message consumer. The handler saves business data and the outbox row in one transaction; a fenced relay sends it over a transport to a consumer with an inbox.</desc>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#f43f5e"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#f59e0b"/>
+    </marker>
+    <style>
+      .box { fill: #2b2a28; stroke: #4a4945; stroke-width: 1.5; }
+      .planned { fill: #2b2a28; stroke: #8d8b82; stroke-width: 1.5; stroke-dasharray: 6 5; }
+      .title { fill: #ece8de; font-size: 16px; font-weight: 600; }
+      .sub { fill: #a8a69c; font-size: 12.5px; }
+      .label { fill: #f59e0b; font-size: 12px; font-weight: 700; letter-spacing: 2px; }
+      .chip { fill: #343330; stroke: #57564f; stroke-width: 1.2; }
+      .chiptext { fill: #ece8de; font-size: 13px; font-weight: 600; }
+      .flow { stroke: #f59e0b; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .thin { stroke: #8d8b82; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="690" rx="20" fill="#1f1e1d"/>
+
+  <!-- Build time -->
+  <text x="40" y="44" class="label">BUILD TIME</text>
+  <rect x="40" y="60" width="210" height="64" rx="12" class="box"/>
+  <text x="58" y="88" class="title">Messages and handlers</text>
+  <text x="58" y="108" class="sub">your code, two files per feature</text>
+
+  <rect x="310" y="60" width="230" height="64" rx="12" class="box"/>
+  <text x="328" y="88" class="title">Source generator</text>
+  <text x="328" y="108" class="sub">runs during dotnet build</text>
+
+  <rect x="600" y="60" width="250" height="64" rx="12" class="box"/>
+  <text x="618" y="88" class="title">Generated routes</text>
+  <text x="618" y="108" class="sub">pipelines and DI module, no reflection</text>
+
+  <rect x="910" y="60" width="250" height="64" rx="12" class="box"/>
+  <text x="928" y="88" class="title">Route manifest</text>
+  <text x="928" y="108" class="sub">who can call what, checked in CI</text>
+
+  <path d="M250 92H306" class="flow"/>
+  <path d="M540 92H596" class="flow"/>
+  <path d="M850 92H906" class="flow"/>
+
+  <!-- Run time -->
+  <text x="40" y="174" class="label">RUN TIME</text>
+
+  <rect x="40" y="192" width="160" height="40" rx="10" class="box"/>
+  <text x="60" y="217" class="chiptext">User</text>
+  <rect x="40" y="242" width="160" height="40" rx="10" class="box"/>
+  <text x="60" y="267" class="chiptext">Service</text>
+  <rect x="40" y="292" width="160" height="40" rx="10" class="box"/>
+  <text x="60" y="317" class="chiptext">AI agent</text>
+  <rect x="40" y="342" width="160" height="40" rx="10" class="box"/>
+  <text x="60" y="367" class="chiptext">Workload</text>
+
+  <rect x="260" y="196" width="200" height="54" rx="12" class="box"/>
+  <text x="276" y="220" class="title">ASP.NET Core</text>
+  <text x="276" y="239" class="sub">MapCommand, MapQuery</text>
+  <rect x="260" y="262" width="200" height="54" rx="12" class="box"/>
+  <text x="276" y="286" class="title">IDispatcher</text>
+  <text x="276" y="305" class="sub">SendAsync, PublishAsync</text>
+  <rect x="260" y="328" width="200" height="54" rx="12" class="box"/>
+  <text x="276" y="352" class="title">Message consumer</text>
+  <text x="276" y="371" class="sub">from the transport</text>
+
+  <path d="M200 212H226V289H256" class="thin"/>
+  <path d="M200 262H226" class="thin" marker-end="none"/>
+  <path d="M200 312H226" class="thin" marker-end="none"/>
+  <path d="M200 362H226V289" class="thin" marker-end="none"/>
+
+  <rect x="510" y="180" width="650" height="216" rx="16" fill="none" stroke="url(#accent)" stroke-width="2"/>
+  <text x="530" y="210" class="title">Dispatch pipeline</text>
+  <text x="680" y="210" class="sub">generated for each message type</text>
+
+  <path d="M460 223H486V289H506" class="flow"/>
+  <path d="M460 289H506" class="flow"/>
+  <path d="M460 355H486V289" class="flow" marker-end="none"/>
+
+  <rect x="526" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="567" y="273" class="chiptext" text-anchor="middle">Admission</text>
+  <rect x="617" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="658" y="273" class="chiptext" text-anchor="middle">Access</text>
+  <rect x="708" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="749" y="273" class="chiptext" text-anchor="middle">Validation</text>
+  <rect x="799" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="840" y="266" class="chiptext" text-anchor="middle">Resource</text>
+  <text x="840" y="282" class="chiptext" text-anchor="middle">check</text>
+  <rect x="890" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="931" y="273" class="chiptext" text-anchor="middle">Behaviors</text>
+  <rect x="981" y="240" width="82" height="56" rx="10" class="chip"/>
+  <text x="1022" y="273" class="chiptext" text-anchor="middle">Hooks</text>
+  <rect x="1072" y="240" width="76" height="56" rx="10" fill="url(#accent)"/>
+  <text x="1110" y="273" class="chiptext" text-anchor="middle" fill="#1f1e1d" style="fill:#1f1e1d">Handler</text>
+
+  <text x="530" y="330" class="sub">Access fails closed: a message nobody opened cannot be reached from outside.</text>
+  <text x="530" y="350" class="sub">Expected failures come back as values. A warmed call allocates 0 bytes.</text>
+  <text x="530" y="370" class="sub">Telemetry, deadlines and nesting limits are part of every route.</text>
+
+  <!-- Messaging -->
+  <text x="40" y="446" class="label">DURABLE MESSAGING</text>
+
+  <rect x="880" y="466" width="280" height="76" rx="12" class="box"/>
+  <text x="898" y="494" class="title">Your database transaction</text>
+  <text x="898" y="514" class="sub">business rows and the outbox row</text>
+  <text x="898" y="531" class="sub">commit together, or not at all</text>
+
+  <rect x="610" y="466" width="220" height="76" rx="12" class="box"/>
+  <text x="628" y="494" class="title">Outbox relay</text>
+  <text x="628" y="514" class="sub">fenced leases, retries</text>
+  <text x="628" y="531" class="sub">sends in commit order</text>
+
+  <rect x="340" y="466" width="220" height="76" rx="12" class="planned"/>
+  <text x="358" y="494" class="title">Transport</text>
+  <text x="358" y="514" class="sub">in-memory today</text>
+  <text x="358" y="531" class="sub">Azure Service Bus planned</text>
+
+  <rect x="40" y="466" width="250" height="76" rx="12" class="box"/>
+  <text x="58" y="494" class="title">Consumer and inbox</text>
+  <text x="58" y="514" class="sub">runs each message once, rejects</text>
+  <text x="58" y="531" class="sub">a reused ID with new content</text>
+
+  <path d="M1110 296V462" class="flow"/>
+  <text x="1120" y="420" class="sub">PublishAsync</text>
+  <path d="M880 504H834" class="flow"/>
+  <path d="M610 504H564" class="flow"/>
+  <path d="M340 504H294" class="flow"/>
+  <path d="M165 466V420H360V386" class="flow"/>
+
+  <text x="1160" y="572" class="sub" text-anchor="end">Stores: PostgreSQL and in-memory today; EF Core planned for 1.0</text>
+
+  <!-- Legend -->
+  <rect x="40" y="620" width="40" height="22" rx="6" class="box"/>
+  <text x="90" y="636" class="sub">built and tested</text>
+  <rect x="220" y="620" width="40" height="22" rx="6" class="planned"/>
+  <text x="270" y="636" class="sub">partly built or planned</text>
+  <rect x="440" y="620" width="40" height="22" rx="6" fill="none" stroke="url(#accent)" stroke-width="2"/>
+  <text x="490" y="636" class="sub">generated at build time</text>
+</svg>

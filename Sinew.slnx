@@ -1,0 +1,66 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sinew.Abstractions/Sinew.Abstractions.csproj" />
+    <Project Path="src/Sinew.Analyzers.CodeFixes/Sinew.Analyzers.CodeFixes.csproj" />
+    <Project Path="src/Sinew.Analyzers/Sinew.Analyzers.csproj" />
+    <Project Path="src/Sinew.Compat.MediatR/Sinew.Compat.MediatR.csproj" />
+    <Project Path="src/Sinew.AspNetCore/Sinew.AspNetCore.csproj" />
+    <Project Path="src/Sinew.Generators/Sinew.Generators.csproj" />
+    <Project Path="src/Sinew.Interop/Sinew.Interop.csproj" />
+    <Project Path="src/Sinew.Messaging/Sinew.Messaging.csproj" />
+    <Project Path="src/Sinew.Testing/Sinew.Testing.csproj" />
+    <Project Path="src/Sinew.Tool/Sinew.Tool.csproj" />
+    <Project Path="src/Sinew.Validation/Sinew.Validation.csproj" />
+    <Project Path="src/Sinew/Sinew.csproj" />
+    <Project Path="src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj" />
+    <Project Path="src/Providers/Sinew.Messaging.KeyVault/Sinew.Messaging.KeyVault.csproj" />
+    <Project Path="src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj" />
+    <Project Path="src/Stores/Sinew.Store.PostgreSql/Sinew.Store.PostgreSql.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureFunctions/Sinew.Transport.AzureFunctions.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureServiceBus/Sinew.Transport.AzureServiceBus.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.AzureStorageQueues/Sinew.Transport.AzureStorageQueues.csproj" />
+    <Project Path="src/Transports/Sinew.Transport.InMemory/Sinew.Transport.InMemory.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sinew.Analyzers.Tests/Sinew.Analyzers.Tests.csproj" />
+    <Project Path="tests/Sinew.Compat.MediatR.Tests/Sinew.Compat.MediatR.Tests.csproj" />
+    <Project Path="tests/Sinew.AspNetCore.Tests/Sinew.AspNetCore.Tests.csproj" />
+    <Project Path="tests/DocSamples.Tests/DocSamples.Tests.csproj" />
+    <Project Path="tests/Sinew.Generators.Tests/Sinew.Generators.Tests.csproj" />
+    <Project Path="tests/Sinew.Interop.Tests/Sinew.Interop.Tests.csproj" />
+    <Project Path="tests/Sinew.Messaging.Tests/Sinew.Messaging.Tests.csproj" />
+    <Project Path="tests/Sinew.Messaging.KeyVault.Tests/Sinew.Messaging.KeyVault.Tests.csproj" />
+    <Project Path="tests/Sinew.Store.EntityFrameworkCore.Tests/Sinew.Store.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="tests/Sinew.Store.PostgreSql.Tests/Sinew.Store.PostgreSql.Tests.csproj" />
+    <Project Path="tests/Sinew.Testing.Tests/Sinew.Testing.Tests.csproj" />
+    <Project Path="tests/Sinew.Repository.Tests/Sinew.Repository.Tests.csproj" />
+    <Project Path="tests/Sinew.Tool.Tests/Sinew.Tool.Tests.csproj" />
+    <Project Path="tests/Sinew.Validation.Tests/Sinew.Validation.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureFunctions.Tests/Sinew.Transport.AzureFunctions.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureServiceBus.Tests/Sinew.Transport.AzureServiceBus.Tests.csproj" />
+    <Project Path="tests/AspireShop.Tests/AspireShop.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.AzureStorageQueues.Tests/Sinew.Transport.AzureStorageQueues.Tests.csproj" />
+    <Project Path="tests/Sinew.Transport.InMemory.Tests/Sinew.Transport.InMemory.Tests.csproj" />
+    <Project Path="tests/Sinew.Tests/Sinew.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/DocSamples/DocSamples.csproj" />
+    <Project Path="samples/EfCoreShop/EfCoreShop.csproj" />
+    <Project Path="samples/GenericHandlers/GenericHandlers.csproj" />
+    <Project Path="samples/GettingStarted/GettingStarted.csproj" />
+    <Project Path="samples/Migration.FromMediatR/Migration.FromMediatR.csproj" />
+    <Project Path="samples/MessagingAot/MessagingAot.csproj" />
+    <Project Path="samples/OutboxShop/OutboxShop.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.AppHost/AspireShop.AppHost.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.Common/AspireShop.Common.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.Inventory/AspireShop.Inventory.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.Notifications/AspireShop.Notifications.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.OrderApi/AspireShop.OrderApi.csproj" />
+    <Project Path="samples/AspireShop/AspireShop.ServiceDefaults/AspireShop.ServiceDefaults.csproj" />
+    <Project Path="samples/StorageQueuesShop/StorageQueuesShop.csproj" />
+    <Project Path="samples/ShopApi/ShopApi.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Sinew.Benchmarks/Sinew.Benchmarks.csproj" />
+  </Folder>
+</Solution>

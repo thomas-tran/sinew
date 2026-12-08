@@ -1,0 +1,39 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+
+  <!--
+    Starts the AspireShop: PostgreSQL and Azurite (the Microsoft Azure Storage emulator) in containers, and the three services as
+    processes, with the Aspire dashboard collecting their traces, metrics and logs. The Azure Service Bus emulator is not used: its
+    licence is not an open-source licence, so this repository neither pulls nor references its image.
+
+    The SDK version above, and the Aspire package versions in Directory.Packages.props, move together.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>AspireShop.AppHost</RootNamespace>
+    <!--
+      ASPIRE010: with the 13.x SDK the dashboard and the orchestrator come from the Aspire.Dashboard.Sdk and Aspire.Hosting.Orchestration
+      NuGet packages (about 85 MB, pinned by the lock file), not from the Aspire CLI bundle, which is a separate install of several
+      hundred MB.
+    -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+    <!--
+      Those two packages are chosen by the operating system the build runs on, so the lock file records the platform it was
+      written on (win-x64) and a locked restore on Linux would reject it (NU1004). This project is therefore restored unlocked;
+      every other package version is still pinned by Directory.Packages.props. See the README.
+    -->
+    <RestoreLockedMode>false</RestoreLockedMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AspireShop.OrderApi\AspireShop.OrderApi.csproj" />
+    <ProjectReference Include="..\AspireShop.Inventory\AspireShop.Inventory.csproj" />
+    <ProjectReference Include="..\AspireShop.Notifications\AspireShop.Notifications.csproj" />
+  </ItemGroup>
+
+</Project>

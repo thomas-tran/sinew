@@ -1,0 +1,76 @@
+name: Docs
+
+on:
+  push:
+    branches: [main, develop]
+    paths: [docs/**, "**/*.md", LICENSE, samples/**, tests/DocSamples.Tests/**, tests/Sinew.Repository.Tests/**, .github/workflows/docs.yml]
+  pull_request:
+    paths: [docs/**, "**/*.md", LICENSE, samples/**, tests/DocSamples.Tests/**, tests/Sinew.Repository.Tests/**, .github/workflows/docs.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the version label reads the newest v* tag, and "last updated" reads each page's history
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: npm --prefix docs ci
+      - run: node --test docs/scripts/check-samples.test.mjs docs/scripts/check-front-matter.test.mjs docs/scripts/gen-diagrams.test.mjs
+      - run: node docs/scripts/check-samples.mjs
+      # Non-strict: pages on docs/scripts/front-matter-baseline.json may fail until they are rewritten; every other page must pass.
+      - run: node docs/scripts/check-front-matter.mjs
+      # Compares the sources with the recorded hashes of the generated diagrams; it does not need the renderer.
+      - run: node docs/scripts/gen-diagrams.mjs --check
+      - run: npm --prefix docs run build
+        env:
+          DOCS_BASE: /sinew/
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        if: github.ref == 'refs/heads/develop'
+        with:
+          path: docs/.vitepress/dist
+
+  # Some repository tests read text files (README, CHANGELOG, SUPPORT, SECURITY, the docs sidebar and claims). ci.yml skips
+  # documentation-only changes, so those tests run here instead. Tests that need packed packages skip without SINEW_PACKAGES_DIR.
+  repository-text-checks:
+    name: Repository text checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # MinVer reads tags
+      - uses: ./.github/actions/setup
+      # The licence check reads the nuspec of every package in the lock files from the NuGet cache, so the whole solution is restored first.
+      - run: dotnet restore Sinew.slnx
+      - run: dotnet test --project tests/Sinew.Repository.Tests -c Release
+
+  deploy:
+    needs: [build, repository-text-checks]
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

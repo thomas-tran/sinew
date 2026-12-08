@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What the three AspireShop services agree on: the message contracts, and the one place that wires a service to PostgreSQL, Azure
+    Storage Queues and the message encryption keys. The services do not share a database or code beyond this project; they share
+    contracts, as services that talk through a broker do.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AspireShop.Common</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Sinew\Sinew.csproj" />
+    <ProjectReference Include="..\..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\src\Transports\Sinew.Transport.AzureStorageQueues\Sinew.Transport.AzureStorageQueues.csproj" />
+    <ProjectReference Include="..\..\..\src\Providers\Sinew.Messaging.KeyVault\Sinew.Messaging.KeyVault.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+  </ItemGroup>
+
+</Project>

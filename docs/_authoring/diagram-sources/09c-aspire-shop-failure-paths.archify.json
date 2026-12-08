@@ -1,0 +1,228 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Aspire shop: failure paths",
+    "output": "09c-aspire-shop-failure-paths.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "backend": {
+          "label": "Handler or saga step"
+        },
+        "messagebus": {
+          "label": "Queue or timer"
+        },
+        "security": {
+          "label": "Cancel"
+        },
+        "database": {
+          "label": "Quarantine store"
+        },
+        "external": {
+          "label": "Operator"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "saga",
+      "label": "Order saga (notifications)"
+    },
+    {
+      "id": "inventory",
+      "label": "Inventory consumer"
+    },
+    {
+      "id": "quarantine",
+      "label": "Quarantine and operator",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "started",
+    "req",
+    "handler",
+    "reserved",
+    "reply"
+  ],
+  "nodes": [
+    {
+      "id": "started",
+      "lane": "saga",
+      "col": 0,
+      "type": "backend",
+      "label": "Saga starts",
+      "sublabel": "timeout staged",
+      "width": 116
+    },
+    {
+      "id": "timeout",
+      "lane": "saga",
+      "col": 3,
+      "type": "messagebus",
+      "label": "Timeout due",
+      "sublabel": "no answer yet",
+      "width": 116
+    },
+    {
+      "id": "cancel",
+      "lane": "saga",
+      "col": 4,
+      "type": "security",
+      "label": "Cancel",
+      "sublabel": "reason: timeout",
+      "width": 116
+    },
+    {
+      "id": "reply",
+      "lane": "saga",
+      "col": 2,
+      "type": "backend",
+      "label": "StockReserved",
+      "sublabel": "Placed: confirm",
+      "width": 116
+    },
+    {
+      "id": "req",
+      "lane": "inventory",
+      "col": 0,
+      "type": "messagebus",
+      "label": "Reserve request",
+      "sublabel": "queue inventory",
+      "width": 116
+    },
+    {
+      "id": "handler",
+      "lane": "inventory",
+      "col": 1,
+      "type": "backend",
+      "label": "Reserve handler",
+      "sublabel": "one transaction",
+      "width": 116
+    },
+    {
+      "id": "release",
+      "lane": "inventory",
+      "col": 4,
+      "type": "backend",
+      "label": "Release handler",
+      "sublabel": "safe to repeat",
+      "width": 116
+    },
+    {
+      "id": "reserved",
+      "lane": "inventory",
+      "col": 2,
+      "type": "backend",
+      "label": "Stock reserved",
+      "sublabel": "event staged",
+      "width": 116
+    },
+    {
+      "id": "quarantine",
+      "lane": "quarantine",
+      "col": 1,
+      "type": "database",
+      "label": "Quarantine",
+      "sublabel": "record kept",
+      "width": 116
+    },
+    {
+      "id": "operator",
+      "lane": "quarantine",
+      "col": 2,
+      "type": "external",
+      "label": "Operator",
+      "sublabel": "fix, then replay",
+      "width": 116
+    }
+  ],
+  "edges": [
+    {
+      "from": "started",
+      "to": "req",
+      "label": "request"
+    },
+    {
+      "from": "req",
+      "to": "handler"
+    },
+    {
+      "from": "handler",
+      "to": "reserved",
+      "label": "stock found",
+      "variant": "emphasis"
+    },
+    {
+      "from": "reserved",
+      "to": "reply",
+      "label": "event",
+      "variant": "emphasis"
+    },
+    {
+      "from": "handler",
+      "to": "quarantine",
+      "label": "rejected",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "from": "quarantine",
+      "to": "operator",
+      "label": "list, fix data",
+      "variant": "security"
+    },
+    {
+      "from": "operator",
+      "to": "reserved",
+      "label": "replay",
+      "variant": "security"
+    },
+    {
+      "from": "started",
+      "to": "timeout",
+      "label": "timer",
+      "variant": "dashed",
+      "route": "auto"
+    },
+    {
+      "from": "timeout",
+      "to": "cancel"
+    },
+    {
+      "from": "cancel",
+      "to": "release",
+      "label": "release",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Poison message",
+      "items": [
+        "An unknown SKU is rejected, and the record is written before the queue deletes the message",
+        "Retries run 1, 2, 4 and 8 seconds, then the message is rejected as RetriesExhausted"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Replay in time",
+      "items": [
+        "The operator adds the product and replays the record through the same consumer",
+        "The reservation runs once and the saga confirms the order"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Timeout and late reply",
+      "items": [
+        "No answer by the timeout cancels the order and asks inventory to release",
+        "A reservation that arrives after the cancel is released again, so stock is not held for nobody"
+      ]
+    }
+  ]
+}

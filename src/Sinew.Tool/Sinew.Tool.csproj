@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Sinew.Tool</RootNamespace>
+    <AssemblyName>Sinew.Tool</AssemblyName>
+    <PackageId>Sinew.Tool</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>sinew</ToolCommandName>
+    <!-- A tool built for .NET 10 runs on a later runtime when .NET 10 is not installed (the CI image and developer machines vary). -->
+    <RollForward>Major</RollForward>
+    <Description>The sinew command line tool: writes the route manifest of a Sinew application, fails a build when access to a route widens, and explains the pipeline of a route.</Description>
+    <!-- Nothing here is public API: the package is a tool, not a library. -->
+    <SinewTrackPublicApi>false</SinewTrackPublicApi>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sinew\Sinew.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Tool.Tests" />
+  </ItemGroup>
+
+</Project>

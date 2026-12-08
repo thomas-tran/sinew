@@ -1,0 +1,144 @@
+name: Release
+
+# Runs when a version tag such as v0.1.0 is pushed. MinVer derives the package version from the tag.
+#
+# It can also be started by hand (Actions, Release, Run workflow) as a dry run. A dry run does everything up to and including the
+# package checks and the SBOM, on the branch you pick, and then stops: the attest and publish jobs only run for a pushed tag, so a
+# manual run can never push to NuGet, write an attestation or create a release. Use it to find a broken step before the first real tag.
+# The packages of a dry run carry a MinVer preview version, not a release version, and are only kept as a workflow artifact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The branch a release tag must be on. `develop` is where review and CI happen today; change this line when the release branch is
+  # renamed (see SUPPORT.md and SECURITY.md).
+  RELEASE_BRANCH: develop
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A tag can point at any commit, including one that was never reviewed or built by CI. Nothing below runs, and so nothing is
+      # published, unless the tagged commit is an ancestor of the release branch. The checkout above fetched every branch (fetch-depth 0),
+      # so no credentials are needed here.
+      - name: Verify the tagged commit is on the release branch
+        run: |
+          git merge-base --is-ancestor "$(git rev-parse "${GITHUB_SHA}^{commit}")" "refs/remotes/origin/${RELEASE_BRANCH}" || {
+            echo "::error::Tag ${GITHUB_REF_NAME} points at a commit that is not on origin/${RELEASE_BRANCH}. Tag a commit of that branch."
+            exit 1
+          }
+      - uses: ./.github/actions/setup
+      - run: dotnet build Sinew.slnx -c Release
+      - run: dotnet test --solution Sinew.slnx -c Release --no-build
+      - run: dotnet pack Sinew.slnx -c Release --no-build -o artifacts/packages
+      # The publish job needs this job, so a package that fails these checks is never pushed.
+      - name: Verify the packages
+        run: dotnet test --project tests/Sinew.Repository.Tests -c Release
+        env:
+          SINEW_PACKAGES_DIR: artifacts/packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages/*
+      # The SBOM lists what went into the packages: every NuGet package of the restore graph (from project.assets.json, so
+      # build-only and test-only packages appear too) and the files of the drop. SPDX 2.2, written by Microsoft's sbom-tool
+      # (MIT, pinned in .config/dotnet-tools.json). The tool targets .NET 8, which the runner image may not have installed.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+      - name: Generate the SBOM
+        run: |
+          dotnet tool restore
+          mkdir -p artifacts/sbom
+          # A dry run has no tag, so the branch name would end up as the version; a fixed placeholder keeps the SBOM tool happy.
+          version="0.0.0-dryrun"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; fi
+          dotnet tool run sbom-tool generate -b artifacts/packages -bc . -m artifacts/sbom -pn Sinew -pv "$version" -ps Sinew -nsb "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -V Warning
+          cp artifacts/sbom/_manifest/spdx_2.2/manifest.spdx.json artifacts/sbom/sinew.spdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: artifacts/sbom/sinew.spdx.json
+
+  # Build provenance (SLSA) for the packages and the SBOM, signed keylessly with this workflow's OIDC identity and stored by
+  # GitHub. This is the only job with id-token: write (the OIDC token Sigstore exchanges for a short-lived certificate) and
+  # attestations: write (to store the result). It runs no repository code: it downloads the artifacts of the test job and
+  # attests their digests, so the attested bytes are the bytes publish pushes. Consumers check a package with
+  # `gh attestation verify <file>.nupkg --repo <owner>/<repo>`. The packages carry no author certificate signature (SUPPORT.md).
+  attest:
+    needs: test
+    # Never for a manual dry run: an attestation is a permanent public record.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: packages
+          path: artifacts/packages
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sbom
+          path: artifacts/sbom
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+            artifacts/sbom/sinew.spdx.json
+
+  publish:
+    needs: [test, attest]
+    # Never for a manual dry run. The condition is repeated here on purpose: a skipped job that publish needs would otherwise skip
+    # publish too, but only by that side effect, and this makes the rule visible where the push happens.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The "nuget" environment is configured with required reviewers, so a person approves every publish.
+    environment: nuget
+    permissions:
+      contents: write
+      # The OIDC token that NuGet/login trades for a short-lived API key (nuget.org trusted publishing). No long-lived key is stored.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: packages
+          path: artifacts/packages
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: sbom
+          path: artifacts/sbom
+      # nuget.org trusted publishing: the policy on nuget.org names this repository and this workflow file, so only a run of this workflow
+      # can get a key, and the key expires within minutes. `user` is the nuget.org profile name that owns the policy, not an email address.
+      - name: Get a short-lived NuGet key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ttran
+      - name: Push to NuGet
+        run: dotnet nuget push "artifacts/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      - name: Create the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json scripts/sql/*.sql
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Store.EntityFrameworkCore</RootNamespace>
+    <Description>EF Core message store for Sinew: staged messages are saved by the application's own SaveChanges, in the same transaction as its business changes. Works over the SQL Server and PostgreSQL EF Core providers.</Description>
+    <!-- EF Core is not trim- or AOT-safe (reflection over the model and the query pipeline), so neither is this package. Services that publish with Native AOT use Sinew.Store.PostgreSql. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Sql\efcore-postgresql.sql" LogicalName="Sinew.Store.EntityFrameworkCore.postgresql.schema.sql" />
+    <EmbeddedResource Include="Sql\efcore-sqlserver.sql" LogicalName="Sinew.Store.EntityFrameworkCore.sqlserver.schema.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Store.EntityFrameworkCore.Tests" />
+  </ItemGroup>
+
+</Project>

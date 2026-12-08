@@ -1,0 +1,621 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+
+namespace Sinew.Messaging;
+
+/// <summary>Settings for <see cref="OutboxRelay"/>.</summary>
+public sealed class RelayOptions
+{
+    /// <summary>A name unique to this relay process. Defaults to a random value.</summary>
+    public string Instance { get; set; } = "relay-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>The number of outbox shards. Must match <see cref="MessageStager.Shards"/>.</summary>
+    public int Shards { get; set; } = 1;
+
+    /// <summary>How each route envelope is written to the transport. Defaults to CloudEvents everywhere. Must be the same set the stager uses.</summary>
+    public WireProfiles? WireProfiles { get; set; }
+
+    /// <summary>The most rows sent per shard and cycle.</summary>
+    public int BatchSize { get; set; } = 100;
+
+    /// <summary>How long a shard lease and the row claims under it hold. Renewed every cycle.</summary>
+    public TimeSpan LeaseTtl { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The delay after the first failed send of a shard.</summary>
+    public TimeSpan BackoffInitial { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The longest delay between attempts of a failing shard.</summary>
+    public TimeSpan BackoffMax { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Returns a value from 0 to 1 that spreads backoff delays. Defaults to a random value; tests set a constant.</summary>
+    public Func<double>? Jitter { get; set; }
+
+    /// <summary>The wait between cycles after a cycle that found work.</summary>
+    public TimeSpan ActivePollInterval { get; set; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>The wait between cycles after a cycle that found nothing.</summary>
+    public TimeSpan IdlePollInterval { get; set; } = TimeSpan.FromSeconds(1);
+}
+
+/// <summary>A snapshot of what a relay is doing, for health checks.</summary>
+/// <param name="Now">The time of the snapshot.</param>
+/// <param name="LastCycleCompletedAt">When the last cycle finished, or <see langword="null"/> before the first.</param>
+/// <param name="ConsecutiveCycleFailures">Cycles in a row that failed on the store, counted by the run loop.</param>
+/// <param name="LastCycleFailure">The exception type of the last failed cycle, or <see langword="null"/>.</param>
+/// <param name="Shards">The shard count.</param>
+/// <param name="LeasesHeld">Shards this relay holds the lease of.</param>
+/// <param name="ShardsBackingOff">Shards skipped until a backoff passes after a failed send.</param>
+/// <param name="ShardsFailing">Shards whose last attempt found a row it could not prepare for sending (an unreadable envelope, say). Such a shard stays blocked until the row is removed or the relay is upgraded.</param>
+/// <param name="LeaseTtl">The lease lifetime.</param>
+internal readonly record struct RelayStatus(
+    DateTimeOffset Now,
+    DateTimeOffset? LastCycleCompletedAt,
+    int ConsecutiveCycleFailures,
+    string? LastCycleFailure,
+    int Shards,
+    int LeasesHeld,
+    int ShardsBackingOff,
+    int ShardsFailing,
+    TimeSpan LeaseTtl);
+
+/// <summary>What one relay cycle did.</summary>
+/// <param name="Sent">Rows the broker accepted and the store marked sent.</param>
+/// <param name="Released">Rows given back for a later attempt after a send failure.</param>
+/// <param name="LeasesLost">Shards whose lease was lost before the sent rows could be marked.</param>
+public readonly record struct RelayCycleResult(int Sent, int Released, int LeasesLost);
+
+/// <summary>
+/// Sends committed outbox rows to the transport at least once. Each shard is sent by one lease holder at a time; the lease's
+/// fencing token guards every state change, so a relay that lost its lease cannot mark rows a new owner is sending.
+/// A failing shard backs off with jitter. Rows are resent with the same message ID, so consumers deduplicate.
+/// </summary>
+public sealed class OutboxRelay : IDisposable
+{
+    private readonly IMessageStore _store;
+    private readonly ITransport _transport;
+    private readonly TimeProvider _time;
+    private readonly RelayOptions _options;
+    private readonly WireProfiles _profiles;
+    private readonly MessagingTelemetry _telemetry;
+    private readonly ILogger? _logger;
+    private readonly BackoffPolicy _backoff;
+    private readonly Lease?[] _leases;
+    private readonly int[] _failures;
+    private readonly long[] _notBeforeTicks;
+
+    // 1 while the shard's last attempt could not prepare a claimed row. Read by the health check and the gauge from other threads.
+    private readonly int[] _unpreparable;
+    private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    // The run loop writes these and a health check reads them from another thread, so every access is atomic.
+    private long _lastCycleTicks;
+    private int _consecutiveFailures;
+    private string? _lastFailure;
+
+    /// <summary>Creates a relay.</summary>
+    /// <param name="store">The message store.</param>
+    /// <param name="transport">The transport rows are sent through.</param>
+    /// <param name="time">The clock for backoff and polling.</param>
+    /// <param name="options">Settings.</param>
+    /// <param name="meterFactory">Creates the <c>Sinew</c> meter. Optional.</param>
+    /// <param name="logger">Receives warnings about failed sends. Optional.</param>
+    public OutboxRelay(IMessageStore store, ITransport transport, TimeProvider time, RelayOptions options, IMeterFactory? meterFactory = null, ILogger<OutboxRelay>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.Shards, 1, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchSize, 1, nameof(options));
+        _store = store;
+        _transport = transport;
+        _time = time;
+        _options = options;
+        _profiles = options.WireProfiles ?? new WireProfiles();
+        _logger = logger;
+        _telemetry = new MessagingTelemetry(meterFactory);
+        _backoff = new BackoffPolicy(options.BackoffInitial, options.BackoffMax, options.Jitter);
+        _leases = new Lease?[options.Shards];
+        _failures = new int[options.Shards];
+        _notBeforeTicks = new long[options.Shards];
+        _unpreparable = new int[options.Shards];
+
+        // Last, because a collection can call GetStatus from another thread as soon as the gauges exist.
+        _telemetry.ObserveRelay(GetStatus);
+    }
+
+    /// <summary>Runs one cycle over every shard this relay can lease. A shard that failed recently is skipped until its backoff has passed.</summary>
+    /// <param name="ct">Cancels the cycle. Rows claimed but not yet settled are released first.</param>
+    /// <returns>What the cycle did.</returns>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public async Task<RelayCycleResult> RunOnceAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            int sent = 0, released = 0, lost = 0;
+            for (var shard = 0; shard < _options.Shards; shard++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var result = await RunShardAsync(shard, ct).ConfigureAwait(false);
+                sent += result.Sent;
+                released += result.Released;
+                lost += result.LeasesLost;
+            }
+
+            RecordCycleCompleted();
+            return new RelayCycleResult(sent, released, lost);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Recorded for the health check and rethrown: the caller still sees the failure.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            RecordCycleFailed(ex);
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Runs cycles until cancelled: a short wait after a cycle that found work, a longer one after an idle cycle, and a backoff after a store failure. Releases its leases when it stops.</summary>
+    /// <param name="ct">Stops the loop. Cancelling is the normal way to stop and does not throw. The cycle in progress is cancelled and its rows are released.</param>
+    /// <returns>A task that completes when the loop has stopped.</returns>
+    public Task RunAsync(CancellationToken ct = default) => RunLoopAsync(ct, ct);
+
+    /// <summary>
+    /// The run loop with a graceful stop. <paramref name="stop"/> ends the loop after the cycle in progress finishes and after one last
+    /// cycle that sends what committed meanwhile (a consumer that was draining may have staged follow-up messages).
+    /// <paramref name="abort"/> cancels the cycle in progress, releases its rows and skips the last cycle.
+    /// </summary>
+    internal async Task RunLoopAsync(CancellationToken stop, CancellationToken abort)
+    {
+        var storeFailures = 0;
+        try
+        {
+            while (!stop.IsCancellationRequested && !abort.IsCancellationRequested)
+            {
+                TimeSpan wait;
+                try
+                {
+                    var result = await RunOnceAsync(abort).ConfigureAwait(false);
+                    storeFailures = 0;
+                    wait = result.Sent + result.Released > 0 ? _options.ActivePollInterval : _options.IdlePollInterval;
+                    if (result.Sent >= _options.BatchSize)
+                    {
+                        wait = TimeSpan.Zero;
+                    }
+                }
+                catch (OperationCanceledException) when (abort.IsCancellationRequested)
+                {
+                    return;
+                }
+#pragma warning disable CA1031 // The loop must outlive a store outage; the failure is logged and retried with backoff.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    storeFailures++;
+                    wait = _backoff.DelayAfter(storeFailures);
+                    if (_logger is not null)
+                    {
+                        Log.CycleFailed(_logger, ex, _options.Instance);
+                    }
+                }
+
+                if (wait > TimeSpan.Zero && !await WaitAsync(wait, stop, abort).ConfigureAwait(false))
+                {
+                    break;
+                }
+            }
+
+            await FlushOnStopAsync(abort).ConfigureAwait(false);
+        }
+        finally
+        {
+            await ReleaseLeasesAsync().ConfigureAwait(false);
+        }
+    }
+
+    // False when the loop was asked to stop during the wait.
+    private async Task<bool> WaitAsync(TimeSpan wait, CancellationToken stop, CancellationToken abort)
+    {
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
+        try
+        {
+            await Task.Delay(wait, _time, either.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException) when (either.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task FlushOnStopAsync(CancellationToken abort)
+    {
+        if (abort.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            await RunOnceAsync(abort).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (abort.IsCancellationRequested)
+        {
+            // The stop ran out of time: the rows were released and the next relay sends them.
+        }
+#pragma warning disable CA1031 // A failed last cycle must not keep the host from stopping; RunOnceAsync recorded it for the health check.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (_logger is not null)
+            {
+                Log.CycleFailed(_logger, ex, _options.Instance);
+            }
+        }
+    }
+
+    private async Task<RelayCycleResult> RunShardAsync(int shard, CancellationToken ct)
+    {
+        if (_time.GetUtcNow().UtcTicks < Interlocked.Read(ref _notBeforeTicks[shard]))
+        {
+            return default;
+        }
+
+        var lease = await EnsureLeaseAsync(shard, ct).ConfigureAwait(false);
+        if (lease is null)
+        {
+            return default;
+        }
+
+        var claim = new OutboxClaim(shard, _options.Instance, lease.FencingToken, _options.BatchSize, _options.LeaseTtl);
+        var claimed = await _store.ClaimOutboxAsync(claim, ct).ConfigureAwait(false);
+        if (claimed.Count == 0)
+        {
+            Volatile.Write(ref _unpreparable[shard], 0);
+            return default;
+        }
+
+        // Preparing rows reads data only this shard owns. A row that cannot be prepared must block this shard (a later row of the same
+        // key must not overtake it) but not the other shards, so the failure stops here instead of leaving the cycle.
+        List<List<Prepared>> groups;
+        try
+        {
+            groups = GroupByDestination(claimed);
+        }
+#pragma warning disable CA1031 // Any failure to prepare a row blocks only this shard: it is logged and counted, the rows are released and the shard backs off.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            return await IsolateUnpreparableShardAsync(shard, claimed, lease.FencingToken, ex).ConfigureAwait(false);
+        }
+
+        Volatile.Write(ref _unpreparable[shard], 0);
+        var unsettled = claimed.Select(c => c.Message.MessageId).ToHashSet();
+        int sent = 0, released = 0, lost = 0;
+        var failed = false;
+        try
+        {
+            foreach (var group in groups)
+            {
+                var outcome = await SendGroupAsync(group, lease.FencingToken, shard, unsettled, ct).ConfigureAwait(false);
+                sent += outcome.Sent;
+                released += outcome.Released;
+                failed |= outcome.Failed;
+                if (outcome.LeaseLost)
+                {
+                    lost++;
+                    _telemetry.LeaseLost(shard);
+                    _leases[shard] = null;
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Hand the rows back at once so the next relay does not wait for the claim to lapse, then let the caller see the cancellation.
+            if (unsettled.Count > 0)
+            {
+                await _store.ReleaseOutboxAsync(unsettled.ToArray(), lease.FencingToken, "cancelled", CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await ReleaseLeaseAsync(shard).ConfigureAwait(false);
+            throw;
+        }
+
+        if (sent > 0)
+        {
+            _telemetry.RelaySent(sent, shard);
+        }
+
+        if (failed)
+        {
+            _failures[shard]++;
+            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
+        }
+        else if (lost == 0)
+        {
+            _failures[shard] = 0;
+        }
+
+        return new RelayCycleResult(sent, released, lost);
+    }
+
+    private async Task<RelayCycleResult> IsolateUnpreparableShardAsync(int shard, IReadOnlyList<ClaimedOutboxMessage> claimed, long fence, Exception failure)
+    {
+        Volatile.Write(ref _unpreparable[shard], 1);
+        _telemetry.ShardFailed(shard);
+        if (_logger is not null)
+        {
+            Log.ShardUnpreparable(_logger, failure, _options.Instance, shard);
+        }
+
+        // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
+        // after the operator repairs the bad one.
+        var ids = claimed.Select(c => c.Message.MessageId).ToArray();
+        var released = await _store.ReleaseOutboxAsync(ids, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
+        _failures[shard]++;
+        Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
+        return new RelayCycleResult(0, released, 0);
+    }
+
+    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<string> unsettled, CancellationToken ct)
+    {
+        var destination = group[0].Row.Message.Destination;
+        var accepted = group.Count;
+        string? failure = null;
+        var batch = group.Select(g => g.Envelope).ToArray();
+        using var activity = MessagingActivities.StartSend(destination, group.Select(g => g.StoredHeaders).ToArray());
+        var started = _time.GetTimestamp();
+        var elapsed = TimeSpan.Zero;
+        try
+        {
+            var sender = await GetSenderAsync(destination, ct).ConfigureAwait(false);
+            await sender.SendBatchAsync(batch, ct).ConfigureAwait(false);
+            elapsed = _time.GetElapsedTime(started);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (SendBatchException ex)
+        {
+            // Only the rows before the first failure count as accepted. Later ones are resent so a key order never inverts.
+            elapsed = _time.GetElapsedTime(started);
+            accepted = ex.FailedIndexes.Count == 0 ? group.Count : Math.Clamp(ex.FailedIndexes.Min(), 0, group.Count);
+            failure = ex.InnerException?.GetType().Name ?? nameof(SendBatchException);
+            MarkFailed(activity, ex);
+            LogFailure(ex);
+        }
+#pragma warning disable CA1031 // Any transport failure means the outcome is unknown: release the rows and back off.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            accepted = 0;
+            failure = ex.GetType().Name;
+            MarkFailed(activity, ex);
+            LogFailure(ex);
+        }
+
+        var sent = 0;
+        if (accepted > 0)
+        {
+            var ids = group.Take(accepted).Select(g => g.Row.Message.MessageId).ToArray();
+            var marked = await _store.MarkSentAsync(ids, fence, CancellationToken.None).ConfigureAwait(false);
+            foreach (var id in ids)
+            {
+                unsettled.Remove(id);
+            }
+
+            if (marked < ids.Length)
+            {
+                return new GroupOutcome(marked, 0, failure is not null, LeaseLost: true);
+            }
+
+            sent = marked;
+            RecordAccepted(group, accepted, destination, shard, elapsed);
+        }
+
+        var released = 0;
+        if (accepted < group.Count)
+        {
+            var ids = group.Skip(accepted).Select(g => g.Row.Message.MessageId).ToArray();
+            released = await _store.ReleaseOutboxAsync(ids, fence, failure ?? "unknown", CancellationToken.None).ConfigureAwait(false);
+            foreach (var id in ids)
+            {
+                unsettled.Remove(id);
+            }
+        }
+
+        return new GroupOutcome(sent, released, failure is not null, LeaseLost: false);
+    }
+
+    private static void MarkFailed(Activity? activity, Exception ex)
+    {
+        activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+        activity?.AddException(ex);
+    }
+
+    // Counted after the mark succeeded, so a lease lost between send and mark reports no sent rows and no latency for them.
+    private void RecordAccepted(List<Prepared> group, int accepted, string destination, int shard, TimeSpan elapsed)
+    {
+        _telemetry.RelayBatchSent(destination, accepted, elapsed.TotalSeconds);
+        var resent = 0;
+        var now = _time.GetUtcNow();
+        var measureLatency = _telemetry.RelayLatencyEnabled;
+        for (var i = 0; i < accepted; i++)
+        {
+            if (group[i].Row.Attempts > 0)
+            {
+                resent++;
+            }
+
+            if (measureLatency)
+            {
+                _telemetry.RelayLatency(destination, (now - group[i].StagedAt).TotalSeconds);
+            }
+        }
+
+        if (resent > 0)
+        {
+            _telemetry.RelayResent(resent, shard);
+        }
+    }
+
+    private List<List<Prepared>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
+    {
+        var groups = new List<List<Prepared>>();
+        var index = new Dictionary<string, List<Prepared>>(StringComparer.Ordinal);
+        foreach (var row in claimed)
+        {
+            if (!index.TryGetValue(row.Message.Destination, out var group))
+            {
+                group = [];
+                index[row.Message.Destination] = group;
+                groups.Add(group);
+            }
+
+            group.Add(ToPrepared(row, _profiles));
+        }
+
+        return groups;
+    }
+
+    private static Prepared ToPrepared(ClaimedOutboxMessage row, WireProfiles profiles)
+    {
+        var message = row.Message;
+        if (!EnvelopeFormat.TryRead(message.Envelope.Span, out var header, out var error))
+        {
+            throw new InvalidOperationException($"Outbox row {message.MessageId} has an unreadable envelope: {error}");
+        }
+
+        var envelope = OutgoingEnvelopes.From(header, profiles.For(message.Destination).Write(header, message.Payload));
+        return new Prepared(row, envelope, header.Time, header.Headers);
+    }
+
+    private async ValueTask<ITransportSender> GetSenderAsync(string destination, CancellationToken ct)
+    {
+        if (!_senders.TryGetValue(destination, out var sender))
+        {
+            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards }, ct).ConfigureAwait(false);
+            _senders[destination] = sender;
+        }
+
+        return sender;
+    }
+
+    private async Task<Lease?> EnsureLeaseAsync(int shard, CancellationToken ct)
+    {
+        var resource = "relay:" + shard;
+        if (_leases[shard] is { } held)
+        {
+            var renewed = await _store.Leases.RenewAsync(held, _options.LeaseTtl, ct).ConfigureAwait(false);
+            if (renewed is not null)
+            {
+                _leases[shard] = renewed;
+                return renewed;
+            }
+
+            _leases[shard] = null;
+        }
+
+        var acquired = await _store.Leases.TryAcquireAsync(resource, _options.Instance, _options.LeaseTtl, ct).ConfigureAwait(false);
+        _leases[shard] = acquired;
+        return acquired;
+    }
+
+    private async Task ReleaseLeasesAsync()
+    {
+        for (var shard = 0; shard < _leases.Length; shard++)
+        {
+            await ReleaseLeaseAsync(shard).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ReleaseLeaseAsync(int shard)
+    {
+        if (_leases[shard] is { } lease)
+        {
+            _leases[shard] = null;
+            await _store.Leases.ReleaseAsync(lease, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private void LogFailure(Exception ex)
+    {
+        if (_logger is not null)
+        {
+            Log.SendFailed(_logger, ex, _options.Instance);
+        }
+    }
+
+    internal RelayStatus GetStatus()
+    {
+        var now = _time.GetUtcNow();
+        var lastTicks = Interlocked.Read(ref _lastCycleTicks);
+        var held = 0;
+        var backingOff = 0;
+        var failing = 0;
+        for (var shard = 0; shard < _leases.Length; shard++)
+        {
+            if (Volatile.Read(ref _leases[shard]) is not null)
+            {
+                held++;
+            }
+
+            if (Interlocked.Read(ref _notBeforeTicks[shard]) > now.UtcTicks)
+            {
+                backingOff++;
+            }
+
+            failing += Volatile.Read(ref _unpreparable[shard]);
+        }
+
+        return new RelayStatus(
+            now,
+            lastTicks == 0 ? null : new DateTimeOffset(lastTicks, TimeSpan.Zero),
+            Volatile.Read(ref _consecutiveFailures),
+            Volatile.Read(ref _lastFailure),
+            _leases.Length,
+            held,
+            backingOff,
+            failing,
+            _options.LeaseTtl);
+    }
+
+    private void RecordCycleCompleted()
+    {
+        Interlocked.Exchange(ref _lastCycleTicks, _time.GetUtcNow().UtcTicks);
+        Volatile.Write(ref _consecutiveFailures, 0);
+        Volatile.Write(ref _lastFailure, null);
+    }
+
+    private void RecordCycleFailed(Exception ex)
+    {
+        Volatile.Write(ref _lastFailure, ex.GetType().Name);
+        Interlocked.Increment(ref _consecutiveFailures);
+    }
+
+    /// <summary>Releases the cycle gate. Stop <see cref="RunAsync"/> first.</summary>
+    public void Dispose() => _gate.Dispose();
+
+    private readonly record struct Prepared(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope, DateTimeOffset StagedAt, IReadOnlyDictionary<string, string> StoredHeaders);
+
+    private readonly record struct GroupOutcome(int Sent, int Released, bool Failed, bool LeaseLost);
+
+}

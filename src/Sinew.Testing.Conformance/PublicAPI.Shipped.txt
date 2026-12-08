@@ -1,0 +1,143 @@
+#nullable enable
+Sinew.Testing.Conformance.StoreConformanceTests
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S01_committed_outbox_rows_are_claimable_with_their_content() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S01_uncommitted_transaction_leaves_nothing_behind() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S02_claim_returns_rows_of_one_shard_in_staging_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S02_claim_skips_rows_that_are_not_due_yet() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S02_concurrent_claimers_never_claim_the_same_row() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S02_stale_fence_cannot_mark_adopted_rows_sent() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S03_unmarked_claim_expires_and_the_same_message_id_is_claimed_again() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S04_newer_fence_adopts_rows_claimed_under_an_older_fence_at_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S05_concurrent_duplicates_record_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S05_rolled_back_record_does_not_count_as_a_duplicate() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S06_same_id_with_a_different_payload_is_an_id_conflict() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S09_concurrent_updates_of_one_version_let_exactly_one_commit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S09_second_insert_of_the_same_saga_key_conflicts() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S09_update_increments_the_version_and_a_stale_update_conflicts() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S10_completed_saga_is_a_tombstone_until_purged() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_cancel_after_claim_or_for_an_unknown_id_removes_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_cancelling_a_staged_message_before_it_is_claimed_removes_it() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S18_lease_lifecycle_and_fencing_tokens() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.Inbox_is_scoped_by_consumer_and_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.StoreConformanceTests.Release_makes_rows_claimable_at_once_and_counts_the_attempt() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.Saga_keys_are_scoped_by_tenant_and_type() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.StoreConformanceTests.StoreConformanceTests() -> void
+Sinew.Testing.Conformance.StoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+Sinew.Testing.Conformance.TransportConformanceTests
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T01_envelope_round_trip_keeps_attributes_and_payload_bytes() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T02_batch_send_delivers_every_message_in_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T03_message_at_the_declared_size_limit_is_delivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_complete_is_not_redelivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_deferred_message_is_settled_by_the_host_later() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_reject_is_not_redelivered() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_retry_later_is_not_redelivered_before_the_delay() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T05_failure_before_settlement_redelivers_with_a_higher_delivery_count() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.TransportConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.TransportConformanceTests.Transport.get -> Sinew.Messaging.ITransport!
+Sinew.Testing.Conformance.TransportConformanceTests.TransportConformanceTests() -> void
+abstract Sinew.Testing.Conformance.StoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+abstract Sinew.Testing.Conformance.TransportConformanceTests.CreateTransportAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransport!>
+virtual Sinew.Testing.Conformance.StoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+virtual Sinew.Testing.Conformance.TransportConformanceTests.RetryDelay.get -> System.TimeSpan
+virtual Sinew.Testing.Conformance.TransportConformanceTests.WaitAsync(System.TimeSpan delay, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rows_of_transactions_that_commit_out_of_staging_order_are_claimed_in_commit_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_sequence_never_goes_backwards_between_claims_when_an_earlier_stager_commits_late() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S19_rolled_back_stager_does_not_block_rows_staged_after_it() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_row_cancelled_by_an_open_transaction_cannot_be_claimed() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_a_rolled_back_cancel_leaves_the_row_claimable() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S11_cancel_is_scoped_by_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.ReceiptStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.ReceiptStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.ReceiptStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_committed_with_a_result_replays_it_for_the_same_request() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_key_reused_for_a_different_request_is_a_mismatch() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_claimed_in_a_rolled_back_transaction_leaves_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_duplicate_waits_for_the_first_transaction_and_replays_it() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_duplicate_claims_when_the_first_transaction_rolls_back() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_concurrent_callers_with_one_key_run_the_work_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_expires_after_its_retention() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_purge_removes_expired_receipts_only() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_keys_are_scoped_by_tenant_and_scope() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ReceiptStoreConformanceTests.Receipt_cannot_be_completed_without_a_claim() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.RecurringStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.RecurringStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.RecurringStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_creates_a_schedule() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_of_an_unchanged_schedule_keeps_its_state() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_sync_of_a_changed_schedule_replaces_the_next_due_time() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_list_returns_due_schedules_earliest_first() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_the_current_version_succeeds() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_with_a_stale_version_or_unknown_name_is_refused() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_advance_in_a_rolled_back_transaction_changes_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_concurrent_advances_of_one_version_let_exactly_one_win() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_cancel_uses_the_exact_string_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S20_string_message_ids_round_trip_exactly_and_are_case_sensitive() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S21_a_message_id_is_unique_within_its_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S22_an_entry_may_replace_the_stored_hash_of_a_reused_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S23_a_rolled_back_replacement_keeps_the_old_hash() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_settlement_details_do_not_change_the_outcome() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T04_host_settlement_with_details_settles_the_message() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+abstract Sinew.Testing.Conformance.QuarantineStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.QuarantineStoreConformanceTests() -> void
+virtual Sinew.Testing.Conformance.QuarantineStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_committed_entry_reads_back_with_every_field() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entry_without_tenant_message_id_or_description_reads_back_as_null() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entry_added_in_a_rolled_back_transaction_leaves_nothing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_transaction_reads_its_own_add() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_second_add_for_an_active_message_is_not_added() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_dedupe_is_per_consumer_and_per_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_entries_without_a_message_id_are_all_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_moves_an_active_record_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_of_an_unknown_id_is_false_and_resolving_to_active_is_refused() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_in_a_rolled_back_transaction_leaves_the_record_active() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_message_can_be_quarantined_again_after_its_record_is_resolved() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_filters_orders_oldest_first_and_limits() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_filters_by_tenant() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_get_of_an_unknown_id_is_null() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.TransportConformanceTests.CK_T06_ordered_subscription_is_refused_or_delivers_in_send_order() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_active_record_has_no_resolver_and_a_resolve_needs_an_actor() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_records_who_how_and_when() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_second_resolve_keeps_the_first_actor() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_counts_unsent_due_rows_and_reports_the_oldest_due_time() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_ignores_rows_of_an_open_transaction() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_ignores_rows_that_are_not_due_yet() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Backlog_of_an_empty_outbox_is_zero_with_no_oldest_row() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.RetentionStoreConformanceTests() -> void
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_concurrent_deleters_delete_every_row_exactly_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_expired_receipt_is_deleted_and_a_live_one_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_delete_skips_a_record_an_open_transaction_is_still_writing() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_exactly_at_the_window_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_inside_the_window_still_deduplicates() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_record_past_the_window_is_deleted_and_the_message_is_handled_again() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_inbox_window_counts_from_the_first_delivery_not_from_a_duplicate() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_never_deletes_an_active_quarantine_record() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_never_deletes_an_outbox_row_that_was_not_sent() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_outbox_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_receipt_delete_stops_at_the_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_refuses_a_non_positive_age_or_row_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_resolved_quarantine_record_past_the_age_is_deleted() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_exactly_at_the_age_is_kept() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_inside_the_age_is_kept_and_counts_from_the_send() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Retention_sent_outbox_row_past_the_age_is_deleted() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.RetentionStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.RetentionStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+virtual Sinew.Testing.Conformance.RetentionStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask

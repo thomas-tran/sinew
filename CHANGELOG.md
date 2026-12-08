@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes to Sinew are recorded here, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the rules for what counts as a breaking change are in [SUPPORT.md](SUPPORT.md).
+
+Nothing has been released. Package versions so far are MinVer preview builds (`0.0.0-preview.0.N`) that were never pushed to NuGet, and the public API is recorded in `PublicAPI.Shipped.txt` but not yet frozen: it freezes when the owner tags the first release candidate, and until that tag is published it can still change. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
+
+## [Unreleased]
+
+### Added
+
+- **Dispatch core** (`Sinew`, `Sinew.Abstractions`): commands, queries and events through `IDispatcher`, a generated pipeline per message (admission, access guard, validation, resource authorizer, behaviors, hooks), parallel and sequential event publishing, `DispatchResult<T>` for expected failures, telemetry. The local path with no behaviors allocates nothing (allocation gate, Release only).
+- **Source generator and analyzers** (`Sinew.Generators`, `Sinew.Analyzers`): handler discovery, routes, module registration, handler lifetimes, open-generic handlers, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0201`, and a code fix that writes a handler stub.
+- **Access control**: caller kinds, `[Access]` policies, fail-closed defaults (a missing caller, kind, evaluator or route denies), resource authorizers, and `Sinew.AspNetCore` entry adapters including an Entra app-only option.
+- **Route manifest and CLI** (`Sinew.Tool`, `dotnet sinew`): `manifest`, `manifest check` against a committed baseline, and `explain`. CI compares the `GettingStarted` sample with its baseline.
+- **Messaging core** (`Sinew.Messaging`): CloudEvents-based envelope (version 1, golden-file tested), contract registry with an allowlist, transactional outbox and relay with commit-order sequencing, consumer host with inbox deduplication, error policies and failure hooks, store-backed quarantine and replay, scheduling and recurring schedules, idempotency receipts, lightweight sagas, batch processing, ordered consumption per key, retention jobs, receiver supervision, health checks, direct publish, and string message, correlation and causation IDs with a business key.
+- **Wire profiles and interop** (`Sinew.Interop`): the plain-properties profile for brokers shared with other systems, and an acceptance suite that loads recordings an adopter supplies. The fixtures shipped with it are synthetic; no recording from a real system has been run.
+- **Stores**: in-memory, PostgreSQL (`Sinew.Store.PostgreSql`, Npgsql) and EF Core (`Sinew.Store.EntityFrameworkCore`, SQL Server and PostgreSQL providers, joins the application's `DbContext` transaction).
+- **Transports**: in-memory, Azure Service Bus (including existing-topology mode), the Azure Functions Service Bus trigger adapter, and Azure Storage Queues.
+- **Message-body encryption**: AES-256-GCM with associated data that binds message ID, contract, version, tenant and key ID; configuration and static key providers; an Azure Key Vault provider (`Sinew.Messaging.KeyVault`) with a bounded unwrapped-key cache.
+- **Observability**: `sinew.*` metrics, activities with W3C trace context in the envelope, messaging gauges, and low-cardinality tags (listed in `docs/reference/metrics.md`).
+- **Testing kit**: `Sinew.Testing` (`TestHost`, `FakeDispatcher`) and `Sinew.Testing.Conformance`, the store and transport conformance suites every adapter runs.
+- **MediatR compatibility** (`Sinew.Compat.MediatR`): requests, handlers, `ISender` and notification publisher selection, for migration. Not full MediatR parity; the page lists what is missing.
+- **Repository and release engineering**: package lock files with locked restore in CI, actions pinned to commit SHAs with read-only default tokens, a reproducible-build check (two clean packs compared), package content and metadata tests, a consumer smoke test from the packed packages, Native AOT and trimmed publishes of the samples, CodeQL, dependency review, and a licence check of every dependency (`build/licence-allowlist.json` records the exceptions).
+- **Release pipeline**: the release workflow writes an SPDX SBOM and a build provenance attestation (GitHub artifact attestations, keyless) for the packages and the SBOM. It has never run. It can be started by hand as a dry run (build, tests, packages, package checks, SBOM) that cannot attest or publish.
+- **Documentation**: a version label and the build commit in the site navigation and footer, guides, design pages, ADRs M1 to M14 and P1 (public API shape rules), compiled samples, a threat model ([docs/engineering/threat-model.md](docs/engineering/threat-model.md)), a public API review aid, and this changelog and support policy.
+
+### Changed
+
+- **Schema scripts** (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`): the DDL moved from C# raw strings to embedded `.sql` resources ([ADR M15](docs/adr/M15-sql-assets.md)). `PostgreSqlSchema.Script` and `EfCoreSchema.Script` return the same text and keep their signatures. The rendered scripts for the default schema are committed in `scripts/sql`, checked by a drift test and attached to releases. The EF Core scripts gained the guarded quarantine `ALTER` statements, the dialects validate the schema name themselves, and each store stamps an owner row in `schema_version` and refuses a schema that holds the other PostgreSQL store's row. `docs/design/message-store-schema.md` was rewritten to match the shipped DDL.
+- **Quarantine** (`QuarantineQuery.Tenant`): an optional filter that narrows a listing to one tenant in the in-memory, PostgreSQL and EF Core stores (`null` lists every tenant, the empty string selects entries without a tenant). `QuarantineService` stays an operator-only API with no authorization; the filter is not an access check.
+- **Key Vault provider**: `KeyVaultKeyProviderOptions.VerifyOnStartup` now defaults to `true`, so a wrong key URI or a missing permission fails host start instead of the first message. Set it to `false` for a service that must start while Key Vault is unavailable.
+- **Outbox relay**: an outbox row that cannot be prepared for sending (an unreadable envelope) now blocks only its own shard. The cycle no longer throws at the first failing shard, so the shards after it are served and the ones before it are not slowed. The failure is reported by log event 102, the counter `sinew.relay.shard.failures`, the gauge `sinew.relay.shards.failing` and an unhealthy relay check (`shards_failing`). Rows behind the bad one stay blocked so a key order never inverts. See the [runbook](docs/guide/operations/outbox-runbook.md).
+- **`Sinew.Validation`** no longer claims Native AOT: `IsAotCompatible` is `false` and the `aot` package tag is gone, because no sample publishes it.
+- **`dotnet sinew`** prints a one-line notice to standard error before it builds a project, and its help text says that a project target runs the project's build code (threat model F9).
+- **Release workflow** stops unless the tagged commit is an ancestor of the release branch (`develop` until the owner names another).
+- Documentation wording corrected before 1.0: Native AOT is claimed only for the verified packages, the licence rule allows test-only Microsoft tooling with a justification, the support window for a previous major is best effort, the fix branch is `develop`, and the quarantine guide marks the parts that are not built. New "Limits and security considerations" notes and a clock skew tolerance section state known limits.
+- Public API shape fixed before the 1.0 freeze (decisions in [docs/engineering/v1-decisions.md](docs/engineering/v1-decisions.md)). Nothing was released, so none of this is a break for a published version:
+  - `BackoffPolicy`, `SagaTimeout` and `JsonContractCodec<T>` are internal. `SagaContracts.TimeoutWireName` stays public and the wire shape is unchanged.
+  - `SinewModuleAttribute` and `DispatchScope` are hidden from IntelliSense (`EditorBrowsable(Never)`); generated code still uses them.
+  - The constructors of `AzureServiceBusTransport`, `AzureStorageQueuesTransport` and `ServiceBusTriggerAdapter` are internal. Use the registration methods (`UseAzureServiceBus`, `UseAzureStorageQueues`, `AddSinewServiceBusTrigger`). The constructors of `MessageConsumer`, `MessageSerializer`, `MessageStager` and `OutboxRelay` stay public.
+  - `SagaNotFoundContext` has no public constructor; the saga host builds it.
+  - API freeze prepared: the contents of every `PublicAPI.Unshipped.txt` moved to `PublicAPI.Shipped.txt` (265 types, 1892 members in 16 packages), so the analyzers enforce the surface from now on. This freezes the API for the 1.0 line only once the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still move back. The package validation baseline is a switch (`SinewApiBaselineVersion` in `build/Packaging.props`), empty until a version is published ([release mechanics](docs/engineering/release-mechanics.md)). The `byte[]` parameters of `IReceiptTransaction`, `IDedupeStrategy` and `IdempotentExecutor` stay `byte[]` by decision ([public API review](docs/engineering/public-api-review.md), section G).
+  - Byte members of `OutboxMessage`, `InboxEntry`, `SagaRecord`, `QuarantineEntry` and `SerializedMessage` are `ReadOnlyMemory<byte>` instead of `byte[]`, as is `OutgoingEnvelope.Payload` already. `ReceiptClaim.Result` and `IdempotencyResult.Result` are `ReadOnlyMemory<byte>?`. Store and transport authors read `.Span` or call `.ToArray()`; a `byte[]` still converts implicitly when you build one of these records.
+  - `Sinew.Messaging.RouteDescriptor` is now `SenderDescriptor` and the transport SPI `ISender` is now `ITransportSender`, so neither collides with `Sinew.Infrastructure.RouteDescriptor` or `MediatR.ISender`. The dispatch route types keep their names.
+- The outbox `sequence` is assigned at commit, so sequence order is commit order (ADR M2). Two transactions staging one ordering key can no longer invert.
+- Envelope version 1 changed in place to use string IDs before any release; the PostgreSQL schema is at version 3 and older versions fail with a message telling you to drop the schema.
+- Exception messages from the receipt and saga stores and from the saga host no longer include idempotency keys, receipt scopes or saga correlation IDs; they give lengths (threat model F6). `SagaConflictException.Key` still carries the key for code.
+- The CloudEvents header parser refuses a message with more than 256 headers, a header name over 256 characters or a header value over 8192 characters (quarantined as `InvalidEnvelope`). `EnvelopeLimits` and `CloudEventsWireProfile.Create` change the limits (threat model F3).
+- `MessageStoreHealthCheck` no longer attaches the caught exception to its result; it reports the exception type name and logs the exception (event 350). The constructor takes an optional `ILogger<MessageStoreHealthCheck>`.
+
+### Not included
+
+These are designed, documented as planned, and not built: Cosmos DB and DynamoDB stores, Kafka, RabbitMQ and cloud-provider transports other than Azure Service Bus and Storage Queues, a claim-check blob store, `[PersonalData]` classification and redaction, AWS KMS and Google Cloud KMS providers, a monitoring UI, SourceLink, author-signed packages (see [SUPPORT.md](SUPPORT.md)), and any benchmark or soak figure for messaging.
+
+### Security
+
+- No independent security review has been done. The threat model lists what a reviewer should look at first.
+- Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
+
+[Unreleased]: https://github.com/thomas-tran/sinew/commits/develop

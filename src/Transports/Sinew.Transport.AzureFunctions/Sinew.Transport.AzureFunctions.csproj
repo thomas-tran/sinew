@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Transport.AzureFunctions</RootNamespace>
+    <Description>Azure Functions isolated-worker adapter for Sinew: runs the Sinew consumer pipeline once for a Service Bus trigger message and settles it through ServiceBusMessageActions, with auto-complete off and no second receiver.</Description>
+    <!-- Not claimed: the Functions worker is not a Native AOT host and no AOT sample verifies this package (see docs/engineering/stages.md). -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+    <ProjectReference Include="..\Sinew.Transport.AzureServiceBus\Sinew.Transport.AzureServiceBus.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Transport.AzureFunctions.Tests" />
+    <InternalsVisibleTo Include="Sinew.Interop.Tests" />
+  </ItemGroup>
+
+</Project>

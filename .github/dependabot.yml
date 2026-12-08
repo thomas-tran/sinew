@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+      roslyn:
+        patterns: ["Microsoft.CodeAnalysis.*"]
+      testing:
+        patterns: ["xunit*", "Microsoft.Testing.*", "CsCheck"]
+    ignore:
+      # 12.5.0 is the last Apache-2.0 release; later majors are commercially licensed. It is only a benchmark baseline.
+      - dependency-name: MediatR
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    # The setup action is a composite action: Dependabot reads it only when its folder is listed.
+    directories:
+      - /
+      - /.github/actions/setup
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: monthly

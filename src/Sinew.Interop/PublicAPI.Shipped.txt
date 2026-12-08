@@ -1,0 +1,42 @@
+#nullable enable
+Sinew.Interop.PlainPropertiesOptions
+Sinew.Interop.PlainPropertiesOptions.BusinessKeyProperties.get -> System.Collections.Generic.IList<string!>!
+Sinew.Interop.PlainPropertiesOptions.CausationIdProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.CausationIdProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.ClaimCheckProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.ClaimCheckProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.ContractVersionProperty.get -> string?
+Sinew.Interop.PlainPropertiesOptions.ContractVersionProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.CorrelationIdProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.CorrelationIdProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.DefaultContentType.get -> string!
+Sinew.Interop.PlainPropertiesOptions.DefaultContentType.set -> void
+Sinew.Interop.PlainPropertiesOptions.EmptyBodyAsObject.get -> bool
+Sinew.Interop.PlainPropertiesOptions.EmptyBodyAsObject.set -> void
+Sinew.Interop.PlainPropertiesOptions.MessageIdProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.MessageIdProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.MessageTypeProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.MessageTypeProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.PlainPropertiesOptions() -> void
+Sinew.Interop.PlainPropertiesOptions.ProducerName.get -> string?
+Sinew.Interop.PlainPropertiesOptions.ProducerName.set -> void
+Sinew.Interop.PlainPropertiesOptions.ProducerProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.ProducerProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.TenantProperty.get -> string?
+Sinew.Interop.PlainPropertiesOptions.TenantProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.TimeProperty.get -> string!
+Sinew.Interop.PlainPropertiesOptions.TimeProperty.set -> void
+Sinew.Interop.PlainPropertiesOptions.TypeSources.get -> System.Collections.Generic.IList<Sinew.Interop.TypeSource>!
+Sinew.Interop.PlainPropertiesOptions.UnknownProducer.get -> string!
+Sinew.Interop.PlainPropertiesOptions.UnknownProducer.set -> void
+Sinew.Interop.PlainPropertiesOptions.WriteNativeProperties.get -> bool
+Sinew.Interop.PlainPropertiesOptions.WriteNativeProperties.set -> void
+Sinew.Interop.PlainPropertiesProfile
+Sinew.Interop.PlainPropertiesProfile.Name.get -> string!
+Sinew.Interop.PlainPropertiesProfile.PlainPropertiesProfile(Sinew.Interop.PlainPropertiesOptions! options, System.TimeProvider? time = null) -> void
+Sinew.Interop.PlainPropertiesProfile.TryRead(Sinew.Messaging.IncomingEnvelope! envelope, out Sinew.Messaging.ReceivedWire? received, out string? failure) -> bool
+Sinew.Interop.PlainPropertiesProfile.Validate(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> string?
+Sinew.Interop.PlainPropertiesProfile.Write(Sinew.Messaging.EnvelopeHeader! header, System.ReadOnlyMemory<byte> payload) -> Sinew.Messaging.WireOutput!
+Sinew.Interop.TypeSource
+Sinew.Interop.TypeSource.MessageTypeProperty = 0 -> Sinew.Interop.TypeSource
+Sinew.Interop.TypeSource.NativeSubject = 1 -> Sinew.Interop.TypeSource

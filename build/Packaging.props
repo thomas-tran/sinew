@@ -1,0 +1,47 @@
+<Project>
+
+  <PropertyGroup>
+    <Authors>Sinew contributors</Authors>
+    <Company>Sinew</Company>
+    <Product>Sinew</Product>
+    <Copyright>Copyright (c) Sinew contributors</Copyright>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/thomas-tran/sinew</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/thomas-tran/sinew</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageTags>dispatch;mediator;cqrs;messaging;source-generator;outbox</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerDefaultPreReleaseIdentifiers>preview.0</MinVerDefaultPreReleaseIdentifiers>
+  </PropertyGroup>
+
+  <!--
+    API baseline for package validation. Nothing has been published, so there is no earlier package to compare with and the
+    baseline is empty: the first published version is validated only against itself across target frameworks.
+    After a version is on nuget.org, put it in SinewApiBaselineVersion (for example 1.0.0-rc.1 after rc.1, then 1.0.0 after
+    the final release). Every later pack then fails when it removes or changes a public API of that version.
+    A command-line value (-p:SinewApiBaselineVersion=1.0.0) wins over this file, so the check can be tried against any
+    published version without an edit. Steps, and the override for a package that was not in the baseline:
+    docs/engineering/release-mechanics.md.
+  -->
+  <PropertyGroup>
+    <SinewApiBaselineVersion></SinewApiBaselineVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SinewApiBaselineVersion)' != ''">
+    <PackageValidationBaselineVersion>$(SinewApiBaselineVersion)</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

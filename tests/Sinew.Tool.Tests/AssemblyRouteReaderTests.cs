@@ -1,0 +1,65 @@
+using System;
+using System.IO;
+using System.Linq;
+using Sinew.Tool.Tests.Support;
+
+namespace Sinew.Tool.Tests;
+
+public class AssemblyRouteReaderTests
+{
+    [Fact]
+    public void Read_returns_the_routes_the_running_application_reports_for_the_same_assembly()
+    {
+        var read = AssemblyRouteReader.Read(TestAssembly.Path);
+
+        var runtime = TestAssembly.Runtime().Routes;
+        Assert.Equal(TestAssembly.Summarize(runtime), TestAssembly.Summarize(read.OrderBy(r => r.Id, StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void Read_does_not_load_the_assembly_into_the_process()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var copy = temp.File("Copied.Shop.dll");
+        File.Copy(TestAssembly.Path, copy);
+
+        AssemblyRouteReader.Read(copy);
+
+        Assert.DoesNotContain(
+            AppDomain.CurrentDomain.GetAssemblies(),
+            assembly => !assembly.IsDynamic && string.Equals(assembly.Location, copy, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Read_when_the_file_does_not_exist_throws_naming_the_path()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "does-not-exist-" + Guid.NewGuid().ToString("N") + ".dll");
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.Read(missing));
+
+        Assert.Contains(missing, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_when_the_file_is_not_a_managed_assembly_throws_saying_so()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var notAssembly = temp.File("text.dll");
+        File.WriteAllText(notAssembly, "not an assembly");
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.Read(notAssembly));
+
+        Assert.Contains("managed assembly", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_when_the_assembly_has_no_sinew_routes_throws_with_the_likely_cause()
+    {
+        var sinewItself = typeof(IRouteManifest).Assembly.Location;
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.Read(sinewItself));
+
+        Assert.Contains("no Sinew routes", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("built with the Sinew source generator", ex.Message, StringComparison.Ordinal);
+    }
+}
