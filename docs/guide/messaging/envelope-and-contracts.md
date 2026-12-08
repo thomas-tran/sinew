@@ -1,4 +1,16 @@
+---
+title: Envelope and contracts
+description: The CloudEvents-based envelope, contract registration and the checks a receiver runs.
+type: concept
+area: messaging
+verified: af13b92
+---
+
 # Envelope and contracts
+
+::: info Status
+Built and tested in memory on net10.0 and net11.0: contracts, the CloudEvents envelope, receiver checks. Not verified against a real broker. Not built: a binary envelope, upcasting, payload signing. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+:::
 
 Every durable message travels in an envelope: a small set of attributes next to the payload. The envelope follows CloudEvents 1.0 and adds a few Sinew attributes. Receivers accept only message types you registered, so a payload is never parsed as a type you did not expect.
 
@@ -56,6 +68,6 @@ The consumer adds `NoHandler`, `IdConflict` and `RetriesExhausted` (see [consume
 
 ## Not built yet
 
-- A compact binary envelope and the claim-check header.
+- A compact binary envelope, and a blob store that resolves the claim-check pointer (the attribute is carried only).
 - Upcasting between contract versions. Two versions of one name can be registered, but the receiver hands the handler the type of the version it received.
-- Encryption and signing of payloads.
+- Signing of payloads. Payload encryption is built; see [encryption](/guide/security/encryption).

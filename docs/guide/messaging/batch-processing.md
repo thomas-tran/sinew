@@ -1,3 +1,11 @@
+---
+title: Batch processing
+description: Batch subscriptions: one handler call for many messages of one contract, committed together.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Batch processing
 
 A batch subscription hands your handler many messages of one contract in one call, and commits their effects together. Use it when the cost is per call, not per message: a bulk insert, a search-index update, a warehouse load.

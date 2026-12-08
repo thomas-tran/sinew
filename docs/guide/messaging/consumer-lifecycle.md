@@ -1,3 +1,11 @@
+---
+title: Consumer lifecycle
+description: The fixed order of consumer processing, hooks, failure policies, store-less consumers and quarantine.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Consumer lifecycle
 
 A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.

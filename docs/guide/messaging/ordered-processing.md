@@ -1,3 +1,11 @@
+---
+title: Ordered processing
+description: Handle messages of one ordering key one at a time, in order, on the consumer and the relay.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Ordered processing
 
 Messages that share an ordering key are handled one at a time, in order. Messages with different keys run in parallel. This page covers the consumer side and the relay side, and says where the guarantee stops.

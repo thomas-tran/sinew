@@ -1,4 +1,16 @@
+---
+title: Interop acceptance suite
+description: The interop acceptance test suite, what it proves and how to add your own recordings.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Interop acceptance suite
+
+::: info Status
+Built and tested with synthetic messages and a fake Service Bus client. Not verified: any recording from a real system.
+:::
 
 The interop acceptance suite is the set of tests that shows Sinew can read what an existing publisher writes and write what an existing consumer reads, on the Service Bus transport and under the Azure Functions trigger. It lives in `tests/Sinew.Interop.Tests`.
 

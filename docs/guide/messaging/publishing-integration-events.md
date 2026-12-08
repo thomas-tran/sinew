@@ -1,3 +1,11 @@
+---
+title: Publishing integration events
+description: Publish an integration event through the outbox and consume it, with a compiled sample.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Publishing integration events
 
 An integration event tells other services that something happened. `PublishAsync` does not call anyone: it writes the event to the outbox table, in the same database transaction as the change that caused it. A relay sends committed rows to the transport, and a consumer handles them. If the transaction rolls back, nothing is sent.

@@ -1,3 +1,11 @@
+---
+title: Consumer host
+description: The hosted services that run the relay, receivers and maintenance.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Consumer host
 
 The consumer host is a set of hosted services. Together they run the outbox relay, the receivers of your subscriptions and a maintenance loop, and they stop them in order when the application stops. They use only `Microsoft.Extensions.Hosting` abstractions, so they run under the generic host, ASP.NET Core or a worker service. Without `UseHost()` nothing runs in the background and you drive `OutboxRelay` yourself.

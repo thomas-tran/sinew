@@ -1,4 +1,16 @@
+---
+title: Lightweight sagas
+description: Write and wire a lightweight saga with the messaging runtime.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Lightweight sagas
+
+::: info Status
+Built and tested in memory and on PostgreSQL on net10.0 and net11.0. Not built: saga subscriptions through the consumer host. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
+:::
 
 A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Handlers are plain synchronous methods with no I/O. The runtime loads the state, runs the handler, then saves the state and stages the outgoing messages in one transaction. Long, branching or human-in-the-loop processes belong in a workflow engine (ADR-004).
 
@@ -52,7 +64,7 @@ A non-starter message that finds no instance may have overtaken its starter, whi
 
 - Within `SagaOptions.NotFoundRetryWindow` (2 minutes, measured from the message time) the consumer retries it with backoff (`sinew.saga.not_found` with `result=retried`).
 - After the window, a `NotFound<T>` handler on the definition runs. It gets a `SagaNotFoundContext` that can `Send` and `Publish` in the transaction that records the dedupe entry (`result=ignored`). Checkout uses it to void a payment that arrives after purge.
-- Without a `NotFound<T>` handler the message is rejected as `SagaNotFound` (`result=quarantined`, though no quarantine store exists yet).
+- Without a `NotFound<T>` handler the message is rejected as `SagaNotFound` (`result=quarantined`; the message is parked in quarantine only when the subscription sets `QuarantineRejected`).
 
 ## Metrics
 
@@ -63,5 +75,5 @@ A non-starter message that finds no instance may have overtaken its starter, whi
 - The source generator and analyzers SNW0401 (no I/O in saga handlers) and SNW0402 (correlation property on every message). Handlers are checked by convention only.
 - `Reply`, which addresses the reply-to header of the handled message.
 - Preservation of unknown state members across versions (put `[JsonExtensionData]` on your state if you need it), state schema upgrades and `Supersedes`.
-- A hosted purge job, the `sinew.saga.active` gauge and the single-writer mode.
+- The `sinew.saga.active` gauge and the single-writer mode. The purge of completed sagas runs in the consumer host's maintenance loop (`MessagingHostOptions.SagaPurgeBatchSize`, default 500).
 - Saga correlation as the ordering key of subscriptions. Concurrency is handled by the version check alone.

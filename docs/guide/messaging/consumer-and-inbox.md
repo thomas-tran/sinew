@@ -1,4 +1,16 @@
+---
+title: Consumer and inbox
+description: How a consumer receives, deduplicates, handles and settles a message with the inbox.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Consumer and inbox
+
+::: info Status
+Built and tested in memory and on PostgreSQL on net10.0 and net11.0. Not verified against a real broker. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+:::
 
 A `MessageConsumer` receives envelopes from a transport, validates and decodes them, removes duplicates, runs your handler in one store transaction, and tells the transport how to settle the message. Design background is in [consumer host](/design/consumer-host) and [idempotent delivery](/guide/durability/idempotency).
 

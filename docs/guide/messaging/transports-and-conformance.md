@@ -1,4 +1,16 @@
+---
+title: Transports and the conformance kit
+description: The transport SPI and the conformance kit every adapter passes.
+type: concept
+area: messaging
+verified: af13b92
+---
+
 # Transports and the conformance kit
+
+::: info Status
+Built and tested: the SPI, the conformance kit, and the in-memory, Azure Storage Queues and Azure Service Bus transports. Not verified: any transport against the real service (fake clients, an in-process emulation and the Service Bus emulator only where stated on the transport page).
+:::
 
 A transport moves envelopes between your service and a broker. The framework owns delivery guarantees (outbox, inbox, retries); an adapter only reports what its broker does natively and passes messages through. Design background is in [transport SPI](/design/transport-spi).
 

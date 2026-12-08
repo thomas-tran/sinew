@@ -1,3 +1,11 @@
+---
+title: Retention
+description: Delete old outbox, inbox, receipt and quarantine rows in small batches.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Retention
 
 A message store keeps every outbox row, inbox record and quarantine record until something deletes it. Retention is that something: a loop in the consumer host that deletes in small batches, never inside the inbox dedupe window, and counts what it deleted. It is off until you turn it on, and then only the kinds you set are deleted.

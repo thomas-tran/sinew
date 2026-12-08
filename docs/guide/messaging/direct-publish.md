@@ -1,3 +1,11 @@
+---
+title: Direct publish without an outbox
+description: Publish a message straight to the broker without an outbox, and what that gives up.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Direct publish without an outbox
 
 `PublishAsync` normally writes an integration event to the outbox, in the same transaction as your business write, and a relay sends it later. A service with no database transaction to join, such as a function that reacts to a request and tells another system, gains nothing from that. A direct publish encodes the message, applies the wire profile of its route, sends it through the transport, and returns when the broker has accepted it.
