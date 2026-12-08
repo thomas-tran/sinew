@@ -30,7 +30,7 @@ The manifest is the reviewable record of what a service exposes: every route wit
 
 ## Context
 
-In the [component architecture](/diagrams/01-component-architecture.html) the manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change) run the same diff logic in the IDE.
+The [developer workflow](/diagrams/03-developer-workflow.html) (opens in a new tab) shows where the manifest gate sits: the build emits the route attributes and CI compares them with the committed file. The manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change) run the same diff logic in the IDE.
 
 ## Data structures
 

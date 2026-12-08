@@ -8,4 +8,4 @@ npm --prefix docs run dev       # local preview
 npm --prefix docs run build     # static HTML in docs/.vitepress/dist
 ```
 
-`architecture.md` is a hand-written page. The earlier generator is gone; `architecture/Sinew-Architecture.md` and `architecture/Sinew-Implementation-Plan.md` are kept as history and are not the source of truth: the code is. Diagrams 09a to 09c in `public/diagrams/` are generated from `_authoring/diagram-sources/` by `node docs/scripts/gen-diagrams.mjs`; the older 01 to 08 diagrams have no source.
+`architecture.md` is a hand-written page. The earlier generator is gone; `architecture/Sinew-Architecture.md` and `architecture/Sinew-Implementation-Plan.md` are kept as history and are not the source of truth: the code is. Every diagram in `public/diagrams/` is generated from a file in `_authoring/diagram-sources/` by `node docs/scripts/gen-diagrams.mjs`; the check fails for a diagram file that has no source.

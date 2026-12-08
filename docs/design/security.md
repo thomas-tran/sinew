@@ -32,7 +32,7 @@ This page is the threat model for Sinew: the trust boundaries, the threats at ea
 
 ## Context
 
-Security controls appear at every stage of the [component architecture](/diagrams/01-component-architecture.html): access in the pipeline ([caller identity and access](/design/caller-identity-and-access)), the manifest gate ([manifest](/design/manifest)), envelope validation in the [consumer host](/design/consumer-host), tenant isolation ([multi-tenancy](/design/multi-tenancy)) and payload encryption ([envelope and codecs](/design/envelope-and-codecs)). User-facing guidance: [access](/guide/security/access), [manifest](/guide/security/manifest), [encryption](/guide/security/encryption).
+Security controls appear at every stage of the [component architecture](/design/#component-map): access in the pipeline ([caller identity and access](/design/caller-identity-and-access)), the manifest gate ([manifest](/design/manifest)), envelope validation in the [consumer host](/design/consumer-host), tenant isolation ([multi-tenancy](/design/multi-tenancy)) and payload encryption ([envelope and codecs](/design/envelope-and-codecs)). User-facing guidance: [access](/guide/security/access), [manifest](/guide/security/manifest), [encryption](/guide/security/encryption).
 
 ### Trust boundaries
 

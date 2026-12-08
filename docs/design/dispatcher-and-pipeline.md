@@ -31,7 +31,33 @@ The dispatcher runs every message through one fixed, generated pipeline: telemet
 
 ## Context
 
-The dispatcher core sits between the entry adapters and the handlers in the [component architecture](/diagrams/01-component-architecture.html). [Diagram 2a](/diagrams/02a-request-transaction-sequence.html) shows `PlaceOrder` passing through it and committing the order with its `OrderPlaced` outbox row. The code that implements each route's pipeline is emitted by the [source generator](/design/source-generator); the core library supplies the stage services and the `IDispatcher` implementation that finds a route's invoker.
+The dispatcher core sits between the entry adapters and the handlers (see the [component architecture](/design/#component-map)). The diagram shows `PlaceOrder` of the Aspire shop passing through it on an idempotent HTTP route: the executor opens the store transaction and the handler's order row and `OrderPlaced` outbox row commit with the receipt. The unit of work that would open the transaction for you on any route is not built.
+
+![Sequence of one idempotent POST /orders: the endpoint claims a receipt, the dispatcher runs PlaceOrder, the handler inserts the order and stages OrderPlaced in the outbox, and the endpoint completes the receipt and commits once.](/diagrams/02a-request-transaction-sequence.svg)
+
+<DiagramInteractive name="02a-request-transaction-sequence" />
+
+**Reading the diagram.** Read it top to bottom. Each column is a participant; each arrow is one call or message, numbered to match the list below. Thick arrows are the main steps; the arrows that point back to the caller are results. The one thing to take away: the receipt, the order row and the outbox row (steps 2, 5, 6 and 8) are one store transaction, so a request that fails before step 8 leaves nothing behind, and the relay never sees the outbox row early.
+
+1. **Client to Endpoint.** `POST /orders` with an `Idempotency-Key` header. Nothing is committed. A missing key, or a body that does not bind, returns a problem response.
+2. **Endpoint to message store.** The idempotent executor begins a store transaction and claims the receipt for the key. Not committed yet. A repeat of a committed key and body returns the stored response and the remaining steps do not run; the same key with another body, or a key still running, returns 409.
+3. **Endpoint to Dispatcher.** `SendAsync(PlaceOrder)` with the caller context. The transaction is current for the scope.
+4. **Dispatcher to Handler.** Admission, access (policy `Orders.Place`, `User` callers) and validation run, then the handler. A denied, shed or invalid dispatch returns a problem: the executor declines, nothing commits and the key stays free.
+5. **Handler to message store.** The handler inserts the order row on the transaction's connection.
+6. **Handler to message store.** `PublishAsync(OrderPlaced)` stages an outbox row in the same transaction.
+7. **Handler to Endpoint.** The `OrderReceipt` returns through the dispatcher.
+8. **Endpoint to message store.** The executor completes the receipt with the response and commits. This is the atomic point: receipt, order and outbox row become visible together.
+9. **Endpoint to Client.** `200` with the order ID. A retry of the same request now gets this stored response.
+
+| Step | Who | What is committed | What can fail |
+|---|---|---|---|
+| 1 | Client, Endpoint | Nothing | Key or body problem |
+| 2 | Endpoint, store | Nothing yet | Duplicate in progress, key reused for another request |
+| 3 to 4 | Endpoint, Dispatcher, Handler | Nothing yet | Denied, shed, invalid |
+| 5 to 6 | Handler, store | Nothing yet | Database error: roll back |
+| 8 | Endpoint, store | Receipt, order, outbox row | Commit failure: nothing applies |
+
+The code that implements each route's pipeline is emitted by the [source generator](/design/source-generator); the core library supplies the stage services and the `IDispatcher` implementation that finds a route's invoker.
 
 ## Data structures
 
