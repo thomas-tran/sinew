@@ -139,7 +139,6 @@ Replay is at least once. The record is resolved after the handler committed, so 
 - The actor is whatever string you pass. `QuarantineService` records it with the time and the outcome (and the note, for a discard) on the record, and logs it. It does not authenticate it: pass the identity your endpoint verified, and authorise the call yourself.
 - There is no circuit breaker. A downstream outage fails every message through the policy.
 - Quarantine does not park an ordering key. A message that is retried keeps its place in the broker's order, as before.
-- The EF Core store has no quarantine.
 - The tests use the in-memory transport and stores, and PostgreSQL in a container for the store. No test ran against Azure Service Bus.
 
 ## Metrics

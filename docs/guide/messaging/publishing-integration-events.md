@@ -3,7 +3,7 @@
 An integration event tells other services that something happened. `PublishAsync` does not call anyone: it writes the event to the outbox table, in the same database transaction as the change that caused it. A relay sends committed rows to the transport, and a consumer handles them. If the transaction rolls back, nothing is sent.
 
 ::: info Status
-Built and tested, on PostgreSQL and in memory. The only transport is the in-process one, so a sender and a receiver must run in the same process; a broker transport is not built. The [consumer host](/guide/messaging/consumer-host) runs the relay and the receivers. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
+Built and tested, on PostgreSQL and in memory. Transports exist for in-process delivery, Azure Storage Queues and Azure Service Bus; none was run against the real service. The [consumer host](/guide/messaging/consumer-host) runs the relay and the receivers. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
 :::
 
 The sample is `samples/OutboxShop`. A test runs it against PostgreSQL, so the code below is code that works.
@@ -57,14 +57,14 @@ Delivery is at least once. A resend is a real duplicate on the wire; only a cons
 
 ## Limits
 
-- Only the in-process transport exists, so there is no cross-process delivery yet.
+- Cross-process delivery depends on the transport. Not verified against a real broker.
 - `PublishAsync` itself never calls an `IEventHandler<T>` for an integration event. The consumer host calls it, after the message went through the outbox, the relay and a subscription.
 - Events published from a child scope, such as parallel event handlers, do not see the parent transaction and are staged in their own.
 - `PublishAsync` copies the caller's tenant into the envelope. It does not set correlation or causation, and it does not copy the user identity. Inside a consumer handler use `ConsumeContext.StageAsync`.
 - With no messaging configured, publishing an integration event throws `InvalidOperationException`. It never falls back to local handlers.
 - Two transactions that stage the same ordering key at once can commit in the opposite order of their sequence numbers ([outbox and relay](/guide/messaging/outbox-and-relay#limits-today)).
 - The source generator does not register contracts. You call `AddContract` for each one, and `[OrderingKey]` on a property is not built: pass a lambda to `AddContract`.
-- Not built: `PublishToTopicAsync`, best-effort delivery, remote commands through `SendAsync`, routing by pattern, and the EF Core store.
+- Not built: `PublishToTopicAsync`, best-effort delivery, remote commands through `SendAsync`, and routing by pattern. The EF Core store is built; see [EF Core store](/guide/stores/entity-framework-core).
 
 ## Run the sample
 

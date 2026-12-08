@@ -3,7 +3,7 @@
 `PublishAsync` normally writes an integration event to the outbox, in the same transaction as your business write, and a relay sends it later. A service with no database transaction to join, such as a function that reacts to a request and tells another system, gains nothing from that. A direct publish encodes the message, applies the wire profile of its route, sends it through the transport, and returns when the broker has accepted it.
 
 ::: info Status
-Built and tested in memory, on `net10.0` and `net11.0`. No broker transport other than the in-process one and Azure Storage Queues exists, and no direct publish was run against a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Accepted.
+Built and tested in memory, on `net10.0` and `net11.0`. No direct publish was run against a real broker. Decisions: [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry), Accepted.
 :::
 
 ## There is no atomicity with a database write
@@ -59,7 +59,7 @@ The route's [wire profile](/guide/messaging/wire-profiles-and-interop) shapes th
 - Two direct publishes with one ordering key keep their order only if the caller sends them one after the other. The outbox gives per-key order across processes; this path does not.
 - Each call sends a batch of one. There is no batching across calls.
 - A direct publish from inside a consumer handler is not part of the handler's transaction. If the handler fails and the broker redelivers the message, the direct publish runs again. Use `ConsumeContext.StageAsync` there.
-- Only the in-process transport and Azure Storage Queues exist. The Storage Queues adapter was not run for this path.
+- Not verified: this path against a real Azure Service Bus or Azure Storage Queues service.
 - Native AOT and trimming were not run for this path. It adds no reflection beyond the serializer's.
 
 ## Related
