@@ -1,8 +1,20 @@
+---
+title: Store contract and in-memory store
+description: The IMessageStore contract, its optional capabilities, the in-memory store and the conformance kit every store must pass.
+type: concept
+area: durability
+verified: af13b92
+---
+
 # Message store contract and in-memory store
+
+::: info Status
+Built and tested on net10.0 and net11.0. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, SQL Server on LocalDB through EF Core. Not verified: any third-party store. Decision records: [ADR P1](/adr/P1-public-api-shape-rules-for-1-0), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+:::
 
 The message store holds what must commit atomically with your business data: outbox rows, inbox records, saga state and relay leases. Everything the framework writes goes through one explicit transaction, so a message, its inbox record and the saga state it changed commit together or not at all. Design background is in [message store schema](/design/message-store-schema).
 
-This page describes the store contract in `Sinew.Messaging` and the in-memory store. The PostgreSQL implementation is on [PostgreSQL message store](/guide/stores/postgresql-message-store). The other stores listed under [choosing a store](/guide/stores/) are planned.
+This page describes the store contract in `Sinew.Messaging` and the in-memory store. The PostgreSQL implementation is on [PostgreSQL message store](/guide/stores/postgresql-message-store). The EF Core store is on [EF Core message store](/guide/stores/entity-framework-core). Other stores are [not built](/guide/stores/other-stores).
 
 ## The contract
 
@@ -44,13 +56,28 @@ What the rule means for an implementer: a library release can add a capability b
 
 | Cases | What they check |
 |---|---|
-| CK-S01 | Committed rows are claimable with their content; an uncommitted transaction leaves nothing. |
+| CK-S01 | Committed rows are claimable with their content; an uncommitted transaction leaves no outbox row, inbox record or saga. |
 | CK-S02 | Claims are per shard, in staging order, skip rows not yet due, never overlap between concurrent claimers, and a stale fence cannot mark adopted rows. |
 | CK-S03, CK-S04 | An unmarked claim expires and the same message is claimed again; a newer fence adopts older claims at once. |
 | CK-S05, CK-S06 | Concurrent duplicates record once, a rolled-back record does not count, and the same ID with another payload is an `IdConflict`. The inbox is scoped by tenant and consumer. |
 | CK-S09 | Second insert conflicts; updates raise the version; of concurrent updates from one version exactly one commits. |
 | CK-S10 | A completed saga is a tombstone with its state intact until purged. Saga keys are scoped by tenant and type. |
-| CK-S11 | Cancelling before the claim removes the row; cancelling after, or for an unknown ID, removes nothing. |
+| CK-S11 | Cancelling before the claim removes the row; cancelling after, or for an unknown ID, removes nothing. A cancel is exact while its transaction is open, is undone by a rollback and is scoped by tenant. |
 | CK-S18 | Lease acquire, contend, renew and take over, with fencing tokens that only grow. |
+| CK-S19 | Rows of transactions that commit out of staging order are claimed in commit order; sequence never goes backwards between claims; a rolled-back stager does not block others. |
+| CK-S20, CK-S21 | String message IDs round trip exactly and are case sensitive; an ID is unique within its tenant. |
+| CK-S22, CK-S23 | An inbox entry may replace the stored payload hash of a reused ID; a rolled-back replacement keeps the old hash. |
 
-Not covered yet: offset checkpoints, idempotency receipts, quarantine, tenant isolation as a store-wide property (CK-S13), retention cleanup (CK-S14), CDC and transaction limits. The in-memory store and the PostgreSQL store both pass every case on `net10.0` and `net11.0`.
+Four more abstract classes cover the optional capabilities, and a store runs the ones it implements: `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`.
+
+Not covered yet: offset checkpoints, tenant isolation as a store-wide property (CK-S13), CDC, transaction limits and bulk dedupe (CK-S17). The in-memory, PostgreSQL and EF Core stores pass the cases that apply to them on `net10.0` and `net11.0`.
+
+## Limits and non-goals
+
+The contract has no offset checkpoints, no CDC and no bulk dedupe. Time decisions come from the `TimeProvider` the store is built with.
+
+## Related
+
+- [Message stores](/guide/stores/)
+- [Message store schema](/design/message-store-schema)
+- [Retention](/guide/messaging/retention)
