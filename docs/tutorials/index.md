@@ -31,6 +31,6 @@ The track teaches Sinew by building one shop. Each tutorial starts from what the
 
 ## Where to go after the track
 
-The [use cases](/use-cases/) apply the same pieces to a stated problem and discuss the alternatives. The [how-to guides](/guide/) cover one task each. The [learning path](/introduction/learning-path) shows the whole order.
+The [use cases](/use-cases/) apply the same pieces to a stated problem and discuss the alternatives, and the [e-commerce series](/use-cases/ecommerce/) follows one order through four of them. The [how-to guides](/guide/) cover one task each. The [learning path](/introduction/learning-path) shows the whole order.
 
 The tutorials do not replace the concept pages. When a step uses an idea you have not met, it links to the [concept](/concepts/) that defines it.

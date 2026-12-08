@@ -1,6 +1,6 @@
 ---
 title: Use cases
-description: Three worked scenarios, reliable order placement, an order fulfilment saga and a migration from MediatR, each with the steps, the design decisions and what is not built.
+description: Worked scenarios, reliable order placement, an order fulfilment saga, a migration from MediatR and a four-part e-commerce series, each with the steps, the design decisions and what is not built.
 type: guide
 area: introduction
 verified: 20cad23
@@ -28,5 +28,8 @@ A tutorial teaches a feature. A use case starts from a problem you have and show
 | [Reliable order placement](/use-cases/reliable-order-placement) | An order must never be saved without telling Inventory, and a resend must not reserve stock twice | `samples/OutboxShop`, `samples/AspireShop` |
 | [Order fulfilment saga](/use-cases/order-fulfilment-saga) | An order needs a decision across services, including when nobody answers | `samples/AspireShop` |
 | [Migrating from MediatR](/use-cases/migrating-from-mediatr) | An existing MediatR code base must move without a rewrite | `samples/Migration.FromMediatR` |
+| [E-commerce series](/use-cases/ecommerce/) | One order end to end: checkout, access, last-unit stock reservation and recovery from a late answer, in four parts | `samples/AspireShop` |
+
+The e-commerce series reads in order: [part 1](/use-cases/ecommerce/), [part 2](/use-cases/ecommerce/part-2-order-access), [part 3](/use-cases/ecommerce/part-3-stock-reservation) and [part 4](/use-cases/ecommerce/part-4-fulfilment-recovery). It links to the three single-topic pages above instead of repeating them.
 
 Choose by the question you have. If you are not sure Sinew fits at all, read [choosing Sinew](/introduction/choosing) first. If you want to learn the pieces in order, use the [tutorials](/tutorials/).
