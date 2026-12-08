@@ -9,7 +9,7 @@ verified: 0e051d9
 # Technical design
 
 ::: info Status
-Built: the dispatcher and pipeline, the source generator, the access guard, the messaging core (envelope, outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, quarantine, retention), the in-memory, Azure Storage Queues and Azure Service Bus transports, the PostgreSQL and EF Core stores (SQL Server and PostgreSQL), message-body encryption and `Sinew.Testing`. Tested on .NET 10 and .NET 11. Not built: adaptive admission and rate limits, the manifest, a change-data-capture relay, Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, Cosmos DB, the MCP and IoT adapters, the tenant catalog and every cloud outside Azure. Each design page has its own banner that says which of its sections are built. The authority on what exists is [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) and the code.
+Built: the dispatcher and pipeline, the source generator, the access guard, the messaging core (envelope, outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, quarantine, retention), the in-memory, Azure Storage Queues and Azure Service Bus transports, the PostgreSQL and EF Core stores (SQL Server and PostgreSQL), message-body encryption and `Sinew.Testing`. Tested on .NET 10 and .NET 11. Not built: adaptive admission and rate limits, the manifest bindings, contracts and startup check, a change-data-capture relay, Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, Cosmos DB, the MCP and IoT adapters, the tenant catalog and every cloud outside Azure. Each design page has its own banner that says which of its sections are built. The authority on what exists is [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) and the code.
 :::
 
 This section is for framework contributors and for architects reviewing Sinew. The guide explains how to use each feature. These pages explain how it works: the data structures, algorithms, invariants, failure analysis and performance budget behind it.
@@ -121,7 +121,7 @@ These hold across every component. Each design page states the invariants it is 
 | Dispatcher, pipeline, source generator | Built | [Dispatcher and pipeline](/design/dispatcher-and-pipeline), [source generator](/design/source-generator) |
 | Admission | Nesting depth and deadline built; the rest not built | [Admission control](/design/admission-control) |
 | Caller identity and access guard | Built except the decision cache, elevation and agent adapters | [Caller identity and access](/design/caller-identity-and-access) |
-| Manifest | Not built | [Manifest](/design/manifest) |
+| Manifest | Route subset, `sinew manifest check` and `sinew explain` built; contracts, bindings and the startup check not built | [Manifest](/design/manifest) |
 | Envelope, outbox, relay, consumer host, store | Built | [Envelope](/design/envelope-and-codecs), [relay](/design/relay), [consumer host](/design/consumer-host), [store schema](/design/message-store-schema) |
 | Sagas | Lightweight sagas built | [Sagas](/design/sagas) |
 | Security | Encryption and the deserialization allowlist built; signing, audit and tenant catalog not built | [Security](/design/security) |
