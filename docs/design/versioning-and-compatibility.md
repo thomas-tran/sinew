@@ -1,4 +1,16 @@
+---
+title: Versioning and compatibility design
+description: "Design of versioning in Sinew: the built target frameworks, public API files, envelope format version and store schema version, and the upcasters, schema migration and deprecation parts that are not built."
+type: design
+area: operations
+verified: 0e051d9
+---
+
 # Versioning and compatibility design
+
+::: info Status
+Built: the target frameworks `net10.0` and `net11.0` with one public API and `netstandard2.0` for `Sinew.Abstractions`, `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` files with the analyzer, package validation with a baseline version, the envelope format version (`EnvelopeFormat.Version` 1 for plaintext, `EncryptedVersion` 2, a build reads versions 1 to 2 and refuses others), and an integer store schema version (PostgreSQL 3, EF Core 1) that a build refuses to start against when the database version is newer than it supports. Tested on .NET 10 and .NET 11. Not built: upcasters (`IUpcaster`), `Envelope:WriteVersion`, the per-component schema version window, `Store:AutoMigrate` and `Store:SchemaCheck`, expand-migrate-contract tooling and `store script`, `SNW91xx` deprecation IDs, per-target public API folders, the version and contract metrics, and the wire and schema compatibility suites against a previous release. Those parts are design intent. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR P1](/adr/P1-public-api-shape-rules-for-1-0).
+:::
 
 Sinew versions several things independently: packages, target frameworks, the public API per framework, the wire envelope, the store schema and each message contract. Each has its own rules, so a service can upgrade packages without draining queues, move from .NET 10 to .NET 11 without code changes, and evolve a message contract while producers and consumers deploy on their own schedules. This page defines those rules and the mechanisms that enforce them. The user-facing summary is in [target frameworks](/introduction/target-frameworks).
 
@@ -19,7 +31,26 @@ Sinew versions several things independently: packages, target frameworks, the pu
 
 The NFR "every release reads the previous major version's messages; rolling upgrades without draining queues" ([design overview](/design/)) drives most of this page. The [manifest](/design/manifest) enforces contract compatibility; the [message store schema](/design/message-store-schema) defines the tables whose evolution is described here; the [envelope](/design/envelope-and-codecs) carries its own version.
 
-## Data structures: version axes
+## What is built
+
+| Axis | What exists | Where |
+|---|---|---|
+| Packages | One version for the `Sinew.*` packages, package validation against a baseline version | `build/Packaging.props` |
+| Target frameworks | `net10.0` and `net11.0` for runtime packages, plus `netstandard2.0` for `Sinew.Abstractions` | the `.csproj` files; [supported .NET versions](/introduction/target-frameworks) |
+| Public API | `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` per package, checked by the analyzer | each `src` project; [ADR P1](/adr/P1-public-api-shape-rules-for-1-0) |
+| Envelope | An integer format version in the envelope: 1 for plaintext, 2 for an encrypted payload. A build writes version 1 or 2 and reads 1 to 2; an encrypted message is refused by a reader that predates encryption | `EnvelopeFormat` |
+| Store schema | An integer schema version stamped in the database (PostgreSQL 3, EF Core 1). A build that finds a newer version than it supports fails to start with a message | `PostgreSqlSchema`, `EfCoreSchema` |
+| Message contracts | `[Message(name, Version = n)]`; a contract version is part of the registered wire name and version | [Messages](/guide/messages) |
+
+A message contract change that is not compatible is made by registering a new version next to the old one. A reader that has not registered a version rejects the message as `UnknownContract`. Upcasting an old version to a new one is not built.
+
+## Design: version axes, rules and process
+
+::: warning Not built
+The sections below are the design. Where they differ from "What is built" above, the built section and the code are right. The envelope version is an integer format version, not `sinewenvversion` 1.1; there is no upcaster, no `Sinew:Envelope:*` or `Sinew:Store:*` key, no `sinew.info`, `sinew.envelope.received` or `sinew.contract.*` metric, and no previous-release test suites yet. The support periods are proposals.
+:::
+
+### Data structures: version axes
 
 | Axis | Identifier | Where it is recorded | Changes when |
 |---|---|---|---|
@@ -34,9 +65,9 @@ The NFR "every release reads the previous major version's messages; rolling upgr
 
 All packages ship in lockstep with one version number. A host that references `Sinew.Messaging` 1.4.0 and `Sinew.Transport.Kafka` 1.3.0 gets a build warning; mixing versions is not tested.
 
-## Algorithms
+### Algorithms
 
-### Package semantic versioning
+#### Package semantic versioning
 
 | Change | Version part |
 |---|---|
@@ -48,7 +79,7 @@ A new analyzer that reports an **error** for code that used to compile is treate
 
 **Support:** the latest minor of the current major receives fixes. The previous major receives security fixes for 12 months after the next major ships, or until Microsoft ends support for all of its targets, whichever comes first.
 
-### Target framework policy
+#### Target framework policy
 
 | .NET | Microsoft support | Sinew |
 |---|---|---|
@@ -65,14 +96,14 @@ Rules:
 5. **Wire format is target-independent.** A `net10.0` producer and a `net11.0` consumer exchange every contract; a cross-target serialization test enforces it ([source generator](/design/source-generator)).
 6. **SDK and Roslyn.** The generator is built against the Roslyn shipped with the .NET 10 SDK, so it loads in the .NET 10, 11 and 12 SDKs. The Roslyn baseline moves only in a major release that drops .NET 10 SDK support.
 
-### Public API enforcement per target
+#### Public API enforcement per target
 
 - `Microsoft.CodeAnalysis.PublicApiAnalyzers` runs with separate files per target (`PublicAPI/net10.0/`, `PublicAPI/net11.0/`, `PublicAPI/netstandard2.0/` for Abstractions). Any unrecorded public change fails the build.
 - A CI step compares the `net10.0` and `net11.0` files and fails if they differ. For Abstractions it checks that the `netstandard2.0` file is a subset of the `net10.0` file.
 - SDK package validation (`EnablePackageValidation`, with `PackageValidationBaselineVersion` set to the last released version) checks binary compatibility against the previous release and between targets inside the package. In a minor or patch release, any reported break fails the build.
 - Generated-code support types (`Sinew.Infrastructure`, `[EditorBrowsable(Never)]`) are public because generated code in consumer assemblies calls them. They follow the same rules, with one addition: code generated by version N must keep compiling and running against core version N and later within the same major, because packages restore independently of a rebuild.
 
-### Wire envelope versioning
+#### Wire envelope versioning
 
 The envelope version has a major and a minor part (`sinewenvversion` = `1` means 1.0; `1.1` a minor).
 
@@ -90,7 +121,7 @@ The envelope version has a major and a minor part (`sinewenvversion` = `1` means
 
 Messages already in outboxes, quarantine, scheduled tables, parked tables and broker retention keep their original envelope version. Replay and redrive send them unchanged, which is why read support must outlive the longest retention.
 
-### Store schema versioning and zero-downtime migration
+#### Store schema versioning and zero-downtime migration
 
 Store schema versions are independent per component and independent of package versions. The rule is **expand, migrate, contract**:
 
@@ -114,7 +145,7 @@ Rules:
 
 This is what lets instances of releases N−1 and N run side by side during a rolling upgrade.
 
-### Message contract evolution
+#### Message contract evolution
 
 The compatibility rules are defined in the [manifest](/design/manifest#schema-compatibility-rules) and summarised in [messages](/guide/messages). The process for a breaking change:
 
@@ -129,7 +160,7 @@ Invariants:
 - A message is never rewritten in flight: upcasting happens on the reader, after the allowlist and before the handler, and the stored and transmitted bytes stay those the producer wrote.
 - A reader never resolves a type that is not in its allowlist, whatever version arrives.
 
-### Deprecation policy
+#### Deprecation policy
 
 | Item | Announced | Removed |
 |---|---|---|
@@ -142,7 +173,7 @@ Invariants:
 
 `DiagnosticId` on `ObsoleteAttribute` is not available on `netstandard2.0`, so deprecations in the `netstandard2.0` build of Abstractions use plain `[Obsolete]` messages with the same text. Deprecation IDs use the `SNW91xx` range so they never collide with analyzer rule IDs.
 
-## Concurrency and failure analysis
+### Concurrency and failure analysis
 
 | Situation | Detection | Behaviour | Invariant kept |
 |---|---|---|---|
@@ -154,13 +185,13 @@ Invariants:
 | Generated code from an older generator with a newer core | Package validation and compatibility tests | Works within the major | Rebuild not required for a minor upgrade |
 | Mixed package versions in one host | Build warning | Unsupported combination flagged | One tested version per host |
 
-## Performance considerations
+### Performance considerations
 
 - Multi-targeting adds roughly 10% to the framework's build, test and release effort; it adds nothing at runtime for consumers, who load one target.
 - Dual reads during a partitioning change (for example two inbox tables) cost one extra index probe per message for the transition period only.
 - Upcasting runs once per message on the reader and allocates the new object; producers pay nothing.
 
-## Configuration
+### Configuration
 
 | Key (`Sinew:`) | Default | Meaning |
 |---|---|---|
@@ -168,7 +199,7 @@ Invariants:
 | `Store:AutoMigrate` | `false` (`true` in `Development`) | Apply store migrations at startup |
 | `Store:SchemaCheck` | `Enforce` | `Enforce` or `Warn` for the startup schema window check |
 
-## Observability
+### Observability
 
 | Signal | Type | Tags |
 |---|---|---|
@@ -180,7 +211,7 @@ Invariants:
 
 `sinew.envelope.received` and `sinew.contract.received` by version show when an old envelope major or contract version has stopped arriving, which is the evidence needed before removing read support.
 
-## Testing
+### Testing
 
 - **CI matrix:** every pull request builds and tests `net10.0` and `net11.0` under the matching SDKs: unit tests, the conformance kit, Native AOT publish and trimming with warnings as errors.
 - **API compatibility:** public API files per target, the cross-target comparison, and package validation against the previous release.
@@ -189,13 +220,13 @@ Invariants:
 - **Upgrade under load:** a rolling upgrade from N−1 to N with traffic running, asserting no lost or duplicated effects.
 - **Contract evolution:** for every schema rule in the manifest table, serialize with the old type and deserialize with the new, and the reverse, on both targets.
 
-## Open questions
+### Open questions
 
 - Whether `netstandard2.0` should also carry handler interfaces, at the cost of depending on `Microsoft.Bcl.AsyncInterfaces` and `System.Threading.Tasks.Extensions`.
 - The support period for the previous major (12 months proposed) depends on the platform team's capacity.
 - Whether contract retirement should be checked automatically by querying brokers' retention settings.
 
-## Related
+### Related
 
 - [Supported .NET versions](/introduction/target-frameworks)
 - [Messages and versions](/guide/messages)
