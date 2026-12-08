@@ -1,11 +1,15 @@
+---
+title: Consumer host design
+description: "Design of the consumer host: receive loops, validation, dedupe, ordering, settlement and shutdown."
+type: design
+area: messaging
+verified: af13b92
+---
+
 # Consumer host design
 
-::: info Consumer lifecycle (1.7) and quarantine (0.3)
-The ordered lifecycle, `OnSucceeded` and `OnFailed`, pluggable failure policies, store-less consumers, and an opt-in store-backed quarantine with a replay service are built: see [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies). The quarantine table and operations differ from the design below (no `IQuarantineOperations`, no retention, no CLI).
-:::
-
-::: info Built so far
-The first slice is built: hosted relay, receivers and maintenance, delivery to `IEventHandler<T>`, graceful drain, lease takeover, spans and health checks. Keyed lanes, parking, offset tracking and quarantine below are not built. What was built and why is in [ADR M3](/adr/M3-consumer-host) and the [guide](/guide/messaging/consumer-host).
+::: info Status
+Built and tested in memory (and for stores on PostgreSQL): hosted relay, receivers and maintenance, delivery to `IEventHandler<T>`, graceful drain, lease takeover, the ordered lifecycle with hooks and failure policies, store-less consumers, quarantine with replay and audit, batch subscriptions, ordering by key inside one process (`OrderedByKey`), retention and receiver restart. Not built: weighted fair queueing across tenants, a store-backed parked-key table, offset watermarks, rebalancing hand-off, and a circuit breaker. Those sections are design intent and were not verified against the code. Where this page and the [guides](/guide/messaging/consumer-host) differ, the guides and the code win. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 The consumer host receives messages from transports, validates them before any deserialization, runs handlers with their duplicate-detection record in one transaction, keeps per-key order with a keyed scheduler, and settles with the broker only after commit. It is the receiving half of the effectively-once guarantee.

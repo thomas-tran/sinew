@@ -1,3 +1,11 @@
+---
+title: Consumer lifecycle
+description: The fixed order of consumer processing, hooks, failure policies, store-less consumers and quarantine.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Consumer lifecycle
 
 A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
@@ -139,7 +147,6 @@ Replay is at least once. The record is resolved after the handler committed, so 
 - The actor is whatever string you pass. `QuarantineService` records it with the time and the outcome (and the note, for a discard) on the record, and logs it. It does not authenticate it: pass the identity your endpoint verified, and authorise the call yourself.
 - There is no circuit breaker. A downstream outage fails every message through the policy.
 - Quarantine does not park an ordering key. A message that is retried keeps its place in the broker's order, as before.
-- The EF Core store has no quarantine.
 - The tests use the in-memory transport and stores, and PostgreSQL in a container for the store. No test ran against Azure Service Bus.
 
 ## Metrics

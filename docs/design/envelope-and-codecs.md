@@ -1,4 +1,16 @@
+---
+title: Envelope and codecs design
+description: Design of the envelope, its header mappings, payload hashing, the contract allowlist and message IDs.
+type: design
+area: messaging
+verified: af13b92
+---
+
 # Envelope and codecs design
+
+::: info Status
+Built and tested in memory: the CloudEvents envelope and its stored JSON form, `ce_*` header mapping, string message IDs, XxHash128 payload hashing, the contract allowlist, receiver checks, header limits, payload encryption and the wire profile abstraction. Not built: the compact binary envelope, codecs other than System.Text.Json, automatic claim check, upcasting. Sections about those are design intent and were not verified against the code. Where this page and [envelope and contracts](/guide/messaging/envelope-and-contracts) differ, the guide and the code win. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M6](/adr/M6-message-encryption).
+:::
 
 Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Sinew extensions) and a payload (bytes produced once by a codec at staging and never re-serialized). This page defines the envelope fields, their mapping to each transport's headers, the compact binary envelope, payload hashing, the contract allowlist, size limits with claim-check thresholds, and message IDs. The user-facing view is in [headers and metadata](/guide/messaging/headers-and-metadata).
 

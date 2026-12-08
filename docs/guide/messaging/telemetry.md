@@ -1,3 +1,11 @@
+---
+title: Messaging telemetry and trace context
+description: Spans, metrics, trace context headers and log scopes of messaging.
+type: reference
+area: messaging
+verified: af13b92
+---
+
 # Messaging telemetry and trace context
 
 A message crosses a process boundary, so a trace has to cross it too, and an operator has to find one message by an identifier. This page lists what the messaging spans carry, where the trace context travels on the broker, and what a log entry written while a message is handled carries. The general setup is on the [observability](/guide/observability) page.

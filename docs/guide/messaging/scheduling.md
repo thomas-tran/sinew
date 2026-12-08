@@ -1,9 +1,17 @@
+---
+title: Scheduling
+description: Schedule a message for later, cancel it, and send recurring messages.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Scheduling
 
 Scheduling sends a message later: a payment reminder in 24 hours, a report every morning. A scheduled message is an outbox row with a due time, so it is stored with your business data when a transaction is current, survives a restart, and is sent by the relay once it is due. Recurring schedules are stored in the message store and staged once per due time, however many instances run.
 
 ::: info Status
-Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. Nothing starts the recurring scheduler or the relay for you yet; run `RecurringScheduler.RunAsync` and `OutboxRelay.RunAsync` yourself, as the sample does. Message expiry, native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. `UseHost()` runs the relay, but nothing starts the recurring scheduler for you; run `RecurringScheduler.RunAsync` yourself, as the sample does. Message expiry, native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 The sample is `samples/OutboxShop`, and tests run it against PostgreSQL.
@@ -108,7 +116,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 
 - Not built: message expiry (`[Expires]`), native broker scheduling and its hand-off window, `PublishOptions.DeliverAt`, `dotnet sinew schedule` commands, `Overlap`, pause and resume, time zones, and marking a removed schedule as orphaned.
 - Cancel after the relay claimed the row is a no-op ([above](#cancel)).
-- Nothing runs `SyncAsync`, the recurring loop or the relay for you. A hosted service belongs to the consumer host.
+- Nothing runs `SyncAsync` or the recurring loop for you. `UseHost()` runs the relay (and the receivers and maintenance), not the recurring scheduler.
 - The page [Scheduling design](/design/scheduling) describes the full intended design; where it differs from this page, this page is what the code does. Differences: the entry point is `IMessageScheduler`, not `dispatcher.ScheduleAsync`; the recurring registration is `builder.Recurring(name, schedule, message, missed)`, not `o.Recurring<T>(cron, overlap, missed)`; a recurring row is advanced by a version compare-and-set, not a lease.
 - Schedule IDs are text, and so are message IDs. An ID that matches no row cancels nothing.
 

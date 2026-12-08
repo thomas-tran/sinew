@@ -1,3 +1,11 @@
+---
+title: Consumer host
+description: The hosted services that run the relay, receivers and maintenance.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Consumer host
 
 The consumer host is a set of hosted services. Together they run the outbox relay, the receivers of your subscriptions and a maintenance loop, and they stop them in order when the application stops. They use only `Microsoft.Extensions.Hosting` abstractions, so they run under the generic host, ASP.NET Core or a worker service. Without `UseHost()` nothing runs in the background and you drive `OutboxRelay` yourself.
@@ -66,8 +74,8 @@ A message carries the W3C `traceparent` and `tracestate` of the span that staged
 
 ## Limits
 
-- Sagas are not subscribed through the host. Maintenance purges saga tombstones only: the store has no retention operation for the inbox or the outbox, so those rows are not deleted yet.
-- Only the in-process transport exists. The host was not run against a real broker.
+- Sagas are not subscribed through the host. Maintenance purges saga tombstones. Outbox, inbox, receipt and quarantine rows are deleted only by [retention](/guide/messaging/retention), which is off until you turn it on.
+- The host was run against the in-process transport and fake or in-process broker clients, not against a real broker (Azure Service Bus and Azure Storage Queues transports exist; see [transports](/guide/messaging/transports-and-conformance)).
 - The host starts one receiver per subscription. A receiver that reports its own death (`IFaultReportingReceiver`) is replaced with backoff; see [Receiver restart](#receiver-restart). A first start that fails still fails the host, because a wrong queue name or credential is a configuration error. A transport whose receiver does not implement the interface is started once and not watched.
 - `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
 - Access denial and quarantine of messages the caller may not receive are not built (roadmap 0.3).

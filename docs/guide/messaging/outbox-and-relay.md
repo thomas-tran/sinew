@@ -1,4 +1,16 @@
+---
+title: Outbox and relay
+description: Stage messages in the outbox with your data and relay them to the transport.
+type: guide
+area: messaging
+verified: af13b92
+---
+
 # Outbox and relay
+
+::: info Status
+Built and tested in memory and on PostgreSQL (and the EF Core store) on net10.0 and net11.0. Not verified: a production-sized outbox, a standby database, a real broker. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering).
+:::
 
 The outbox makes "save the order and tell other services" atomic. A message is written to a table in the same database transaction as your business data. A relay then sends committed rows to the transport. If the transaction rolls back, nothing is sent; if the relay or the broker fails, the row stays and is sent again.
 

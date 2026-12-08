@@ -1,3 +1,11 @@
+---
+title: Wire profiles and interop
+description: Wire profiles decide how a message looks on the broker, for interop with other systems.
+type: concept
+area: messaging
+verified: af13b92
+---
+
 # Wire profiles and interop
 
 A wire profile decides how a message looks on the broker: which headers or properties carry the message ID and type, whether the body is CloudEvents, and what the broker's own subject and correlation fields hold. CloudEvents is the default. Use another profile on a route when the other side of the broker is a system you cannot change: a partner that sends plain application properties, or a subscription filter that reads a property by name.
