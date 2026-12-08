@@ -22,16 +22,15 @@
   </PropertyGroup>
 
   <!--
-    API baseline for package validation. Nothing has been published, so there is no earlier package to compare with and the
-    baseline is empty: the first published version is validated only against itself across target frameworks.
-    After a version is on nuget.org, put it in SinewApiBaselineVersion (for example 1.0.0-rc.1 after rc.1, then 1.0.0 after
+    API baseline for package validation. The baseline is 1.0.0-rc.1, the first version on nuget.org.
+    After a later version is on nuget.org, put it in SinewApiBaselineVersion (for example 1.0.0-rc.1 after rc.1, then 1.0.0 after
     the final release). Every later pack then fails when it removes or changes a public API of that version.
     A command-line value (-p:SinewApiBaselineVersion=1.0.0) wins over this file, so the check can be tried against any
     published version without an edit. Steps, and the override for a package that was not in the baseline:
     docs/engineering/release-mechanics.md.
   -->
   <PropertyGroup>
-    <SinewApiBaselineVersion></SinewApiBaselineVersion>
+    <SinewApiBaselineVersion>1.0.0-rc.1</SinewApiBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(SinewApiBaselineVersion)' != ''">

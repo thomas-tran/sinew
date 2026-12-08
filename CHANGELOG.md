@@ -2,11 +2,22 @@
 
 All notable changes to Sinew are recorded here, in the format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the rules for what counts as a breaking change are in [SUPPORT.md](SUPPORT.md).
 
-Nothing has been released. Package versions so far are MinVer preview builds (`0.0.0-preview.0.N`) that were never pushed to NuGet, and the public API is recorded in `PublicAPI.Shipped.txt` but not yet frozen: it freezes when the owner tags the first release candidate, and until that tag is published it can still change. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
+The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09. Earlier builds (`0.0.0-preview.0.N`) were never pushed. What is built and what is not is tracked in [docs/engineering/stages.md](docs/engineering/stages.md); this file is a summary of it, not a replacement.
 
 ## [Unreleased]
 
 Nothing yet.
+
+## [1.0.0-rc.2] - 2026-12-10
+
+No change to the public API or to behaviour. Packaging and documentation only.
+
+### Changed
+
+- The packages carry their own Markdown-only readme. nuget.org showed the HTML tags of the repository README as text on the rc.1 package pages.
+- Package validation now compares every package with `1.0.0-rc.1` (`SinewApiBaselineVersion`), so a pack fails if it removes or changes a public API that rc.1 shipped.
+- The GitHub release takes its description from `release-notes/<tag>.md` when the file exists, and a tag with a hyphen is marked as a pre-release.
+- README and documentation describe 1.0.0-rc.1 as published, introduce Sinew before showing how to use it, and link the documentation site.
 
 ## [1.0.0-rc.1] - 2026-12-09
 
@@ -61,5 +72,6 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...develop
+[1.0.0-rc.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1
