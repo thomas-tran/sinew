@@ -24,8 +24,11 @@ public sealed record OrderView(Guid OrderId, string Sku, int Quantity, string St
 public sealed record PlaceOrder(string Sku, int Quantity, string CustomerEmail, string ShippingAddress) : ICommand<OrderReceipt>;
 // #endregion place-order-command
 
+// #region get-order-query
+// The caller must be a user whose claims satisfy the Orders.Read policy. The resource authorizer below then narrows that to the caller's own orders.
 [Access(Policy = Policies.ReadOrder, Callers = CallerKinds.User)]
 public sealed record GetOrder(Guid OrderId) : IQuery<OrderView>;
+// #endregion get-order-query
 
 public static class Policies
 {
