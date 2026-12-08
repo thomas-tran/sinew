@@ -1,6 +1,18 @@
+---
+title: Error handling
+description: "How expected and unexpected failures reach the caller of a local dispatch, and where consumer failure policies and quarantine are documented."
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Error handling
 
-Today Sinew separates failures into two groups and has no error policy engine. An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry. Retry policies, scheduled retries, quarantine, fault events and circuit breakers are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
+Sinew separates failures into two groups. The local dispatcher has no error policy engine; consumers of transport messages have failure policies (see below). An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry. 
+
+::: info Status
+Built and tested on net10.0 and net11.0: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). Not built: retry actions on the local dispatcher, circuit breakers, fault events.
+:::
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).
 
@@ -45,7 +57,7 @@ There is no retry action and no scheduled retry. A retry is a loop around `SendA
 
 <<< @/../tests/DocSamples.Tests/ErrorHandlingTests.cs#test-retry{csharp}
 
-Retry only what is safe to repeat. There is no idempotency key or dedupe yet, so a retry after a timeout can authorize a payment twice if the gateway processed the first request. Do not retry an expected failure: a declined card will be declined again. Retries multiply: three retries inside a caller that is itself retried by its own caller is nine calls to the gateway. For outbound HTTP calls, put timeouts and retries on the `HttpClient` with `Microsoft.Extensions.Http.Resilience` and keep the loop around `SendAsync` for cases that need the whole pipeline again.
+Retry only what is safe to repeat. A local dispatch has no idempotency key, so a retry after a timeout can authorize a payment twice if the gateway processed the first request. Do not retry an expected failure: a declined card will be declined again. Retries multiply: three retries inside a caller that is itself retried by its own caller is nine calls to the gateway. For outbound HTTP calls, put timeouts and retries on the `HttpClient` with `Microsoft.Extensions.Http.Resilience` and keep the loop around `SendAsync` for cases that need the whole pipeline again.
 
 ## Cancellation
 
@@ -61,33 +73,30 @@ Cancellation is never turned into a failure value. Both `SendAsync` and `TrySend
 | An event handler throws | See [events](/guide/handlers/events#failure-behaviour) |
 | The caller cancels | `OperationCanceledException` |
 
-There is no transaction yet, so nothing is rolled back: a handler that wrote data before it threw keeps what it wrote.
+Local handlers run without a unit of work, so nothing is rolled back: a handler that wrote data before it threw keeps what it wrote.
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text`. In particular, none of the `o.Errors` API, the `Backoff` type or the error attributes exists.
-:::
+- No `o.Errors` policy API, `Backoff` type, `[Retry]`, `[Timeout]` or `[Expires]` attributes.
+- No circuit breaker and no fault events.
+- No exception handlers or actions: see [middleware](/guide/handlers/middleware#limits-and-non-goals).
+- For messages that arrive from a transport, retries, failure policies and quarantine with replay are built: [consumer lifecycle](/guide/messaging/consumer-lifecycle) and [quarantine](/guide/durability/quarantine).
 
-**Error policies.** Policies per message and exception type, with actions such as `RetryInline`, `RetryWithCooldown`, `ThenSchedule`, `PauseListener`, `Quarantine`, `Discard`, `PublishFault` and `Custom<TAction>`:
+## Troubleshooting
 
-```text
-o.Errors.For<AuthorizePayment>()
-    .On<HttpRequestException>().RetryInline(2).ThenSchedule(5, Backoff.Exponential(TimeSpan.FromSeconds(1)).WithJitter())
-    .On<GatewayThrottledException>().PauseListener(TimeSpan.FromSeconds(30))
-    .On<ContractException>().Quarantine()
-    .OnExhausted().PublishFault();
-```
+| Symptom | Cause | Fix |
+|---|---|---|
+| `DispatchFailedException` escapes a handler call | You used `SendAsync`, which throws expected failures | Use `TrySendAsync` to get a `DispatchResult` |
+| A retry charged a card twice | The loop retried after a timeout and the gateway had processed the first call | Pass a stable idempotency key to the gateway |
+| `OperationCanceledException` instead of a failure | Cancellation is never mapped to a result | Catch it where the caller cancels |
 
-**Attributes.** `[Retry(n)]`, `[Timeout(Seconds = s)]` and `[Expires(Seconds = s)]` on messages and handlers.
+## Security considerations
 
-**Message routes.** Default policies for consumers, attempt counts carried in the envelope, `IMessageContext.Attempt`, permanent-failure reasons such as `Invalid` and `Expired`, and quarantine with replay. These need the messaging package.
+`TrySendAsync` does not copy an unexpected exception's message into the problem, so internal detail does not reach the caller. Messages in a `DispatchProblem` do reach the caller: keep them free of secrets.
 
-**Circuit breakers and poison policy.** `o.Errors.Listener("payments").CircuitBreaker(...)` and `OnPoison.ParkKey` or `SkipAndContinue` for ordered routes.
+## Compare and choose
 
-**Exception handlers and exception actions** run after a rollback and need the unit of work. See [middleware](/guide/handlers/middleware#planned-not-yet-available).
-
-**Test host additions** such as `host.DeliverAsync(...)`, `host.Time.Advance(...)` and `host.Quarantined()` would arrive with the messaging package.
+Use a `DispatchProblem` for outcomes the caller can act on. Throw for bugs and outages. Use consumer failure policies for transport messages.
 
 ## Related
 

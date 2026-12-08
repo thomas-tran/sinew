@@ -1,4 +1,17 @@
+---
+title: "Testing"
+description: "Testing handlers and pipelines with Sinew.Testing."
+type: guide
+area: testing
+verified: af13b92
+---
+
 # Testing
+
+::: warning Status: not yet verified
+This page has not yet been verified against `src/Sinew.Testing`. `TestHost`, `FakeDispatcher`, `TestCaller` and `MessageLog` exist; members such as `DeliverAsync`, `Quarantined()` and `Scheduled<T>()` are not built. The code samples on this page are not compiled.
+:::
+
 
 `Sinew.Testing` gives you a test host that runs the real pipeline (admission, access, validation, behaviors, unit of work, sagas) on an in-memory transport and store, records every message it publishes, sends and schedules, and lets you control time. For handlers tested in isolation there is `FakeDispatcher`. Adapter authors get a conformance kit. This page covers all three, plus how the framework itself is tested with deterministic simulation.
 

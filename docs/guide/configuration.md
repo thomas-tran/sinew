@@ -1,4 +1,17 @@
+---
+title: "Configuration"
+description: "How Sinew is configured with AddSinew, AddSinewMessaging and the Sinew configuration section."
+type: guide
+area: dispatch
+verified: af13b92
+---
+
 # Configuration
+
+::: warning Status: partly built
+This page has not yet been verified against the code. The shipped entry points are `AddSinew()`, the generated `Add{Name}Module()` and `AddSinewMessaging(...)`; the store, transport and contract options are on the messaging pages ([publishing integration events](/guide/messaging/publishing-integration-events), [message messaging reference](/reference/configuration)). Treat the `o.Errors`, `o.Ordering`, `o.Behaviors`, `o.Topics`, `o.Recurring`, `o.Propagate`, `ScaleTier` and string-provider examples below as design targets that are not built.
+:::
+
 
 Sinew has one configuration entry point, `AddSinew`, and one configuration section, `Sinew`. Feature code never configures infrastructure: the store, transports, routes and scale tier live in `Program.cs` or `appsettings.json`, and changing them does not touch handlers or messages.
 

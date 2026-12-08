@@ -1,3 +1,11 @@
+---
+title: "HTTP endpoints"
+description: "Mapping commands and queries to ASP.NET Core endpoints with Sinew.AspNetCore."
+type: guide
+area: http
+verified: af13b92
+---
+
 # HTTP endpoints
 
 `Sinew.AspNetCore` exposes routes as ASP.NET Core minimal API endpoints. `MapCommand`, `MapQuery` and `MapStream` bind a message to an HTTP path, run the full dispatch pipeline (admission, access, rate limit, validation, behaviors, unit of work) and translate every result and failure into a consistent HTTP response. Use them when a route has to be reachable from a browser, a mobile app, an API gateway or another service over HTTP.

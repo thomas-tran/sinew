@@ -1,4 +1,17 @@
+---
+title: "Workflows"
+description: "When a saga is not enough, and the status of workflow-engine support."
+type: concept
+area: workflows
+verified: af13b92
+---
+
 # Workflows
+
+::: warning Status: not built
+No workflow engine integration exists in `src`. Use [lightweight sagas](/guide/messaging/lightweight-sagas) for multi-step processes. Everything below is a design target, not a feature, and the code samples on this page are not compiled.
+:::
+
 
 Some business processes are too long or too human for a saga: a return that waits two weeks for a parcel and then for a warehouse inspection, a fraud review that waits for an analyst, a seller onboarding that spans several days of checks. Sinew does not build a workflow engine for these. It integrates with three existing ones (Durable Task, Temporal and Dapr Workflow) so that Sinew messages start and signal workflows, and workflow steps send Sinew commands with the usual access checks, outbox and idempotency.
 

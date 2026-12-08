@@ -1,8 +1,20 @@
+---
+title: Streaming
+description: "Stream queries return IAsyncEnumerable items through the dispatcher, with stream behaviors and the stages that apply."
+type: concept
+area: dispatch
+verified: af13b92
+---
+
 # Streaming
 
 A stream query returns its result as a sequence of items that arrive over time, as an `IAsyncEnumerable<TItem>`. Use it when the caller benefits from seeing the first items before the last one exists: an AI answer token by token, a large export row by row, or a live feed of stock levels during a flash sale. Streams run in-process.
 
-Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Serving a stream over HTTP as Server-Sent Events and several other features are designed but not built; see [Planned, not yet available](#planned-not-yet-available).
+Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
+
+::: info Status
+Built and tested on net10.0 and net11.0, in-process through `IDispatcher.StreamAsync`. Not built: `MapStream` (Server-Sent Events over HTTP) in `Sinew.AspNetCore`, stream attributes. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+:::
 
 ## Quick start
 
@@ -101,25 +113,28 @@ Points to notice:
 - A stream throws `DispatchFailedException` for expected failures at the first `MoveNextAsync`. A failure after the first item is an ordinary exception from the enumerator.
 - Exceptions thrown inside a stream are not mapped to results; there is no `TrySendAsync` for streams.
 
-## Planned, not yet available
+## Limits and non-goals
 
-::: warning Planned, not yet available
-Nothing in this section exists in the code. It is the intended design, fenced as `text`.
-:::
+- No HTTP binding for streams. `Sinew.AspNetCore` has `MapCommand` and `MapQuery` only. To serve a stream over Server-Sent Events, write a minimal API endpoint that calls `StreamAsync` and returns `TypedResults.ServerSentEvents`.
+- `[Admission]`, `[RateLimit]` and `[Timeout]` attributes on a stream query do not exist.
+- No global behavior registration (`o.Behaviors.Add`); use `[Use]` or `[assembly: ApplyBehavior]`.
+- No exception handlers or actions for streams, and no idle or maximum-duration cutoffs.
 
-**Server-Sent Events over HTTP.** `Sinew.AspNetCore` would expose a stream query with one line and write each item as an SSE `data:` frame, with an `event: error` frame for a failure after the first item:
+## Security considerations
 
-```text
-app.MapStream<AskShoppingAssistant>("/assistant");
-```
+A stream runs the same admission, access and validation stages as a command, once, before the first item. Access is not re-checked per item. Do not hold a stream open on behalf of a caller whose access may be revoked mid-stream without checking in the handler.
 
-**Stream attributes.** `[Admission(Priority.BestEffort)]`, `[RateLimit(...)]` and `[Timeout(Seconds = 60)]` on a stream query, and the per-stream timeout, are not built.
+## Troubleshooting
 
-**Global behaviors.** `o.Behaviors.Add(typeof(StreamTiming<,>), order: 100)` is not built; use `[Use]` or `[assembly: ApplyBehavior]`.
+| Symptom | Cause | Fix |
+|---|---|---|
+| Cancelling with `WithCancellation` does not stop the handler | The handler's token lacks `[EnumeratorCancellation]` | Add the attribute |
+| `error SNW0001` for a stream query | No `IStreamQueryHandler<,>` | Add one |
+| Nothing runs after `StreamAsync` | The stream is lazy | Enumerate it with `await foreach` |
 
-**Exception actions and handlers for streams**, and after-commit hooks, depend on features that do not exist yet. See [middleware](/guide/handlers/middleware#planned-not-yet-available).
+## Compare and choose
 
-**Idle and maximum-duration cutoffs** for slow clients would be stream behaviors; none is provided.
+Use a stream query for results that arrive over time. Use a normal query for a bounded result. Use an integration event for work that must survive a restart.
 
 ## Related
 
