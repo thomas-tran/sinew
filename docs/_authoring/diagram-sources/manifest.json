@@ -95,6 +95,14 @@
       "htmlSha256": "a1abc2f7f64225360e1665de0841fb6b9f9ff14eba3761ed41f27fbaf75b32af",
       "svg": "dur-outbox-publish-sequence.svg",
       "svgSha256": "c11ecb7d62b9fd006f5a58e308c6803826bf7e5054bd8d3b1b21e483cb999842"
+    },
+    "sinew-architecture": {
+      "source": "sinew-architecture.archify.json",
+      "sourceSha256": "a5d790140b065602493cab6c366960cf2f64eb98edc1a58127f47659887edac3",
+      "html": "sinew-architecture.html",
+      "htmlSha256": "e64e3f65a05a9a67a2946841d8a2e8070388778d0acc8c92f7cf664afaf9de83",
+      "svg": "sinew-architecture.svg",
+      "svgSha256": "09efd2db655773c3afa024bf1d95c7f530063edd0521d4bb199318c07303cbdf"
     }
   }
 }
