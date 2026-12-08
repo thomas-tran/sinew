@@ -9,7 +9,7 @@ verified: af13b92
 # PostgreSQL store overview
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: PostgreSQL 17.6 in Docker. Not verified: other PostgreSQL versions, standbys, managed offerings, production scale. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docker. Not verified: other PostgreSQL versions, standbys, managed offerings, production scale. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M15](/adr/M15-sql-assets).
 :::
 
 PostgreSQL is a core message store. The details of the package are on [PostgreSQL message store](/guide/stores/postgresql-message-store); this page says where it fits and what is not built.

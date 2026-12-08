@@ -13,7 +13,7 @@ A handler is the class that does the work for a message. You implement one inter
 This page covers the handler interfaces, discovery, DI lifetimes and scopes, cancellation, polymorphic handlers, generic handlers, what the generated code looks like, and the build-time diagnostics. Every C# block comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Built and tested on net10.0 and net11.0: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors, the analyzer SNW0201 and `Sinew.Testing`. Verified against the in-process dispatcher and the test host. Not built: `IMessageContext`, pure handlers, a unit of work (`[Transactional]`) for local handlers. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors, the analyzer SNW0201 and `Sinew.Testing`. Verified against the in-process dispatcher and the test host. Not built: `IMessageContext`, pure handlers, a unit of work (`[Transactional]`) for local handlers. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
 :::
 
 ## Quick start

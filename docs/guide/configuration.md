@@ -21,17 +21,7 @@ This page covers both styles, every top-level option and its default, how enviro
 
 The smallest configuration is no configuration. A service that only dispatches in-process needs nothing else:
 
-```csharp
-var builder = WebApplication.CreateBuilder(args);
-
-// Generated at build time: registers every handler, behavior and hook
-// in this project and in referenced projects. No assembly scanning.
-builder.Services.AddSinew();
-
-var app = builder.Build();
-app.MapQuery<GetProduct>("/products/{sku}");
-app.Run();
-```
+<<< @/../samples/DocSamples/GettingStarted.cs#wiring{csharp}
 
 With no `Sinew` section, the host runs local dispatch only: no store, no transports, scale tier `T1`. Publishing an `IIntegrationEvent` or sending a remote command in that state is a startup error, because there is nowhere to stage the message (see [Startup validation](#startup-validation)).
 
@@ -60,9 +50,7 @@ A service that publishes and consumes messages adds a store, at least one transp
 }
 ```
 
-```csharp
-builder.Services.AddSinew();   // binds the "Sinew" section automatically
-```
+> Not built: no compiled example exists, so none is shown.
 
 `OrderPlaced` has the wire name `orders.order-placed`, so it matches `orders.*` and goes to Kafka. `AuthorizePayment` is named `payments.authorize-payment`, so it goes to Service Bus. The handler code is the same either way.
 
@@ -70,47 +58,11 @@ builder.Services.AddSinew();   // binds the "Sinew" section automatically
 
 Everything in the `Sinew` section can also be written in code. The same Orders configuration in C#:
 
-```csharp
-builder.Services.AddSinew(o =>
-{
-    o.UsePostgreSql(connectionStringName: "Orders");
-    o.AddTransport("events",   t => t.UseKafka("Kafka"));
-    o.AddTransport("commands", t => t.UseAzureServiceBus("ServiceBus"));
-
-    o.Route("orders.*").To("events");
-    o.Route("inventory.*").To("events");
-    o.Route("payments.*").To("commands");
-
-    o.ScaleTier = ScaleTier.T2;
-});
-```
+> No compiled example is available for this step yet, so none is shown.
 
 Some options exist only in code, because they reference types or lambdas:
 
-```csharp
-builder.Services.AddSinew(o =>
-{
-    // Ordering rule for every order lifecycle event
-    o.Ordering.ByMessage<IOrderEvent>(e => e.OrderId);
-
-    // Topic patterns that runtime topics may match
-    o.Topics.Allow("pricing.{region}.*");
-
-    // Error policy for the payment gateway
-    o.Errors.For<AuthorizePayment>()
-        .On<HttpRequestException>().RetryInline(2)
-        .ThenSchedule(5, Backoff.Exponential(TimeSpan.FromSeconds(1)).WithJitter());
-
-    // Global behavior, woven at build time
-    o.Behaviors.Add(typeof(Timing<,>), order: 100);
-
-    // Recurring job, once per due time across the cluster
-    o.Recurring<RebuildBestSellers>("0 */15 * * * *", overlap: Overlap.Skip, missed: Missed.RunOnce);
-
-    // Headers copied from incoming to outgoing messages
-    o.Propagate.Headers("x-channel");
-});
-```
+> No compiled example is available for this step yet, so none is shown.
 
 ### Which to use
 
@@ -322,14 +274,7 @@ dotnet sinew explain PlaceOrder
 
 An integration test that starts the host with production-like configuration and the in-memory transports also catches route and capability errors early:
 
-```csharp
-[Fact]
-public async Task Production_configuration_is_valid()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-    // StartAsync throws SinewConfigurationException if the configuration is invalid
-}
-```
+> No compiled example is available for this step yet, so none is shown.
 
 ## Limits
 

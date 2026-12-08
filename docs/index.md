@@ -1,7 +1,7 @@
 ---
 layout: home
 title: Sinew
-description: A .NET 10 and .NET 11 library for dispatching commands, queries and events with access control on every route, and a transactional outbox for messaging.
+description: A .NET 10 or later library for dispatching commands, queries and events with access control on every route, and a transactional outbox for messaging.
 type: concept
 area: introduction
 verified: af13b92
@@ -42,7 +42,7 @@ features:
 <div class="home-section">
 <div class="stats">
   <div class="stat"><strong>Build time</strong><span>handler wiring, no assembly scanning</span></div>
-  <div class="stat"><strong>net10.0 and net11.0</strong><span>both built and tested</span></div>
+  <div class="stat"><strong>.NET 10 or later</strong><span>tested on .NET 10 and .NET 11</span></div>
   <div class="stat"><strong>Apache-2.0</strong><span>no licence keys, no paid tier</span></div>
 </div>
 </div>
@@ -168,6 +168,23 @@ Sinew is in preview and not yet published to NuGet; you reference it from source
 | Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built; tested against fakes, Azurite and the Service Bus emulator, not against a real Azure service |
 | Aspire shop sample | Built and run locally |
 | Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
+
+</div>
+
+<div class="home-section">
+
+## Learning path
+
+| Step | Read | Why |
+|---|---|---|
+| 1. New to Sinew | [What is Sinew?](/introduction/what-is-sinew), [key capabilities](/introduction/capabilities) | Decide whether it fits |
+| 2. Concepts | [Concept map](/concepts/) | The ideas in dependency order |
+| 3. Tutorial | [Six-part track](/tutorials/) | Build the shop, one layer at a time |
+| 4. Use case | [Use cases](/use-cases/) | See one problem solved, with the alternatives |
+| 5. Guide | [How-to guides](/guide/) | Do one task |
+| 6. Operations | [Operations](/operations/) | Run it and fix it |
+
+The [learning path page](/introduction/learning-path) has shortcuts for MediatR users and operators.
 
 </div>
 

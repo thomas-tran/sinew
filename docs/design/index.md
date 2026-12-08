@@ -51,7 +51,7 @@ The design follows one rule throughout: **the framework owns delivery guarantees
 | Operability | Every failure mode has a metric and a runbook entry | Failure analysis tables on each design page |
 | Cost | No licence fee; infrastructure cost dominated by brokers and databases | CDC relay and offset checkpoints remove per-message writes at T3 |
 
-Constraints: .NET 10 and .NET 11 (contracts also on .NET Standard 2.0), a platform team of 3–4 engineers, and coexistence with MediatR during migration.
+Constraints: .NET 10 or later (contracts also on .NET Standard 2.0), a platform team of 3–4 engineers, and coexistence with MediatR during migration.
 
 ## Component map
 
@@ -131,7 +131,7 @@ The full ADR text, with options considered, is in the architecture document. Dec
 
 - [Concepts](/introduction/concepts)
 - [Choosing Sinew](/introduction/choosing)
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)
 - [Durability guide](/guide/durability/)
 - [Security design](/design/security)
 - [Testing strategy](/design/testing-strategy)

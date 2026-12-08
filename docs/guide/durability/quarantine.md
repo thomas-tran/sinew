@@ -9,7 +9,7 @@ verified: af13b92
 # Quarantine
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: admin HTTP endpoints, a CLI, fingerprints and grouping, replay rate limits, authorization and an audit trail inside the service, quarantine for outbox rows. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: admin HTTP endpoints, a CLI, fingerprints and grouping, replay rate limits, authorization and an audit trail inside the service, quarantine for outbox rows. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 Quarantine keeps a message that a consumer rejected, in the service's own message store, so an operator can fix the cause and replay it or give it up. It is off by default and is switched on per subscription.

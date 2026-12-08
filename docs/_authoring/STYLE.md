@@ -81,7 +81,7 @@ Every page starts with a banner directly under the H1, using a VitePress contain
 
 ```
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: a fake client / the emulator / a real service. Not verified: <list>. Decision record: [ADR Mxx](/adr/Mxx-...).
+Built. Tested on .NET 10 and .NET 11. Verified against: a fake client / the emulator / a real service. Not verified: <list>. Decision record: [ADR Mxx](/adr/Mxx-...).
 :::
 ```
 

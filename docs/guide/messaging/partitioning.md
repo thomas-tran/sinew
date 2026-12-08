@@ -9,7 +9,7 @@ verified: af13b92
 # Partitioned sequential processing
 
 ::: info Status
-Built and tested in memory (unit, host and property tests) on net10.0 and net11.0: outbox shards by ordering key, and `OrderedByKey` on a subscription. Not run against a real broker. Not built: shard lanes on the consumer side, parked keys under a policy that never gives up, rebalancing, ordering across several consumer processes on a transport that cannot hand one key to one receiver. Decision record: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption).
+Built and tested in memory (unit, host and property tests). Tested on .NET 10 and .NET 11: outbox shards by ordering key, and `OrderedByKey` on a subscription. Not run against a real broker. Not built: shard lanes on the consumer side, parked keys under a policy that never gives up, rebalancing, ordering across several consumer processes on a transport that cannot hand one key to one receiver. Decision record: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption).
 :::
 
 Some messages must be handled one at a time and in order: every event of one order, every stock change of one SKU. Messages about different keys should still run in parallel. This is **partitioned sequential processing**: order within a key, parallelism across keys. The ordered handling itself is described on [ordered processing](/guide/messaging/ordered-processing); this page explains how the pieces fit and what is missing.

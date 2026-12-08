@@ -12,7 +12,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 
 **Competitor columns** come from each project's public documentation, fetched on the research date. `Y` means the docs describe it. `-` means the pages read do not mention it, which is weaker than "does not have it". `?` means the page was ambiguous or could not be fetched. Many Wolverine, MassTransit, NServiceBus, Brighter and Rebus pages were not fully read (some URLs returned 404, redirected, or only link to sub-pages), so a `-` for those is low confidence. Verify before quoting any cell outside this repository.
 
-**Stale document.** `docs/engineering/stages.md` still says messaging, ASP.NET Core, the MediatR shim, the CLI and validation are not built. `src/` shows they exist (see the Built rows below). That page needs an update; this page was not allowed to edit it.
+**Stages page.** `docs/engineering/stages.md` was updated after this page was written, so its stage 1 list now agrees with the Built rows below (messaging, ASP.NET Core, the MediatR shim, the CLI and validation exist). The research date above is unchanged: rows were not re-researched.
 
 **Columns:** Wo = Wolverine, MN = Mediator.Net, DR = DispatchR, MM = martinothamar/Mediator, MR = MediatR 12/13, Br = Brighter, Re = Rebus, CAP, MT = MassTransit, NSB = NServiceBus (commercial; only what the docs page read shows).
 

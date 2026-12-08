@@ -9,7 +9,7 @@ verified: af13b92
 # Transports
 
 ::: info Status
-Built and tested on net10.0 and net11.0: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, throughput and cost. Kafka, RabbitMQ, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr and database queues are not built. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, throughput and cost. Kafka, RabbitMQ, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr and database queues are not built. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
 :::
 
 A transport is the adapter between Sinew and a message broker. It moves envelopes and says what the broker does natively. Sinew supplies the guarantees the broker lacks, so the same outbox, inbox and consumer code runs on every transport. Read this page to choose a transport and to understand what each one promises.

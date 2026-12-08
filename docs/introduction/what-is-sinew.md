@@ -9,10 +9,10 @@ verified: af13b92
 # What is Sinew?
 
 ::: info Status
-Built and tested on net10.0 and net11.0: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Storage Queues and Azure Service Bus transports. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. Nothing is released to NuGet yet. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md), which lists some stage 1 items as not built that now exist; the code decides.
+Built. Tested on .NET 10 and .NET 11: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Storage Queues and Azure Service Bus transports. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. Nothing is released to NuGet yet. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
-Sinew is a .NET 10 and .NET 11 library for sending commands, queries and events inside one process, and for sending integration events between services through a transactional outbox. It keeps the MediatR programming model (`SendAsync`, `PublishAsync`, handlers, behaviors), wires handlers at build time with a source generator, and adds access control on every route.
+Sinew is a .NET 10 or later library for sending commands, queries and events inside one process, and for sending integration events between services through a transactional outbox. It keeps the MediatR programming model (`SendAsync`, `PublishAsync`, handlers, behaviors), wires handlers at build time with a source generator, and adds access control on every route.
 
 ## Definition
 
@@ -28,6 +28,10 @@ Many .NET services use one library for in-process commands and queries and anoth
 | No access control | Any code that can resolve a sender can call any handler, and nothing records which commands are reachable from HTTP or a broker |
 | Reflection and scanning | Assembly scanning does not suit Native AOT or trimming |
 | Lost messages | Writing to a database and publishing to a broker in two steps loses or duplicates messages when a process fails between them |
+
+## Who it is for
+
+Sinew is for .NET teams that build several services, know ASP.NET Core and EF Core, and want one pipeline for in-process commands and for messages between services. It suits a team that is replacing MediatR, needs to review who can call what, or needs events that survive a crash over PostgreSQL, SQL Server or Azure messaging. It does not suit a team that needs a vendor-supported product or an adapter that is not built today. [Choosing Sinew](/introduction/choosing) lists both cases.
 
 ## Concepts
 
@@ -97,7 +101,8 @@ See [choosing Sinew](/introduction/choosing) and the migration pages for [Mediat
 
 ## Related
 
+- Next: [Key capabilities](/introduction/capabilities), then the [learning path](/introduction/learning-path)
 - [Getting started](/introduction/getting-started)
-- [Concepts](/introduction/concepts)
+- [Concepts](/concepts/) and the [vocabulary overview](/introduction/concepts)
 - [Architecture](/architecture)
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)

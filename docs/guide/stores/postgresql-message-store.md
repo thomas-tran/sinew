@@ -9,7 +9,7 @@ verified: af13b92
 # PostgreSQL message store
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: PostgreSQL 17.6 in Docker (Testcontainers). Not verified: other PostgreSQL versions, standbys, prepared transactions, managed services, throughput. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docker (Testcontainers). Not verified: other PostgreSQL versions, standbys, prepared transactions, managed services, throughput. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M15](/adr/M15-sql-assets).
 :::
 
 `Sinew.Store.PostgreSql` is the message store on PostgreSQL, through Npgsql. Outbox rows, inbox records, saga state and relay leases live in your service's database and commit in your transaction. The [PostgreSQL overview](/guide/stores/postgresql) says where it fits and what is not built. The store contract is on [message store contract](/guide/stores/message-store).

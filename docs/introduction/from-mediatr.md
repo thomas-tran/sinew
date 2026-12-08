@@ -9,7 +9,7 @@ verified: af13b92
 # Migrating from MediatR
 
 ::: info Status
-Built and tested on net10.0 and net11.0: `Sinew.Compat.MediatR` (requests, notifications, behaviors, the two built-in notification publishers), with tests in `tests/Sinew.Compat.MediatR.Tests` and a complete program in `samples/Migration.FromMediatR`. Verified against: MediatR 12.5.0 source compatibility of that sample's `Shop.cs`, which was built both ways with the same output. Not built: `Send(object)`, streaming, pre- and post-processors, exception handlers and actions, custom notification publishers, and Native AOT for the compatibility package. Statements about MediatR itself come from its public documentation and were not re-checked for this page.
+Built. Tested on .NET 10 and .NET 11: `Sinew.Compat.MediatR` (requests, notifications, behaviors, the two built-in notification publishers), with tests in `tests/Sinew.Compat.MediatR.Tests` and a complete program in `samples/Migration.FromMediatR`. Verified against: MediatR 12.5.0 source compatibility of that sample's `Shop.cs`, which was built both ways with the same output. Not built: `Send(object)`, streaming, pre- and post-processors, exception handlers and actions, custom notification publishers, and Native AOT for the compatibility package. Statements about MediatR itself come from its public documentation and were not re-checked for this page.
 :::
 
 Sinew keeps MediatR's programming model: requests, handlers, notifications and pipeline behaviors. You migrate in two moves. First swap the package so existing code compiles on Sinew's generated dispatcher. Then move routes to native Sinew interfaces as you touch them, and remove the compatibility package. This guide covers the first move completely and the second in outline.

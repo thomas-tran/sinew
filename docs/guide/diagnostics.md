@@ -75,9 +75,7 @@ Auto-provisioning (`ITransport.ProvisionAsync`) is for development only. In prod
 
 Quarantine commands call the admin endpoints of a running service, which enforce an access policy and audit every action. Map them in the service:
 
-```csharp
-app.MapSinewAdmin("/_admin/sinew");   // requires policy "Sinew.Operator"
-```
+> Not built: no compiled example exists, so none is shown.
 
 ```bash
 export SINEW_TOKEN=$(az account get-access-token --resource api://orders-admin --query accessToken -o tsv)

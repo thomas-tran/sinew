@@ -9,7 +9,7 @@ verified: af13b92
 # Durable messaging
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), Azurite, the in-memory transport. Not verified: a real broker, behaviour on a standby database, production scale, any benchmark. Not built: the `[Transactional]` unit of work stage and savepoints, CDC relay mode, signal wake-up, outbox quarantine, claim check. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering), [ADR M3](/adr/M3-consumer-host).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), Azurite, the in-memory transport. Not verified: a real broker, behaviour on a standby database, production scale, any benchmark. Not built: the `[Transactional]` unit of work stage and savepoints, CDC relay mode, signal wake-up, outbox quarantine, claim check. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering), [ADR M3](/adr/M3-consumer-host).
 :::
 
 Durable messaging makes a message commit together with the business data that caused it, and then delivers it at least once with each effect applied once. Use it for anything another service must not miss, such as `OrderPlaced`. Use local dispatch for in-process work.

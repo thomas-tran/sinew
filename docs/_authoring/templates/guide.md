@@ -15,7 +15,7 @@ Delete this comment and every other comment before publishing.
 # <How to do X>
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>.
+Built. Tested on .NET 10 and .NET 11. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>.
 :::
 
 <One or two sentences: what you will have at the end and when you need this.>

@@ -11,7 +11,7 @@ verified: af13b92
 This walk-through builds a small shop service in a console project: a product query, an order command with validation, a local event that reserves stock, and a test. It takes about 15 minutes. Every C# block on this page is included from `samples/DocSamples` or `tests/DocSamples.Tests`, which build in CI and whose tests run the behaviour described here.
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the dispatcher, pipeline, source generator and `Sinew.Testing`, which this page uses. Verified by the tests in `tests/DocSamples.Tests`, which run the behaviour described here. The messaging core, stores and transports exist but are not used on this page; start with [publishing integration events](/guide/messaging/publishing-integration-events) for them. Nothing is published to NuGet yet. Not verified: use outside this repository.
+Built. Tested on .NET 10 and .NET 11: the dispatcher, pipeline, source generator and `Sinew.Testing`, which this page uses. Verified by the tests in `tests/DocSamples.Tests`, which run the behaviour described here. The messaging core, stores and transports exist but are not used on this page; start with [publishing integration events](/guide/messaging/publishing-integration-events) for them. Nothing is published to NuGet yet. Not verified: use outside this repository.
 :::
 
 ## What you will build
@@ -118,6 +118,7 @@ HTTP endpoints (`Sinew.AspNetCore`), the outbox and integration events (`Sinew.M
 
 ## Next steps
 
+- Next tutorial: [Add the pipeline](/tutorials/add-the-pipeline). The whole track is on the [tutorials page](/tutorials/).
 - Learn each handler interface: [handlers](/guide/handlers/).
 - Add timing, caching or checks around handlers: [middleware](/guide/handlers/middleware).
 - Reject bad input: [validation](/guide/handlers/validation).

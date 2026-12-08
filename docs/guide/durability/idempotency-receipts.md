@@ -9,7 +9,7 @@ verified: af13b92
 # Idempotency receipts
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: a hosted purge job, `[Idempotent]`, the EF Core store capability. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: a hosted purge job, `[Idempotent]`, the EF Core store capability. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points that exist: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).

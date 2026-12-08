@@ -5,7 +5,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   base: process.env.DOCS_BASE ?? '/',
   title: 'Sinew',
-  description: 'Governed, high-performance dispatch and messaging for .NET 10 and .NET 11',
+  description: 'Governed, high-performance dispatch and messaging for .NET 10 or later',
   cleanUrls: true,
   head: [
     ['link', { rel: 'icon', href: `${process.env.DOCS_BASE ?? '/'}favicon.ico` }]
@@ -17,218 +17,219 @@ export default defineConfig({
     logo: '/sinew-icon.png',
     nav: [
       { text: 'Introduction', link: '/introduction/what-is-sinew' },
-      { text: 'Guide', link: '/guide/configuration' },
-      { text: 'Technical design', link: '/design/' },
-      { text: 'Reference', link: '/reference/analyzers' },
-      { text: 'Architecture', link: '/architecture' }
+      { text: 'Concepts', link: '/concepts/' },
+      { text: 'Tutorials', link: '/tutorials/' },
+      { text: 'Use cases', link: '/use-cases/' },
+      { text: 'Guides', link: '/guide/' },
+      { text: 'Operations', link: '/operations/' },
+      { text: 'Reference', link: '/reference/' },
+      { text: 'Design', link: '/design/' }
     ],
     search: { provider: 'local' },
     outline: [2, 3],
+    // One sidebar for the whole site, so the reading order is the same on every page.
     sidebar: {
-      '/introduction/': introSidebar(),
-      '/guide/': guideSidebar(),
-      '/reference/': guideSidebar(),
-      '/design/': designSidebar()
+      '/introduction/': siteSidebar(),
+      '/concepts/': siteSidebar(),
+      '/tutorials/': siteSidebar(),
+      '/use-cases/': siteSidebar(),
+      '/guide/': siteSidebar(),
+      '/operations/': siteSidebar(),
+      '/reference/': siteSidebar(),
+      '/design/': siteSidebar(),
+      '/adr/': siteSidebar()
     }
   }
 })
 
-function introSidebar() {
+const repo = 'https://github.com/thomas-tran/sinew/blob/develop'
+
+function siteSidebar() {
   return [
     {
-      text: 'Introduction',
+      text: '1. Introduction',
+      collapsed: false,
       items: [
         { text: 'What is Sinew?', link: '/introduction/what-is-sinew' },
-        { text: 'Getting started', link: '/introduction/getting-started' },
-        { text: 'Concepts', link: '/introduction/concepts' },
+        { text: 'Key capabilities', link: '/introduction/capabilities' },
         { text: 'Choosing Sinew', link: '/introduction/choosing' },
-        { text: 'Target frameworks (.NET 10 and 11)', link: '/introduction/target-frameworks' }
+        { text: 'Migrating from MediatR', link: '/introduction/from-mediatr' },
+        { text: 'From Wolverine, MassTransit, NServiceBus', link: '/introduction/from-wolverine' },
+        { text: 'Supported .NET versions', link: '/introduction/target-frameworks' },
+        { text: 'Getting started (install and first run)', link: '/introduction/getting-started' },
+        { text: 'Learning path', link: '/introduction/learning-path' }
       ]
     },
     {
-      text: 'Migration',
+      text: '2. Concepts',
+      collapsed: true,
       items: [
-        { text: 'From MediatR', link: '/introduction/from-mediatr' },
-        { text: 'From Wolverine, MassTransit, NServiceBus', link: '/introduction/from-wolverine' }
-      ]
-    }
-  ]
-}
-
-function guideSidebar() {
-  return [
-    { text: 'Configuration', link: '/guide/configuration' },
-    { text: 'Messages', link: '/guide/messages' },
-    {
-      text: 'Handlers',
-      collapsed: false,
-      items: [
-        { text: 'Handlers', link: '/guide/handlers/' },
-        { text: 'Local events', link: '/guide/handlers/events' },
-        { text: 'Streaming', link: '/guide/handlers/streaming' },
-        { text: 'Middleware', link: '/guide/handlers/middleware' },
-        { text: 'Validation', link: '/guide/handlers/validation' },
-        { text: 'Error handling', link: '/guide/handlers/error-handling' },
-        { text: 'Batching', link: '/guide/handlers/batching' }
-      ]
-    },
-    {
-      text: 'Messaging',
-      collapsed: false,
-      items: [
-        { text: 'Overview', link: '/guide/messaging/' },
+        { text: 'Concept map', link: '/concepts/' },
+        { text: 'Overview of the vocabulary', link: '/introduction/concepts' },
+        { text: 'Message', link: '/guide/messages' },
         { text: 'Envelope and contracts', link: '/guide/messaging/envelope-and-contracts' },
-        { text: 'Transports and conformance', link: '/guide/messaging/transports-and-conformance' },
-        { text: 'Outbox and relay', link: '/guide/messaging/outbox-and-relay' },
-        { text: 'Consumer and inbox', link: '/guide/messaging/consumer-and-inbox' },
-        { text: 'Consumer host', link: '/guide/messaging/consumer-host' },
-        { text: 'Consumer lifecycle', link: '/guide/messaging/consumer-lifecycle' },
-        { text: 'Batch processing', link: '/guide/messaging/batch-processing' },
-        { text: 'Ordered processing', link: '/guide/messaging/ordered-processing' },
-        { text: 'Retention', link: '/guide/messaging/retention' },
-        { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
-        { text: 'Publishing integration events', link: '/guide/messaging/publishing-integration-events' },
-        { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },
-        { text: 'Routing', link: '/guide/messaging/routing' },
-        { text: 'Topics and broadcast', link: '/guide/messaging/topics-and-broadcast' },
-        { text: 'Partitioned sequential processing', link: '/guide/messaging/partitioning' },
-        { text: 'Scheduling and expiry', link: '/guide/messaging/scheduling' },
-        { text: 'Local queues', link: '/guide/messaging/local-queues' },
-        { text: 'Request/reply', link: '/guide/messaging/request-reply' },
-        { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' },
-        { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' },
-        { text: 'Interop acceptance suite', link: '/guide/messaging/interop-acceptance' },
-        { text: 'Direct publish', link: '/guide/messaging/direct-publish' },
-        { text: 'Messaging telemetry', link: '/guide/messaging/telemetry' }
-      ]
-    },
-    { text: 'Sagas', link: '/guide/sagas' },
-    { text: 'Workflows', link: '/guide/workflows' },
-    {
-      text: 'Durability',
-      collapsed: false,
-      items: [
+        { text: 'Handler', link: '/guide/handlers/' },
+        { text: 'Dispatcher and pipeline', link: '/design/dispatcher-and-pipeline' },
         { text: 'Outbox, inbox and relay', link: '/guide/durability/' },
-        { text: 'Idempotent delivery', link: '/guide/durability/idempotency' },
-        { text: 'Idempotency receipts', link: '/guide/durability/idempotency-receipts' },
-        { text: 'Quarantine (dead letters)', link: '/guide/durability/quarantine' },
-        { text: 'Claim check', link: '/guide/durability/claim-check' }
+        { text: 'Relay', link: '/guide/messaging/outbox-and-relay' },
+        { text: 'Inbox', link: '/guide/messaging/consumer-and-inbox' },
+        { text: 'Idempotency', link: '/guide/durability/idempotency' },
+        { text: 'Sagas', link: '/guide/sagas' },
+        { text: 'Ordering', link: '/guide/messaging/partitioning' },
+        { text: 'Batching', link: '/guide/handlers/batching' },
+        { text: 'Transports', link: '/guide/transports/' },
+        { text: 'Stores', link: '/guide/stores/' },
+        { text: 'Multi-tenancy', link: '/guide/multi-tenancy' },
+        { text: 'Security model', link: '/guide/security/access' },
+        { text: 'Architecture overview', link: '/architecture' }
       ]
     },
     {
-      text: 'Operations',
-      collapsed: false,
+      text: '3. Tutorials',
+      collapsed: true,
       items: [
+        { text: 'Track overview', link: '/tutorials/' },
+        { text: '1. First handler', link: '/introduction/getting-started' },
+        { text: '2. Add the pipeline', link: '/tutorials/add-the-pipeline' },
+        { text: '3. Reliable messaging with the outbox', link: '/tutorials/reliable-messaging-with-the-outbox' },
+        { text: '4. Consume with the inbox', link: '/tutorials/consume-with-the-inbox' },
+        { text: '5. A saga across services', link: '/tutorials/a-saga-across-services' },
+        { text: '6. Run on Azure Storage Queues', link: '/tutorials/run-on-azure-queues' }
+      ]
+    },
+    {
+      text: '4. Use cases',
+      collapsed: true,
+      items: [
+        { text: 'Overview', link: '/use-cases/' },
+        { text: 'Reliable order placement', link: '/use-cases/reliable-order-placement' },
+        { text: 'Order fulfilment saga', link: '/use-cases/order-fulfilment-saga' },
+        { text: 'Migrating from MediatR', link: '/use-cases/migrating-from-mediatr' }
+      ]
+    },
+    {
+      text: '5. How-to guides',
+      collapsed: true,
+      items: [
+        { text: 'Overview', link: '/guide/' },
+        {
+          text: 'Set up',
+          collapsed: true,
+          items: [
+            { text: 'Configuration', link: '/guide/configuration' },
+            { text: 'Messages', link: '/guide/messages' },
+            { text: 'Hosting (Aspire, serverless, modular monolith)', link: '/guide/hosting' },
+            { text: 'Testing', link: '/guide/testing' },
+            { text: 'Aspire shop sample', link: '/guide/samples/aspire-shop' },
+            { text: 'Aspire shop design', link: '/guide/samples/aspire-shop-design' }
+          ]
+        },
+        {
+          text: 'Handle messages in a process',
+          collapsed: true,
+          items: [
+            { text: 'Handlers', link: '/guide/handlers/' },
+            { text: 'Local events', link: '/guide/handlers/events' },
+            { text: 'Streaming', link: '/guide/handlers/streaming' },
+            { text: 'Middleware', link: '/guide/handlers/middleware' },
+            { text: 'Validation', link: '/guide/handlers/validation' },
+            { text: 'Error handling', link: '/guide/handlers/error-handling' },
+            { text: 'Batching', link: '/guide/handlers/batching' },
+            { text: 'HTTP endpoints', link: '/guide/http' }
+          ]
+        },
+        {
+          text: 'Send messages between services',
+          collapsed: true,
+          items: [
+            { text: 'Messaging overview', link: '/guide/messaging/' },
+            { text: 'Publishing integration events', link: '/guide/messaging/publishing-integration-events' },
+            { text: 'Sending and publishing', link: '/guide/messaging/sending-and-publishing' },
+            { text: 'Consumer host', link: '/guide/messaging/consumer-host' },
+            { text: 'Consumer lifecycle', link: '/guide/messaging/consumer-lifecycle' },
+            { text: 'Batch processing', link: '/guide/messaging/batch-processing' },
+            { text: 'Ordered processing', link: '/guide/messaging/ordered-processing' },
+            { text: 'Scheduling and expiry', link: '/guide/messaging/scheduling' },
+            { text: 'Direct publish', link: '/guide/messaging/direct-publish' },
+            { text: 'Retention', link: '/guide/messaging/retention' },
+            { text: 'Routing', link: '/guide/messaging/routing' },
+            { text: 'Headers and metadata', link: '/guide/messaging/headers-and-metadata' },
+            { text: 'Transports and conformance', link: '/guide/messaging/transports-and-conformance' },
+            { text: 'Wire profiles and interop', link: '/guide/messaging/wire-profiles-and-interop' },
+            { text: 'Interop acceptance suite', link: '/guide/messaging/interop-acceptance' },
+            { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
+            { text: 'Idempotent delivery', link: '/guide/durability/idempotency' },
+            { text: 'Idempotency receipts', link: '/guide/durability/idempotency-receipts' },
+            { text: 'Quarantine (dead letters)', link: '/guide/durability/quarantine' }
+          ]
+        },
+        {
+          text: 'Connect infrastructure',
+          collapsed: true,
+          items: [
+            { text: 'Store contract and in-memory', link: '/guide/stores/message-store' },
+            { text: 'PostgreSQL message store', link: '/guide/stores/postgresql-message-store' },
+            { text: 'PostgreSQL', link: '/guide/stores/postgresql' },
+            { text: 'SQL Server', link: '/guide/stores/sql-server' },
+            { text: 'Entity Framework Core', link: '/guide/stores/entity-framework-core' },
+            { text: 'In-memory transport', link: '/guide/transports/in-memory' },
+            { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
+            { text: 'Azure Functions trigger', link: '/guide/transports/azure-functions' },
+            { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
+            { text: 'Azure', link: '/guide/cloud/azure' }
+          ]
+        },
+        {
+          text: 'Secure it',
+          collapsed: true,
+          items: [
+            { text: 'Access and caller identity', link: '/guide/security/access' },
+            { text: 'Manifest and CI gate', link: '/guide/security/manifest' },
+            { text: 'Message-body encryption', link: '/guide/security/encryption' },
+            { text: 'Key Vault key provider', link: '/guide/security/key-vault' },
+            { text: 'Entra app-only callers', link: '/guide/security/entra-app-only' }
+          ]
+        },
+        { text: 'Using AI coding assistants', link: '/guide/ai-assistants' }
+      ]
+    },
+    {
+      text: '6. Operations',
+      collapsed: true,
+      items: [
+        { text: 'Overview', link: '/operations/' },
         { text: 'Failure behaviour', link: '/guide/operations/failure-behaviour' },
-        { text: 'Runbook: blocked outbox shard', link: '/guide/operations/outbox-runbook' }
-      ]
-    },
-    {
-      text: 'Message stores',
-      collapsed: true,
-      items: [
-        { text: 'Choosing a store', link: '/guide/stores/' },
-        { text: 'Store contract and in-memory', link: '/guide/stores/message-store' },
-        { text: 'PostgreSQL message store', link: '/guide/stores/postgresql-message-store' },
-        { text: 'PostgreSQL', link: '/guide/stores/postgresql' },
-        { text: 'SQL Server', link: '/guide/stores/sql-server' },
-        { text: 'Entity Framework Core', link: '/guide/stores/entity-framework-core' },
-        { text: 'Cosmos DB', link: '/guide/stores/cosmos-db' },
-        { text: 'DynamoDB', link: '/guide/stores/dynamodb' },
-        { text: 'Other stores', link: '/guide/stores/other-stores' }
-      ]
-    },
-    {
-      text: 'Transports',
-      collapsed: true,
-      items: [
-        { text: 'Choosing a transport', link: '/guide/transports/' },
-        { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
-        { text: 'Azure Functions trigger', link: '/guide/transports/azure-functions' },
-        { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
-        { text: 'Azure Event Hubs (not built)', link: '/guide/transports/azure-event-hubs' },
-        { text: 'RabbitMQ (not built)', link: '/guide/transports/rabbitmq' },
-        { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
-        { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
-        { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },
-        { text: 'MQTT (not built)', link: '/guide/transports/mqtt' },
-        { text: 'Dapr (not built)', link: '/guide/transports/dapr' },
-        { text: 'Database queues (not built)', link: '/guide/transports/database-queues' },
-        { text: 'In-memory', link: '/guide/transports/in-memory' }
-      ]
-    },
-    {
-      text: 'Cloud platforms',
-      collapsed: true,
-      items: [
-        { text: 'Azure', link: '/guide/cloud/azure' },
-        { text: 'AWS (not built)', link: '/guide/cloud/aws' },
-        { text: 'Google Cloud (not built)', link: '/guide/cloud/google-cloud' }
-      ]
-    },
-    { text: 'Multi-tenancy', link: '/guide/multi-tenancy' },
-    { text: 'HTTP endpoints', link: '/guide/http' },
-    {
-      text: 'Security',
-      collapsed: true,
-      items: [
-        { text: 'Access and caller identity', link: '/guide/security/access' },
-        { text: 'Manifest and CI gate', link: '/guide/security/manifest' },
-        { text: 'Message-body encryption', link: '/guide/security/encryption' },
-        { text: 'Key Vault key provider', link: '/guide/security/key-vault' },
-        { text: 'Entra app-only callers', link: '/guide/security/entra-app-only' }
-      ]
-    },
-    { text: 'AI agents and MCP', link: '/guide/ai' },
-    { text: 'Using AI coding assistants', link: '/guide/ai-assistants' },
-    {
-      text: 'Hyperscale',
-      collapsed: true,
-      items: [
-        { text: 'Scale tiers (not built)', link: '/guide/hyperscale/scale-tiers' },
+        { text: 'Runbook: blocked outbox shard', link: '/guide/operations/outbox-runbook' },
+        { text: 'Observability', link: '/guide/observability' },
+        { text: 'Messaging telemetry', link: '/guide/messaging/telemetry' },
+        { text: 'Diagnostics and CLI', link: '/guide/diagnostics' },
         { text: 'Admission and overload', link: '/guide/hyperscale/admission' },
-        { text: 'CDC relay (not built)', link: '/guide/hyperscale/cdc-relay' },
-        { text: 'Cells and regions (not built)', link: '/guide/hyperscale/cells-and-regions' }
+        { text: 'Versions, support and changes', link: '/guide/support' }
       ]
     },
     {
-      text: 'Project and releases',
+      text: '7. Reference',
       collapsed: true,
       items: [
-        { text: 'Versions, support and changes', link: '/guide/support' },
-        { text: 'Changelog', link: 'https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md' },
-        { text: 'Threat model', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md' },
-        { text: 'Public API review', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/public-api-review.md' },
-        { text: 'Dependency licences', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md' },
-        { text: 'Decisions for 1.0', link: 'https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-decisions.md' }
-      ]
-    },
-    { text: 'Testing', link: '/guide/testing' },
-    { text: 'Observability', link: '/guide/observability' },
-    { text: 'Diagnostics and CLI', link: '/guide/diagnostics' },
-    { text: 'Hosting (Aspire, serverless, modular monolith)', link: '/guide/hosting' },
-    { text: 'Aspire shop sample', link: '/guide/samples/aspire-shop' },
-    { text: 'Aspire shop design', link: '/guide/samples/aspire-shop-design' },
-    {
-      text: 'Reference',
-      collapsed: true,
-      items: [
-        { text: 'Analyzers', link: '/reference/analyzers' },
+        { text: 'Overview', link: '/reference/' },
         { text: 'Configuration', link: '/reference/configuration' },
-        { text: 'Glossary', link: '/reference/glossary' },
         { text: 'Metrics', link: '/reference/metrics' },
-        { text: 'Packages', link: '/reference/packages' }
+        { text: 'Packages', link: '/reference/packages' },
+        { text: 'Analyzers', link: '/reference/analyzers' },
+        { text: 'Glossary', link: '/reference/glossary' },
+        { text: 'Changelog', link: `${repo}/CHANGELOG.md` },
+        { text: 'Threat model', link: `${repo}/docs/engineering/threat-model.md` },
+        { text: 'Public API review', link: `${repo}/docs/engineering/public-api-review.md` },
+        { text: 'Dependency licences', link: `${repo}/docs/engineering/dependency-licences.md` },
+        { text: 'Decisions for 1.0', link: `${repo}/docs/engineering/v1-decisions.md` }
       ]
-    }
-  ]
-}
-
-function designSidebar() {
-  return [
+    },
     {
-      text: 'Technical design',
+      text: '8. Design and decision records',
+      collapsed: true,
       items: [
-        { text: 'Overview', link: '/design/' },
+        { text: 'Technical design overview', link: '/design/' },
+        { text: 'Architecture decision records', link: '/adr/' },
         { text: 'Source generator', link: '/design/source-generator' },
         { text: 'Dispatcher and pipeline', link: '/design/dispatcher-and-pipeline' },
         { text: 'Caller identity and access', link: '/design/caller-identity-and-access' },
@@ -245,6 +246,34 @@ function designSidebar() {
         { text: 'Security and threat model', link: '/design/security' },
         { text: 'Versioning and compatibility', link: '/design/versioning-and-compatibility' },
         { text: 'Testing strategy', link: '/design/testing-strategy' }
+      ]
+    },
+    {
+      text: 'Roadmap (not built)',
+      collapsed: true,
+      items: [
+        { text: 'Cosmos DB store (not built)', link: '/guide/stores/cosmos-db' },
+        { text: 'DynamoDB store (not built)', link: '/guide/stores/dynamodb' },
+        { text: 'Other stores (not built)', link: '/guide/stores/other-stores' },
+        { text: 'Claim check (not built)', link: '/guide/durability/claim-check' },
+        { text: 'Azure Event Hubs (not built)', link: '/guide/transports/azure-event-hubs' },
+        { text: 'RabbitMQ (not built)', link: '/guide/transports/rabbitmq' },
+        { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
+        { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
+        { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },
+        { text: 'MQTT (not built)', link: '/guide/transports/mqtt' },
+        { text: 'Dapr (not built)', link: '/guide/transports/dapr' },
+        { text: 'Database queues (not built)', link: '/guide/transports/database-queues' },
+        { text: 'AWS (not built)', link: '/guide/cloud/aws' },
+        { text: 'Google Cloud (not built)', link: '/guide/cloud/google-cloud' },
+        { text: 'Topics and broadcast (not built)', link: '/guide/messaging/topics-and-broadcast' },
+        { text: 'Local queues (not built)', link: '/guide/messaging/local-queues' },
+        { text: 'Request/reply (not built)', link: '/guide/messaging/request-reply' },
+        { text: 'Workflows (not built)', link: '/guide/workflows' },
+        { text: 'AI agents and MCP (not built)', link: '/guide/ai' },
+        { text: 'Scale tiers (not built)', link: '/guide/hyperscale/scale-tiers' },
+        { text: 'CDC relay (not built)', link: '/guide/hyperscale/cdc-relay' },
+        { text: 'Cells and regions (not built)', link: '/guide/hyperscale/cells-and-regions' }
       ]
     }
   ]

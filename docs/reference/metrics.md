@@ -9,7 +9,7 @@ verified: develop af13b92
 # Metrics reference
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Checked against the instrument registrations in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a metric named here is not registered in code or a registered `sinew.*` metric is missing here. Verified against: in-process listeners in tests. Not verified: any metrics backend or exporter, and cardinality in a production system. Metrics that were designed but are not emitted are not listed here.
+Built. Tested on .NET 10 and .NET 11. Checked against the instrument registrations in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a metric named here is not registered in code or a registered `sinew.*` metric is missing here. Verified against: in-process listeners in tests. Not verified: any metrics backend or exporter, and cardinality in a production system. Metrics that were designed but are not emitted are not listed here.
 :::
 
 ## Instrumentation

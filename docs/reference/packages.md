@@ -9,7 +9,7 @@ verified: develop af13b92
 # Package reference
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Checked against the `src/**/*.csproj` files at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. No package has been published to nuget.org yet. Packages that are designed but have no project are not listed here; they are on the roadmap.
+Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. No package has been published to nuget.org yet. Packages that are designed but have no project are not listed here; they are on the roadmap.
 :::
 
 ## Target frameworks
@@ -104,7 +104,7 @@ The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 
 ## Related
 
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)
 - [Configuration reference](/reference/configuration)
 - [Transports](/guide/transports/)
 - [Stores](/guide/stores/)

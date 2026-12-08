@@ -33,40 +33,11 @@ Part of this page is built, in the `Sinew.AspNetCore` package, and the code diff
 
 ## Quick start
 
-```csharp
-// Orders.Contracts
-[Access(Policy = "Orders.Place")]
-[Transactional, Idempotent]
-public sealed record PlaceOrder(Guid CartId, Address ShipTo) : ICommand<OrderReceipt>;
+<<< @/../samples/DocSamples/HttpPage.cs#messages{csharp}
 
-[Access(Policy = "Orders.ReadOwn")]
-public sealed record GetOrderStatus(Guid OrderId) : IQuery<OrderStatusDto>;
+<<< @/../samples/DocSamples/HttpPage.cs#services{csharp}
 
-// Catalog.Contracts
-[Access(Policy = "Catalog.Read", Callers = CallerKinds.User | CallerKinds.Service)]
-public sealed record GetProduct(string Sku) : IQuery<ProductDto>;
-
-// Program.cs
-var builder = WebApplication.CreateBuilder(args);
-
-builder.Services.AddAuthentication().AddJwtBearer();
-builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("Orders.Place",   p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"))
-    .AddPolicy("Orders.ReadOwn", p => p.RequireAuthenticatedUser())
-    .AddPolicy("Catalog.Read",   p => p.RequireAssertion(_ => true));   // public: anonymous shoppers allowed
-builder.Services.AddProblemDetails();
-builder.Services.AddSinew();
-
-var app = builder.Build();
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapCommand<PlaceOrder>("/orders");                    // POST, 200 OK with the receipt
-app.MapQuery<GetOrderStatus>("/orders/{orderId}/status"); // GET, 200 OK
-app.MapQuery<GetProduct>("/products/{sku}");              // GET, 200 OK
-
-app.Run();
-```
+<<< @/../samples/DocSamples/HttpPage.cs#map-routes{csharp}
 
 The handlers are the same handlers you call in-process with `IDispatcher`. No controller, no mapping code.
 
@@ -94,18 +65,13 @@ At runtime the endpoint sets the `CallerContext` from the authenticated `HttpCon
 
 All three return an ASP.NET Core `RouteHandlerBuilder`, so they work on route groups:
 
-```csharp
-var cart = app.MapGroup("/cart").WithTags("Cart").RequireRateLimiting("storefront");
-cart.MapCommand<AddToCart>("/items");
-cart.MapQuery<GetCart>("/");
-```
+<<< @/../samples/DocSamples/HttpPage.cs#route-group{csharp}
+
+> `RequireRateLimiting` is not built.
 
 `MapCommand` and `MapStream` accept an optional `method` argument for the cases where POST or GET is not the right verb:
 
-```csharp
-app.MapCommand<CancelOrder>("/orders/{orderId}", method: "DELETE");
-app.MapStream<AskShoppingAssistant>("/assistant", method: "POST");   // long questions in a JSON body
-```
+> No compiled example is available for this step yet, so none is shown.
 
 ### Choosing the success status
 
@@ -113,12 +79,7 @@ A command with a local handler has finished when the response is sent: its trans
 
 Change it per endpoint when a different status describes the outcome better:
 
-```csharp
-app.MapCommand<PlaceOrder>("/orders")
-   .Created(receipt => $"/orders/{receipt.OrderId}");   // 201 Created with a Location header
-
-app.MapCommand<SubmitReturn>("/returns").Accepted();    // 202: the return is reviewed later
-```
+> No compiled example is available for this step yet, so none is shown.
 
 | Message | Builder | Status |
 |---|---|---|
@@ -145,11 +106,7 @@ The generator decides at build time where each property of the message comes fro
 
 When a property is present in both the route and the body with different values, the request fails with 400 rather than picking one silently:
 
-```csharp
-// PUT /orders/7b1.../shipping-address  { "orderId": "9c2...", ... }  → 400, "orderId" mismatch
-public sealed record ChangeShippingAddress(Guid OrderId, Address ShipTo) : ICommand;
-app.MapCommand<ChangeShippingAddress>("/orders/{orderId}/shipping-address", method: "PUT");
-```
+> No compiled example is available for this step yet, so none is shown.
 
 Size and depth limits apply before deserialization (the defaults are ASP.NET Core's request body limit and a JSON depth of 32). Unknown JSON properties are ignored. Required properties (`required` members or non-nullable constructor parameters) that are missing produce a 400 validation problem, not a `null` in your handler.
 
@@ -206,12 +163,9 @@ A receipt belongs to one route and one caller, so another caller who sends the s
 
 ## OpenAPI
 
-Endpoint metadata is generated at compile time, so it works with Native AOT and with `Microsoft.AspNetCore.OpenApi` on .NET 10 and .NET 11 without extra configuration:
+Endpoint metadata is generated at compile time, so it works with Native AOT and with `Microsoft.AspNetCore.OpenApi` on .NET 10 or later without extra configuration:
 
-```csharp
-builder.Services.AddOpenApi();
-app.MapOpenApi();
-```
+> No compiled example is available for this step yet, so none is shown.
 
 For each binding the document contains the operation ID (the message type name), the request schema from the generated JSON context, every response type from the status table above with the matching ProblemDetails schema, the `Idempotency-Key` header parameter on idempotent routes (not built), and an `x-sinew` extension with the route ID and access policy. XML doc comments on the message record become the operation summary and property descriptions.
 
@@ -225,9 +179,7 @@ Endpoint-level `RequireAuthorization(...)` still runs first if you add it, as AS
 
 `MapStream` writes each item of an `IAsyncEnumerable<TItem>` as one Server-Sent Event, using ASP.NET Core's `TypedResults.ServerSentEvents`.
 
-```csharp
-app.MapStream<AskShoppingAssistant>("/assistant");   // GET /assistant?question=...
-```
+> Not built: no compiled example exists, so none is shown.
 
 - Strings are written as-is in the `data:` field; other item types as JSON.
 - Pipeline failures that happen before the first item (denied, invalid, shed) are normal ProblemDetails responses with the status codes above.
@@ -239,24 +191,11 @@ app.MapStream<AskShoppingAssistant>("/assistant");   // GET /assistant?question=
 
 To tell the shopper's browser that the order went through, push from an after-commit hook. It runs only after the transaction and outbox hand-off committed, so the browser never sees an order that later rolled back.
 
-```csharp
-public sealed class PushOrderAccepted(IHubContext<OrderStatusHub> hub, ICallerContext caller)
-    : IAfterCommit<PlaceOrder, OrderReceipt>
-{
-    public async ValueTask AfterCommitAsync(PlaceOrder cmd, OrderReceipt receipt, CancellationToken ct) =>
-        await hub.Clients.User(caller.UserId!).SendAsync("orderAccepted", receipt.OrderId, ct);
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 For status changes that happen later (confirmed, shipped), handle the integration event in the web host and push from that handler:
 
-```csharp
-public sealed class PushOrderConfirmed(IHubContext<OrderStatusHub> hub) : IEventHandler<OrderConfirmed>
-{
-    public async ValueTask HandleAsync(OrderConfirmed evt, CancellationToken ct) =>
-        await hub.Clients.Group($"order-{evt.OrderId}").SendAsync("orderConfirmed", evt.OrderId, ct);
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 After-commit failures are logged and never roll back. Do not write through the unit of work in an after-commit hook ([SNW0403](/reference/analyzers)).
 
@@ -272,12 +211,7 @@ After-commit failures are logged and never roll back. Do not write through the u
 
 Test the pipeline without HTTP using the test host, which applies the same access checks and validation (it does not apply HTTP idempotency receipts):
 
-```csharp
-await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
-
-var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
-Assert.Single(host.Published<OrderPlaced>(), e => e.OrderId == receipt.OrderId);
-```
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-place-order{csharp}
 
 For the HTTP mapping itself (status codes, headers, ProblemDetails), use `WebApplicationFactory<Program>` and replace the store and transports with in-memory ones through `AddSinew` overrides. See [testing](/guide/testing).
 

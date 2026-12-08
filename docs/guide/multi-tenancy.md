@@ -9,7 +9,7 @@ verified: af13b92
 # Multi-tenancy
 
 ::: info Status
-Built and tested on net10.0 and net11.0 as a key column and a header. Verified against: the store conformance kit (tenant scoping of inbox, saga and cancel) on the in-memory, PostgreSQL and EF Core stores. Not built: tenant catalog, per-tenant stores, row-level security, fair scheduling. Not verified: isolation under adversarial callers.
+Built. Tested on .NET 10 and .NET 11 as a key column and a header. Verified against: the store conformance kit (tenant scoping of inbox, saga and cancel) on the in-memory, PostgreSQL and EF Core stores. Not built: tenant catalog, per-tenant stores, row-level security, fair scheduling. Not verified: isolation under adversarial callers.
 :::
 
 Multi-tenancy here means one service and one database serve several tenants, and no framework record of one tenant can collide with another's.

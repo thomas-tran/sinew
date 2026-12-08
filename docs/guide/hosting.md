@@ -9,7 +9,7 @@ verified: af13b92
 # Hosting
 
 ::: info Status
-Built and tested on net10.0 and net11.0 (the Aspire sample is net10.0 only). Verified against: in-process hosts in tests, and the Aspire shop sample on PostgreSQL and Azurite containers on one Windows machine. Not verified: Linux runs of the AppHost, a Functions host, any cloud. Not built: an Aspire hosting package, AWS Lambda hosting, serverless relay or sweeper adapters, and durable local queues between modules. See [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11 (the Aspire sample is net10.0 only). Verified against: in-process hosts in tests, and the Aspire shop sample on PostgreSQL and Azurite containers on one Windows machine. Not verified: Linux runs of the AppHost, a Functions host, any cloud. Not built: an Aspire hosting package, AWS Lambda hosting, serverless relay or sweeper adapters, and durable local queues between modules. See [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
 Sinew runs in any .NET generic host. Dispatch needs no hosted service. Messaging adds hosted services (relay, receivers, maintenance) that you configure with `UseHost`. This guide shows how to put those pieces in a host, how to start a multi-service system with .NET Aspire, and how to run consumers under Azure Functions.

@@ -14,7 +14,7 @@ Decided by the product owner on 2026-12-06. Each step is finished and verified b
 | 2. Azure stack | Azure Service Bus transport, Azure SQL (SQL Server) store, Cosmos DB store, Azure Functions and Container Apps hosting, Azure Monitor and OpenTelemetry export, Key Vault and Entra ID caller identity, Durable Task for long workflows | Local emulators and containers (Service Bus emulator, SQL Server, Cosmos DB emulator, Azurite) in CI; a real Azure subscription in the nightly workflow, which needs an account that does not exist yet |
 | 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka and RabbitMQ stay cloud-neutral and may come earlier | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
 
-Of rows 2 and 3, only the Azure Storage Queues transport and the Key Vault key provider are built (see below); neither has run against the real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
+Built from rows 2 and 3 (details in the sections below): the Azure Storage Queues transport, the Azure Service Bus transport, the Azure Functions trigger adapter, the SQL Server store through the EF Core store, the Key Vault key provider and Entra app-only callers. Not built: the Cosmos DB store, Durable Task, Container Apps hosting packages, Azure Monitor export beyond OpenTelemetry, and everything in row 3. None of the built Azure parts has run against a real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
 
 ## Stage 1: local core (this repository state)
 
@@ -32,26 +32,31 @@ Of rows 2 and 3, only the Azure Storage Queues transport and the Key Vault key p
 
 ### Not built in stage 1
 
-- `StreamAsync` and stream behaviors.
-- Analyzers `SNW0101`, `SNW0102`, `SNW0201` and the code fixes. Only the eleven generator diagnostics above exist.
-- MediatR compatibility shims (`IRequest<T>`, `ISender`, `IPipelineBehavior<,>`).
-- The validation adapter over `Microsoft.Extensions.Validation`. Validation uses Sinew's own `IValidator<T>`.
+Items that this list named when stage 1 was written and that exist now are listed first, so a reader who has the old list can see what moved. The code decides.
+
+Built since this list was written:
+
+- `StreamAsync` and stream behaviors (`IStreamQuery<T>`, `IStreamBehavior<,>`; guide: `guide/handlers/streaming.md`).
+- The `SNW0201` analyzer (blocking on async) and its code fixes (convert to await, generate a handler stub), in `Sinew.Analyzers` and `Sinew.Analyzers.CodeFixes`.
+- MediatR compatibility shims, in the package `Sinew.Compat.MediatR` (tests: `tests/Sinew.Compat.MediatR.Tests`; sample: `samples/Migration.FromMediatR`).
+- The validation adapter over `Microsoft.Extensions.Validation` (DataAnnotations), in the package `Sinew.Validation`. Sinew's own `IValidator<T>` remains the primary path.
+- An entry adapter that creates user callers, in `Sinew.AspNetCore` (`HttpCaller`, `MapCommand`, `MapQuery`, idempotent POST, Entra app-only callers).
+- Compile-checking the C# samples of the documentation pages in CI (`docs/scripts/check-samples.mjs`, run by `.github/workflows/docs.yml`), for the pages it lists.
+- Message-body encryption, partitioned (ordered) consumption and batch processing, the outbox, inbox, idempotency, sagas, scheduling, transports and stores: see the sections below.
+
+Still not built:
+
+- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011` and `SNW0012`, and the analyzer `SNW0201`, exist.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
-- An entry adapter that creates user callers (`Sinew.AspNetCore`). Outside tests, applications can only use `CallerContext.System(reason)`.
-- Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1).
-- Compile-checking every code sample on the getting-started and handler pages in CI.
-- Features that were designed and documented as planned. Two are still not built: Each is a named work item, not part of an unnamed later stage:
-  - **Message-body encryption**: built since this list was written; see "Message-body encryption (roadmap 2.3)" below.
-  - **Partitioned sequential messaging**: per-key ordering with parallelism across partitions (guide: `guide/messaging/partitioning.md`). Depends on the consumer host from stage 3.
-  - **Batch message processing**: `IBatchHandler<T>`, `[Batch]`, `[Dedupe]` (guide: `guide/handlers/batching.md`). Depends on the consumer host from stage 3.
-- Everything else in stages 2 to 5: outbox, inbox, idempotency, sagas, transports, stores, scheduling, multi-tenancy, HTTP.
+- Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1). Not re-checked for this edit.
+- Tenant catalog, per-tenant stores, row-level security and fair scheduling. The tenant is carried on the caller and the envelope and is part of every stored key (`docs/guide/multi-tenancy.md`).
 
 ### Where code and design differ
 
 The decisions taken while building are listed in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md) under "Implementation, stage 1". The ones readers are most likely to trip over:
 
-- The getting-started page says you write no registration code. In stage 1 you call `AddSinew()` and one `Add{Name}Module()` per project.
-- The pages describe a package set (`Sinew.AspNetCore`, `Sinew.Messaging`, stores, transports) that does not exist yet.
+- You call `AddSinew()` and one `Add{Name}Module()` per project; there is no single generated registration yet.
+- The package set (`Sinew.AspNetCore`, `Sinew.Messaging`, stores, transports) now exists. Packages not built are listed under each section's "Not built" list.
 - Outbox order is commit order (roadmap 0.6, [ADR M2](../adr/M2-outbox-ordering.md)). The PostgreSQL store draws the outbox `sequence` at commit under a lock, so staging transactions commit one at a time; the design pages that show an identity column describe the earlier layout. The in-memory store always did this. Verified on PostgreSQL 17.6 in Docker, not on a standby, not at production scale.
 
 ### Known limitations

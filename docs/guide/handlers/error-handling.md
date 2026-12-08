@@ -11,7 +11,7 @@ verified: af13b92
 Sinew separates failures into two groups. The local dispatcher has no error policy engine; consumers of transport messages have failure policies (see below). An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry. 
 
 ::: info Status
-Built and tested on net10.0 and net11.0: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). Not built: retry actions on the local dispatcher, circuit breakers, fault events.
+Built. Tested on .NET 10 and .NET 11: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). Not built: retry actions on the local dispatcher, circuit breakers, fault events.
 :::
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).

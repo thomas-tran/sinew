@@ -9,7 +9,7 @@ verified: af13b92
 # Workflows
 
 ::: warning Status: not built
-No workflow engine integration exists in `src`. Use [lightweight sagas](/guide/messaging/lightweight-sagas) for multi-step processes. Everything below is a design target, not a feature, and the code samples on this page are not compiled.
+No workflow engine integration exists in `src`. Use [lightweight sagas](/guide/messaging/lightweight-sagas) for multi-step processes. Everything below is a design target, not a feature,.
 :::
 
 
@@ -51,108 +51,13 @@ You write workflows with the engine's own SDK. The integration adds three things
 
 A customer requests a return. The Orders service publishes `ReturnRequested`; a returns workflow sends a label, waits up to 14 days for the parcel, waits for a warehouse inspection, then refunds or rejects.
 
-```csharp
-// Contracts
-[Message("orders.return-requested", Version = 1)]
-public sealed record ReturnRequested(Guid ReturnId, Guid OrderId, IReadOnlyList<OrderLine> Lines) : IIntegrationEvent;
+> Not built: no compiled example exists, so none is shown.
 
-[Message("shipping.return-parcel-received", Version = 1)]
-public sealed record ReturnParcelReceived(Guid ReturnId, string Condition) : IIntegrationEvent;
+> Not built: no compiled example exists, so none is shown.
 
-[Message("orders.return-inspected", Version = 1)]
-public sealed record ReturnInspected(Guid ReturnId, bool Approved, decimal RefundAmount) : IIntegrationEvent;
+> Not built: no compiled example exists, so none is shown.
 
-[Message("payments.refund-payment", Version = 1)]
-[Dedupe(Key = nameof(RefundPayment.RefundId))]           // activities can retry: dedupe on the business key
-public sealed record RefundPayment(Guid RefundId, Guid OrderId, decimal Amount) : ICommand;
-```
-
-```csharp
-// Returns service: Program.cs
-builder.Services.AddSinew(o =>
-{
-    o.UsePostgreSql(connectionStringName: "Returns");
-    o.AddTransport("events", t => t.UseKafka("Kafka"));
-    o.Route("orders.*").To("events");
-    o.Route("shipping.*").To("events");
-
-    o.Workflows.UseTemporal("Temporal");                                    // connection string name
-
-    o.Workflows.Start<ReturnRequested, ReturnWorkflow>(m => $"return-{m.ReturnId}");
-    o.Workflows.Signal<ReturnParcelReceived, ReturnWorkflow>(m => $"return-{m.ReturnId}", "ParcelReceived");
-    o.Workflows.Signal<ReturnInspected, ReturnWorkflow>(m => $"return-{m.ReturnId}", "Inspected");
-});
-
-builder.Services
-    .AddHostedTemporalWorker("temporal:7233", "default", "returns")
-    .AddScopedActivities<ReturnActivities>()
-    .AddWorkflow<ReturnWorkflow>();
-```
-
-```csharp
-// The workflow: plain Temporal code
-[Workflow]
-public sealed class ReturnWorkflow
-{
-    private ReturnParcelReceived? parcel;
-    private ReturnInspected? inspection;
-
-    [WorkflowRun]
-    public async Task<string> RunAsync(ReturnRequested request)
-    {
-        var options = new ActivityOptions { StartToCloseTimeout = TimeSpan.FromMinutes(1) };
-
-        await Workflow.ExecuteActivityAsync(
-            (ReturnActivities a) => a.SendReturnLabelAsync(request.ReturnId, request.OrderId), options);
-
-        if (!await Workflow.WaitConditionAsync(() => parcel is not null, TimeSpan.FromDays(14)))
-        {
-            await Workflow.ExecuteActivityAsync(
-                (ReturnActivities a) => a.CloseReturnAsync(request.ReturnId, "ParcelNotReceived"), options);
-            return "Expired";
-        }
-
-        await Workflow.WaitConditionAsync(() => inspection is not null);   // a person inspects the item
-
-        if (!inspection!.Approved)
-        {
-            await Workflow.ExecuteActivityAsync(
-                (ReturnActivities a) => a.CloseReturnAsync(request.ReturnId, "Rejected"), options);
-            return "Rejected";
-        }
-
-        await Workflow.ExecuteActivityAsync(
-            (ReturnActivities a) => a.RefundAsync(request.ReturnId, request.OrderId, inspection.RefundAmount), options);
-        return "Refunded";
-    }
-
-    [WorkflowSignal("ParcelReceived")]
-    public Task ParcelReceivedAsync(ReturnParcelReceived m) { parcel = m; return Task.CompletedTask; }
-
-    [WorkflowSignal("Inspected")]
-    public Task InspectedAsync(ReturnInspected m) { inspection = m; return Task.CompletedTask; }
-}
-```
-
-```csharp
-// Activities: do the I/O through Sinew
-public sealed class ReturnActivities(IDispatcher dispatcher)
-{
-    [Activity]
-    public async Task RefundAsync(Guid returnId, Guid orderId, decimal amount)
-    {
-        var ct = ActivityExecutionContext.Current.CancellationToken;
-        // RefundId = ReturnId: a retried activity sends the same business key
-        await dispatcher.SendAsync(new RefundPayment(returnId, orderId, amount), ct);
-    }
-
-    [Activity]
-    public Task SendReturnLabelAsync(Guid returnId, Guid orderId) => /* ... */ Task.CompletedTask;
-
-    [Activity]
-    public Task CloseReturnAsync(Guid returnId, string reason) => /* ... */ Task.CompletedTask;
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 ## How messages start and signal workflows
 
@@ -172,19 +77,7 @@ public sealed class ReturnActivities(IDispatcher dispatcher)
 
 Because the start mapping runs as a consumer, starting a workflow is atomic with your business data: publish the event (or send a command) in your transaction, and the workflow starts after commit. You never call the engine's client from inside a transaction.
 
-```csharp
-// Orders service: the return is recorded and the workflow start is staged together
-[Transactional]
-public sealed class RequestReturnHandler(OrdersDb db, IDispatcher dispatcher) : ICommandHandler<RequestReturn>
-{
-    public async ValueTask HandleAsync(RequestReturn cmd, CancellationToken ct)
-    {
-        var ret = OrderReturn.Create(cmd.OrderId, cmd.Lines);
-        db.Returns.Add(ret);
-        await dispatcher.PublishAsync(new ReturnRequested(ret.Id, cmd.OrderId, cmd.Lines), ct);
-    }
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 Start and signal mappings accept messages that arrive durably: integration events, remote commands, and events on durable [local queues](/guide/messaging/local-queues).
 
@@ -224,50 +117,9 @@ Workflow code (the `[WorkflowRun]` method, orchestrators) must be deterministic:
 
 The mapping configuration is the same for each engine; only the `Use...` call and the workflow code change.
 
-```csharp
-// Durable Task
-o.Workflows.UseDurableTask("DurableTask");
-o.Workflows.Start<ReturnRequested, ReturnOrchestrator>(m => $"return-{m.ReturnId}");
-o.Workflows.Signal<ReturnParcelReceived, ReturnOrchestrator>(m => $"return-{m.ReturnId}", "ParcelReceived");
+> Not built: no compiled example exists, so none is shown.
 
-[DurableTask]
-public sealed class ReturnOrchestrator : TaskOrchestrator<ReturnRequested, string>
-{
-    public override async Task<string> RunAsync(TaskOrchestrationContext context, ReturnRequested request)
-    {
-        await context.CallActivityAsync(nameof(SendReturnLabel), request);
-        try
-        {
-            await context.WaitForExternalEvent<ReturnParcelReceived>("ParcelReceived", TimeSpan.FromDays(14));
-        }
-        catch (TaskCanceledException)
-        {
-            await context.CallActivityAsync(nameof(CloseReturn), request.ReturnId);
-            return "Expired";
-        }
-        // ... inspection and refund as in the Temporal example
-        return "Refunded";
-    }
-}
-```
-
-```csharp
-// Dapr Workflow
-o.Workflows.UseDaprWorkflow();
-o.Workflows.Start<ReturnRequested, ReturnDaprWorkflow>(m => $"return-{m.ReturnId}");
-o.Workflows.Signal<ReturnParcelReceived, ReturnDaprWorkflow>(m => $"return-{m.ReturnId}", "ParcelReceived");
-
-public sealed class ReturnDaprWorkflow : Workflow<ReturnRequested, string>
-{
-    public override async Task<string> RunAsync(WorkflowContext context, ReturnRequested request)
-    {
-        await context.CallActivityAsync(nameof(SendReturnLabelActivity), request);
-        var parcel = await context.WaitForExternalEventAsync<ReturnParcelReceived>("ParcelReceived", TimeSpan.FromDays(14));
-        // ...
-        return "Refunded";
-    }
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 ### Choosing an engine
 
@@ -307,19 +159,7 @@ Register the engine's worker with the engine's own hosting extensions, as in the
 
 Test the mappings with the Sinew test host and the workflow logic with the engine's own test tools.
 
-```csharp
-[Fact]
-public async Task A_return_request_starts_one_workflow()
-{
-    await using var host = await TestHost.StartAsync(s => s.AddReturnsModule());
-
-    await host.ExecuteAndWaitAsync(() => host.DeliverAsync(new ReturnRequested(returnId, orderId, lines)));
-    await host.ExecuteAndWaitAsync(() => host.DeliverAsync(new ReturnParcelReceived(returnId, "Good")));
-
-    host.Workflows.Started<ReturnWorkflow>().Should().ContainSingle(w => w.InstanceId == $"return-{returnId}");
-    host.Workflows.Signalled<ReturnWorkflow>("ParcelReceived").Should().ContainSingle();
-}
-```
+> Not built: no compiled example exists, so none is shown.
 
 When an integration package is registered, the test host replaces the engine client with a recording fake, exposed as `host.Workflows`. For the workflow itself, use Temporal's time-skipping test environment, the Durable Task in-process test host or Dapr's workflow test support, and replay tests against recorded histories before deploying a changed workflow.
 

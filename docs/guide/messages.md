@@ -9,7 +9,7 @@ verified: af13b92
 # Messages
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the five message kinds, `[Message]`, `[BusinessKey]`, contract registration with System.Text.Json source generation, and rejection of unknown contracts. Not built: remote commands through `SendAsync`, upcasters (`IUpcaster`), the schema gate (SNW0104), the `[OrderingKey]` and `[Delivery]` attributes, and codec packages for Protobuf, MessagePack and Avro. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M1](/adr/M1-dispatcher-to-outbox).
+Built. Tested on .NET 10 and .NET 11: the five message kinds, `[Message]`, `[BusinessKey]`, contract registration with System.Text.Json source generation, and rejection of unknown contracts. Not built: remote commands through `SendAsync`, upcasters (`IUpcaster`), the schema gate (SNW0104), the `[OrderingKey]` and `[Delivery]` attributes, and codec packages for Protobuf, MessagePack and Avro. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M1](/adr/M1-dispatcher-to-outbox).
 :::
 
 A message is a C# record that describes a request (do this, tell me that) or a fact (this happened). Every use case starts with one. This page explains the message kinds, how to choose between them, and what you must do for a message that leaves the process.

@@ -11,7 +11,7 @@ verified: af13b92
 An event records that something happened. This page covers the **local event** (`IEvent`), which stays inside the process and runs its handlers in the publisher's call. Integration events (`IIntegrationEvent`) go through the outbox to other services; they are built in `Sinew.Messaging` and described in [publishing integration events](/guide/messaging/publishing-integration-events).
 
 ::: info Status
-Built and tested on net10.0 and net11.0, in-process. Not built: `IEventPublisher` (custom publishers), `[Order(n)]` on handler classes, `[LocalQueue]`. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
+Built. Tested on .NET 10 and .NET 11, in-process. Not built: `IEventPublisher` (custom publishers), `[Order(n)]` on handler classes, `[LocalQueue]`. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
 :::
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).

@@ -9,7 +9,7 @@ verified: af13b92
 # Observability
 
 ::: info Status
-Built and tested on net10.0 and net11.0: one `ActivitySource` and one `Meter`, both named `Sinew`, the spans and metrics below, and three health check classes. Verified against: unit and host tests, and the [Aspire shop sample](/guide/samples/aspire-shop) run locally. Not verified: any exporter backend, the Aspire dashboard pages, a real broker. Not built: `AddSinewInstrumentation()`, `AddHealthChecks().AddSinew()`, trace sampling settings (`Telemetry:*`), `[Audited]` properties, `IAuditSink`, admission and CDC metrics, `sinew.consumer.lag`, `sinew.ordering.*`, `sinew.listener.state`. The earlier version of this page described them.
+Built. Tested on .NET 10 and .NET 11: one `ActivitySource` and one `Meter`, both named `Sinew`, the spans and metrics below, and three health check classes. Verified against: unit and host tests, and the [Aspire shop sample](/guide/samples/aspire-shop) run locally. Not verified: any exporter backend, the Aspire dashboard pages, a real broker. Not built: `AddSinewInstrumentation()`, `AddHealthChecks().AddSinew()`, trace sampling settings (`Telemetry:*`), `[Audited]` properties, `IAuditSink`, admission and CDC metrics, `sinew.consumer.lag`, `sinew.ordering.*`, `sinew.listener.state`. The earlier version of this page described them.
 :::
 
 Sinew emits OpenTelemetry traces and metrics for every dispatch, outbox message and consumed message, and has health check classes for the relay, the store and the receivers. You subscribe to the source and meter yourself. This page lists what exists, what to alert on, and what to do when an alert fires.

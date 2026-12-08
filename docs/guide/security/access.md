@@ -9,7 +9,7 @@ verified: develop af13b92
 # Access policy and caller identity
 
 ::: info Status
-Built and tested on net10.0 and net11.0 (`Sinew`, `Sinew.Abstractions`, `Sinew.AspNetCore`). Verified against: unit and integration tests with a test authentication handler. Not verified: a real identity provider, tokens from non-Entra providers, and the consumer host's caller identity under a real broker. Not built, and therefore not described as features here: `AsSystem` and `ForTenant` elevation, an access decision cache, a manifest enforcement option, MCP and device entry adapters, and build checks that stop an internal route from being bound.
+Built. Tested on .NET 10 and .NET 11 (`Sinew`, `Sinew.Abstractions`, `Sinew.AspNetCore`). Verified against: unit and integration tests with a test authentication handler. Not verified: a real identity provider, tokens from non-Entra providers, and the consumer host's caller identity under a real broker. Not built, and therefore not described as features here: `AsSystem` and `ForTenant` elevation, an access decision cache, a manifest enforcement option, MCP and device entry adapters, and build checks that stop an internal route from being bound.
 :::
 
 Every route has an access level, and the dispatcher enforces it for every dispatch, whichever way the call arrives. A route is internal until you mark its message with `[Access]`. The guard needs a caller context for every dispatch and fails closed when anything is missing.
