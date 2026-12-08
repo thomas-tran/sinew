@@ -145,14 +145,30 @@ public partial class WorkflowTests
     }
 
     [Fact]
-    public void Release_is_triggered_only_by_version_tags()
+    public void Release_is_triggered_only_by_version_tags_or_by_hand()
     {
         var lines = Lines(".github/workflows/release.yml");
         var on = Array.FindIndex(lines, l => l.StartsWith("on:", StringComparison.Ordinal));
         var permissions = Array.FindIndex(lines, l => l.StartsWith("permissions:", StringComparison.Ordinal));
         var trigger = lines[(on + 1)..permissions].Where(l => l.Trim().Length > 0 && !l.TrimStart().StartsWith('#')).Select(l => l.Trim()).ToList();
 
-        Assert.Equal(["push:", "tags: [\"v*\"]"], trigger);
+        // A manual run is the dry run: the test below makes sure it cannot attest or publish.
+        Assert.Equal(["push:", "tags: [\"v*\"]", "workflow_dispatch:"], trigger);
+    }
+
+    // A manual run has no tag. Attesting writes a permanent public record and publishing pushes to NuGet, so neither job may run unless
+    // the ref is a tag, whatever the trigger.
+    [Theory]
+    [InlineData("  attest:")]
+    [InlineData("  publish:")]
+    public void Release_jobs_with_lasting_effects_run_only_for_a_tag(string job)
+    {
+        var lines = Lines(".github/workflows/release.yml");
+        var start = Array.FindIndex(lines, l => l.StartsWith(job, StringComparison.Ordinal));
+        var body = lines.Skip(start + 1).TakeWhile(l => !(l.Length > 2 && l[0] == ' ' && l[1] == ' ' && l[2] != ' ' && l.TrimEnd().EndsWith(':')));
+
+        Assert.True(start > 0, job + " not found in release.yml.");
+        Assert.Contains(body, l => l.Trim() == "if: github.ref_type == 'tag'");
     }
 
     [Theory]

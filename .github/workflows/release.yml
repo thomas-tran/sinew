@@ -1,9 +1,15 @@
 name: Release
 
 # Runs when a version tag such as v0.1.0 is pushed. MinVer derives the package version from the tag.
+#
+# It can also be started by hand (Actions, Release, Run workflow) as a dry run. A dry run does everything up to and including the
+# package checks and the SBOM, on the branch you pick, and then stops: the attest and publish jobs only run for a pushed tag, so a
+# manual run can never push to NuGet, write an attestation or create a release. Use it to find a broken step before the first real tag.
+# The packages of a dry run carry a MinVer preview version, not a release version, and are only kept as a workflow artifact.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -54,7 +60,10 @@ jobs:
         run: |
           dotnet tool restore
           mkdir -p artifacts/sbom
-          dotnet tool run sbom-tool generate -b artifacts/packages -bc . -m artifacts/sbom -pn Sinew -pv "${GITHUB_REF_NAME#v}" -ps Sinew -nsb "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -V Warning
+          # A dry run has no tag, so the branch name would end up as the version; a fixed placeholder keeps the SBOM tool happy.
+          version="0.0.0-dryrun"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; fi
+          dotnet tool run sbom-tool generate -b artifacts/packages -bc . -m artifacts/sbom -pn Sinew -pv "$version" -ps Sinew -nsb "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -V Warning
           cp artifacts/sbom/_manifest/spdx_2.2/manifest.spdx.json artifacts/sbom/sinew.spdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -68,6 +77,8 @@ jobs:
   # `gh attestation verify <file>.nupkg --repo <owner>/<repo>`. The packages carry no author certificate signature (SUPPORT.md).
   attest:
     needs: test
+    # Never for a manual dry run: an attestation is a permanent public record.
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -92,6 +103,9 @@ jobs:
 
   publish:
     needs: [test, attest]
+    # Never for a manual dry run. The condition is repeated here on purpose: a skipped job that publish needs would otherwise skip
+    # publish too, but only by that side effect, and this makes the rule visible where the push happens.
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The "nuget" environment is configured with required reviewers, so a person approves every publish.

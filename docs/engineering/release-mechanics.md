@@ -87,3 +87,9 @@ Not verified:
 - `Sinew.Tool` (a .NET tool, no `lib` folder) and the analyzer and generator assemblies inside the `Sinew` package (under `analyzers/`) were not exercised. Package validation compares `lib` and `ref` assemblies; whether it says anything about those folders was not checked.
 - Nothing was run against nuget.org: there is no published package, and the first real use will also be the first time `release.yml` runs with a baseline.
 - Package validation does not cover the wire format (golden files), the store schema version or the metric and activity names. They have their own tests and rules ([SUPPORT.md](../../SUPPORT.md)).
+
+## Dry run of the release workflow
+
+Before the first real tag, run the workflow by hand: Actions, Release, Run workflow, on the branch you intend to release from. A manual run does the branch check, the build, all tests, the pack, the package checks and the SBOM, and uploads the packages and the SBOM as workflow artifacts. It then stops. The `attest` and `publish` jobs have the condition `github.ref_type == 'tag'`, so a manual run cannot write an attestation, push to NuGet or create a GitHub release; a test in `WorkflowTests` fails if either condition is removed. Packages from a dry run have a MinVer preview version and the SBOM version `0.0.0-dryrun`.
+
+A dry run does not exercise attestation, the `nuget` environment approval or the push. Those run for the first time on the first real tag, so check the environment settings (required reviewer, the `NUGET_API_KEY` secret) before tagging.
