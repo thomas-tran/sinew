@@ -1,31 +1,3 @@
 {
-  "pages": [
-    "adr/A1-durable-agents-and-the-agent-framework.md",
-    "adr/M1-dispatcher-to-outbox.md",
-    "adr/M10-consumer-lifecycle-and-failure-policies.md",
-    "adr/M11-direct-publish-and-messaging-telemetry.md",
-    "adr/M12-azure-service-bus-and-functions.md",
-    "adr/M13-batch-processing-and-ordered-consumption.md",
-    "adr/M14-retention-and-receiver-supervision.md",
-    "adr/M2-outbox-ordering.md",
-    "adr/M3-consumer-host.md",
-    "adr/M4-efcore-store.md",
-    "adr/M5-scheduling-and-idempotency.md",
-    "adr/M6-message-encryption.md",
-    "adr/M7-azure-storage-queues.md",
-    "adr/M8-string-identity-and-wire-profiles.md",
-    "adr/M9-azure-key-vault-key-provider.md",
-    "adr/S1-route-lookup-and-interceptors.md",
-    "adr/S2-struct-next-pipeline.md",
-    "adr/S4-generator-on-the-dotnet-10-sdk.md",
-    "design/admission-control.md",
-    "design/caller-identity-and-access.md",
-    "design/index.md",
-    "design/manifest.md",
-    "design/sagas.md",
-    "design/security.md",
-    "design/source-generator.md",
-    "design/testing-strategy.md",
-    "design/versioning-and-compatibility.md"
-  ]
+  "pages": []
 }

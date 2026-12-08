@@ -1,4 +1,16 @@
+---
+title: "S2: Struct `Next` continues the behavior chain without allocating"
+description: Decision to continue the behavior chain with a struct Next that does not allocate.
+type: design
+area: dispatch
+verified: 0e051d9
+---
+
 # S2: Struct `Next` continues the behavior chain without allocating
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the allocation gates in `tests/Sinew.Tests`. Not verified: Native AOT on .NET 11.
+:::
 
 **Status:** Accepted · **Spike:** S2
 

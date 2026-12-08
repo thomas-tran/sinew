@@ -1,4 +1,16 @@
+---
+title: Testing strategy design
+description: "How Sinew is tested: the built unit, property, conformance and sample tests, and the simulation, scale, chaos and certification parts of the plan that are not built."
+type: design
+area: operations
+verified: 0e051d9
+---
+
 # Testing strategy design
+
+::: info Status
+Built: unit and component tests on `net10.0` and `net11.0`, generator and analyzer tests, CsCheck property tests with fixed seeds, allocation gates, the `Sinew.Testing.Conformance` kit (transport cases CK-T01 to CK-T06 and store cases, with opt-in receipt, recurring, quarantine and retention kits), Docker-based PostgreSQL, SQL Server, Azurite and Service Bus emulator runs, Native AOT publish of the samples, and benchmarks in `benchmarks/Sinew.Benchmarks`. Tested on .NET 10 and .NET 11. Not built: deterministic simulation, the scale suite, chaos tests, certification reports, mutation testing, the `ITransportFixture` and `IStoreFixture` interfaces, and conformance cases for Kafka, RabbitMQ, MQTT, Cosmos DB and DynamoDB. The transport kit is a skeleton: ordering under failure, lease renewal, scale-out, outage and hostile ingress cases are not covered by it. Those sections are marked below. The current results are in [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+:::
 
 Sinew makes strong claims: no committed message is lost, no effect is applied twice, per-key order holds across retries and rebalances, and behaviour is the same on every transport and store. This page specifies how the framework itself is tested to back those claims: the test pyramid, the conformance kit, deterministic simulation, property-based tests, the scale and chaos suites, the .NET 10 and .NET 11 matrix, and Native AOT checks. Testing for feature developers (`Sinew.Testing`) is in [testing](/guide/testing).
 
@@ -19,9 +31,31 @@ Sinew makes strong claims: no committed message is lost, no effect is applied tw
 
 The suites map to delivery stages: unit, generator and benchmark gates from stage 1; policy tests from stage 2; the conformance kit, fault suite and simulation from stage 3; adapter certification in stage 4; the scale suite in stage 5 (architecture section 17).
 
-## Data structures and contracts
+## What is built
 
-### Test pyramid
+| Layer | What exists | Where |
+|---|---|---|
+| Unit and component | Pipeline, messaging core, hosting, lifecycle, ordering, batching, scheduling, idempotency, encryption and wire-profile tests; test host with the in-memory transport and store | `tests/Sinew.Tests`, `tests/Sinew.Messaging.Tests`, `tests/Sinew.Testing.Tests` |
+| Generator and analyzer | Snapshot and incremental-cache tests, analyzer and code-fix tests | `tests/Sinew.Generators.Tests`, `tests/Sinew.Analyzers.Tests` |
+| Property-based | CsCheck with fixed seeds: batch atomicity, ordering per key under random failure, relay first-delivery order under send faults, key-to-shard mapping, cron against a brute-force oracle | `tests/Sinew.Messaging.Tests`, `tests/Sinew.Tests` |
+| Allocation gates | Fail when the local dispatch path allocates | `tests/Sinew.Tests` |
+| Conformance kit | `TransportConformanceTests` (CK-T01 to CK-T06) and `StoreConformanceTests`, plus opt-in `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`. An adapter derives a test class and supplies a factory | `src/Sinew.Testing.Conformance` |
+| Adapter tests | In-memory, Azure Storage Queues (Azurite), Azure Service Bus (fake client, and the emulator in the opt-in nightly workflow), Azure Functions, PostgreSQL and EF Core (PostgreSQL and SQL Server) | `tests/Sinew.Transport.*.Tests`, `tests/Sinew.Store.*.Tests` |
+| Samples and docs | Sample end-to-end tests, compiled documentation samples | `tests/DocSamples.Tests`, `tests/AspireShop.Tests`, `docs/scripts/check-samples.mjs` |
+| Native AOT | The core samples are published with Native AOT in CI | `.github/workflows/ci.yml` |
+| Benchmarks | BenchmarkDotNet suite with a MediatR comparison | `benchmarks/Sinew.Benchmarks` |
+
+Both `net10.0` and `net11.0` run the same tests. CI runs on Linux and Windows. Several opt-in suites need Docker and, for SQL Server and the Service Bus emulator, an explicit licence acceptance variable. Not verified: any real cloud service.
+
+## Design: the full test plan
+
+::: warning Not built
+The sections below are the target plan. Case numbers, fixture interfaces, seed counts, throughput criteria, environment names and configuration variables (`SIM_SEEDS`, `CONFORMANCE_REAL_CLOUD`, `BENCH_PROFILE`) are design intent and were not verified against the code. The throughput figures are design targets, not measurements. Where this plan and the section "What is built" differ, the built section and the code are right.
+:::
+
+### Data structures and contracts
+
+#### Test pyramid
 
 | Layer | What it covers | Runs | Typical duration |
 |---|---|---|---|
@@ -37,7 +71,7 @@ The suites map to delivery stages: unit, generator and benchmark gates from stag
 | Chaos | Faults on a running staging deployment | Weekly | Hours |
 | AOT | Native AOT publish and smoke run of sample apps | Every PR | Minutes |
 
-### Conformance kit packaging
+#### Conformance kit packaging
 
 The kit ships as a test library (`Sinew.Testing.Conformance`, added by this design). An adapter author supplies a fixture:
 
@@ -57,7 +91,7 @@ public interface IStoreFixture : IAsyncDisposable
 
 Each case declares the capabilities it needs; cases whose capability the adapter does not declare are reported as "not applicable", never as passed. The kit publishes a certification report per adapter and target framework.
 
-### Conformance kit: transport cases
+#### Conformance kit: transport cases
 
 | ID | Case | Applies when |
 |---|---|---|
@@ -85,7 +119,7 @@ Each case declares the capabilities it needs; cases whose capability the adapter
 | CK-T22 | Replay and redrive require authorization | Always |
 | CK-T23 | Provisioning matches the plan; export matches; verification fails on mismatch | Always |
 
-### Conformance kit: store cases
+#### Conformance kit: store cases
 
 | ID | Case | Applies when |
 |---|---|---|
@@ -108,9 +142,9 @@ Each case declares the capabilities it needs; cases whose capability the adapter
 | CK-S17 | Bulk dedupe for batches: one transaction, duplicates inside and across batches detected | Always |
 | CK-S18 | Lease store: acquire, renew, release; fencing token strictly increasing; expiry respected | Always |
 
-## Algorithms
+### Algorithms
 
-### Deterministic simulation
+#### Deterministic simulation
 
 The simulator runs real framework components (relay, consumer host, keyed scheduler, saga runtime, scheduler, lease logic) against simulated time, network, broker and store, on a single thread, with every source of nondeterminism drawn from one seeded random generator.
 
@@ -136,7 +170,7 @@ The simulator runs real framework components (relay, consumer host, keyed schedu
    - no effect is recorded for a tenant other than the message's tenant.
 6. **Replay and shrinking.** A failing seed replays exactly. The simulator then shrinks the fault schedule (removes faults one at a time while the failure persists) and prints a minimal trace.
 
-### Property-based tests
+#### Property-based tests
 
 | Subject | Property |
 |---|---|
@@ -155,7 +189,7 @@ The simulator runs real framework components (relay, consumer host, keyed schedu
 
 Property tests use a .NET property-based testing library with fixed seeds in CI and random seeds nightly; failing seeds are recorded as regression cases.
 
-### Scale suite
+#### Scale suite
 
 Run from stage 5 on pinned hardware, SDK, runtime and GC settings, with telemetry on and off. Results are published raw.
 
@@ -172,7 +206,7 @@ Run from stage 5 on pinned hardware, SDK, runtime and GC settings, with telemetr
 
 The load harness drives the checkout slice and records producer commit and consumer commit timestamps per message to compute end-to-end latency.
 
-### Chaos tests
+#### Chaos tests
 
 On a staging deployment of the checkout slice, with steady-state checks before, during and after each experiment:
 
@@ -185,7 +219,7 @@ On a staging deployment of the checkout slice, with steady-state checks before, 
 
 A reconciliation job checks business invariants after each experiment: every placed order is confirmed or cancelled, stock reservations match orders, every authorized payment is captured or voided.
 
-### Target framework matrix
+#### Target framework matrix
 
 | Check | `net10.0` | `net11.0` | Notes |
 |---|---|---|---|
@@ -200,20 +234,20 @@ A reconciliation job checks business invariants after each experiment: every pla
 
 `Sinew.Abstractions` is also compiled for `netstandard2.0` and tested from a `netstandard2.0` consumer that serializes and deserializes contracts, so older services can share them. Operating systems: Linux x64 and Windows x64 for everything; Linux ARM64 for AOT and the IoT gateway sample.
 
-### Native AOT tests
+#### Native AOT tests
 
 1. Sample apps (Orders API, Inventory consumer, an IoT gateway with SQLite and durable-local transport) are published with `PublishAot=true` on both targets.
 2. Trimming and AOT warnings (IL2xxx, IL3xxx) are errors for framework packages; every package sets `IsAotCompatible`.
 3. The native binaries run a smoke suite: HTTP command, query, outbox to Kafka and PostgreSQL in containers, consume, saga step, scheduled message.
 4. Start-up time, working set and binary size are recorded per target; the gate is set from the stage 1 baseline and regressions over 10% fail the build.
 
-### Generator and analyzer tests
+#### Generator and analyzer tests
 
 - Snapshot tests of generated invokers, pipelines, DI registration and manifest for a corpus of sample projects.
 - Incremental-generator tests assert that unrelated edits do not re-run expensive pipeline steps (cached outputs).
 - Every analyzer ID (SNW0001 to SNW0601) has positive and negative tests and code-fix tests.
 
-### Environments
+#### Environments
 
 | Dependency | Per-PR environment | Nightly |
 |---|---|---|
@@ -223,7 +257,7 @@ A reconciliation job checks business invariants after each experiment: every pla
 | Cosmos DB, Event Hubs, Pub/Sub | Emulators where available | Real services |
 | SQS, SNS, DynamoDB | Local AWS emulation | Real AWS |
 
-## Concurrency and failure analysis
+### Concurrency and failure analysis
 
 The test suites themselves have failure modes:
 
@@ -234,13 +268,13 @@ The test suites themselves have failure modes:
 | Simulator model diverges from a real database | Conformance passes in simulation, fails for real | Model corrected; case added to both | Conformance kit is the ground truth for store semantics |
 | Benchmark noise | Variance above threshold | Pinned hardware; repeated runs; report confidence intervals | No claim without reproducible data |
 
-## Performance considerations
+### Performance considerations
 
 - Per-PR budget: under 30 minutes wall-clock with parallel adapter jobs; only changed adapters run the full kit per PR.
 - Simulation runs 1,000 seeds per PR across all cores; each seed is independent.
 - Containers are reused across test classes within an adapter job; each test uses its own tenant or schema for isolation.
 
-## Configuration
+### Configuration
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -249,15 +283,15 @@ The test suites themselves have failure modes:
 | `CONFORMANCE_REAL_CLOUD` | `false` (PR), `true` (nightly) | |
 | `BENCH_PROFILE` | `smoke` (PR), `full` (nightly) | |
 
-## Observability
+### Observability
 
 Test runs export results (pass, fail, not applicable per case, adapter and target) to the certification report, and the scale suite exports the same OpenTelemetry metrics as production, so dashboards used in operations are validated by the tests.
 
-## Testing
+### Testing
 
 This page is the testing plan. Its own quality checks: mutation testing on the offset tracker, scheduler and limiter (surviving mutants reviewed each release), and a coverage report that flags any invariant in this page without a simulation or property test.
 
-## Open questions
+### Open questions
 
 - Whether to model the lease-and-fence and watermark protocols in TLA+ before stage 5.
 - How many simulation seeds per PR keep the budget while catching regressions (to tune from stage 3 data).

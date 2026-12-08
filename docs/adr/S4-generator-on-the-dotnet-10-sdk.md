@@ -1,4 +1,16 @@
+---
+title: "S4: The generator builds against Roslyn 5.0 and runs in the .NET 10 SDK"
+description: Decision that the source generator builds against Roslyn 5.0 and runs in the .NET 10 SDK.
+type: design
+area: dispatch
+verified: 0e051d9
+---
+
 # S4: The generator builds against Roslyn 5.0 and runs in the .NET 10 SDK
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Not verified: the Visual Studio check named in the record.
+:::
 
 **Status:** Accepted, with the Visual Studio check still open · **Spike:** S4
 

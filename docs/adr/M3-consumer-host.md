@@ -1,4 +1,16 @@
+---
+title: "M3: The consumer host"
+description: Decision on the hosted relay, receivers and maintenance and on delivery to event handlers.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M3: The consumer host
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory transport and PostgreSQL 17.6. Not verified: any real broker, load. Not built: weighted fair queueing across tenants.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** 0.2, 0.7 · **Scope:** `Sinew.Messaging` (hosting, relay runner, consumer, telemetry) and two small additions in `Sinew`
 

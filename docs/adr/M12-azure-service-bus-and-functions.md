@@ -1,4 +1,16 @@
+---
+title: "M12: Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter"
+description: Decision on the Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter.
+type: design
+area: transports
+verified: 0e051d9
+---
+
 # M12: Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: a fake client and the Service Bus emulator 2.0.1. Not verified: a real Service Bus namespace, Entra ID, a real Functions host. Not built: claim check, topic filters, batch and session Functions triggers.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. Verified against a fake client only; the emulator run is the open verification item · **Roadmap:** item 1.8 in `docs/engineering/roadmap.md` (SG-06, SG-07) · **Scope:** `src/Transports/Sinew.Transport.AzureServiceBus`, `src/Transports/Sinew.Transport.AzureFunctions`, `SubscriptionSinks` in `Sinew.Messaging`, tests under `tests/Sinew.Transport.AzureServiceBus.Tests` and `tests/Sinew.Transport.AzureFunctions.Tests`
 

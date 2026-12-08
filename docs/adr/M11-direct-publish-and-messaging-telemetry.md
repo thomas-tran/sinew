@@ -1,4 +1,16 @@
+---
+title: "M11: Direct publish, messaging telemetry and Entra app-only callers"
+description: Decision on direct publish, messaging span and log tags, trace-context property names and Entra app-only callers.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M11: Direct publish, messaging telemetry and Entra app-only callers
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: unit tests with simulated claims and the in-memory transport. Not verified: a real broker, a real Entra token. Not built: tenant, app-role and issuer checks in the Entra option, batching and retry for a direct publish.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. The limits of the Entra option are accepted as documented below · **Roadmap:** item 1.9 and the cheap part of 0.7 in `docs/engineering/roadmap.md` (SG-12 to SG-14 of `docs/engineering/interop-adoption.md`) · **Scope:** `Sinew.Messaging` (direct publisher, trace-context profile, activities, telemetry, event delivery), `Sinew.AspNetCore` (Entra option), the guide pages [direct publish](/guide/messaging/direct-publish), [messaging telemetry](/guide/messaging/telemetry) and [Entra app-only callers](/guide/security/entra-app-only)
 

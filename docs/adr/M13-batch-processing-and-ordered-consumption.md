@@ -1,4 +1,16 @@
+---
+title: "M13: Batch processing and ordered consumption"
+description: Decision on batch handlers and subscriptions and on ordered consumption by key.
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # M13: Batch processing and ordered consumption
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, with property tests. Not verified: any real broker, ordering across processes. Not built: ordered batches, item-level reject, the `[Batch]` attribute.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. Ordering is verified on the in-memory transport only · **Roadmap:** 2.1 (batch processing), 2.2 (partitioned sequential messaging) · **Scope:** `Sinew.Messaging` (consumer, hosting, telemetry, transport contracts), `Sinew.Transport.InMemory`, `Sinew.Testing.Conformance`, the guide pages [Batch processing](/guide/messaging/batch-processing) and [Ordered processing](/guide/messaging/ordered-processing)
 

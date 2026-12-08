@@ -1,4 +1,16 @@
+---
+title: "M4: The EF Core store joins the application's SaveChanges and orders the outbox at commit"
+description: Decision for an EF Core store that joins the application SaveChanges and orders the outbox at commit.
+type: design
+area: durability
+verified: 0e051d9
+---
+
 # M4: The EF Core store joins the application's SaveChanges and orders the outbox at commit
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 and SQL Server (LocalDB, and the 2022 Linux container in CI). Not verified: Azure SQL, availability groups and standbys, throughput. Not built: enlisting a second `DbContext`, per-tenant contexts, Native AOT.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** 3.3 · **Scope:** `Sinew.Store.EntityFrameworkCore` (SQL Server and PostgreSQL), the schema script, the tests and the sample
 

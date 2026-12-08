@@ -1,4 +1,16 @@
+---
+title: "S1: Route lookup by runtime type, no interceptors"
+description: Decision to look up routes by runtime type instead of using C# interceptors.
+type: design
+area: dispatch
+verified: 0e051d9
+---
+
 # S1: Route lookup by runtime type, no interceptors
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. The route lookup is implemented as decided. Not built: comparison benchmarks against Mediator and DispatchR, and the interceptor spike. Those were not re-checked.
+:::
 
 **Status:** Accepted for stage 1, provisional until the comparison benchmarks are recorded · **Spike:** S1 in the implementation plan
 

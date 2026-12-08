@@ -1,4 +1,16 @@
+---
+title: "M7: Azure Storage Queues transport"
+description: Decision on the Azure Storage Queues transport, its limits and its startup refusals.
+type: design
+area: transports
+verified: 0e051d9
+---
+
 # M7: Azure Storage Queues transport
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: Azurite 3.38.0. Not verified: a real storage account. Not built: claim check, a poison queue.
+:::
 
 **Status:** Accepted by the product owner on 2026-12-06; implemented · **Roadmap:** M4 item in `docs/engineering/v1-plan.md`, section "Why Azure Storage Queues is in 1.0" · **Scope:** `src/Transports/Sinew.Transport.AzureStorageQueues`, `samples/StorageQueuesShop`, tests against Azurite
 

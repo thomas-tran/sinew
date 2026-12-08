@@ -1,4 +1,16 @@
+---
+title: Security design
+description: Threat model and security design for Sinew, with the built controls (access guard, contract allowlist, payload limit, encryption, quarantine) separated from signing, audit and the other controls that are not built.
+type: design
+area: security
+verified: 0e051d9
+---
+
 # Security design
+
+::: info Status
+Built: internal-by-default routes with explicit callers and the access guard, identity only from entry adapters, contract registration with rejection of unknown contracts, content types and oversize payloads before handlers run (`RejectReason`, payload limit `MessageSerializer.MaxPayloadBytes`, 1 MiB), AES-256-GCM message-body encryption with the Azure Key Vault key provider, and quarantine with audited replay and discard. Tested on .NET 10 and .NET 11. Verified against: unit and property tests, PostgreSQL 17.6 and a fake key client. Not verified: an independent cryptography review, any real Key Vault. Not built: signed envelopes, the audit sink and `Sinew.Audit`, `AsSystem` and `ForTenant`, analyzers SNW0101, SNW0103 and SNW0601, `[PersonalData]` and redaction, the startup manifest check, claim check, the tenant catalog and quotas, admission limits, the MCP and IoT adapters, AWS and Google Cloud key providers and every `Security:*` and `Consumer:Max*` configuration key. A threat row whose control is in that list is not mitigated by the code today. Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+:::
 
 This page is the threat model for Sinew: the trust boundaries, the threats at each one (STRIDE), the controls the framework provides, and the residual risks a service team still owns. It also specifies the deserialization allowlist, workload identity per cloud, encryption and audit.
 
@@ -42,6 +54,10 @@ Business data; messages (including personal data); idempotency receipts and dedu
 
 ### Threat model (STRIDE)
 
+::: warning Partly built
+The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, SNW0601, `[PersonalData]`, the manifest startup check, claim check, the tenant catalog, admission limits, fair queueing, MCP or device callers are not enforced by the code. The built controls are listed in the status banner.
+:::
+
 | ID | Category | Threat | Controls | Residual risk |
 |---|---|---|---|---|
 | S1 | Spoofing | Forged user identity at B1 | Identity only from host authentication (verified claims); no identity headers trusted | Misconfigured authentication in the host |
@@ -76,6 +92,10 @@ Business data; messages (including personal data); idempotency receipts and dedu
 
 ### Deserialization allowlist
 
+::: warning Partly built
+Built: contracts are registered with `AddContract<T>`, a message with an unknown contract is rejected as `UnknownContract` before deserialization, and the payload size, content type and expiry are checked (`Oversize`, `UnsupportedContentType`, `Expired`). Wire types are never resolved from names. Not built: the manifest-derived allowlist, the `Consumer:MaxDepth`, `MaxStringLength`, `MaxCollectionLength` and `MaxCompressionRatio` keys, MessagePack, Protobuf and Avro codecs, and decompression limits. The step list below is the design.
+:::
+
 1. The generator builds, per service, a frozen map from (`type`, version) to a generated codec delegate, from the manifest's consumed contracts.
 2. The consumer host validates the envelope before touching the payload: size, required CloudEvents attributes, expiry, allowlist lookup, content type, tenant scope ([consumer host](/design/consumer-host)). Unknown contracts are quarantined as `UnknownContract`.
 3. Codec rules:
@@ -87,7 +107,11 @@ Business data; messages (including personal data); idempotency receipts and dedu
    - Compressed payloads: decompressed size limit equal to the route's maximum message size times `Consumer:MaxCompressionRatio` (10).
 4. Unknown JSON members are ignored for compatibility; they are never instantiated.
 
-### Signed envelopes (optional)
+### Not built: Signed envelopes (optional)
+
+::: warning Not built
+Signing is design intent. No JWS code, `Security:Signing:*` key, `SignatureInvalid` or `ReplayWindowExceeded` reason exists.
+:::
 
 When `Security:Signing:Enabled` is set for a route:
 
@@ -100,6 +124,8 @@ When `Security:Signing:Enabled` is set for a route:
 
 Built (ADR [M6](/adr/M6-message-encryption)): contracts registered with `encrypt: true` use AES-256-GCM with a 96-bit random nonce per message, a key ID in the envelope, and associated data that binds message ID, contract name and version, tenant, key ID, algorithm and scheme version. Key providers: in memory, and configuration; the interface supports a vault or KMS. The bullets below that describe wrapped data keys, per-tenant key catalogs, the cache settings, claim-check encryption and `[Encrypted]` are the planned design and are not built. See the [encryption guide](/guide/security/encryption) for what exists. The Azure Key Vault provider is built differently from the bullets below: wrapped data keys live in configuration under a key ID, not in the envelope ([ADR M9](/adr/M9-azure-key-vault-key-provider)).
 
+The list below is the original design. `[Encrypted]`, `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library, claim-check blobs and the AWS and Google Cloud providers are not built. Use the Built paragraph above and the [encryption guide](/guide/security/encryption).
+
 - `[Encrypted]` contracts use AES-256-GCM with a 96-bit random nonce per message.
 - Data keys are generated locally, wrapped by the key-encryption key (Key Vault, AWS KMS or Cloud KMS; per tenant when `key_ref` is set) and cached for `Tenancy:DataKeyCacheTtl`.
 - The envelope carries the key reference, key version and wrapped data key; headers needed for routing stay readable.
@@ -110,11 +136,19 @@ Built (ADR [M6](/adr/M6-message-encryption)): contracts registered with `encrypt
 
 ### Encryption in transit and at rest
 
+::: warning Partly built
+The TLS and at-rest statements are guidance. The startup refusal for disabled certificate validation and `Security:AllowUnvalidatedCertificates` are not built.
+:::
+
 - TLS 1.2 or later (1.3 preferred) to every broker, database and key service. In `Production`, startup fails if a connection disables certificate validation (for example `TrustServerCertificate=true`) unless `Security:AllowUnvalidatedCertificates` is set, which is itself audited.
 - MQTT devices use mutual TLS where the IoT broker supports it.
 - At rest: the database and broker's own encryption (TDE, storage encryption), plus payload encryption for classified data. Backups inherit both.
 
 ### Workload identity and secrets per cloud
+
+::: warning Partly built
+Guidance only. The code uses `DefaultAzureCredential` for the Azure transports and the Key Vault provider. `Security:WarnOnSharedKeys` and `dotnet sinew topology` are not built, and no AWS or Google Cloud adapter exists.
+:::
 
 The rule: no shared keys in configuration when a workload identity exists. In `Production`, startup warns when a connection string contains a shared access key or password (`Security:WarnOnSharedKeys`, default `true`).
 
@@ -130,7 +164,11 @@ On-premises: a RabbitMQ user per service and vhost with per-exchange permissions
 
 Least privilege per route: the relay identity needs send rights only on the destinations of the service's routes; the consumer identity needs receive rights only on its subscriptions. The manifest lists both sets, so `dotnet sinew topology` can emit role assignments next to the topology.
 
-### Audit
+### Not built: Audit
+
+::: warning Not built
+The audit sink, the `Sinew.Audit` category and audit records are design intent. The built record of operator actions is the actor, time and outcome that the quarantine store keeps for replay and discard.
+:::
 
 Audited actions (always, not configurable): `AsSystem` and `ForTenant` calls; `Discard` error actions; quarantine replay and discard; recurring pause, resume and trigger; tenant catalog changes, moves, onboarding and offboarding; access-widening approvals recorded by CI; disabling certificate validation. Sampled: consumer authorization denials (every denial counted, first per minute per route and workload recorded in full).
 
@@ -150,6 +188,10 @@ Records go to an `IAuditSink` (added by this design). The default sink writes to
 
 ## Concurrency and failure analysis
 
+::: warning Partly built
+Rows for signatures, the audit sink, the manifest diff and tenant keys describe unbuilt controls. `UnknownContract` and the key-service rows apply as written. Reason names in code are `DecryptFailed` and `UnknownKey`, not `DecryptionFailed`.
+:::
+
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
 | Unknown contract or version arrives | Allowlist miss | Quarantine `UnknownContract` | No untrusted type is instantiated |
@@ -162,12 +204,18 @@ Records go to an `IAuditSink` (added by this design). The default sink writes to
 
 ## Performance considerations
 
+These are design statements, not measurements.
+
 - Access decisions for consumers are cached per (workload identity, route, tenant) for a short lifetime; batch handlers authorize once per batch.
 - AES-GCM uses hardware acceleration; data-key caching avoids a key-service call per message.
 - Signature verification adds one asymmetric verify per message; enable it on routes that cross team or trust boundaries, not on every internal stream.
 - Validation before deserialization is cheaper than deserializing hostile input, so it also protects throughput.
 
-## Configuration
+## Not built: Configuration
+
+::: warning Not built
+No key below is read by the code. The built options are properties such as `MessageSerializerOptions.MaxPayloadBytes`; see the [configuration reference](/reference/configuration).
+:::
 
 | Key | Default | Notes |
 |---|---|---|
@@ -181,7 +229,11 @@ Records go to an `IAuditSink` (added by this design). The default sink writes to
 | `Consumer:MaxCompressionRatio` | 10 | |
 | `ClaimCheck:Retention` | 7 days | |
 
-## Observability
+## Not built: Observability
+
+::: warning Not built
+Of the signals below, only `sinew.quarantine.added` is emitted today. `sinew.access.denied`, `sinew.audit.*` and `sinew.encryption.kms.duration` are not. See the [metrics reference](/reference/metrics).
+:::
 
 | Metric | Type | Meaning |
 |---|---|---|
@@ -194,6 +246,10 @@ Records go to an `IAuditSink` (added by this design). The default sink writes to
 Security events never log payloads or tokens; identifiers classified as personal data are redacted.
 
 ## Testing
+
+::: warning Partly built
+Only the encryption, contract-rejection and quarantine tests exist. The fuzzing, policy-test and analyzer items belong to unbuilt controls, and CK-T19, CK-T22 and CK-S13 are design names that were not verified against the conformance kit.
+:::
 
 - **Conformance kit:** hostile ingress (CK-T19), replay and redrive authorization (CK-T22), cross-tenant leakage (CK-S13) ([testing strategy](/design/testing-strategy)).
 - **Policy tests (stage 2):** default deny, bypass attempts through nested calls, `AsSystem` on routes that do not accept `System`, agent calls to user-only routes.

@@ -1,4 +1,16 @@
+---
+title: Saga design
+description: "Design of lightweight sagas: correlation, state machine, timeouts, tombstones and not-found handling, with the generator, state versioning and workflow-engine parts marked as not built."
+type: design
+area: messaging
+verified: 0e051d9
+---
+
 # Saga design
+
+::: info Status
+Built and tested in memory and on PostgreSQL: `Saga<TState>` with effect buffering, `SagaDefinition` registration, tenant-scoped correlation, optimistic concurrency with inline retries (`SagaOptions.ConflictRetries`, 3), recent-message-ID duplicate check (32), timeouts with a generation check, completion tombstones with purge, and the not-found path with a `NotFound<T>` handler. Tested on .NET 10 and .NET 11. Not verified against a real broker. Not built: the `[Saga]` attribute and generator discovery, analyzers SNW0401 and SNW0402, `Reply`, preservation of unknown state members, state schema upgrades and `Supersedes`, the `sinew.saga.active` gauge, the single-writer mode, saga correlation as the ordering key, saga subscriptions through the consumer host, `Sinew.Workflows.*` packages and every `Sinew:Sagas:*` configuration key. Those sections are marked below. Where this page and the [lightweight sagas guide](/guide/messaging/lightweight-sagas) differ, the guide and the code win.
+:::
 
 A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Sinew sagas are deliberately lightweight. Handlers are synchronous and do no I/O; the framework loads state, runs the handler, then saves state and stages outgoing messages in one transaction. Long processes belong in a workflow engine (ADR-004).
 
@@ -9,13 +21,13 @@ A saga coordinates a short business process across services: it reacts to messag
 - Save state and stage outgoing messages atomically, with optimistic concurrency.
 - Schedule and cancel timeouts through the store's scheduled messages.
 - Keep completed instances as tombstones for a retention window so late replies are handled.
-- Evolve saga state across versions without losing data during rolling upgrades.
+- Evolve saga state across versions without losing data during rolling upgrades (not built).
 
 ## Non-goals
 
 - Long-running, human-in-the-loop or heavily branched processes (returns, fraud review). Use the Durable Task, Temporal or Dapr Workflow integration ([workflows](/guide/workflows)).
 - Event sourcing of saga state. State is a single document or row.
-- I/O inside handlers. Analyzer SNW0401 fails the build when a saga handler is `async` or performs I/O.
+- I/O inside handlers. Handlers are synchronous methods and the runtime stages their effects; analyzer SNW0401, which would fail the build on I/O, is not built, so this is a convention today.
 
 ## Context
 
@@ -23,7 +35,11 @@ Sagas run inside the [consumer host](/design/consumer-host): a saga is a consume
 
 ## Data structures and contracts
 
-### Public shape
+### Not built: Public shape
+
+::: warning Not built
+The built shape differs. `Saga<TState>` and `SagaState` exist in `Sinew.Messaging`, and `Send`, `Publish`, `Schedule` and `Complete` buffer their effects as described. There is no `[Saga]` attribute and no `Reply`; a saga is registered with a `SagaDefinition` (name, state codec, correlation per message, handlers, timeout, retention). `SagaState.Id` and `Version` have internal setters. See the guide for the real code.
+:::
 
 ```csharp
 public abstract class SagaState { public Guid Id { get; set; } public int Version { get; set; } }
@@ -49,7 +65,11 @@ public sealed class CheckoutSaga : Saga<CheckoutState>
 
 `Send`, `Publish`, `Reply`, `Schedule` and `Complete` do not perform anything when called. They append to an **effect buffer** that the framework applies after the handler returns. That is what makes a handler retry safe.
 
-### Store SPI
+### Not built: Store SPI
+
+::: warning Not built
+The saga calls are part of the store transaction (`LoadSagaAsync`, `InsertSagaAsync`, `UpdateSagaAsync`), not a separate `ISagaStore`. `SagaKey` is `(Tenant, SagaType, CorrelationId)` and `SagaConflictException` signals a duplicate key or a version mismatch. Purge is `IMessageStore.PurgeSagasAsync(maxRecords)`. The signatures below are the design, not the code.
+:::
 
 ```csharp
 public interface ISagaStore
@@ -73,7 +93,11 @@ public enum SagaStatus { Active, Completed }
 
 All calls join the ambient `IUnitOfWork`, so state, outbox rows, scheduled messages and the consumer's dedupe record commit together. The store keys records by `(tenant, saga type, correlation ID)`; the row layout is in [message store schema](/design/message-store-schema). On Cosmos DB the saga document, its outbox documents and the saga consumer's inbox documents share the logical partition `(tenant, correlation ID)`, so one transactional batch covers them. On DynamoDB they share a partition key and are written with `TransactWriteItems`.
 
-### Correlation
+### Not built: Correlation
+
+::: warning Not built
+Correlation is a function on the definition that returns a string, combined with the tenant and saga name. SNW0402 and the generated accessors do not exist. Using the correlation ID as the ordering key of a subscription is not built.
+:::
 
 - `CorrelateBy` names a property that every message the saga handles must have (SNW0402 otherwise). The generator emits a typed accessor per message type; no reflection.
 - The value is normalized to a string (`Guid` in `"D"` format, other types through invariant-culture formatting) and combined with the tenant from the message context. Two tenants with the same order ID never share an instance.
@@ -98,7 +122,11 @@ stateDiagram-v2
 
 Business states (Placed, Stock reserved, Compensating and so on) live in the user's `TState` fields; the framework tracks only `Active` and `Completed`.
 
-### Handling one message
+### Not built: Handling one message
+
+::: warning Not built
+The built order differs from steps 7 to 9: the saga record is written first (insert, or update with the loaded version), and only then are the effects staged, so a version conflict throws before anything else is in the transaction. The runtime reloads and re-runs up to `SagaOptions.ConflictRetries` times, then the exception reaches the consumer, which rolls back and retries the message later. `Reply` is not built.
+:::
 
 1. The consumer host begins the transaction and writes the dedupe record ([consumer host](/design/consumer-host)).
 2. Compute `SagaKey` from the tenant and the correlation accessor.
@@ -120,7 +148,11 @@ On `SagaConflictException` the whole transaction rolls back (state, outbox rows,
 
 Invariant: a saga instance's state version and the messages it emitted for that version are committed together or not at all.
 
-### Concurrency and ordering
+### Not built: Concurrency and ordering
+
+::: warning Not built
+Keyed scheduling by correlation ID is not built for sagas. Concurrency is handled by the version check alone.
+:::
 
 Two mechanisms work together:
 
@@ -138,7 +170,11 @@ So "a timeout and a reply arriving together cannot both win" (architecture 7.8) 
 
 Custom timers use `Schedule(new CheckPaymentStatus(State.OrderId), TimeSpan.FromMinutes(5))`; they are ordinary scheduled messages correlated by their property.
 
-### Late replies and tombstones
+### Not built: Late replies and tombstones
+
+::: warning Not built
+Built: tombstones, `PurgeAfter` from the definition retention (7 days), handling on the tombstone, and purge in the host maintenance loop (`MessagingHostOptions.SagaPurgeBatchSize`, default 500). Not built: `Sagas:DefaultRetention`, the startup warning about retention and partition drop.
+:::
 
 After `Complete`, the record stays as a tombstone until `PurgeAfter`. A late message is delivered to the handler with the tombstone's state, so the handler can react. In checkout, a `PaymentAuthorized` that arrives after a timeout or decline finds `CancelReason` set and sends `VoidPayment` instead of confirming the order.
 
@@ -165,7 +201,11 @@ The framework orders messages per key within one listener only. A compensating c
 - Compensating handlers are idempotent and order-tolerant at the receiver. Inventory's `ReleaseStock` handler releases whatever the order still holds and records the order as released; a reservation that arrives afterwards is refused.
 - Saga handlers guard on their own state. The architecture's `CheckoutSaga` keeps a `Stage` field: a timeout after `Confirmed` is ignored, a `StockReserved` that arrives after `CancelReason` is set sends `ReleaseStock`, and `Compensate` returns early if compensation already started, so a timeout and a decline cannot both send `ReleaseStock`.
 
-### State versioning
+### Not built: State versioning
+
+::: warning Not built
+None of this is built. Put `[JsonExtensionData]` on your state type if you need unknown members kept. State schema upgrades, `Supersedes` and the manifest gate for state types do not exist.
+:::
 
 Saga state is serialized with the source-generated codec and stored with `StateSchemaVersion`.
 
@@ -174,7 +214,11 @@ Saga state is serialized with the source-generated codec and stored with `StateS
 - **Breaking changes** use a side-by-side saga type. `[Saga(..., Supersedes = typeof(CheckoutSaga))]` on `CheckoutSagaV2` means: starters create V2 instances; other messages go to whichever type has an instance for the correlation ID (V1 first). When no V1 instances remain active and their tombstones have been purged, V1 is deleted.
 - Renaming the saga type or the correlation property is a breaking change.
 
-### Workflow-engine boundary
+### Not built: Workflow-engine boundary
+
+::: warning Not built
+The decision table is guidance. The `Sinew.Workflows.*` packages do not exist; Durable Task and Temporal integrations are not built.
+:::
 
 | Use a saga when | Use a workflow engine when |
 |---|---|
@@ -211,11 +255,14 @@ Moving a flow from a saga to a workflow: route new starters to the workflow, and
 ## Performance considerations
 
 - One read and one conditional write per message on the saga record, plus the outbox rows it emits, all in the consumer's transaction.
-- Handlers allocate only the state object and the effect buffer (pooled per invocation).
 - Correlation-keyed scheduling keeps conflicts rare; the conflict retry count is a health signal.
-- `RecentMessageIds` adds about 16 bytes per entry; the default 32 entries keeps the record small.
+- `SagaOptions.RecentMessageIds` keeps the last 32 message IDs per instance.
 
-## Configuration
+## Not built: Configuration
+
+::: warning Not built
+There is no `Sinew:Sagas:*` configuration section. The built options are properties on `SagaOptions`: `ConflictRetries` (3), `NotFoundRetryWindow` (2 minutes) and `RecentMessageIds` (32), and `MessagingHostOptions.SagaPurgeBatchSize` (500). Retention is on the saga definition.
+:::
 
 | Key (`Sinew:Sagas:*`) | Default | Notes |
 |---|---|---|
@@ -226,7 +273,11 @@ Moving a flow from a saga to a workflow: route new starters to the workflow, and
 | `PurgeInterval` | 1 h | |
 | `PurgeBatchSize` | 1,000 | |
 
-## Observability
+## Not built: Observability
+
+::: warning Not built
+Emitted: `sinew.saga.started`, `completed`, `timeouts`, `timeout.stale`, `conflicts`, `late_messages` and `not_found`, with the tag `sinew.saga`, and a `saga {name}` span per attempt. Not built: `sinew.saga.active`. See the [metrics reference](/reference/metrics).
+:::
 
 | Metric | Type | Meaning |
 |---|---|---|
@@ -241,7 +292,11 @@ Moving a flow from a saga to a workflow: route new starters to the workflow, and
 
 Each handler invocation is a span `saga {type}.{message}` with the saga ID and correlation ID as attributes (correlation is hashed when it is classified as personal data).
 
-## Testing
+## Not built: Testing
+
+::: warning Not built
+Generator tests for SNW0401 and SNW0402 and the test-host calls shown here (`host.DeliverAsync`) are design intent. The built tests are in `tests/Sinew.Messaging.Tests` and the store conformance kit.
+:::
 
 - **Feature tests** use the test host: `host.DeliverAsync(new StockReserved(orderId))`, `host.Time.Advance(TimeSpan.FromMinutes(15))` fires the timeout, `host.Sent<ReleaseStock>()` asserts compensation.
 - **Generator tests** check that SNW0401 and SNW0402 fire, and snapshot the generated dispatcher.
