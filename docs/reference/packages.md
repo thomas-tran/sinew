@@ -1,117 +1,106 @@
+---
+title: Package reference
+description: The Sinew packages that exist in this repository, their target frameworks and the dependencies each one declares.
+type: reference
+area: operations
+verified: develop af13b92
+---
+
 # Package reference
 
-Sinew is split into packages so that a service references only what it uses: a contracts project needs one dependency-free package, a web host adds the ASP.NET Core binding, and each broker or database adapter is its own package. Adapters are compile-time references; there is no runtime assembly loading, which keeps Native AOT and trimming working.
+::: info Status
+Built and tested on net10.0 and net11.0. Checked against the `src/**/*.csproj` files at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. No package has been published to nuget.org yet. Packages that are designed but have no project are not listed here; they are on the roadmap.
+:::
 
 ## Target frameworks
 
-- Runtime packages target `net10.0;net11.0` with an identical public API, checked by a public-API analyzer per target.
-- `Sinew.Abstractions` also targets `netstandard2.0`, so message contracts can be shared with older services that only exchange messages over a transport.
-- `Microsoft.Extensions.*` dependencies are 10.x on `net10.0` and 11.x on `net11.0`.
-- The source generator and analyzers are one `netstandard2.0` assembly inside `Sinew`, built against the Roslyn version in the .NET 10 SDK, so they load in both the .NET 10 and .NET 11 SDKs and Visual Studio 2026.
+| Item | Value |
+|---|---|
+| Runtime packages | `net10.0` and `net11.0` (the `SinewTargetFrameworks` property; `net11.0` is added when a .NET 11 SDK is installed) |
+| `Sinew.Abstractions` | The same two, plus `netstandard2.0` |
+| `Sinew.Tool` | `net10.0` only |
+| `Microsoft.Extensions.*` versions | 10.x on `net10.0`, 11.x on `net11.0` (`Directory.Packages.props`) |
+| Generator and analyzers | One `netstandard2.0` analyzer set shipped inside `Sinew`, not a separate package |
 
-See [target frameworks](/introduction/target-frameworks) for the support policy.
+See [target frameworks](/introduction/target-frameworks).
 
 ## Which packages do I need?
 
 | Project | Reference |
 |---|---|
 | Contracts shared with other services | `Sinew.Abstractions` |
-| Feature module (messages, handlers, sagas) | `Sinew` (plus `Sinew.Messaging` if it publishes or consumes) |
-| Web host | `Sinew.AspNetCore`, a store, transports |
-| Worker host | `Sinew.Messaging`, a store, transports |
+| Feature module (messages, handlers) | `Sinew` |
+| Module that publishes, consumes or runs sagas | `Sinew` and `Sinew.Messaging` |
+| Web host | `Sinew.AspNetCore`, a store, a transport |
+| Worker host | `Sinew.Messaging`, a store, a transport |
 | Tests | `Sinew.Testing` |
-| Aspire AppHost | `Sinew.Aspire` |
-| Validation from DataAnnotations | `Sinew.Validation` |
-| CI | `Sinew.Tool` (as a .NET tool) |
+| Transport or store adapter tests | `Sinew.Testing.Conformance` |
+| DataAnnotations validation | `Sinew.Validation` |
+| CI manifest gate | `Sinew.Tool` (as a .NET tool) |
 
-## Core
+## Core packages
 
-| Package | Targets | Contents | Dependencies |
+| Package | Targets | Contents | Package dependencies |
 |---|---|---|---|
-| `Sinew.Abstractions` | `net10.0`, `net11.0`, `netstandard2.0` (message interfaces and attributes only) | Message and handler interfaces, attributes (`[Message]`, `[Access]`, `[OrderingKey]`, `[Encrypted]`, `[PersonalData]`, ...) | None |
-| `Sinew` | `net10.0`, `net11.0` | Dispatcher, pipeline, admission, `CallerContext`, route manifest (`IRouteManifest`), source generator and analyzers | `Sinew.Abstractions`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Options`, `.Diagnostics.Abstractions`, `.Compliance.Abstractions`; `System.Threading.RateLimiting` |
-| `Sinew.Validation` | `net10.0`, `net11.0` | Opt-in DataAnnotations validation: `AttributeValidator<TMessage>`, `AddSinewAttributeValidation()`. Messages need `[ValidatableType]` and the caller's own `AddValidation()` | `Sinew`; `Microsoft.Extensions.Validation` (MIT, Microsoft), `Microsoft.Extensions.Options` |
-| `Sinew.Messaging` | `net10.0`, `net11.0` | Envelope, outbox, dedupe, relay, consumer host, sagas, error actions, scheduling, recurring messages, local queues, keyed ordering, topics, quarantine operations, durable-local transport, in-memory store, encryption core | `Sinew`; `Microsoft.Extensions.Hosting.Abstractions`, `.Resilience`, `.Diagnostics.HealthChecks.Abstractions` |
-| `Sinew.AspNetCore` | `net10.0`, `net11.0` | `MapCommand`, `MapQuery`, `MapStream`, ProblemDetails mapping, compile-time OpenAPI metadata, admin endpoints, SignalR helpers | `Sinew`; framework reference `Microsoft.AspNetCore.App` |
+| `Sinew.Abstractions` | `net10.0`, `net11.0`, `netstandard2.0` | Message, handler, dispatcher and caller contracts; attributes | None on `net10.0` and `net11.0`; `System.Threading.Tasks.Extensions` and `Microsoft.Bcl.AsyncInterfaces` on `netstandard2.0` |
+| `Sinew` | `net10.0`, `net11.0` | Dispatcher, pipeline, access guard, `CallerContext`, route manifest, source generator, analyzers and code fixes | `Sinew.Abstractions`; `Microsoft.Extensions.DependencyInjection.Abstractions`; `Microsoft.Extensions.Logging.Abstractions` |
+| `Sinew.Validation` | `net10.0`, `net11.0` | Validation of messages with DataAnnotations through `Microsoft.Extensions.Validation` | `Sinew`; `Microsoft.Extensions.Validation`; `Microsoft.Extensions.Options` |
+| `Sinew.Messaging` | `net10.0`, `net11.0` | Envelope, serializer, transport and store contracts, outbox and relay, consumer, inbox, sagas, scheduling, quarantine service, retention, encryption core, health checks, in-memory store, hosted services | `Sinew.Abstractions`; `Sinew`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Configuration.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions`, `.Diagnostics.HealthChecks.Abstractions`; `System.IO.Hashing` |
+| `Sinew.AspNetCore` | `net10.0`, `net11.0` | `MapCommand`, `MapQuery`, `WithIdempotency`, caller from the authenticated user, ProblemDetails mapping, Entra app-only caller check | `Sinew`; `Sinew.Messaging`; framework reference `Microsoft.AspNetCore.App` |
+| `Sinew.Interop` | `net10.0`, `net11.0` | The plain-properties wire profile for systems that do not use CloudEvents | `Sinew.Messaging` |
+| `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces in the `MediatR` namespace, mapped onto Sinew. It does not reference MediatR: remove the `MediatR` package when you add this one | `Sinew`; `Microsoft.Extensions.DependencyInjection.Abstractions` |
 
 ## Transports
 
-| Package | Provider name | Dependencies |
-|---|---|---|
-| `Sinew.Transport.AzureServiceBus` | `AzureServiceBus` | `Azure.Messaging.ServiceBus`, `Azure.Identity` |
-| `Sinew.Transport.EventHubs` | `EventHubs` | `Azure.Messaging.EventHubs`, `Azure.Messaging.EventHubs.Processor` |
-| `Sinew.Transport.RabbitMQ` | `RabbitMq` | `RabbitMQ.Client` 7.x |
-| `Sinew.Transport.Kafka` | `Kafka` | `Confluent.Kafka` (consumer groups and share groups) |
-| `Sinew.Transport.AmazonSqs` | `AmazonSqs` | `AWSSDK.SQS`, `AWSSDK.SimpleNotificationService` |
-| `Sinew.Transport.GooglePubSub` | `GooglePubSub` | `Google.Cloud.PubSub.V1` |
-| `Sinew.Transport.Mqtt` (designed, deferred) | `Mqtt` | `MQTTnet` |
-| `Sinew.Transport.Dapr` | `Dapr` | `Dapr.Client` |
-| `Sinew.Transport.PostgreSqlQueue` | `PostgreSqlQueue` | `Npgsql` |
-| `Sinew.Transport.SqlServerQueue` | `SqlServerQueue` | `Microsoft.Data.SqlClient` |
-| `Sinew.Transport.InMemory` | `InMemory` | None |
+| Package | Targets | Contents | Package dependencies |
+|---|---|---|---|
+| `Sinew.Transport.InMemory` | `net10.0`, `net11.0` | In-process transport for tests and development | `Sinew.Messaging` |
+| `Sinew.Transport.AzureStorageQueues` | `net10.0`, `net11.0` | Azure Storage Queues transport | `Sinew.Messaging`; `Azure.Storage.Queues`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
+| `Sinew.Transport.AzureServiceBus` | `net10.0`, `net11.0` | Azure Service Bus transport | `Sinew.Messaging`; `Azure.Messaging.ServiceBus`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
+| `Sinew.Transport.AzureFunctions` | `net10.0`, `net11.0` | Azure Functions isolated-worker adapter for a Service Bus trigger | `Sinew.Messaging`; `Sinew.Transport.AzureServiceBus`; `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions` |
 
-There are 10 native adapters: Azure Service Bus, Event Hubs, RabbitMQ, Kafka, Amazon SQS/SNS, Google Pub/Sub, Dapr, database queues (PostgreSQL and SQL Server), in-memory and durable-local. The MQTT adapter is designed but deferred until a team needs it. All transport packages depend on `Sinew.Messaging` and target `net10.0;net11.0`. The durable-local transport (`DurableLocal`) is part of `Sinew.Messaging` and has no package of its own.
+The durable-local transport is part of `Sinew.Messaging` and has no package of its own. See [Transports](/guide/transports/).
 
 ## Stores
 
-| Package | Provider name | Dependencies | CDC |
+| Package | Targets | Contents | Package dependencies |
 |---|---|---|---|
-| `Sinew.Store.SqlServer` | `SqlServer` | `Microsoft.Data.SqlClient` | SQL Server CDC |
-| `Sinew.Store.PostgreSql` | `PostgreSql` | `Npgsql` | Logical decoding |
-| `Sinew.Store.EntityFrameworkCore` | `EntityFrameworkCore` | `Microsoft.EntityFrameworkCore.Relational` (10.x / 11.x) | Through the underlying provider's store package |
-| `Sinew.Store.CosmosDb` | `CosmosDb` | `Microsoft.Azure.Cosmos` | Change feed |
-| `Sinew.Store.DynamoDb` | `DynamoDb` | `AWSSDK.DynamoDBv2` | DynamoDB Streams |
-| `Sinew.Store.MongoDb` | `MongoDb` | `MongoDB.Driver` | — |
-| `Sinew.Store.Sqlite` | `Sqlite` | `Microsoft.Data.Sqlite` | — |
+| `Sinew.Store.PostgreSql` | `net10.0`, `net11.0` | PostgreSQL message store (outbox, inbox, saga state, leases) | `Sinew.Messaging`; `Npgsql` |
+| `Sinew.Store.EntityFrameworkCore` | `net10.0`, `net11.0` | EF Core message store over the SQL Server and PostgreSQL EF Core providers | `Sinew.Messaging`; `Microsoft.EntityFrameworkCore.Relational` |
 
-The in-memory store (`InMemory`) is part of `Sinew.Messaging` and is meant for development and tests.
+The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 
-## Cloud integrations
+## Providers
 
-| Package | Contents | Dependencies |
-|---|---|---|
-| `Sinew.Messaging.KeyVault` | **Built.** Key Vault key provider for message encryption ([guide](/guide/security/key-vault), [ADR M9](/adr/M9-azure-key-vault-key-provider)) | `Azure.Security.KeyVault.Keys`, `Azure.Identity` |
-| `Sinew.Cloud.Azure` | Azure Blob claim-check store (planned; the Key Vault provider moved to its own package) | `Azure.Storage.Blobs`, `Azure.Identity` |
-| `Sinew.Cloud.Aws` | AWS KMS key provider, S3 claim-check store | `AWSSDK.KeyManagementService`, `AWSSDK.S3` |
-| `Sinew.Cloud.GoogleCloud` | Cloud KMS key provider, Cloud Storage claim-check store | `Google.Cloud.Kms.V1`, `Google.Cloud.Storage.V1` |
-
-## Codecs
-
-| Package | Contents | Dependencies |
-|---|---|---|
-| `Sinew.Codecs.Protobuf` | Protobuf codec | `Google.Protobuf` |
-| `Sinew.Codecs.MessagePack` | MessagePack codec | `MessagePack` |
-| `Sinew.Codecs.Avro` | Avro codec with schema registry | `Apache.Avro`, `Confluent.SchemaRegistry` |
-
-System.Text.Json with source-generated contexts is built in and needs no package.
-
-## Workflows, interop, AI and hosting
-
-| Package | Contents | Dependencies |
-|---|---|---|
-| `Sinew.Workflows.DurableTask` | Start and signal Durable Task orchestrations from messages | `Microsoft.DurableTask.Client` |
-| `Sinew.Workflows.Temporal` | Temporal integration | `Temporalio` |
-| `Sinew.Workflows.Dapr` | Dapr Workflow integration | `Dapr.Workflow` |
-| `Sinew.Interop.MassTransit` | MassTransit envelope mapper | None (maps the wire format; does not reference MassTransit) |
-| `Sinew.Interop.NServiceBus` | NServiceBus envelope mapper | None (maps the wire format; does not reference NServiceBus) |
-| `Sinew.AI` | MCP tool binding (`MapMcpTools`), MCP authorization, `Microsoft.Extensions.AI` middleware (model rate limits, token budgets) | `ModelContextProtocol.AspNetCore`, `Microsoft.Extensions.AI`; framework reference `Microsoft.AspNetCore.App` |
-| `Sinew.Hosting.Serverless` | Azure Functions and AWS Lambda hosting: inline flush, sweeper, trigger adapters | `Microsoft.Azure.Functions.Worker.Extensions.Abstractions`, `Amazon.Lambda.Core`, `Amazon.Lambda.SQSEvents` |
-| `Sinew.Aspire` | Aspire hosting integration (`WithSinewTopology`) | `Aspire.Hosting` |
-
-## Testing, migration and tooling
-
-| Package | Targets | Contents | Dependencies |
+| Package | Targets | Contents | Package dependencies |
 |---|---|---|---|
-| `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `TestCaller`, `FakeDispatcher`, in-memory transport and store, stub transports | `Sinew.Messaging`, `Microsoft.Extensions.TimeProvider.Testing` |
-| `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Conformance kit for transport and store authors | `Sinew.Testing` |
-| `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces (`IRequest<T>`, `ISender`, `IPipelineBehavior`, ...) in the `MediatR` namespace, mapped to Sinew. `MediatR.Unit` here is a different type from `Sinew.Unit`, and the package declares the `MediatR` namespace, so remove the `MediatR` package when you add it | `Sinew`. Does not reference MediatR |
-| `Sinew.Tool` | `net10.0` (runs on .NET 10 and later) | `sinew`: `manifest`, `manifest check`, `explain`. Built. `topology`, `quarantine`, `schedule` and `store` are not built | .NET tool; reads assemblies with `System.Reflection.Metadata`, so it never loads your code |
+| `Sinew.Messaging.KeyVault` | `net10.0`, `net11.0` | Azure Key Vault key provider for message encryption | `Sinew.Messaging`; `Azure.Security.KeyVault.Keys`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Configuration.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
 
-None of the packages depends on a test framework or an assertion library.
+## Testing and tooling
+
+| Package | Targets | Contents | Package dependencies |
+|---|---|---|---|
+| `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` | `Sinew`; `Microsoft.Extensions.DependencyInjection` |
+| `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Abstract conformance test classes for transport and store adapters | `Sinew.Messaging`; `xunit.v3.extensibility.core`; `xunit.v3.assert`; `Microsoft.Extensions.TimeProvider.Testing` |
+| `Sinew.Tool` | `net10.0` | The `sinew` command: `manifest`, `manifest check`, `explain` | `Sinew`; reads assemblies with `System.Reflection.Metadata` and never loads your code |
+
+`Sinew.Testing` does not depend on a test framework. `Sinew.Testing.Conformance` depends on xUnit v3 because its base classes are xUnit test classes.
+
+## Projects that are not packages
+
+| Project | Why it is not a package |
+|---|---|
+| `Sinew.Generators` | Shipped inside `Sinew` (`IsPackable` is false) |
+| `Sinew.Analyzers` | Same |
+| `Sinew.Analyzers.CodeFixes` | Same |
 
 ## Versioning
 
-All packages in a release share one version and follow semantic versioning. The envelope and store schemas are versioned separately: every release reads the previous major version's messages, so services upgrade one at a time without draining queues. A target framework is dropped only in a major release, after Microsoft support for it ends.
+| Item | Rule |
+|---|---|
+| Version | MinVer from git tags with the prefix `v`; all packages in a release share one version |
+| API compatibility | `PublicAPI.Shipped.txt` per package; package validation against a baseline version once one is published (`SinewApiBaselineVersion` in `build/Packaging.props`) |
+| Licence | Apache-2.0 |
 
 ## Related
 

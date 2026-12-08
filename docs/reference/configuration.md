@@ -1,202 +1,218 @@
+---
+title: Configuration reference
+description: Every option class Sinew reads today, with property name, type, default and valid range.
+type: reference
+area: operations
+verified: develop af13b92
+---
+
 # Configuration reference
 
-Every setting lives under one `Sinew` configuration section. You can set the same values in code through `AddSinew(o => ...)`; code wins over configuration, and explicit settings win over the defaults chosen by `ScaleTier`. Durations use the .NET `TimeSpan` format (`d.hh:mm:ss`). Environment variables use the standard double-underscore form, for example `Sinew__Relay__Mode=Cdc`.
+::: info Status
+Built and tested on net10.0 and net11.0. Checked against the options classes in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
+:::
 
-Where a default depends on the scale tier, the cell says "tier" and the [scale tiers](/guide/hyperscale/scale-tiers#defaults-by-tier) page gives the values.
+Durations are `TimeSpan`. "Enforced" in the range column means the code throws for a value outside it.
 
-## Example
+## SinewOptions (AddSinew)
 
-```json
-{
-  "Sinew": {
-    "Store": { "Provider": "PostgreSql", "ConnectionStringName": "Orders" },
-    "Transports": {
-      "events":   { "Provider": "Kafka",           "ConnectionStringName": "Kafka" },
-      "commands": { "Provider": "AzureServiceBus", "ConnectionStringName": "ServiceBus" }
-    },
-    "Routes": { "orders.*": "events", "inventory.*": "events", "payments.*": "commands" },
-    "ScaleTier": "T2",
-    "Relay": { "Mode": "Signal", "BatchSize": 100 },
-    "Dedupe": { "Default": "Inbox", "RetentionDays": 7 },
-    "Idempotency": { "DefaultWindow": "24:00:00" },
-    "Admission": { "Enabled": true },
-    "Telemetry": { "SampleRatio": 0.1, "Routes": { "Shop.Orders.PlaceOrder": { "SampleRatio": 1.0 } } },
-    "Encryption": { "Provider": "AzureKeyVault", "KeyId": "orders-messages" }
-  }
-}
-```
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `MaxNestingDepth` | `int` | `16` | 1 or more (enforced) | Deepest a handler may dispatch from within a handler | [Handlers](/guide/handlers/) |
+| `DefaultPublishStrategy` | `PublishStrategy` | `Sequential` | enum | How event handlers without `[PublishStrategy]` run | [Local events](/guide/handlers/events) |
 
-## Root
+## MessageSerializerOptions
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `ScaleTier` | `T1`–`T4` | `T1` | Selects defaults for relay, dedupe, admission and sampling |
-| `Routes:{pattern}` | string | none | Maps a `[Message]` name pattern (`orders.*`) to a transport name. First match by specificity wins |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `ServiceName` | `string` | entry assembly name, else `service` | any | Used in the envelope `source`, `/services/{ServiceName}` | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
+| `MaxPayloadBytes` | `int` | `1048576` | any | Larger payloads are rejected as `Oversize` before decoding | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
+| `KeyProvider` | `IMessageKeyProvider?` | `null` | any | Supplies keys for encrypted contracts; required when any contract is encrypted | [Encryption](/guide/security/encryption) |
 
-## Store
+## TraceContextOptions (ConfigureTraceContext)
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Store:Provider` | enum | none | `SqlServer`, `PostgreSql`, `EntityFrameworkCore`, `CosmosDb`, `DynamoDb`, `MongoDb`, `Sqlite`, `InMemory`. Required for durable routes |
-| `Store:ConnectionStringName` | string | none | Name in `ConnectionStrings` |
-| `Store:Schema` | string | `sinew` | Schema (SQL), database (MongoDB) or container prefix (Cosmos DB) for framework tables |
-| `Store:OutboxPartitionInterval` | TimeSpan | `1.00:00:00` | Time partition size for outbox cleanup by partition drop |
-| `Store:OutboxRetention` | TimeSpan | `2.00:00:00` | Sent rows (signal mode) or partitions behind the CDC checkpoint older than this are removed |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `TraceParentProperty` | `string` | `traceparent` | non-blank (enforced) | Wire property holding the trace parent | [Messaging telemetry](/guide/messaging/telemetry) |
+| `TraceStateProperty` | `string?` | `tracestate` | non-blank and different from the trace parent name; `null` neither sends nor reads it (enforced) | Wire property holding the trace state | [Messaging telemetry](/guide/messaging/telemetry) |
+| `PropagateBaggage` | `bool` | `false` | any | Carries W3C baggage (at most 8 KiB) to consumers | [Messaging telemetry](/guide/messaging/telemetry) |
 
-Provider-specific settings are on each [store page](/guide/stores/).
+## RelayOptions
 
-## Transports
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Instance` | `string` | `relay-` plus a GUID | any | Name of this relay process | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `Shards` | `int` | `1` | must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the stager | Wire profile per route | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `BatchSize` | `int` | `100` | any | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `LeaseTtl` | `TimeSpan` | `00:00:30` | any | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `BackoffInitial` | `TimeSpan` | `00:00:00.500` | any | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `BackoffMax` | `TimeSpan` | `00:00:30` | any | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `Jitter` | `Func<double>?` | random | 0 to 1 | Spreads backoff delays; tests set a constant | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `ActivePollInterval` | `TimeSpan` | `00:00:00.050` | any | Wait after a cycle that found work | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `IdlePollInterval` | `TimeSpan` | `00:00:01` | any | Wait after a cycle that found nothing | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Transports:{name}:Provider` | enum | none | `AzureServiceBus`, `EventHubs`, `RabbitMq`, `Kafka`, `AmazonSqs`, `GooglePubSub`, `Mqtt`, `Dapr`, `PostgreSqlQueue`, `SqlServerQueue`, `InMemory`, `DurableLocal` |
-| `Transports:{name}:ConnectionStringName` | string | none | Name in `ConnectionStrings` (not used by `InMemory`, `DurableLocal`) |
-| `Transports:{name}:Provision` | bool | `true` in Development, otherwise `false` | Create topology at startup. Never enable in production |
+## MessageStagerOptions
 
-Provider-specific keys (sessions, consumer groups, prefetch, share groups) are on each [transport page](/guide/transports/).
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Shards` | `int` | `1` | must equal the relay `Shards` | Number of outbox shards | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the relay | Refuses at staging a message a route profile cannot write | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
-## Relay
+## MessagingHostOptions (UseHost)
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Relay:Mode` | `Signal` \| `Cdc` | tier (`Signal` at T1–T2; `Cdc` at T3–T4 except SQL Server) | How committed rows reach the transport |
-| `Relay:BatchSize` | int | `100` | Maximum messages per send batch |
-| `Relay:Shards` | int | tier (1 at T1, 16 at T2+) | Outbox shards, each with one lease |
-| `Relay:LeaseDuration` | TimeSpan | `00:00:30` | Shard or slot lease; another instance takes over after expiry |
-| `Relay:SweepInterval` | TimeSpan | `00:00:10` | Signal mode: how often the sweeper looks for unsent rows |
-| `Relay:MaxBackoff` | TimeSpan | `00:01:00` | Upper bound for backoff while the transport is unavailable |
-| `Relay:Cdc:SlotName` | string | `sinew_<service>` | PostgreSQL replication slot |
-| `Relay:Cdc:Publication` | string | `sinew_outbox` | PostgreSQL publication |
-| `Relay:Cdc:PollDelay` | TimeSpan | `00:00:00.250` | Idle poll delay for Cosmos DB change feed, SQL Server change tables and DynamoDB Streams |
-| `Relay:Cdc:CheckpointInterval` | TimeSpan | `00:00:01` | Maximum time between checkpoints while sending |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `RunRelay` | `bool` | `true` | any | Runs the relay in this host | [Consumer host](/guide/messaging/consumer-host) |
+| `RunReceivers` | `bool` | `true` | any | Runs a receiver per subscription | [Consumer host](/guide/messaging/consumer-host) |
+| `RunMaintenance` | `bool` | `true` | any | Runs the maintenance loop (saga purge, retention) | [Retention](/guide/messaging/retention) |
+| `ShutdownTimeout` | `TimeSpan` | `00:00:25` | below `HostOptions.ShutdownTimeout`; zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `BacklogSampleInterval` | `TimeSpan` | `00:00:15` | zero turns sampling off | How often backlog gauges query the store and broker | [Metrics reference](/reference/metrics) |
+| `MaintenanceInterval` | `TimeSpan` | `00:01:00` | any | Time between maintenance runs | [Retention](/guide/messaging/retention) |
+| `SagaPurgeBatchSize` | `int` | `500` | any | Saga tombstones deleted per run | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `ReceiverRestartMinDelay` | `TimeSpan` | `00:00:01` | any | First wait before replacing a dead receiver | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiverRestartMaxDelay` | `TimeSpan` | `00:01:00` | any | Longest restart wait | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiverHealthyAfter` | `TimeSpan` | `00:01:00` | any | Run time after which the restart wait resets | [Consumer host](/guide/messaging/consumer-host) |
 
-## Consumers and ordering
+## SubscriptionOptions (Subscribe)
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Consumers:MaxConcurrency` | int | `2 × ProcessorCount` | In-flight messages per listener |
-| `Consumers:DrainTimeout` | TimeSpan | `00:00:30` | Time to finish in-flight work on shutdown or rebalance |
-| `Consumers:KeyParallel` | bool | tier (`true` at T3+) | Process different keys inside one partition concurrently |
-| `Consumers:TenantFairness:Enabled` | bool | `true` when tenancy is configured | Weighted fair queueing across tenants |
-| `Consumers:TenantFairness:MaxConcurrencyPerTenant` | int or % | `25%` | Cap on one tenant's share of a listener |
-| `Ordering:MaxActiveKeys` | int | `10000` | Keyed lanes held in memory per listener; idle lanes are evicted |
-| `Ordering:MaxWaitingPerKey` | int | `100` | Messages buffered behind a parked key before overflow |
-| `Ordering:OnOverflow` | `Pause` \| `Park` | `Pause` | Pause the shard or partition, or move waiting messages to the store's parked table |
-| `Ordering:OnPoison` | `ParkKey` \| `SkipAndContinue` | `ParkKey` | Default poison policy for ordered routes |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `MaxInFlight` | `int` | `1` | any | Messages handled at once | [Consumer host](/guide/messaging/consumer-host) |
+| `OrderedByKey` | `bool` | `false` | needs a transport that can order | One message per ordering key at a time | [Ordered processing](/guide/messaging/ordered-processing) |
+| `UseMessageStore` | `bool` | `true` | any | `false` for a consumer without a database | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
+| `Dedupe` | `IDedupeStrategy` | `DedupeStrategies.Inbox` | any | How duplicates are detected | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
+| `FailurePolicy` | `IFailurePolicy?` | `null` (exponential retry) | any | Decides retry or reject; when set, the three retry settings are ignored | [Error handling](/guide/handlers/error-handling) |
+| `MaxDeliveryAttempts` | `int` | `5` | any | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `RetryBaseDelay` | `TimeSpan` | `00:00:01` | any | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `RetryMaxDelay` | `TimeSpan` | `00:00:30` | any | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `OnSucceeded` | delegate | `null` | any | Hook after commit, before settlement | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `OnFailed` | delegate | `null` | any | Hook before a failed message is abandoned or rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `QuarantineRejected` | `bool` | `false` | needs a store with quarantine support | Parks every rejected message in the quarantine | [Quarantine](/guide/durability/quarantine) |
+| `HookLeaseRenewInterval` | `TimeSpan` | `00:00:10` | well below the broker lock duration | Lease extension while a hook runs | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 
-## Dedupe and idempotency
+`MessageConsumerOptions` (used when you build a consumer by hand) has the same `UseMessageStore`, `Dedupe`, `FailurePolicy`, `MaxDeliveryAttempts`, `RetryBaseDelay`, `RetryMaxDelay`, `OnSucceeded`, `OnFailed`, `QuarantineRejected` and `HookLeaseRenewInterval` properties, plus `Name` (required), `WireProfile` (default CloudEvents) and `IsolateBatchFailures` (default `true`).
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Dedupe:Default` | `Inbox` \| `OffsetCheckpoint` \| `HandlerIsIdempotent` | tier (`Inbox`; `OffsetCheckpoint` on ordered-log consumer-group routes at T3+) | Default consumer dedupe strategy |
-| `Dedupe:RetentionDays` | int | `7` | How long dedupe records are kept. Must cover the broker's redelivery and replay horizon |
-| `Idempotency:DefaultWindow` | TimeSpan | `24:00:00` | Receipt lifetime for `[Idempotent]` routes |
-| `Idempotency:RequireKey` | bool | `false` | Reject `[Idempotent]` HTTP requests without a key (400). When `false`, they run without a receipt |
-| `Idempotency:HeaderName` | string | `Idempotency-Key` | Request header carrying the client key |
-| `Idempotency:ConcurrentWait` | TimeSpan | `00:00:10` | How long a concurrent duplicate waits for the first result before 409 |
+## BatchOptions (SubscribeBatch)
 
-## Quarantine, sagas, scheduling and claim check
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `MaxSize` | `int` | `100` | 1 or more (enforced) | Most messages in a batch | [Batch processing](/guide/messaging/batch-processing) |
+| `MaxWait` | `TimeSpan` | `00:00:01` | above zero (enforced) | Longest a message waits for its batch to fill | [Batch processing](/guide/messaging/batch-processing) |
+| `MaxConcurrentBatches` | `int` | `1` | 1 or more (enforced) | Batches handled at once | [Batch processing](/guide/messaging/batch-processing) |
+| `IsolateFailures` | `bool` | `true` | any | Rerun a failed batch one message at a time | [Batch processing](/guide/messaging/batch-processing) |
+| `LeaseRenewInterval` | `TimeSpan` | `00:00:10` | above zero (enforced) | Lease extension for messages held in a batch | [Batch processing](/guide/messaging/batch-processing) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Quarantine:RetentionDays` | int | `30` | How long quarantined messages are kept |
-| `Quarantine:ReplayRatePerSecond` | int | `50` | Default rate for bulk replay |
-| `Sagas:TombstoneRetention` | TimeSpan | `7.00:00:00` | How long completed saga state is kept to absorb late messages |
-| `Scheduling:PollInterval` | TimeSpan | `00:00:01` | How often due scheduled messages are picked up |
-| `Scheduling:LeaseDuration` | TimeSpan | `00:00:30` | Lease for recurring-message evaluation |
-| `ClaimCheck:Enabled` | bool | `true` | Use claim check for payloads above the threshold |
-| `ClaimCheck:ThresholdBytes` | int | transport `MaxMessageBytes` minus 16 KB | Payload size that triggers claim check |
-| `ClaimCheck:Provider` | `AzureBlob` \| `S3` \| `GoogleCloudStorage` | none | Blob store for claim-check bodies |
-| `ClaimCheck:ConnectionStringName` | string | none | Blob store connection |
-| `ClaimCheck:Container` | string | `sinew-claims` | Container or bucket |
-| `ClaimCheck:Retention` | TimeSpan | `14.00:00:00` | Blob lifetime; must exceed dedupe retention plus quarantine replay needs |
+## RetentionOptions (UseRetention)
 
-## Access and manifest
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `SentOutbox` | `TimeSpan?` | `null` (keep all) | above zero (enforced) | Age at which sent outbox rows are deleted | [Retention](/guide/messaging/retention) |
+| `Inbox` | `TimeSpan?` | `null` (keep all) | at least one hour (enforced) | Inbox dedupe window | [Retention](/guide/messaging/retention) |
+| `ResolvedQuarantine` | `TimeSpan?` | `null` (keep all) | above zero (enforced) | Age at which resolved quarantine records are deleted | [Retention](/guide/messaging/retention) |
+| `ExpiredReceipts` | `bool` | `true` | any | Deletes expired idempotency receipts | [Idempotency receipts](/guide/durability/idempotency-receipts) |
+| `Interval` | `TimeSpan` | `00:05:00` | above zero (enforced) | Time between cycles | [Retention](/guide/messaging/retention) |
+| `BatchSize` | `int` | `500` | 1 or more (enforced) | Rows per delete statement | [Retention](/guide/messaging/retention) |
+| `MaxBatchesPerCycle` | `int` | `20` | 1 or more (enforced) | Batches per kind per cycle | [Retention](/guide/messaging/retention) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Access:DecisionCacheTtl` | TimeSpan | `00:00:10` | Reuse of allow and deny decisions per caller and route (and tenant, for consumers) |
-| `Manifest:Enforce` | bool | `true` | Refuse to start when runtime bindings differ from the embedded manifest |
+## IdempotencyOptions
 
-## Admission
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `DefaultWindow` | `TimeSpan` | `24:00:00` | any | Receipt lifetime after the work commits | [Idempotency receipts](/guide/durability/idempotency-receipts) |
+| `ConcurrentWait` | `TimeSpan` | `00:00:10` | any | How long a duplicate waits for the first request | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Admission:Enabled` | bool | `true` | Deadlines, shedding and rate limits |
-| `Admission:AdaptiveConcurrency:Enabled` | bool | tier (`false` at T1–T2) | Per-route adaptive limits |
-| `Admission:AdaptiveConcurrency:InitialLimit` | int | `20` | Starting limit per route |
-| `Admission:AdaptiveConcurrency:MinLimit` | int | `4` | Lower bound |
-| `Admission:AdaptiveConcurrency:MaxLimit` | int | `1000` | Upper bound |
-| `Admission:AdaptiveConcurrency:Tolerance` | double | `1.5` | Latency ratio above baseline treated as queueing |
-| `Admission:AdaptiveConcurrency:Window` | TimeSpan | `00:00:01` | Short measurement window |
-| `Admission:Shedding:Enabled` | bool | `true` | Priority shedding under overload |
-| `Admission:Shedding:CooldownSeconds` | int | `5` | Healthy time before the shed level steps down |
-| `Admission:RetryAfter` | TimeSpan | `00:00:02` | Base `Retry-After` for shed requests (jittered up to 2×) |
+## SagaOptions and saga definitions
 
-## Encryption
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `ConflictRetries` | `int` | `3` | any | Inline reruns after an optimistic-concurrency conflict | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `NotFoundRetryWindow` | `TimeSpan` | `00:02:00` | any | How long a non-starter message with no instance is retried | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `RecentMessageIds` | `int` | `32` | any | Message IDs each instance remembers to drop duplicates | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `Retention` | `TimeSpan` | `7.00:00:00` | at least the consumer dedupe window | Saga definition: how long a completed instance stays as a tombstone | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `Timeout` | `TimeSpan?` | `null` | any | Saga definition: the saga timeout | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
 
-The built Key Vault provider is registered in code with `UseKeyVaultKeyProvider` and reads `CurrentKeyId` and `Keys:{id}` from the section you pass it; see the [Key Vault key provider](/guide/security/key-vault). The keys below are the earlier design and are not read by any code.
+## RecurringOptions
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Encryption:Provider` | `None` \| `AzureKeyVault` \| `AwsKms` \| `GoogleCloudKms` \| `Custom` | `None` | Key provider for `[Encrypted]` and claim check |
-| `Encryption:KeyId` | string | none | KEK name, ARN or resource name |
-| `Encryption:VaultUri` | URI | none | Azure Key Vault only |
-| `Encryption:PerTenantKeys` | bool | `false` | Use per-tenant keys from the tenant catalog |
-| `Encryption:DataKeyCacheTtl` | TimeSpan | `00:05:00` | DEK reuse period |
-| `Encryption:DataKeyMaxMessages` | int | `10000` | DEK reuse limit |
-| `Encryption:UnwrapCacheSize` | int | `1000` | Unwrapped DEKs cached by consumers |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `TickInterval` | `TimeSpan` | `00:00:01` | any | Wait between ticks | [Scheduling](/guide/messaging/scheduling) |
+| `MissedThreshold` | `TimeSpan` | `00:01:00` | any | Lateness after which an occurrence counts as missed | [Scheduling](/guide/messaging/scheduling) |
+| `MaxSchedulesPerTick` | `int` | `100` | any | Due schedules handled per tick | [Scheduling](/guide/messaging/scheduling) |
 
-## Tenancy and cells
+## PlainPropertiesOptions
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Tenancy:Default:Model` | `Shared` \| `SchemaPerTenant` \| `DatabasePerTenant` | `Shared` | Model for tenants without a catalog override |
-| `Tenancy:Default:Isolation` | `RowLevelSecurity` \| `None` | `RowLevelSecurity` | Shared-model enforcement on SQL stores |
-| `Cells:Cell` | string | none | This deployment's cell ID; cells are off when empty |
-| `Cells:Region` | string | none | Written to the `originregion` envelope extension |
-| `Cells:MisroutedStatus` | int | `421` | HTTP status for requests owned by another cell |
-| `Cells:HomeRegionSource` | `Catalog` \| `Router` | `Catalog` | Source of each ordering key's home region |
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `MessageIdProperty` | `string` | `MessageId` | any | Property holding the message ID | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `MessageTypeProperty` | `string` | `MessageType` | any | Property holding the contract wire name | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `CorrelationIdProperty` | `string` | `CorrelationId` | any | Correlation ID property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `CausationIdProperty` | `string` | `CausationId` | any | Causation ID property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `TimeProperty` | `string` | `Timestamp` | any | UTC creation time property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `ProducerProperty` | `string` | `Producer` | any | Producing system property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `ContractVersionProperty` | `string?` | `ContractVersion` | any | Contract version property; `null` neither writes nor reads | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `TenantProperty` | `string?` | `null` | any | Tenant property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `ClaimCheckProperty` | `string` | `ClaimCheck` | any | Claim check pointer; carried, never resolved | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `ProducerName` | `string?` | `null` | any | Value written to the producer property | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `UnknownProducer` | `string` | `unknown` | any | Source of a received message without a producer | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `DefaultContentType` | `string` | `application/json` | any | Media type when the broker gave none | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `WriteNativeProperties` | `bool` | `true` | any | Also writes the broker native fields | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `EmptyBodyAsObject` | `bool` | `false` | any | Treats a zero-byte body as `{}` | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
-Tenant resolution and catalogs are configured in code; see [multi-tenancy](/guide/multi-tenancy).
+## PostgreSqlStoreOptions
 
-## Telemetry, health and diagnostics
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Schema` | `string` | the store default schema | plain identifier | Schema that holds the tables | [PostgreSQL message store](/guide/stores/postgresql-message-store) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Telemetry:SampleRatio` | double | tier (1.0, 1.0, 0.1, 0.01) | Default trace sampling ratio per route |
-| `Telemetry:Routes:{route}:SampleRatio` | double | inherits | Per-route override |
-| `Telemetry:AlwaysSampleFailures` | bool | `true` | Start a trace for failed dispatches even when not sampled |
-| `Telemetry:TenantTag` | `Off` \| `TopN` | `Off` | Tag metrics with the tenant through the cardinality guard |
-| `Telemetry:TenantTagLimit` | int | `50` | Top N tenants tagged; the rest report as `other` |
-| `Audit:QueueCapacity` | int | `10000` | Buffered audit records before records are dropped and counted |
-| `Health:OutboxAgeDegraded` | TimeSpan | `00:01:00` | Oldest outbox age that marks the relay check degraded |
-| `Diagnostics:StartupReport` | `Log` \| `File` \| `None` | `Log` | Where the startup report goes |
-| `Diagnostics:FailOnWarnings` | bool | `false` | Treat startup warnings as errors |
+## InMemoryTransportOptions
 
-## AI
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `MaxMessageBytes` | `int` | `1048576` | any | Largest accepted message | [In-memory transport](/guide/transports/in-memory) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `AI:Mcp:Path` | string | `/mcp` | MCP endpoint path for `MapMcpTools` |
-| `AI:Mcp:Resource` | URI | none | Resource identifier; tokens must carry it as audience |
-| `AI:Mcp:AuthenticationScheme` | string | default scheme | Authentication scheme that validates MCP tokens |
-| `AI:Mcp:AuthorizationServers` | URI[] | none | Published in protected resource metadata |
-| `AI:ModelRateLimit:MaxWait` | TimeSpan | `00:00:10` | Longest wait for a provider `Retry-After` |
-| `AI:TokenBudget:MaxTokensPerRequest` | int | `4000` | Per-request token cap for `[TokenBudget]` routes |
-| `AI:TokenBudget:ReconcileInterval` | TimeSpan | `00:00:10` | Budget reconciliation through the store |
-| `AI:Budgets:{name}:PerUser` / `PerTenant` | long | none | Token budget per window |
-| `AI:Budgets:{name}:Window` | TimeSpan | `1.00:00:00` | Budget window |
+## AzureServiceBusOptions
 
-## Hosting
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Topology` | `ServiceBusTopologyMode` | `Existing` | enum | `Existing` creates nothing and checks at startup | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `LockRenewInterval` | `TimeSpan` | `00:00:20` | below the lock duration (checked at startup) | Lock renewal interval | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxLockRenewal` | `TimeSpan` | `00:30:00` | any | Ceiling on renewing one message lock | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `LockDuration` | `TimeSpan` | `00:01:00` | 5 seconds to 5 minutes | Lock duration of created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxDeliveryCount` | `int` | `10` | any | Delivery count before dead-lettering, for created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `DuplicateDetectionWindow` | `TimeSpan?` | `null` | any | Duplicate detection of created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxMessageBytes` | `int` | `262144` | any | Largest message, declared in the capabilities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `PrefetchCount` | `int` | `0` | 0 or more | Messages fetched ahead | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `ReceiveWait` | `TimeSpan` | `00:00:05` | any | Wait of one receive call | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `SessionIdleTimeout` | `TimeSpan` | `00:00:05` | any | Idle time before a session is released | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MinFailureBackoff` | `TimeSpan` | `00:00:00.500` | any | First wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxFailureBackoff` | `TimeSpan` | `00:00:30` | any | Longest wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
 
-| Key | Type | Default | Description |
-|---|---|---|---|
-| `Hosting:Serverless:FlushTimeout` | TimeSpan | `00:00:10` | Inline outbox flush budget per invocation |
+## AzureStorageQueuesOptions
 
-## Related
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `VisibilityTimeout` | `TimeSpan` | `00:00:30` | any | Message lease duration | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MaxLeaseRenewal` | `TimeSpan` | `00:30:00` | any | Ceiling on renewing one lease | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MinPollInterval` | `TimeSpan` | `00:00:00.100` | any | First wait after an empty poll | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MaxPollInterval` | `TimeSpan` | `00:00:02` | any | Longest wait after empty polls | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `CreateQueuesIfMissing` | `bool` | `true` | any | Creates missing queues; `false` fails at startup with the queue name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `QueueNamePrefix` | `string` | empty | valid queue name part | Prefix put before every destination name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `UndecodableMessageDelay` | `TimeSpan` | `01:00:00` | any | Delay of a message the adapter cannot decode | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 
-- [Configuration guide](/guide/configuration)
-- [Scale tiers](/guide/hyperscale/scale-tiers)
-- [Metrics reference](/reference/metrics)
-- [Package reference](/reference/packages)
+## KeyVaultKeyProviderOptions
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `CacheLifetime` | `TimeSpan` | `00:15:00` | at most 24 hours | Longest an unwrapped key stays in memory | [Key Vault](/guide/security/key-vault) |
+| `CacheCapacity` | `int` | `64` | at most 4096 | Unwrapped keys held at once | [Key Vault](/guide/security/key-vault) |
+| `UnwrapTimeout` | `TimeSpan` | `00:00:30` | any | Time one unwrap call may take | [Key Vault](/guide/security/key-vault) |
+| `ManagedIdentityClientId` | `string?` | `null` | any | Client ID of a user-assigned managed identity | [Key Vault](/guide/security/key-vault) |
+| `VerifyOnStartup` | `bool` | `true` | any | Fails host start unless the current key unwraps | [Key Vault](/guide/security/key-vault) |
+
+## EntraAppOnlyOptions (AddSinewEntraAppOnly)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `AllowedApplications` | `IList<string>` | empty | client IDs | App-only tokens from these applications map to a service caller | [Entra app-only callers](/guide/security/entra-app-only) |
+| `ReportOnly` | `bool` | `false` | any | Logs and counts denials without enforcing | [Entra app-only callers](/guide/security/entra-app-only) |
