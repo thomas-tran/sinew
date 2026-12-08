@@ -138,7 +138,14 @@ jobs:
         run: dotnet nuget push "artifacts/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      # The description comes from release-notes/<tag>.md when that file exists (written by hand from CHANGELOG.md), and is generated from
+      # the commits otherwise. A tag with a hyphen (1.0.0-rc.1) is a pre-release, so it is not shown as the latest release.
       - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json scripts/sql/*.sql
+        run: |
+          notes="--generate-notes"
+          if [ -f "release-notes/${GITHUB_REF_NAME}.md" ]; then notes="--notes-file release-notes/${GITHUB_REF_NAME}.md"; fi
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $notes $pre --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json scripts/sql/*.sql
         env:
           GH_TOKEN: ${{ github.token }}
