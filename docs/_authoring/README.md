@@ -50,7 +50,7 @@ Sources are Archify JSON files (Archify is MIT-licensed, version 2.17 was used) 
 Archify is not an npm dependency of the site. For generating, install it and point the script at it:
 
 ```bash
-export ARCHIFY_HOME=~/path/to/archify     # the folder that contains bin/archify.mjs; the default is ~/.claude/skills/archify
+export ARCHIFY_HOME=~/path/to/archify     # the folder that contains bin/archify.mjs
 node docs/scripts/gen-diagrams.mjs                  # render every source
 node docs/scripts/gen-diagrams.mjs 09a-aspire-shop-containers   # render one source (file name without .archify.json)
 ```
