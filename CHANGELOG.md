@@ -22,7 +22,7 @@ Nothing has been released. Package versions so far are MinVer preview builds (`0
 - **MediatR compatibility** (`Sinew.Compat.MediatR`): requests, handlers, `ISender` and notification publisher selection, for migration. Not full MediatR parity; the page lists what is missing.
 - **Repository and release engineering**: package lock files with locked restore in CI, actions pinned to commit SHAs with read-only default tokens, a reproducible-build check (two clean packs compared), package content and metadata tests, a consumer smoke test from the packed packages, Native AOT and trimmed publishes of the samples, CodeQL, dependency review, and a licence check of every dependency (`build/licence-allowlist.json` records the exceptions).
 - **Release pipeline**: the release workflow writes an SPDX SBOM and a build provenance attestation (GitHub artifact attestations, keyless) for the packages and the SBOM. It has never run. It can be started by hand as a dry run (build, tests, packages, package checks, SBOM) that cannot attest or publish.
-- **Documentation**: guides, design pages, ADRs M1 to M14 and P1 (public API shape rules), compiled samples, a threat model ([docs/engineering/threat-model.md](docs/engineering/threat-model.md)), a public API review aid, and this changelog and support policy.
+- **Documentation**: a version label and the build commit in the site navigation and footer, guides, design pages, ADRs M1 to M14 and P1 (public API shape rules), compiled samples, a threat model ([docs/engineering/threat-model.md](docs/engineering/threat-model.md)), a public API review aid, and this changelog and support policy.
 
 ### Changed
 

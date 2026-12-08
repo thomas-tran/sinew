@@ -1,4 +1,20 @@
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vitepress'
+
+// The version the site documents. A release build sets SINEW_DOCS_VERSION (for example 1.0.0-rc.1); otherwise it is the newest
+// v* tag the checkout can see, and until a first release tag exists the site says it documents the unreleased develop branch.
+// The short commit is shown too, because the pages are checked against a commit (the 'verified' field), not only a version.
+function git(args: string): string {
+  try {
+    return execSync(`git ${args}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+const tagged = (process.env.SINEW_DOCS_VERSION ?? git('describe --tags --match "v*" --abbrev=0')).replace(/^v/, '')
+const commit = git('rev-parse --short HEAD')
+const versionLabel = tagged ? `v${tagged}` : 'Unreleased'
+const versionNote = tagged ? `Sinew ${tagged}` : 'Sinew, unreleased (develop branch)'
 
 // Sinew documentation site.
 // Build locally:  npm --prefix docs ci  &&  npm --prefix docs run dev. CI sets DOCS_BASE for the GitHub Pages sub-path.
@@ -23,8 +39,21 @@ export default defineConfig({
       { text: 'Guides', link: '/guide/' },
       { text: 'Operations', link: '/operations/' },
       { text: 'Reference', link: '/reference/' },
-      { text: 'Design', link: '/design/' }
+      { text: 'Design', link: '/design/' },
+      {
+        text: versionLabel,
+        items: [
+          { text: tagged ? `Documents Sinew ${tagged}` : 'Documents the unreleased develop branch', link: '/introduction/target-frameworks' },
+          { text: 'Changelog', link: 'https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md' },
+          { text: 'Supported .NET versions', link: '/introduction/target-frameworks' },
+          { text: 'NuGet packages', link: '/reference/packages' }
+        ]
+      }
     ],
+    footer: {
+      message: 'Released under the Apache-2.0 licence.',
+      copyright: `${versionNote}${commit ? `, documentation built from commit ${commit}` : ''}`
+    },
     search: { provider: 'local' },
     outline: [2, 3],
     // One sidebar for the whole site, so the reading order is the same on every page.
