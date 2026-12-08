@@ -1,8 +1,42 @@
+---
+title: Admission control design
+description: "Design of admission, pipeline stage 2: what is built (nesting depth and caller deadline) and the adaptive limiter, priority shedding and rate limits that are not built."
+type: design
+area: dispatch
+verified: 0e051d9
+---
+
 # Admission control design
 
-Admission is pipeline stage 2. It decides, before any authorization, validation or handler work, whether a synchronous dispatch should run now. It drops work whose deadline has passed, limits in-flight work from observed latency, sheds low-priority work first under overload, and keeps one tenant from taking all capacity. Rate limits (stage 4) are covered here too, because they share the rejection model.
+::: info Status
+Built: the two checks of admission, a nesting-depth limit (`SinewOptions.MaxNestingDepth`, default 16) and refusal of a dispatch whose caller deadline has passed, returned as `FailureKind.Error` (code `max-nesting-depth`) and `FailureKind.Shed` (code `deadline-expired`); and the HTTP deadline taken from the ASP.NET Core request timeout. Tested on .NET 10 and .NET 11. Not built: the adaptive concurrency limiter, priority and tenant-share shedding, `[Admission]`, `[RateLimit]`, the critical queue, `Retry-After`, the `sinew.admission.*` metrics and every `Sinew:Admission:*` key. Those sections are design intent, were not verified against the code, and are marked below. Decision records: [ADR S2](/adr/S2-struct-next-pipeline).
+:::
 
-## Responsibilities
+Admission is pipeline stage 2. It decides, before any authorization, validation or handler work, whether a synchronous dispatch should run now. The built stage makes two checks: the nesting depth and the caller deadline. The rest of this page is a design for adaptive limits, priority shedding, tenant fairness and rate limits that is not built.
+
+## What is built
+
+The gate in `src/Sinew/Infrastructure/Gate.cs` runs admission and then the access check for every dispatch, before any user code. It is synchronous and allocates nothing when it allows the call.
+
+| Check | Rule | Result |
+|---|---|---|
+| Cancellation | A token that is already cancelled throws `OperationCanceledException`; no work starts for a caller that has left. | Exception |
+| Nesting depth | A dispatch from inside a handler is refused when the depth is at or above `SinewOptions.MaxNestingDepth` (default 16, minimum 1). | `FailureKind.Error`, code `max-nesting-depth` |
+| Deadline | A dispatch is refused when the caller has a `Deadline` that is at or before the current time. | `FailureKind.Shed`, code `deadline-expired` |
+
+Both rejections happen before the dispatch counts as in flight and are recorded on `sinew.dispatch.duration` (outcome `error` and `shed`). Parallel event handlers carry the depth into their child scope; concurrent `SendAsync` calls in one scope share one counter (see the known limitations in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md)).
+
+**HTTP.** `Sinew.AspNetCore` sets the caller deadline from the ASP.NET Core request timeout that applies to the endpoint (`WithRequestTimeout`, `[RequestTimeout]` or the default policy). The timer must run, so `UseRequestTimeouts()` has to be in the pipeline; a policy without the middleware does nothing. A `Shed` failure becomes status 504 for `deadline-expired` and 503 for other shed codes; `max-nesting-depth` is an error and becomes 500. `DispatchProblem.Status` returns 429 for `Shed`; the HTTP adapter uses its own mapping.
+
+A deadline is not copied into a stored message: it stops at the outbox.
+
+## Not built: adaptive admission and rate limits
+
+::: warning Not built
+Everything under this heading, up to the end of the page, describes a design. None of it exists in `src/`: there is no `[Admission]` or `[RateLimit]` attribute, no limiter, no priority, no critical queue and no `sinew.admission.*` metric. Do not rely on any name, default or number below. The built behaviour is in the section above.
+:::
+
+### Responsibilities
 
 - Enforce caller deadlines at entry and on nested calls.
 - Maintain an adaptive concurrency limit per route and per host using a gradient algorithm.
@@ -11,17 +45,17 @@ Admission is pipeline stage 2. It decides, before any authorization, validation 
 - Return fast, exception-free rejections: `DispatchResult` with `FailureKind.Shed`, 503 with `Retry-After` on HTTP (429 for rate limits).
 - Turn overload on the consumer side into back-pressure rather than rejection.
 
-## Non-goals
+### Non-goals
 
 - Edge protection (per-IP limits, WAF, DDoS). Use the platform's edge or ASP.NET Core rate-limiting middleware before routing.
 - Outbound resilience (circuit breakers, timeouts, hedging on calls to the payment gateway). That is `Microsoft.Extensions.Resilience` inside handlers.
 - Dropping durable messages. Deadlines stop at the outbox (ADR-005).
 
-## Context
+### Context
 
 Admission runs after telemetry and before the access guard ([dispatcher and pipeline](/design/dispatcher-and-pipeline)). Running before authorization means an overloaded service does not spend CPU on policy evaluation for work it will reject. Rate limits run after the access guard (stage 4) because they need a verified identity. User-facing guidance is in [admission](/guide/hyperscale/admission); the peak-sale walkthrough in architecture section 8.7 is the reference scenario.
 
-## Data structures and contracts
+### Data structures and contracts
 
 ```csharp
 [Admission(Priority.Critical), RateLimit("per-user", PermitsPerSecond = 5)]
@@ -44,9 +78,9 @@ Per-route state (one instance per route, cache-line padded):
 
 Host state: `hostLimit`, `hostInFlight`, per-tenant in-flight counters (bounded dictionary with idle eviction), and the current overload level `u = hostInFlight / hostLimit`.
 
-## Algorithms
+### Algorithms
 
-### Decision order
+#### Decision order
 
 For each dispatch at an entry adapter (HTTP, MCP, background job) or on a route with `[Admission]`:
 
@@ -69,14 +103,14 @@ On completion, decrement counters and sample the service time for the limiter.
 
 Nested dispatches (a handler calling `SendAsync`) only run step 1 with the inherited remaining deadline; they are already inside admitted work, and counting them again would double-charge one request. Internal in-process routes without `[Admission]` also run only step 1, which keeps the local fast path within its target (≤ 50 ns added).
 
-### Deadlines
+#### Deadlines
 
 - Sources: the HTTP binding sets `Deadline` from the ASP.NET Core request timeout for the endpoint, or from a trusted upstream header (`Admission:DeadlineHeader`, accepted only from `Service` callers). MCP tool calls use the tool timeout. Background jobs have none unless set.
 - The handler's `CancellationToken` is linked to the deadline, so outbound calls stop when it passes.
 - Nested dispatch inherits the remaining deadline; `AsSystem` keeps it.
 - **Deadlines stop at the outbox.** Staging an integration event or remote command never copies the deadline into the envelope. A message type that genuinely expires declares `[Expires(Seconds = ...)]`, and expired messages go to quarantine.
 
-### Adaptive concurrency: gradient algorithm
+#### Adaptive concurrency: gradient algorithm
 
 The limiter follows the gradient approach: compare recent latency with long-term latency; when recent latency rises, queueing is building, so shrink the limit; when it matches, grow slowly.
 
@@ -107,7 +141,7 @@ Why these choices:
 
 The **host limit** uses the same update with `gradient_host` = the in-flight-weighted mean of route gradients, and `MinLimit`/`MaxLimit` from `Admission:Host:*`. It drives the overload level `u` used for priority shedding, so `BestEffort` routes are shed because the host is saturated, even when their own route limits are not reached.
 
-### Rate limits
+#### Rate limits
 
 `[RateLimit("per-user", PermitsPerSecond = 5)]` refers to a named policy:
 
@@ -124,7 +158,7 @@ Limits are per instance. For an approximately cluster-wide limit, `Admission:Rat
 
 A denial returns `FailureKind.Shed` with reason `RateLimited` and the limiter's `RetryAfter` metadata.
 
-### Rejection responses
+#### Rejection responses
 
 | Reason | `DispatchResult` | HTTP | `Retry-After` |
 |---|---|---|---|
@@ -135,7 +169,7 @@ A denial returns `FailureKind.Shed` with reason `RateLimited` and the limiter's 
 
 `TrySendAsync` returns these without throwing; endpoint bindings use it, so the overload path does not pay for exceptions. `SendAsync` throws for the same results ([dispatcher and pipeline](/design/dispatcher-and-pipeline)). MCP tool calls return a tool error with the same problem details.
 
-### Durable messages and consumers
+#### Durable messages and consumers
 
 Admission never rejects a durable message. Instead:
 
@@ -146,7 +180,7 @@ Admission never rejects a durable message. Instead:
 
 A handler on a synchronous route that stages `OrderPlaced` and is then cancelled by its deadline rolls back as a whole: no order, no message. Once committed, the message is delivered whatever happens to the original request.
 
-## Concurrency and failure analysis
+### Concurrency and failure analysis
 
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
@@ -160,7 +194,7 @@ A handler on a synchronous route that stages `OrderPlaced` and is then cancelled
 | Clients retry in lockstep | Jittered `Retry-After` | Spread retries | Avoids synchronized retry waves |
 | Counter drift (missed decrement) | Debug assertion; `inFlight` never below 0 | `try/finally` around every admitted dispatch | Counters consistent |
 
-## Performance considerations
+### Performance considerations
 
 - The admitted path is lock-free: interlocked increments and decrements, one timestamp read, and a sampled limiter update (default 1 in 16 completions, or every 100 ms per route).
 - No allocation on admit or reject; rejection results are cached per reason.
@@ -168,7 +202,7 @@ A handler on a synchronous route that stages `OrderPlaced` and is then cancelled
 - Tenant counters use a bounded concurrent dictionary; above `Admission:Fairness:MaxTrackedTenants` (10,000) the least recently used idle tenants are evicted.
 - Design target: admission adds no measurable cost to internal routes beyond the deadline compare; entry-adapter cost is measured in stage 2 benchmarks.
 
-## Configuration
+### Configuration
 
 | Key (`Sinew:Admission:*`) | Default | Notes |
 |---|---|---|
@@ -189,7 +223,7 @@ A handler on a synchronous route that stages `OrderPlaced` and is then cancelled
 | `RetryAfter:Base` / `Max` | 1 s / 30 s | |
 | `RateLimits:<name>:*` | none | Partition, permits, burst, scope |
 
-## Observability
+### Observability
 
 | Metric | Type | Meaning |
 |---|---|---|
@@ -210,7 +244,7 @@ Alerts to start with: any shed on `Critical` routes; `BestEffort` shed sustained
 3. If the limit oscillates, lower `Smoothing` or raise `SampleWindow`.
 4. If `PlaceOrder` returns 503 at normal load, check dependency latency first (architecture section 12), then `MinLimit`.
 
-## Testing
+### Testing
 
 - **Unit:** decision order, thresholds, `Retry-After` computation, nested-call behaviour, and that durable staging never copies a deadline.
 - **Property-based:** for random latency traces, the limit stays within `[MinLimit, MaxLimit]`, decreases when latency rises above tolerance, and recovers when it returns to baseline.
@@ -218,7 +252,7 @@ Alerts to start with: any shed on `Critical` routes; `BestEffort` shed sustained
 - **Scale suite:** overload at 3× capacity (architecture section 8.8): `Critical` p99 within 2× of normal and `BestEffort` shed first.
 - **Feature tests** with the test host: `TestCaller.User(id)` hitting a rate-limited route receives `FailureKind.Shed` with `RateLimited`.
 
-## Open questions
+### Open questions
 
 - Whether priority thresholds should be configurable per route group rather than globally.
 - Whether thread-pool queue length and GC pause time should feed the overload signal by default, or stay opt-in.

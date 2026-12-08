@@ -1,8 +1,20 @@
+---
+title: Technical design
+description: "Overview of the Sinew technical design: goals, component map, request and message paths, invariants, and which parts are built."
+type: design
+area: introduction
+verified: 0e051d9
+---
+
 # Technical design
+
+::: info Status
+Built: the dispatcher and pipeline, the source generator, the access guard, the messaging core (envelope, outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, quarantine, retention), the in-memory, Azure Storage Queues and Azure Service Bus transports, the PostgreSQL and EF Core stores (SQL Server and PostgreSQL), message-body encryption and `Sinew.Testing`. Tested on .NET 10 and .NET 11. Not built: adaptive admission and rate limits, the manifest, a change-data-capture relay, Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, Cosmos DB, the MCP and IoT adapters, the tenant catalog and every cloud outside Azure. Each design page has its own banner that says which of its sections are built. The authority on what exists is [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) and the code.
+:::
 
 This section is for framework contributors and for architects reviewing Sinew. The guide explains how to use each feature. These pages explain how it works: the data structures, algorithms, invariants, failure analysis and performance budget behind it.
 
-Sinew is a proposed design. Every number on these pages is a design target to validate during implementation, not a measured result.
+These pages state the design. Part of it is built and part is not, and each page says which. Every number on these pages is a design target, not a measured result. Measurements are on the benchmarks pages and name their machine.
 
 ## Purpose
 
@@ -23,7 +35,7 @@ The design follows one rule throughout: **the framework owns delivery guarantees
 | G3 | Near-zero cost per local dispatch; Native AOT and trimming | [Source generator](/design/source-generator), [dispatcher and pipeline](/design/dispatcher-and-pipeline) |
 | G4 | Explicit caller identity for users, services, workloads, devices and AI agents; default-internal routes | [Caller identity and access](/design/caller-identity-and-access), [security](/design/security) |
 | G5 | Reviewable exposure: a manifest of routes, access, bindings and schemas, gated in CI | [Manifest](/design/manifest) |
-| G6 | Same delivery guarantees on the ten native adapters (Service Bus, Event Hubs, RabbitMQ, Kafka, SQS/SNS, Pub/Sub, Dapr, database queues, in-memory, durable-local); MQTT is deferred | [Transport SPI](/design/transport-spi), [relay](/design/relay), [consumer host](/design/consumer-host) |
+| G6 | Same delivery guarantees on every adapter. Built: in-memory, Azure Storage Queues and Azure Service Bus. Not built: Event Hubs, RabbitMQ, Kafka, SQS/SNS, Pub/Sub, Dapr, database queues | [Transport SPI](/design/transport-spi), [relay](/design/relay), [consumer host](/design/consumer-host) |
 | G7 | Effectively-once processing: at-least-once delivery, every effect applied once | [Message store schema](/design/message-store-schema), [consumer host](/design/consumer-host) |
 | G8 | Scale by configuration from T1 to T4 without changing feature code | [Relay](/design/relay), [admission control](/design/admission-control) |
 | G9 | `net10.0` and `net11.0` with one public API | [Versioning and compatibility](/design/versioning-and-compatibility) |
@@ -47,7 +59,7 @@ The design follows one rule throughout: **the framework owns delivery guarantees
 | Throughput | Per scale tier; linear with partitions and instances | Sharded outbox, one lease per shard, key-parallel consumers, no global lock |
 | Recovery | Single region: recovery point 0 for committed messages; relay and consumers resume within 1 minute. Multi-region: recovery point equals replication lag | Leases with fencing tokens; offset checkpoints and inbox rows in the handler's transaction |
 | Compatibility | Every release reads the previous major version's messages; rolling upgrades without draining queues | Versioned envelope and store schema, independent of package versions |
-| Security | No bound route without a declared access level; every access widening reviewed | SNW0101, manifest diff gate, startup manifest check |
+| Security | No bound route without a declared access level; every access widening reviewed | Internal-by-default routes (built); SNW0101, the manifest diff gate and the startup manifest check (not built) |
 | Operability | Every failure mode has a metric and a runbook entry | Failure analysis tables on each design page |
 | Cost | No licence fee; infrastructure cost dominated by brokers and databases | CDC relay and offset checkpoints remove per-message writes at T3 |
 
@@ -74,9 +86,9 @@ The [component architecture diagram](/diagrams/01-component-architecture.html) s
 A synchronous request, for example `POST /orders` with `PlaceOrder` ([diagram 2a](/diagrams/02a-request-transaction-sequence.html)):
 
 1. **Entry adapter.** The generated endpoint for `MapCommand<PlaceOrder>` binds the body, builds a `CallerContext` (`User`, verified claims, tenant from the configured resolver, deadline from the request) and stores it on the scoped `ICallerContextAccessor`.
-2. **Dispatcher.** The generated invoker for `PlaceOrder` runs the pipeline in fixed order: telemetry (skipped without listeners), admission (deadline, adaptive limit, priority), access guard (`Orders.Place`, callers `User`), rate limit (`per-user`), validation, resource authorization, behaviors, unit of work, handler.
-3. **Unit of work.** Opens the transaction, reserves the idempotency key, runs before hooks, the handler and after hooks, inserts staged outbox rows, completes the receipt and commits once.
-4. **After commit.** Signals the relay, runs after-commit hooks (failures are logged, never rolled back), then finally hooks.
+2. **Dispatcher.** The generated route for `PlaceOrder` runs the pipeline in fixed order: telemetry (skipped without listeners), admission (nesting depth and deadline), access guard (`Orders.Place`, callers `User`), validation, resource authorization, behaviors, before hooks, handler, after hooks and finally hooks. The adaptive limit, priority shedding and rate limit of the design are not built.
+3. **Unit of work (partly built).** The application opens the store transaction and makes it current with `StoreTransactionAccessor.Use`, or uses the EF Core store, which joins `SaveChanges`. The `[Transactional]` unit of work that does this for you is not built. `PublishAsync` stages outbox rows in that transaction, and `.WithIdempotency()` on an HTTP route reserves the key.
+4. **After commit.** The relay polls for committed rows. A signal wake-up and after-commit hooks are not built.
 5. **Response.** The endpoint calls `TrySendAsync`, so shed, denied, invalid and conflict outcomes map to ProblemDetails without exceptions.
 
 ## Message path
@@ -85,10 +97,10 @@ A durable message, for example `OrderPlaced` from Orders to Inventory ([diagram 
 
 1. **Staged.** `PublishAsync` serializes the payload once, assigns a UUIDv7 message ID, resolves route, topic, ordering key and shard, and adds an outbox row to the unit of work.
 2. **Ready.** The business transaction commits; the row becomes visible.
-3. **Relayed.** In signal mode a shard worker holding the shard's lease claims rows in `seq` order, sends them and marks them sent under its fencing token. In CDC mode a reader tails the change log and checkpoints its position.
+3. **Relayed.** A shard worker holding the shard's lease claims rows in commit order, sends them and marks them sent under its fencing token. The relay polls; signal mode and CDC mode are not built.
 4. **Delivered.** The transport adapter maps the envelope to broker headers and sends the stored payload bytes unchanged.
 5. **Processed.** The consumer host resolves the contract from the allowlist before deserializing, checks the tenant, runs the keyed scheduler, opens a transaction, writes the dedupe record (inbox row or offset checkpoint), runs the handler and commits, then settles with the broker.
-6. **Retried or quarantined.** Transient failures are retried in place or scheduled through the store; ordered routes park the key so later messages wait. Exhausted or invalid messages go to quarantine with a reason code.
+6. **Retried or quarantined.** Transient failures are retried under the failure policy; an ordered subscription holds the key in memory so later messages wait (a store-backed parked-key table is not built). Exhausted or invalid messages go to quarantine with a reason code.
 
 ## Cross-cutting invariants
 
@@ -101,6 +113,18 @@ These hold across every component. Each design page states the invariants it is 
 - Identity comes only from an entry adapter. Message content and headers never establish a caller.
 - A stale worker (relay, consumer, scheduler) cannot apply work after losing its lease, because every write it makes is conditioned on its fencing token or generation.
 - Nothing in the framework uses reflection, runtime code generation or `AsyncLocal`.
+
+## Which parts are built
+
+| Part | Status | Page |
+|---|---|---|
+| Dispatcher, pipeline, source generator | Built | [Dispatcher and pipeline](/design/dispatcher-and-pipeline), [source generator](/design/source-generator) |
+| Admission | Nesting depth and deadline built; the rest not built | [Admission control](/design/admission-control) |
+| Caller identity and access guard | Built except the decision cache, elevation and agent adapters | [Caller identity and access](/design/caller-identity-and-access) |
+| Manifest | Not built | [Manifest](/design/manifest) |
+| Envelope, outbox, relay, consumer host, store | Built | [Envelope](/design/envelope-and-codecs), [relay](/design/relay), [consumer host](/design/consumer-host), [store schema](/design/message-store-schema) |
+| Sagas | Lightweight sagas built | [Sagas](/design/sagas) |
+| Security | Encryption and the deserialization allowlist built; signing, audit and tenant catalog not built | [Security](/design/security) |
 
 ## Reading order
 
@@ -125,7 +149,7 @@ Terms such as route, binding, caller context, relay, lease, fencing token, claim
 | ADR-005 | Durable messages never inherit request deadlines; expiring messages declare `[Expires]` and go to quarantine when expired | No silent loss of business events |
 | ADR-006 | Per-key lanes with order-preserving retries; native broker ordering when available, otherwise sharded publishing with leased shards | A slow or failing key never delays other keys; a poison message can block its key until an operator acts |
 
-The full ADR text, with options considered, is in the architecture document. Decisions made while writing these design pages, and not yet recorded as ADRs, are listed under "Open questions" on each page.
+ADR-001 to ADR-006 are the early design decisions, kept in the historical architecture document. The decisions taken while building are the accepted records in the [ADR index](/adr/). Open questions are listed on each page.
 
 ## Related
 

@@ -1,4 +1,16 @@
+---
+title: Caller identity and access design
+description: "Design of caller identity and access: the caller model, entry adapter rules, the access guard and resource authorizers, and the elevation, agent and decision-cache parts that are not built."
+type: design
+area: security
+verified: 0e051d9
+---
+
 # Caller identity and access design
+
+::: info Status
+Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed with `policy-error`, `IResourceAuthorizer<T>` and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant catalog and its checks, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
+:::
 
 Every dispatch carries an explicit caller: who is calling, for which tenant, with what deadline. Entry adapters establish it from verified sources only, the access guard checks it against the route's declared access, and resource authorizers check ownership. This page defines the caller model, the adapter rules, policy evaluation and caching, agent identity, system elevation and the threats the design addresses. The user-facing view is in [access](/guide/security/access).
 
@@ -6,10 +18,10 @@ Every dispatch carries an explicit caller: who is calling, for which tenant, wit
 
 - Define `ICallerContext` and how each entry adapter fills it.
 - Enforce the route's access level in stage 3 of the [pipeline](/design/dispatcher-and-pipeline): caller present for internal routes; caller kind and policy for protected routes; workload identity for transport-bound routes.
-- Cache policy decisions without serving stale grants for longer than a bounded time.
+- Cache policy decisions without serving stale grants for longer than a bounded time (not built).
 - Run `IResourceAuthorizer<TMessage>` for data-dependent checks in stage 6.
-- Represent AI agents as agents acting for a user, never as the user.
-- Audit every elevation to `System` and every tenant switch.
+- Represent AI agents as agents acting for a user, never as the user (the `Agent` kind exists; the MCP binding is not built).
+- Audit every elevation to `System` and every tenant switch (not built).
 
 ## Non-goals
 
@@ -41,9 +53,8 @@ public sealed class CallerContext : ICallerContext
 {
     public static CallerContext System(string reason);     // background jobs; reason is audited
     // Other instances are created by entry adapters through internal factories.
-    internal string Entry { get; }                         // "http", "consumer", "job", "mcp", "iot", "test"
+    internal string Entry { get; }                         // "http", "consumer", "job", "test" (stored, not read yet)
     internal string? Reason { get; }                       // System callers
-    internal ulong ClaimsFingerprint { get; }              // computed once; part of the decision cache key
 }
 ```
 
@@ -98,8 +109,8 @@ internal readonly record struct AccessDescriptor(
 | ASP.NET Core bindings | `Service` when the token is an application token (for example Entra `idtyp = app`, or no user subject claim), otherwise `User`. The rule is replaceable per host |
 | Consumer host | Always `Workload` |
 | Background jobs and recurring messages | `System` with the job or schedule name as reason |
-| MCP tools | Always `Agent` |
-| IoT ingress | Always `Device` |
+| MCP tools | Always `Agent` (adapter not built) |
+| IoT ingress | Always `Device` (adapter not built) |
 | Test host | Whatever `TestCaller.*` specifies |
 
 ### Access guard
@@ -110,21 +121,19 @@ Authorize(route, caller):
  2  if route.Level == Internal: allow                       # in-process trust; no policy call
  3  if (route.Callers & flag(caller.Kind)) == 0: deny("caller-kind-not-allowed")
  4  if route.Policy is null: allow                          # Workload routes with no explicit policy
- 5  key = (route.RouteOrdinal, caller.Kind, caller.UserId ?? caller.ServiceId, caller.ActingFor,
-           caller.Tenant, caller.ClaimsFingerprint)
- 6  if cache.TryGet(key, out d) and !d.Expired: return d
- 7  principal = caller.ToPrincipal()                        # cached on the context; audit-only claims removed
-    result = IAuthorizationService.AuthorizeAsync(principal, resource: null, route.Policy)
- 8  d = result.Succeeded ? Allow : Deny(first failure reason)
-    if route.Policy not in Access:UncachedPolicies: cache.Set(key, d, Access:DecisionCacheTtl)
- 9  return d
+ 5  d = IAccessPolicyEvaluator.EvaluateAsync(route.Policy, caller)   # no cache is built; evaluated on every call
+ 6  return d.Allowed ? allow : deny("policy-denied")           # "no-policy-evaluator" when none is registered
 ```
 
 - Step 2 is the internal-by-default rule: an unbound route is reachable only from code in the same process, and only with an established caller. Whether in-process trust is acceptable is an open security sign-off (architecture section 19).
 - Policies are evaluated with `resource: null`. Ownership checks that need data belong in a resource authorizer, not in a policy handler, so policy decisions stay cacheable.
 - Transport-bound routes without `[Access]` have an implicit `Workload` level: caller kind `Workload`, no policy. The transport's own ACLs decide who may produce on the destination. Because the `Callers` default is `User | Service | Workload`, a route with `[Access(Policy = ...)]` and no explicit `Callers` is also consumable from a transport; a route that lists `Callers` explicitly must include `Workload` to be consumed.
 
-### Decision cache
+### Not built: Decision cache
+
+::: warning Not built
+The decision cache is design intent. It does not exist in `src/` and was not verified. Do not rely on any name, key or default in this section.
+:::
 
 | Property | Design |
 |---|---|
@@ -157,7 +166,11 @@ public sealed class OwnOrdersOnly(OrdersDb db) : IResourceAuthorizer<GetOrderSta
 }
 ```
 
-### Agent identity
+### Not built: Agent identity
+
+::: warning Not built
+The `Agent` caller kind and `TestCaller.Agent` exist, and a route can list `CallerKinds.Agent`. The MCP binding, protected resource metadata, audience validation, token exchange and per-call agent audit described here are design intent. They do not exist in `src/` and were not verified.
+:::
 
 MCP tool calls follow the MCP authorization specification (2026-07-28):
 
@@ -184,7 +197,11 @@ sequenceDiagram
 5. **No passthrough.** The inbound token is never forwarded. Downstream HTTP calls made while handling an agent call obtain a separate token through token exchange (RFC 8693, or Microsoft Entra on-behalf-of). Durable messages carry no token at all; the receiving service sees a `Workload` caller.
 6. Every agent call is audited with agent ID, user, tool, route, tenant and decision. A new agent-callable route appears in the manifest diff as a widening.
 
-### System callers and elevation
+### Not built: System callers and elevation
+
+::: warning Not built
+`CallerContext.System(reason)` is built. `AsSystem`, `ForTenant`, the audit record, the `Sinew.Audit` category, `IAuditSink` and the manifest `systemElevations` entry are design intent. They do not exist in `src/` and were not verified.
+:::
 
 - `CallerContext.System(reason)` is how background jobs, recurring messages and saga timeouts dispatch. The reason is required and appears in audit records and traces.
 - `dispatcher.AsSystem(reason)` returns a dispatcher bound to a `System` context whose origin is the current caller. For the duration of each call it pushes the elevated context onto the scope's caller stack and pops it afterwards, so nested calls and injected `ICallerContext` see `System`.
@@ -209,7 +226,11 @@ Audit record, written for every elevation and tenant switch:
 
 Audit events go to the `Sinew.Audit` log category and as an event on the current activity. Hosts that need tamper-evident storage register an `IAuditSink`, which the framework calls before the elevated dispatch proceeds; if the sink fails, the elevated call fails.
 
-### Consumer authorization
+### Not built: Consumer authorization
+
+::: warning Not built
+The consumer host runs handlers with a `Workload` caller and the route access applies as for any call. The tenant allow-list check (`TenantForbidden`), the tenant catalog and signed envelopes are design intent and were not verified.
+:::
 
 1. The consumer host's caller is `Workload` with the consuming service's own identity.
 2. The envelope's `tenant` extension must be in the set of tenants this workload may serve (from the tenant catalog or configuration). A mismatch quarantines with `TenantForbidden`.
@@ -228,6 +249,8 @@ The cost is a rule: concurrent dispatches within one DI scope are not supported,
 
 ## Threat cases
 
+Rows that depend on a control marked "Not built" above (the decision cache, elevation, audit, the tenant catalog, agent tokens) describe the design. The code does not enforce them today.
+
 | Threat | Vector | Control | Residual risk |
 |---|---|---|---|
 | Forged caller | Identity header or payload field such as `customerId` | Identity only from adapters (rule 2); handlers read `ICallerContext`, never payload identity | A handler that trusts a payload field anyway; caught in review |
@@ -243,6 +266,8 @@ The cost is a rule: concurrent dispatches within one DI scope are not supported,
 
 ## Concurrency and failure analysis
 
+Rows that depend on a control marked "Not built" above (the decision cache, elevation, audit, the tenant catalog, agent tokens) describe the design. The code does not enforce them today.
+
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
 | Policy evaluation throws (policy store down) | Exception in step 7 | `Denied` with detail `policy-error`; not cached; counted | Fail closed |
@@ -254,12 +279,18 @@ The cost is a rule: concurrent dispatches within one DI scope are not supported,
 
 ## Performance considerations
 
+Rows that depend on a control marked "Not built" above (the decision cache, elevation, audit, the tenant catalog, agent tokens) describe the design. The code does not enforce them today.
+
 - Internal routes: one null check, no policy call. This is the path the ≤ 50 ns local target is measured on.
 - Protected routes: the cache hit is a striped-dictionary lookup on a struct key; no allocation. Design target: within 10% of the fastest alternative with the same policy, for both allow and deny.
 - The principal built for policy evaluation and the claims fingerprint are computed once per caller context, not per dispatch.
 - Deny through `TrySendAsync` allocates no exception and no `ProblemDetails` unless the caller reads it.
 
-## Configuration
+## Not built: Configuration
+
+::: warning Not built
+None of the keys below is read by the code. There is no `Sinew:Access` or `Sinew:Admission` section.
+:::
 
 | Key (`Sinew:`) | Default | Meaning |
 |---|---|---|
@@ -269,7 +300,11 @@ The cost is a rule: concurrent dispatches within one DI scope are not supported,
 | `Admission:MaxDeadline` | `00:00:30` | Upper bound for a deadline propagated by a `Service` caller |
 | `Envelope:PropagateOriginSubject` | `true` | Carry the originating user's subject as an envelope extension for consumer audit |
 
-## Observability
+## Not built: Observability
+
+::: warning Not built
+None of the signals below is emitted. The metrics that exist are in the [metrics reference](/reference/metrics).
+:::
 
 | Signal | Type | Tags |
 |---|---|---|
@@ -282,6 +317,8 @@ The cost is a rule: concurrent dispatches within one DI scope are not supported,
 Every deny is logged at Information with route, caller kind, principal ID (redacted per data classification), tenant and reason. Traces carry `sinew.caller.kind` and `sinew.access.outcome`, never claims.
 
 ## Testing
+
+Rows that depend on a control marked "Not built" above (the decision cache, elevation, audit, the tenant catalog, agent tokens) describe the design. The code does not enforce them today.
 
 - **Default deny:** every bound route in a sample service is called with no caller, with each disallowed caller kind and with a failing policy; all must be denied.
 - **Bypass tests:** attempts to set identity through headers, payload fields and a second accessor `Set`.
