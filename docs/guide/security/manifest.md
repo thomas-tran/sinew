@@ -1,9 +1,17 @@
+---
+title: Manifest and CI gate
+description: Write the route manifest, commit it and fail CI when access to a route widens.
+type: guide
+area: security
+verified: develop af13b92
+---
+
 # Manifest and CI gate
 
 The route manifest is a JSON document that lists every route a service registers: its kind, access level, caller kinds, policy, whether it has validation and a resource authorizer, and the ordered pipeline stages. The source generator records it in the assembly at build time. `sinew manifest` writes it, and `sinew manifest check` compares it with a committed baseline, so a change to "who can call what" shows up as a diff in a pull request.
 
-::: warning What is built
-Stage 2 ships the route subset: routes, access, validation, resource authorizer and pipeline stages. HTTP, MCP and transport bindings, message contracts with schemas, topics, system elevations, startup enforcement (`Manifest:Enforce`) and the analyzer diagnostics that read the file are **not built**; the [manifest design page](/design/manifest) describes them as the target.
+::: info Status
+Built and tested on net10.0 and net11.0: the route subset: routes, access, validation, resource authorizer and pipeline stages. HTTP, MCP and transport bindings, message contracts with schemas, topics, system elevations, startup enforcement (`Manifest:Enforce`) and the analyzer diagnostics that read the file are **not built**; the [manifest design page](/design/manifest) describes them as the target.
 :::
 
 ## Quick start

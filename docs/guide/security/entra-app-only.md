@@ -1,3 +1,11 @@
+---
+title: Entra app-only callers
+description: Map Microsoft Entra app-only tokens to service callers with an allowlist and a report-only rollout.
+type: guide
+area: security
+verified: develop af13b92
+---
+
 # Entra app-only callers
 
 A service that calls yours with a Microsoft Entra app-only token (client credentials, no signed-in user) should arrive as a service caller named by its application ID. This page describes the option that does that for `Sinew.AspNetCore` routes, and its report-only mode for rolling an allowlist out without breaking callers.

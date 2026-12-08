@@ -1,3 +1,11 @@
+---
+title: Aspire shop sample
+description: Run a three-service shop with Aspire, PostgreSQL and Azurite to see outbox, inbox, saga, quarantine and batching working together.
+type: guide
+area: samples
+verified: develop af13b92
+---
+
 # Aspire shop sample
 
 `samples/AspireShop` is a small shop made of three services, run by a .NET Aspire AppHost. It puts the messaging features of Sinew into one system you can start with a single command: an order API, an inventory consumer, and a notification service that runs an order saga with a timeout.
@@ -24,6 +32,24 @@ POST /orders -> orders.outbox -> queue "orders"  -> saga -> queue "inventory" ->
                                                     +---- StockReserved / Failed ---+
 saga -> queue "order-status" -> order-api updates the order      saga -> queue "notifications" -> batch writer
 ```
+
+## Containers and services
+
+![Containers of the Aspire shop: three services, one PostgreSQL server with a database each, and one Azurite storage account](/diagrams/09a-aspire-shop-containers.svg)
+
+[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+
+### Reading the diagram
+
+Boxes are processes or containers, grouped by boundary. Arrows are calls or messages and carry labels. Read from the services on the left to the shared infrastructure on the right. The point to take away: each service owns its own database, and the services talk to each other only through Storage Queues.
+
+| Component | Role | Owner | Data it holds |
+|---|---|---|---|
+| `order-api`, `inventory`, `notifications` | The three services | One team each (sample) | Their own database only |
+| PostgreSQL server | One database per service | Shared host, separate databases | Outbox, inbox, saga and business tables |
+| Azurite | Storage Queues emulator | Shared | Messages in flight |
+
+Trust boundary: the services and the infrastructure run on one machine under the AppHost. Out of scope: real Azure, authentication providers other than the sample test setup.
 
 ## The AppHost
 
