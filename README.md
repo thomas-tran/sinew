@@ -1,11 +1,6 @@
 <p align="center"><img src="https://raw.githubusercontent.com/thomas-tran/sinew/develop/docs/public/sinew-logo.png" alt="Sinew" width="360"></p>
 
-<h3 align="center">Build event-driven .NET services that are secure by default</h3>
-
-<p align="center">
-Commands, queries and events with access control on every route, events that survive a crash,<br>
-and a reviewable record of who can call what. Wired at build time, with no assembly scanning and no licence keys.
-</p>
+<h3 align="center">Commands, queries and events for .NET, with access control on every call<br>and events that are not lost when the process dies.</h3>
 
 <p align="center">
 <a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
@@ -24,28 +19,41 @@ and a reviewable record of who can call what. Wired at build time, with no assem
 
 ---
 
-## What is Sinew?
+Most .NET services end up with the same hand-built layer around their business code: authorization checks copied into each endpoint, an `if (saved) publish()` that drops events when the process crashes between the two lines, and handler wiring that fails only when it runs. Sinew replaces that layer with one library. You write a message and its handler. Sinew checks the caller, validates the input, runs the handler, and, if the handler raised an event, stores it with your data and delivers it once.
 
-Sinew is an open-source .NET library for building services out of messages. Each operation is a small type, such as `PlaceOrder`, `GetProduct` or `OrderPlaced`, with one handler. You call it with `SendAsync` or `PublishAsync`, and Sinew does the work around the handler:
+```csharp
+[Access(Policy = "Orders.Place", Callers = CallerKinds.User)]
+public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
+```
 
-- **Access control.** The message says who may call it. Any other caller is refused before your code runs.
-- **Validation.** Bad input is rejected before the handler, and `TrySendAsync` returns it as a value instead of an exception.
-- **Reliable events.** An event is saved in the same transaction as your data, sent after the commit, and handled once by each receiver.
-- **Build-time wiring.** A source generator writes the routing. A missing or duplicate handler is a compile error.
+That attribute is the whole access rule. A caller who is not a user, or who fails the `Orders.Place` policy, is refused before your handler runs, whether the call came from HTTP, a queue or another handler. A message without the attribute cannot be called from outside the process at all.
 
-Coming from MediatR? The calls look the same, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
+## Why it matters
+
+**For developers**
+
+- One call shape for everything: `SendAsync`, `PublishAsync`, and `TrySendAsync` that returns "denied", "invalid" or "not found" as a value you map to an HTTP response.
+- Mistakes fail the build. A source generator writes the routing, so a missing or duplicate handler is a compile error and startup scans nothing.
+- Tests in a few lines: run a handler as any kind of caller, with a fake clock and no server.
+- Familiar if you know MediatR, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
+
+**For engineering leaders**
+
+- **Access is reviewable.** Every route and its rule is written to a manifest file. In CI, `sinew manifest check` compares it with the committed copy and can fail the build when a change widens access, so it cannot slip through a pull request unnoticed.
+- **AI agents are a separate kind of caller.** You can let an agent read orders but not refund them, with the same rule system as users and services.
+- **Events survive crashes.** The transactional outbox and inbox are part of the library, not a pattern each team re-implements.
+- **No licence risk.** Apache-2.0, no paid tier, no licence key, and no commercial or source-available dependencies.
+- **Runs lean.** Native AOT is verified on .NET 10 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
 
 ## The problems it solves
 
-Every growing service runs into the same three questions. Sinew answers them in the framework, so each team does not have to.
-
-| Real-world problem | What usually happens | What Sinew does |
+| Problem | What usually happens | What Sinew does |
 |---|---|---|
-| **Who is allowed to call this?** | The rule is spread across controllers, filters and memory. A new endpoint ships without one. | Each message declares its callers and policy. Users, services and AI agents are separate kinds of caller. A message with no declaration cannot be reached from outside the process. The rule is enforced wherever the call comes from, and every route is written to one manifest file that CI compares with the committed copy. |
-| **Did that event actually go out?** | The service saves the order, crashes, and never publishes `OrderPlaced`. Or it publishes twice and the customer is charged twice. | The event is saved in the same database transaction as your data and sent afterwards by a relay. A crash in between loses nothing. The receiver records what it handled, so a resend runs the handler once. |
-| **Why did this only break in production?** | Handlers are found by scanning assemblies at startup. A missing or duplicate handler shows up as a runtime error. | A source generator writes the wiring at build time. A missing or duplicate handler is a compile error, and startup does no scanning. |
+| **Who is allowed to call this?** | Rules are spread across controllers and filters. A new endpoint ships without one. | Each message declares its callers and policy, enforced on every entry path, recorded in one manifest that CI checks. |
+| **Did that event actually go out?** | The order is saved, the process crashes, and `OrderPlaced` is never sent. Or it is sent twice and the customer is charged twice. | The event is saved in the same transaction as the order and sent after the commit. The receiver's inbox runs the handler once, even if the event arrives twice. |
+| **Why did this only break in production?** | Handlers are found by reflection at startup. A missing one is a runtime error. | Wiring is generated at build time. A missing or duplicate handler is a compile error. |
 
-## Try it in a minute
+## Try it
 
 ```powershell
 dotnet add package Sinew --version 1.0.0-rc.1
@@ -132,11 +140,10 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 - Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready, for dispatch and messaging.
 - An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://github.com/thomas-tran/sinew/blob/develop/docs/guide/ai-assistants.md)).
 
-## Measured, not promised
-
-The only recorded numbers (dispatch time and allocation, from one named machine) and the test and coverage status are in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance). This page makes no performance claim.
-
 ## Packages
+
+<details>
+<summary>17 packages. Start with <code>Sinew</code>; add the others as you need them.</summary>
 
 | Package | Purpose |
 |---|---|
@@ -158,17 +165,20 @@ The only recorded numbers (dispatch time and allocation, from one named machine)
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI for the route manifest |
 
-Migration guides for teams coming from other dispatch and messaging libraries are in the [documentation](https://thomas-tran.github.io/sinew/introduction/choosing).
+</details>
 
-## Status
+## Status and limits
 
-Sinew `1.0.0-rc.1` is the first release candidate and is on NuGet as a pre-release (`dotnet add package Sinew --version 1.0.0-rc.1`, or `--prerelease`). The [release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1) list what it contains. The core, messaging (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, batching, ordered consumption, encryption, quarantine, retention), the PostgreSQL and EF Core stores, and the in-memory, Azure Storage Queues and Azure Service Bus transports are built and tested. Azure services were tested against Azurite and the Service Bus emulator, not a real subscription. The public API is recorded in the `PublicAPI.Shipped.txt` files and is frozen for the 1.0 line from this release candidate; only fixes found during the candidate period can still change it. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits.
+`1.0.0-rc.1` is the first release candidate, on NuGet as a pre-release. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1).
 
-## Is it for you?
+What you should know before adopting it:
 
-**A good fit** if you build services on .NET 10 or later, you want access rules and reliable event delivery to be part of the framework rather than code each team writes, you deploy with Native AOT or care about startup, or you are moving off MediatR and want the same call shape.
+- Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. The Key Vault provider was tested against a fake.
+- There has been no independent security review, and packages are not author-signed (nuget.org adds its repository signature, and each release has a build provenance attestation).
+- There are no messaging throughput figures yet. The only recorded numbers are dispatch time and allocation on one named machine, in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance).
+- Not built: Kafka, RabbitMQ, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
 
-**Not yet a fit** if you need Kafka, RabbitMQ, AWS or Google Cloud transports, Cosmos DB or DynamoDB stores, or a monitoring UI (none are built), or you need a vendor to sign packages and support you. This is a release candidate: nothing has run against a real Azure subscription, there is no independent security review, and there are no messaging benchmark figures. [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists every limit.
+[Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything that is built, verified and not verified.
 
 ## Build from source
 
