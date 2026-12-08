@@ -1,3 +1,11 @@
+---
+title: Aspire shop design
+description: Architecture, data ownership, message contracts, failure analysis and trade-offs of the Aspire shop sample.
+type: concept
+area: samples
+verified: develop af13b92
+---
+
 # Aspire shop: design
 
 This page explains how the [Aspire shop sample](/guide/samples/aspire-shop) is built and why. The guide page walks through the code. This page gives the architecture, the data and message contracts, what happens to one order (including when something fails), the Sinew concepts the sample uses, and the choices made along the way. Read it before you copy the sample into a real system.
@@ -137,6 +145,33 @@ The [failure paths diagram](/diagrams/09c-aspire-shop-failure-paths.html) shows 
 | The saga receiver stops | The `order-saga` health check turns unhealthy. | See the [limits](#limits): nothing restarts it. | No |
 
 The saga's own timeout message is cancelled when the saga completes. If the relay had already claimed the row, the generation check on the timeout discards it (`sinew.saga.timeout.stale`).
+
+### The order sequence
+
+![Sequence of one order: the shopper posts, the outbox relays OrderPlaced, the saga requests stock, inventory reserves, the saga confirms and notifications are written in a batch](/diagrams/09b-aspire-shop-order-sequence.svg)
+
+[Open the interactive version](/diagrams/09b-aspire-shop-order-sequence.html)
+
+#### Reading the diagram
+
+Participants run left to right across the top and time runs downward. Each arrow is an HTTP call or a message; a note such as "COMMIT" marks a database transaction. The point to take away: every state change and the message that announces it commit together, and each hop between services is delivered at least once through a relay.
+
+The numbered list in "One order, step by step" above follows the arrows in order. Where a step says COMMIT, that step is atomic. A crash after a COMMIT and before the relay sends is safe, because the outbox row is committed and a later relay sends it. A failure between a send and its mark causes a duplicate, which the receiving inbox removes. See [failure behaviour](/guide/operations/failure-behaviour).
+
+### Failure paths
+
+![Failure paths of the sample: an unreachable stock handler leads to quarantine and operator replay, and a saga timeout leads to cancel and release](/diagrams/09c-aspire-shop-failure-paths.svg)
+
+[Open the interactive version](/diagrams/09c-aspire-shop-failure-paths.html)
+
+#### Reading the diagram
+
+Lanes group the steps by service. The main path runs top to bottom; the branches show the saga timeout, the rejected reserve request that lands in quarantine, and the operator listing, fixing and replaying it. The point to take away: a message that cannot succeed is parked with a reason instead of being lost, and an operator action rejoins the normal path.
+
+| Failure | Detection | Recovery |
+|---|---|---|
+| Reserve handler rejects a request | Rejected message written to quarantine | Operator lists the record, fixes the data and replays it |
+| Stock never answers | The saga timeout fires | The saga cancels and the release handler returns stock |
 
 ## Concepts
 
