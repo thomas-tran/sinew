@@ -9,7 +9,7 @@ verified: af13b92
 # Headers and metadata
 
 ::: info Status
-Built and tested in memory on net10.0 and net11.0 (envelope, staging options, header limits). Not built: `IMessageContext`, `PublishOptions`, header propagation allowlists and per-message header configuration on `PublishAsync`. Verified against: `StageOptions`, `EnvelopeHeader`, `CloudEventsHeaders`, `EnvelopeLimits` and the unit tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built and tested in memory. Tested on .NET 10 and .NET 11 (envelope, staging options, header limits). Not built: `IMessageContext`, `PublishOptions`, header propagation allowlists and per-message header configuration on `PublishAsync`. Verified against: `StageOptions`, `EnvelopeHeader`, `CloudEventsHeaders`, `EnvelopeLimits` and the unit tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 The attribute list and the receiver checks are on [envelope and contracts](/guide/messaging/envelope-and-contracts). This page lists the knobs that set metadata and the places you can read it.

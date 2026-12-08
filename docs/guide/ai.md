@@ -9,7 +9,7 @@ verified: af13b92
 # AI agents and MCP tools
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the `Agent` caller kind (`CallerKind.Agent`, `CallerKinds.Agent`) and the `[Access]` policy that decides which caller kinds may reach a route. Not built: a `Sinew.AI` package, MCP tool registration, Model Context Protocol authorization, `Microsoft.Extensions.AI` behaviors (rate limit, token budget, cache) and an audit sink for tool calls. No source project, public API line or test exists for them. Not verified: use with any real agent runtime or MCP server.
+Built. Tested on .NET 10 and .NET 11: the `Agent` caller kind (`CallerKind.Agent`, `CallerKinds.Agent`) and the `[Access]` policy that decides which caller kinds may reach a route. Not built: a `Sinew.AI` package, MCP tool registration, Model Context Protocol authorization, `Microsoft.Extensions.AI` behaviors (rate limit, token budget, cache) and an audit sink for tool calls. No source project, public API line or test exists for them. Not verified: use with any real agent runtime or MCP server.
 :::
 
 Sinew does not ship an MCP server or an AI integration package. What it gives you is the part that matters when you write your own: a caller identity with an `Agent` kind, and an access policy that fails closed.

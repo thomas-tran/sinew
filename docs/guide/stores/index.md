@@ -9,7 +9,7 @@ verified: af13b92
 # Message stores
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB. Not verified: Azure SQL, standbys, production scale. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB. Not verified: Azure SQL, standbys, production scale. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
 :::
 
 A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases and, in some stores, idempotency receipts and recurring schedules. You pick one store per service.

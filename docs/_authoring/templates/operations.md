@@ -15,7 +15,7 @@ Delete this comment and every other comment before publishing.
 # <Feature> operations
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>.
+Built. Tested on .NET 10 and .NET 11. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>.
 :::
 
 <One paragraph: what runs, what the operator is responsible for.>

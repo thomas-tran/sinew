@@ -13,7 +13,7 @@ A stream query returns its result as a sequence of items that arrive over time, 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Built and tested on net10.0 and net11.0, in-process through `IDispatcher.StreamAsync`. Not built: `MapStream` (Server-Sent Events over HTTP) in `Sinew.AspNetCore`, stream attributes. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11, in-process through `IDispatcher.StreamAsync`. Not built: `MapStream` (Server-Sent Events over HTTP) in `Sinew.AspNetCore`, stream attributes. See [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
 :::
 
 ## Quick start

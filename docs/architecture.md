@@ -9,7 +9,7 @@ verified: af13b92
 # Architecture overview
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real Azure service, production load. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. Decisions are recorded in the [ADRs](/adr/M1-dispatcher-to-outbox). The earlier design document is kept in the repository as history only.
+Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real Azure service, production load. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. Decisions are recorded in the [ADRs](/adr/M1-dispatcher-to-outbox). The earlier design document is kept in the repository as history only.
 :::
 
 Sinew is a set of NuGet packages. A service references the core and adds the messaging, store and transport packages it needs.

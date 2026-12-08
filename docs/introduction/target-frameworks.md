@@ -1,15 +1,15 @@
 ---
-title: "Target frameworks: .NET 10 and .NET 11"
-description: Which .NET versions Sinew packages target, what is verified on each, and how to set up and move projects between them.
+title: "Supported .NET versions"
+description: Which .NET versions Sinew supports, which are tested, what is verified on each, and how to set up and move projects between them.
 type: concept
 area: introduction
 verified: af13b92
 ---
 
-# Target frameworks: .NET 10 and .NET 11
+# Supported .NET versions
 
 ::: info Status
-Built and tested on net10.0 and net11.0 (the whole solution builds and its tests pass on both, locally with SDK 11.0.100 and in CI). Native AOT and trimming were published and run on net10.0 only. Not verified: any Native AOT run on net11.0, Linux and macOS AOT outside the CI job. The support policy is in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md).
+Built. Tested on .NET 10 and .NET 11 (the whole solution builds and its tests pass on both, locally with SDK 11.0.100 and in CI). Native AOT and trimming were published and run on net10.0 only. Not verified: any Native AOT run on net11.0, Linux and macOS AOT outside the CI job. The support policy is in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md).
 :::
 
 Every Sinew runtime package targets `net10.0` and `net11.0` with the same public API. `Sinew.Abstractions` also targets `netstandard2.0` so message contracts can be shared with older services.
@@ -20,7 +20,7 @@ A **target framework** is the .NET version a project builds for. Sinew multi-tar
 
 ## Context
 
-Both versions are supported by Sinew. The generator is built against the Roslyn in the .NET 10 SDK, so it loads in the .NET 10 and later SDKs. A build with only the .NET 10 SDK builds `net10.0` only: `Directory.Build.props` adds `net11.0` only when the .NET 11 SDK is installed.
+Sinew supports .NET 10 and later. Builds on later versions are supported as they are tested; today the tested versions are .NET 10 and .NET 11. The generator is built against the Roslyn in the .NET 10 SDK, so it loads in the .NET 10 and later SDKs. A build with only the .NET 10 SDK builds `net10.0` only: `Directory.Build.props` adds `net11.0` only when the .NET 11 SDK is installed.
 
 ## Concepts
 

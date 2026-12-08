@@ -9,7 +9,7 @@ verified: af13b92
 # Envelope and contracts
 
 ::: info Status
-Built and tested in memory on net10.0 and net11.0: contracts, the CloudEvents envelope, receiver checks. Not verified against a real broker. Not built: a binary envelope, upcasting, payload signing. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built and tested in memory. Tested on .NET 10 and .NET 11: contracts, the CloudEvents envelope, receiver checks. Not verified against a real broker. Not built: a binary envelope, upcasting, payload signing. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 Every durable message travels in an envelope: a small set of attributes next to the payload. The envelope follows CloudEvents 1.0 and adds a few Sinew attributes. Receivers accept only message types you registered, so a payload is never parsed as a type you did not expect.

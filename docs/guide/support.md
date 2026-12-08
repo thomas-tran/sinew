@@ -65,6 +65,6 @@ This proves which workflow run built the file. It does not prove the code is fre
 
 ## Related
 
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)
 - [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md)
 - [Versioning and compatibility design](/design/versioning-and-compatibility)

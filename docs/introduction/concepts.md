@@ -9,7 +9,7 @@ verified: af13b92
 # Concepts
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real cloud service. Not built: rate limiting, an after-commit hook, `PublishToTopicAsync`, scheduling methods on `IDispatcher`, request/reply, MCP bindings, `[OrderingKey]` on a property, Kafka and RabbitMQ transports. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real cloud service. Not built: rate limiting, an after-commit hook, `PublishToTopicAsync`, scheduling methods on `IDispatcher`, request/reply, MCP bindings, `[OrderingKey]` on a property, Kafka and RabbitMQ transports. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
 This page is the vocabulary used across the documentation. Terms link to the [glossary](/reference/glossary).

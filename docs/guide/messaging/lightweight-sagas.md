@@ -9,7 +9,7 @@ verified: af13b92
 # Lightweight sagas
 
 ::: info Status
-Built and tested in memory and on PostgreSQL on net10.0 and net11.0. Not built: saga subscriptions through the consumer host. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
+Built and tested in memory and on PostgreSQL. Tested on .NET 10 and .NET 11. Not built: saga subscriptions through the consumer host. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
 :::
 
 A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Handlers are plain synchronous methods with no I/O. The runtime loads the state, runs the handler, then saves the state and stages the outgoing messages in one transaction. Long, branching or human-in-the-loop processes belong in a workflow engine (ADR-004).

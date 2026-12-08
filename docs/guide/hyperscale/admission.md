@@ -9,7 +9,7 @@ verified: af13b92
 # Admission and deadlines
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the nesting-depth check, the caller deadline check and the HTTP deadline taken from the request timeout. Verified against: unit and endpoint tests (`EndpointDeadlineTests`). Not built: adaptive concurrency, priority shedding, `[Admission]` and `[RateLimit]` attributes, tenant fairness, consumer-side rate limits and the `Admission` configuration section. The earlier version of this page described them as features. See [admission control design](/design/admission-control) for the plan.
+Built. Tested on .NET 10 and .NET 11: the nesting-depth check, the caller deadline check and the HTTP deadline taken from the request timeout. Verified against: unit and endpoint tests (`EndpointDeadlineTests`). Not built: adaptive concurrency, priority shedding, `[Admission]` and `[RateLimit]` attributes, tenant fairness, consumer-side rate limits and the `Admission` configuration section. The earlier version of this page described them as features. See [admission control design](/design/admission-control) for the plan.
 :::
 
 Admission is the first check every dispatch passes, before access and before any handler runs. In the code it rejects a dispatch that is nested too deep or whose caller deadline has passed. Use it to stop recursion bugs and to avoid work nobody is waiting for.

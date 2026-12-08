@@ -40,6 +40,7 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'messaging', 'ordered-processing.md'),
     join(root, 'guide', 'messaging', 'retention.md'),
     join(root, 'guide', 'samples', 'aspire-shop.md'),
+    join(root, 'guide', 'messages.md'),
   ]
 }
 

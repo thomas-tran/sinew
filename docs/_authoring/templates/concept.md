@@ -15,7 +15,7 @@ Delete this comment and every other comment before publishing.
 # <Name of the concept>
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>. Decision record: [ADR <Mxx>](/adr/<Mxx-name>).
+Built. Tested on .NET 10 and .NET 11. Verified against: <a fake client | the emulator | a real service>. Not verified: <list>. Decision record: [ADR <Mxx>](/adr/<Mxx-name>).
 :::
 
 <One paragraph: what it is and when you need it.>

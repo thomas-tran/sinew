@@ -9,7 +9,7 @@ verified: af13b92
 # Message store contract and in-memory store
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, SQL Server on LocalDB through EF Core. Not verified: any third-party store. Decision records: [ADR P1](/adr/P1-public-api-shape-rules-for-1-0), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, SQL Server on LocalDB through EF Core. Not verified: any third-party store. Decision records: [ADR P1](/adr/P1-public-api-shape-rules-for-1-0), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 The message store holds what must commit atomically with your business data: outbox rows, inbox records, saga state and relay leases. Everything the framework writes goes through one explicit transaction, so a message, its inbox record and the saga state it changed commit together or not at all. Design background is in [message store schema](/design/message-store-schema).

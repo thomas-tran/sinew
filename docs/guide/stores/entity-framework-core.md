@@ -9,7 +9,7 @@ verified: af13b92
 # EF Core message store
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: PostgreSQL 17.6 in Docker and SQL Server 2022 on LocalDB (also with READ_COMMITTED_SNAPSHOT on net10.0). Not verified: Azure SQL, availability groups and standbys, SQL Server editions other than LocalDB, throughput, Native AOT (EF Core does not support it). Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docker and SQL Server 2022 on LocalDB (also with READ_COMMITTED_SNAPSHOT on net10.0). Not verified: Azure SQL, availability groups and standbys, SQL Server editions other than LocalDB, throughput, Native AOT (EF Core does not support it). Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
 :::
 
 `Sinew.Store.EntityFrameworkCore` is the message store over your own `DbContext`, on SQL Server or PostgreSQL. Your handler adds entities as usual and publishes an event; one `SaveChangesAsync` writes the business rows and the outbox row in one database transaction. The store contract is on [message store contract](/guide/stores/message-store). The design is in [ADR M4](/adr/M4-efcore-store).

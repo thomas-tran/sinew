@@ -9,7 +9,7 @@ verified: develop af13b92
 # Failure behaviour
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Verified against: in-memory fakes, PostgreSQL 17.6 in Docker, the Service Bus emulator and Azurite where the test table names them. Not verified: a real Azure subscription, real broker outages, SQL Server failure behaviour, and the limits listed at the end of this page.
+Built. Tested on .NET 10 and .NET 11. Verified against: in-memory fakes, PostgreSQL 17.6 in Docker, the Service Bus emulator and Azurite where the test table names them. Not verified: a real Azure subscription, real broker outages, SQL Server failure behaviour, and the limits listed at the end of this page.
 :::
 
 This page says what Sinew does when something fails, which delivery guarantee you keep, what an operator can see, and what you have to do. Every row names the automated test that shows it, so you can read the test instead of trusting the sentence. The last section lists what the tests do not cover.

@@ -9,7 +9,7 @@ verified: develop af13b92
 # Configuration reference
 
 ::: info Status
-Built and tested on net10.0 and net11.0. Checked against the options classes in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
+Built. Tested on .NET 10 and .NET 11. Checked against the options classes in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
 :::
 
 Durations are `TimeSpan`. "Enforced" in the range column means the code throws for a value outside it.

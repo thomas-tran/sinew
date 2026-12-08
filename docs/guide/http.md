@@ -206,7 +206,7 @@ A receipt belongs to one route and one caller, so another caller who sends the s
 
 ## OpenAPI
 
-Endpoint metadata is generated at compile time, so it works with Native AOT and with `Microsoft.AspNetCore.OpenApi` on .NET 10 and .NET 11 without extra configuration:
+Endpoint metadata is generated at compile time, so it works with Native AOT and with `Microsoft.AspNetCore.OpenApi` on .NET 10 or later without extra configuration:
 
 ```csharp
 builder.Services.AddOpenApi();

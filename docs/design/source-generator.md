@@ -317,14 +317,14 @@ MSBuild properties, exposed to the generator through `CompilerVisibleProperty` i
 | Snapshot tests | Run the generator through `CSharpGeneratorDriver` on small input projects (the e-commerce messages) and compare every output file with approved snapshots. A snapshot change is reviewed like code |
 | Incremental caching | Name each stage with `WithTrackingName`, run the driver, apply an edit (handler body, unrelated file, attribute change) and assert each stage's `IncrementalStepRunReason` (`Cached` or `Unchanged` where expected) |
 | Analyzer tests | `Microsoft.CodeAnalysis.Testing` verifiers for every SNW rule and code fix, including the fix-all provider |
-| Compile and run | Generated code is compiled and executed against the real dispatcher under both the .NET 10 and .NET 11 SDKs |
+| Compile and run | Generated code is compiled and executed against the real dispatcher under the supported SDKs |
 | AOT | A sample app with every route shape is published with Native AOT on both targets; any trimming or AOT warning fails the build |
 | Serializer parity | Every contract is serialized on `net10.0` and `net11.0` and the bytes compared |
 | Determinism | Two clean builds produce byte-identical generated files and manifests |
 
 ### Roslyn version policy
 
-- The generator is built against the `Microsoft.CodeAnalysis.CSharp` version that ships with the .NET 10 SDK. It therefore loads in the .NET 10 and .NET 11 SDKs and in Visual Studio 2026.
+- The generator is built against the `Microsoft.CodeAnalysis.CSharp` version that ships with the .NET 10 SDK. It therefore loads in .NET 10 and later SDKs and in Visual Studio 2026.
 - APIs newer than that Roslyn version are not used, even when building with the .NET 11 SDK.
 - Generated code uses only language features available in C# 14, so it compiles for both targets regardless of SDK; consumer projects need C# 12 or later (SNW0011).
 - When .NET 12 ships, the generator moves to the .NET 12 SDK's Roslyn only in a release that drops .NET 10 SDK support ([versioning and compatibility](/design/versioning-and-compatibility)).
@@ -343,4 +343,4 @@ MSBuild properties, exposed to the generator through `CompilerVisibleProperty` i
 - [Analyzers](/reference/analyzers)
 - [Handlers](/guide/handlers/)
 - [Messages](/guide/messages)
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)

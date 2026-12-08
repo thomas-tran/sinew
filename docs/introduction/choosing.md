@@ -9,7 +9,7 @@ verified: af13b92
 # Choosing Sinew
 
 ::: info Status
-Built and tested on net10.0 and net11.0 (see [what is Sinew](/introduction/what-is-sinew) for the built list). Verified against: in-process fakes, containers and emulators. Not verified: any production use, any real Azure service. Competitor statements below come from each project's public pages as read by the repository's [feature parity](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md) research on 6 December 2026 and were not re-checked for this page. Licence terms change, so recheck them before a purchasing decision.
+Built. Tested on .NET 10 and .NET 11 (see [what is Sinew](/introduction/what-is-sinew) for the built list). Verified against: in-process fakes, containers and emulators. Not verified: any production use, any real Azure service. Competitor statements below come from each project's public pages as read by the repository's [feature parity](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md) research on 6 December 2026 and were not re-checked for this page. Licence terms change, so recheck them before a purchasing decision.
 :::
 
 This page helps you decide whether Sinew fits, and says plainly when it does not.
@@ -98,5 +98,5 @@ Checklist before you decide:
 - [What is Sinew?](/introduction/what-is-sinew)
 - [Migrating from MediatR](/introduction/from-mediatr)
 - [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine)
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)
 - [Transports](/guide/transports/)

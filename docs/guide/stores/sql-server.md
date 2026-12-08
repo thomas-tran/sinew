@@ -9,7 +9,7 @@ verified: af13b92
 # SQL Server
 
 ::: info Status
-Built and tested on net10.0 and net11.0, as part of the EF Core store. Verified against: SQL Server on LocalDB (SQL Server 2022 engine), also with `READ_COMMITTED_SNAPSHOT` on net10.0. Not verified: Azure SQL, availability groups and standbys, SQL Server editions other than LocalDB, throughput. There is no `Sinew.Store.SqlServer` package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11, as part of the EF Core store. Verified against: SQL Server on LocalDB (SQL Server 2022 engine), also with `READ_COMMITTED_SNAPSHOT` on net10.0. Not verified: Azure SQL, availability groups and standbys, SQL Server editions other than LocalDB, throughput. There is no `Sinew.Store.SqlServer` package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
 :::
 
 Sinew supports SQL Server only through the [EF Core message store](/guide/stores/entity-framework-core). This page covers what is specific to SQL Server. A dedicated ADO.NET SQL Server store is not built; see [stores that are not built](/guide/stores/other-stores).

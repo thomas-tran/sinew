@@ -9,7 +9,7 @@ verified: af13b92
 # Transport SPI design
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, topology export, claim check, CloudEvents header mapping, `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, topology export, claim check, CloudEvents header mapping, `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
 :::
 
 The transport SPI is the plug-in boundary between Sinew and a broker. An adapter moves envelopes and reports what its broker does natively. The framework owns delivery guarantees. Passing the conformance kit is what "pluggable" means here.

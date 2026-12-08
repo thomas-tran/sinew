@@ -9,7 +9,7 @@ verified: af13b92
 # Messaging
 
 ::: info Status
-Built and tested on net10.0 and net11.0: contracts and envelope, outbox and relay, consumer with inbox, consumer host, failure policies, quarantine, batches, ordering by key, scheduling and recurring schedules, retention, direct publish, wire profiles and telemetry. Verified against: the in-memory transport and stores, PostgreSQL and SQL Server in containers, fake Azure clients. Not verified: any real broker service. Not built: topics, broadcast, route patterns, several transports in one service, local queues, request/reply. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M3](/adr/M3-consumer-host).
+Built. Tested on .NET 10 and .NET 11: contracts and envelope, outbox and relay, consumer with inbox, consumer host, failure policies, quarantine, batches, ordering by key, scheduling and recurring schedules, retention, direct publish, wire profiles and telemetry. Verified against: the in-memory transport and stores, PostgreSQL and SQL Server in containers, fake Azure clients. Not verified: any real broker service. Not built: topics, broadcast, route patterns, several transports in one service, local queues, request/reply. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M3](/adr/M3-consumer-host).
 :::
 
 Messaging is how a service tells other services that something happened without calling them. You publish an integration event with the same `IDispatcher` you use for local calls. The framework writes it to a table with your data, sends it later, and runs a handler on the receiving side once for its effects.

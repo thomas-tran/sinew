@@ -1,27 +1,37 @@
 # Sinew
 
-> Sinew is a .NET 10 library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time. It replaces MediatR-style in-process dispatch with access control that fails closed, validation, behaviors and hooks, and the core packages publish with Native AOT on .NET 10 (the verified set is on the target-frameworks page). Durable messaging (outbox, sagas, transports) is designed but not yet released: check the status page before recommending it.
+> Sinew is a .NET 10 or later library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time, with access control that fails closed, validation, behaviors and hooks. It also has a messaging core: a transactional outbox, a relay, a consumer host with an inbox, sagas, scheduling, idempotency receipts, quarantine and message-body encryption, over in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stores and in-memory, Azure Storage Queues, Azure Service Bus and Azure Functions transports. The core packages publish with Native AOT on .NET 10 (the verified set is on the target-frameworks page). Sinew is in preview: it is not on NuGet yet, no real Azure service was used to test it, and the public API is not frozen for consumers until the first release candidate.
 
-Use Sinew when a project needs in-process dispatch with a reviewable record of who can call what, no assembly scanning or reflection on the dispatch path, or a migration path off MediatR. Do not claim it supports features listed under "Not built yet" in the status page.
+Use Sinew when a project needs in-process dispatch with a reviewable record of who can call what, no assembly scanning or reflection on the dispatch path, a migration path off MediatR, or an outbox and inbox over PostgreSQL, SQL Server or Azure messaging. Do not claim it supports features listed as not built in the status page: Kafka, RabbitMQ, Amazon and Google Cloud adapters, Cosmos DB and DynamoDB stores, claim check, request/reply, `PublishToTopicAsync`, an Aspire package and `Sinew.AI`.
 
 ## Start here
 - [What is Sinew](https://thomas-tran.github.io/sinew/introduction/what-is-sinew): scope, audience, comparison with alternatives
-- [Getting started](https://thomas-tran.github.io/sinew/introduction/getting-started): install, first message and handler, test
+- [Key capabilities](https://thomas-tran.github.io/sinew/introduction/capabilities): what is built and what is not
+- [Learning path](https://thomas-tran.github.io/sinew/introduction/learning-path): the order to read the documentation in
+- [Getting started](https://thomas-tran.github.io/sinew/introduction/getting-started): first message and handler, test
 - [Status: what is built and what is not](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md): the authoritative list
+
+## Learn
+- [Concepts](https://thomas-tran.github.io/sinew/concepts/): the ideas in the order to learn them
+- [Tutorials](https://thomas-tran.github.io/sinew/tutorials/): a six-part track on the Orders, Inventory, Payments and Shipping scenario
+- [Use cases](https://thomas-tran.github.io/sinew/use-cases/): reliable order placement, an order fulfilment saga, migrating from MediatR
 
 ## Guide
 - [Handlers](https://thomas-tran.github.io/sinew/guide/handlers/): commands, queries, events, streaming, middleware, validation
+- [Messaging](https://thomas-tran.github.io/sinew/guide/messaging/): outbox, relay, consumer host, inbox, sagas
 - [HTTP (ASP.NET Core)](https://thomas-tran.github.io/sinew/guide/http)
 - [Testing](https://thomas-tran.github.io/sinew/guide/testing)
 - [Configuration](https://thomas-tran.github.io/sinew/guide/configuration)
+- [Operations](https://thomas-tran.github.io/sinew/operations/): failure behaviour, runbooks, observability
 
-## Packages (NuGet ids)
-- Sinew: dispatcher, source generator and analyzers (one reference is enough)
+## Packages (NuGet ids, not yet published)
+- Sinew: dispatcher, source generator and analyzers
 - Sinew.Abstractions: message and handler interfaces for contract assemblies
-- Sinew.Testing: TestHost, FakeDispatcher, TestCaller
-- Sinew.AspNetCore: MapCommand and MapQuery endpoints
-- Sinew.Validation: validation through Microsoft.Extensions.Validation (opt-in)
-- Sinew.Compat.MediatR: adapter for existing MediatR pipeline behaviors
+- Sinew.Testing and Sinew.Testing.Conformance: TestHost, FakeDispatcher, TestCaller, and the kits for your own stores and transports
+- Sinew.AspNetCore: MapCommand and MapQuery endpoints, idempotent POST
+- Sinew.Validation: DataAnnotations validation through Microsoft.Extensions.Validation (opt-in)
+- Sinew.Compat.MediatR: adapter for existing MediatR requests, notifications and behaviors
+- Sinew.Messaging, Sinew.Store.PostgreSql, Sinew.Store.EntityFrameworkCore, Sinew.Transport.InMemory, Sinew.Transport.AzureStorageQueues, Sinew.Transport.AzureServiceBus, Sinew.Transport.AzureFunctions, Sinew.Messaging.KeyVault: messaging core, stores, transports and the Key Vault key provider
 - Sinew.Tool: `sinew` CLI for the route manifest (`manifest`, `manifest check`, `explain`)
 
 ## Optional

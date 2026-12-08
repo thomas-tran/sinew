@@ -13,7 +13,7 @@ Middleware is code that runs around or beside a handler: timing, caching, auditi
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Built and tested on net10.0 and net11.0: behaviors, stream behaviors, before, after and finally hooks, `[Use]` and `[assembly: ApplyBehavior]`. Not built: exception handlers and actions, after-commit hooks, a unit of work, `[Order]`, a global behavior list. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
+Built. Tested on .NET 10 and .NET 11: behaviors, stream behaviors, before, after and finally hooks, `[Use]` and `[assembly: ApplyBehavior]`. Not built: exception handlers and actions, after-commit hooks, a unit of work, `[Order]`, a global behavior list. Decision record: [ADR S2](/adr/S2-struct-next-pipeline).
 :::
 
 ## Quick start

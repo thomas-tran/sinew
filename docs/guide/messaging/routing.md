@@ -9,7 +9,7 @@ verified: af13b92
 # Routing
 
 ::: info Status
-Built and tested on net10.0 and net11.0: a destination chosen per contract with `AddContract`, one transport per service, and a wire profile per destination. Not built: route patterns, several transports in one service, route options, startup capability checks, `explain`, and topic templates. Verified against: the in-memory transport, the Service Bus fake client and the Storage Queues behaviour tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built. Tested on .NET 10 and .NET 11: a destination chosen per contract with `AddContract`, one transport per service, and a wire profile per destination. Not built: route patterns, several transports in one service, route options, startup capability checks, `explain`, and topic templates. Verified against: the in-memory transport, the Service Bus fake client and the Storage Queues behaviour tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 Routing decides which queue or topic a message is sent to. Today the answer is fixed when you register the contract. This page says exactly what exists, so you do not look for options that are not there.

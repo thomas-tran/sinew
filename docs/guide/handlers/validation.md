@@ -13,7 +13,7 @@ Validation checks that a message is well-formed before any behavior or handler r
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Built and tested on net10.0 and net11.0: the validation stage, `IValidator<TMessage>`, opt-in attribute validation in `Sinew.Validation`, and the HTTP 400 mapping in `Sinew.AspNetCore`. Not verified: validation of messages that arrive from a transport.
+Built. Tested on .NET 10 and .NET 11: the validation stage, `IValidator<TMessage>`, opt-in attribute validation in `Sinew.Validation`, and the HTTP 400 mapping in `Sinew.AspNetCore`. Not verified: validation of messages that arrive from a transport.
 :::
 
 ## Quick start
@@ -160,4 +160,4 @@ Use validation for the shape of a message. Use a before hook for a check that ne
 - [Error handling](/guide/handlers/error-handling)
 - [HTTP bindings](/guide/http)
 - [Quarantine](/guide/durability/quarantine)
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)

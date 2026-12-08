@@ -9,7 +9,7 @@ verified: develop af13b92
 # Analyzer reference
 
 ::: info Status
-Built and tested on net10.0 and net11.0. The generator and analyzers ship inside the `Sinew` package. Checked against `src/Sinew.Generators/Diagnostics.cs` and `src/Sinew.Analyzers` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when an ID named here is not defined in code. Rules that were designed and are not built are not listed.
+Built. Tested on .NET 10 and .NET 11. The generator and analyzers ship inside the `Sinew` package. Checked against `src/Sinew.Generators/Diagnostics.cs` and `src/Sinew.Analyzers` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when an ID named here is not defined in code. Rules that were designed and are not built are not listed.
 :::
 
 ## Diagnostics

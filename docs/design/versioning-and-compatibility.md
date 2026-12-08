@@ -24,7 +24,7 @@ The NFR "every release reads the previous major version's messages; rolling upgr
 | Axis | Identifier | Where it is recorded | Changes when |
 |---|---|---|---|
 | Packages | SemVer `MAJOR.MINOR.PATCH`, one version for every `Sinew.*` package | NuGet | Every release |
-| Target frameworks | `net10.0`, `net11.0` (later `net12.0`); `netstandard2.0` for Abstractions | Package | A .NET version ships or leaves support |
+| Target frameworks | `net10.0`, `net11.0`; `netstandard2.0` for Abstractions | Package | A .NET version ships or leaves support |
 | Public API | `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` per target | Source repository | Any public surface change |
 | Envelope | `sinewenvversion` extension; version byte in the compact header | Every message | A change to envelope semantics |
 | Store schema | Integer version per component (`core`, `outbox`, `inbox`, `receipts`, `sagas`, `scheduling`, `quarantine`) | `sinew.schema_version` | A DDL change |
@@ -197,7 +197,7 @@ Invariants:
 
 ## Related
 
-- [Target frameworks](/introduction/target-frameworks)
+- [Supported .NET versions](/introduction/target-frameworks)
 - [Messages and versions](/guide/messages)
 - [Manifest design](/design/manifest)
 - [Message store schema](/design/message-store-schema)
