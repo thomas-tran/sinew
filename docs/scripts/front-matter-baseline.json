@@ -87,15 +87,7 @@
     "guide/messaging/wire-profiles-and-interop.md",
     "guide/multi-tenancy.md",
     "guide/observability.md",
-    "guide/operations/failure-behaviour.md",
     "guide/sagas.md",
-    "guide/samples/aspire-shop-design.md",
-    "guide/samples/aspire-shop.md",
-    "guide/security/access.md",
-    "guide/security/encryption.md",
-    "guide/security/entra-app-only.md",
-    "guide/security/key-vault.md",
-    "guide/security/manifest.md",
     "guide/stores/cosmos-db.md",
     "guide/stores/dynamodb.md",
     "guide/stores/entity-framework-core.md",
@@ -128,10 +120,6 @@
     "introduction/from-wolverine.md",
     "introduction/getting-started.md",
     "introduction/target-frameworks.md",
-    "introduction/what-is-sinew.md",
-    "reference/analyzers.md",
-    "reference/configuration.md",
-    "reference/metrics.md",
-    "reference/packages.md"
+    "introduction/what-is-sinew.md"
   ]
 }
