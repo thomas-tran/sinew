@@ -112,6 +112,8 @@ jobs:
     environment: nuget
     permissions:
       contents: write
+      # The OIDC token that NuGet/login trades for a short-lived API key (nuget.org trusted publishing). No long-lived key is stored.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,10 +127,17 @@ jobs:
         with:
           name: sbom
           path: artifacts/sbom
+      # nuget.org trusted publishing: the policy on nuget.org names this repository and this workflow file, so only a run of this workflow
+      # can get a key, and the key expires within minutes. `user` is the nuget.org profile name that owns the policy, not an email address.
+      - name: Get a short-lived NuGet key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ttran
       - name: Push to NuGet
         run: dotnet nuget push "artifacts/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       - name: Create the GitHub release
         run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag artifacts/packages/* artifacts/sbom/sinew.spdx.json scripts/sql/*.sql
         env:

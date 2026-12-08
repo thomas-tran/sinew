@@ -101,15 +101,41 @@ public partial class WorkflowTests
     }
 
     [Fact]
-    public void Release_publishes_only_from_the_environment_that_needs_a_reviewer_and_holds_the_key_there()
+    public void Release_publishes_only_from_the_environment_that_needs_a_reviewer_with_a_short_lived_key()
     {
         var lines = Lines(".github/workflows/release.yml");
         var publish = Array.FindIndex(lines, l => l.StartsWith("  publish:", StringComparison.Ordinal));
 
         Assert.True(publish > 0);
         Assert.Contains(lines.Skip(publish), l => l.Trim() == "environment: nuget");
+        // Trusted publishing: the job trades its OIDC token for a key that lives minutes. No long-lived key is stored as a secret,
+        // and the key only ever appears in the publish job.
+        Assert.DoesNotContain(lines, l => l.Contains("secrets.NUGET_API_KEY", StringComparison.Ordinal));
         Assert.DoesNotContain(lines.Take(publish), l => l.Contains("NUGET_API_KEY", StringComparison.Ordinal));
-        Assert.Contains(lines.Skip(publish), l => l.Contains("NUGET_API_KEY", StringComparison.Ordinal));
+        Assert.Contains(lines.Skip(publish), l => l.Contains("uses: NuGet/login@", StringComparison.Ordinal));
+        Assert.Contains(lines.Skip(publish), l => l.Contains("steps.login.outputs.NUGET_API_KEY", StringComparison.Ordinal));
+    }
+
+    // The OIDC token is the credential that publishes and attests. Only the two jobs that need it may ask for it.
+    [Fact]
+    public void Release_grants_id_token_write_only_to_the_attest_and_publish_jobs()
+    {
+        var lines = Lines(".github/workflows/release.yml");
+        string? job = null;
+        var holders = new List<string>();
+        foreach (var line in lines)
+        {
+            if (line.Length > 2 && line[0] == ' ' && line[1] == ' ' && line[2] != ' ' && line.TrimEnd().EndsWith(':'))
+            {
+                job = line.Trim().TrimEnd(':');
+            }
+            else if (line.Trim() == "id-token: write" && job is not null)
+            {
+                holders.Add(job);
+            }
+        }
+
+        Assert.Equal(["attest", "publish"], holders);
     }
 
     // A tag can point at any commit, including one on an unreviewed branch. The release branch is where review and CI happen, so a tag
@@ -205,8 +231,11 @@ public partial class WorkflowTests
         var attest = Array.FindIndex(lines, l => l.StartsWith("  attest:", StringComparison.Ordinal));
         var next = lines.Select((l, i) => (l, i)).Where(t => t.i > attest && JobKey().IsMatch(t.l)).Select(t => t.i).DefaultIfEmpty(lines.Length).Min();
 
-        Assert.Equal(2, grants.Count);
-        Assert.All(grants, g => Assert.InRange(g.i, attest, next));
+        // attest: id-token and attestations. publish: id-token only, for the NuGet trusted-publishing login (its own test names the jobs).
+        var attestGrants = grants.Where(g => g.i > attest && g.i < next).ToList();
+        Assert.Equal(2, attestGrants.Count);
+        Assert.Single(grants, g => g.l.Contains("attestations: write", StringComparison.Ordinal));
+        Assert.Equal(3, grants.Count);
     }
 
     [Fact]

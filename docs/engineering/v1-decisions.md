@@ -350,7 +350,7 @@ I could not do any of these: they need your GitHub and nuget.org accounts. The s
 Facts about the repository that shape this:
 
 - `.github/workflows/release.yml` runs on any pushed tag matching `v*`. Since `wt/behaviour` its `test` job fails unless the tagged commit is an ancestor of `origin/$RELEASE_BRANCH` (set to `develop` in the workflow's `env`; change it when the release branch is decided, item 8). Before that change it did not check.
-- Its `publish` job uses `environment: nuget` and reads `secrets.NUGET_API_KEY`. It runs `dotnet nuget push ... --skip-duplicate`.
+- Its `publish` job uses `environment: nuget` and **nuget.org trusted publishing** (decided 2026-12-08, replacing the stored `NUGET_API_KEY` secret): the job has `id-token: write`, the `NuGet/login` action trades its OIDC token for a key that expires within minutes, and `dotnet nuget push ... --skip-duplicate` uses that key. The trusted-publishing policy on nuget.org names this repository and `release.yml`. No long-lived key exists, so steps 11.2.4 and 11.3 below are no longer needed; they describe the earlier API key route and are kept for the record.
 - The `publish` job comment says the environment has required reviewers. If the environment does not exist when the workflow first runs, GitHub creates it **with no protection and no secrets** (documented). Create it first.
 - The repository owner and name used in the docs are `thomas-tran/sinew`. I do not know whether the repository is public or which plan it is on; rulesets and some environment rules depend on that.
 - The release workflow has never run (`stages.md` line 99).
