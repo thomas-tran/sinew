@@ -9,7 +9,7 @@ verified: af13b92
 # Versions, support and changes
 
 ::: info Status
-Policy only; nothing is released. Package builds so far are previews (`0.0.0-preview.0.N`) that were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` (frozen in the files on 2026-12-08), but the freeze applies to consumers only when the owner tags `v1.0.0-rc.1`; until that tag is published the lines can still change. The release workflow has never run. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none), attestation against a real release. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
+Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-12-09 as a NuGet pre-release). Earlier builds (`0.0.0-preview.0.N`) were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` and is frozen for the 1.0 line; only fixes found during the candidate period can still change it. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none; nuget.org adds a repository signature), and `gh attestation verify` against the published packages has not been run by us. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
 :::
 
 ## Versions

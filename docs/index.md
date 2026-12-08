@@ -156,7 +156,7 @@ Start with in-process commands and queries. Add the outbox and sagas when a serv
 
 ## Where it stands
 
-Sinew is in preview and not yet published to NuGet; you reference it from source today. The public API surface is recorded in the `PublicAPI.Shipped.txt` files, and it is not frozen for consumers until the first release candidate is tagged. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
+Sinew 1.0.0-rc.1 is the first release candidate, published to NuGet as a pre-release. The public API surface is recorded in the `PublicAPI.Shipped.txt` files and is frozen for the 1.0 line; only fixes found during the candidate period can still change it. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
 
 | Area | Status |
 |---|---|

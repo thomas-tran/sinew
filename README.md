@@ -12,7 +12,7 @@ and a reviewable record of who can call what. Wired at build time, with no assem
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
 <img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10, not the EF Core store">
-<img src="https://img.shields.io/badge/status-preview-orange" alt="Preview">
+<img src="https://img.shields.io/badge/status-1.0.0--rc.1-orange" alt="Release candidate 1.0.0-rc.1">
 </p>
 
 <p align="center">
@@ -114,7 +114,7 @@ Migration guides for teams coming from other dispatch and messaging libraries ar
 
 ## Status
 
-Sinew is in **preview** and not yet published to NuGet, so you reference it from source today. The core, messaging (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, batching, ordered consumption, encryption, quarantine, retention), the PostgreSQL and EF Core stores, and the in-memory, Azure Storage Queues and Azure Service Bus transports are built and tested. Azure services were tested against Azurite and the Service Bus emulator, not a real subscription. The public API is recorded in the `PublicAPI.Shipped.txt` files and is not frozen for consumers until the owner tags the first release candidate. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits.
+Sinew `1.0.0-rc.1` is the first release candidate and is on NuGet as a pre-release (`dotnet add package Sinew --version 1.0.0-rc.1`, or `--prerelease`). The [release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1) list what it contains. The core, messaging (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, batching, ordered consumption, encryption, quarantine, retention), the PostgreSQL and EF Core stores, and the in-memory, Azure Storage Queues and Azure Service Bus transports are built and tested. Azure services were tested against Azurite and the Service Bus emulator, not a real subscription. The public API is recorded in the `PublicAPI.Shipped.txt` files and is frozen for the 1.0 line from this release candidate; only fixes found during the candidate period can still change it. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. [What is built](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything, including the limits.
 
 ## Build from source
 
