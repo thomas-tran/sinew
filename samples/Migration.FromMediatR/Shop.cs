@@ -21,6 +21,7 @@ public sealed class Catalogue
     public Product? Find(string sku) => _products.GetValueOrDefault(sku);
 }
 
+// #region request-handler
 public sealed record GetProduct(string Sku) : IRequest<Product?>;
 
 public sealed class GetProductHandler(Catalogue catalogue) : IRequestHandler<GetProduct, Product?>
@@ -28,6 +29,7 @@ public sealed class GetProductHandler(Catalogue catalogue) : IRequestHandler<Get
     public Task<Product?> Handle(GetProduct request, CancellationToken cancellationToken) =>
         Task.FromResult(catalogue.Find(request.Sku));
 }
+// #endregion request-handler
 
 /// <summary>A request the validation behavior checks before the handler runs.</summary>
 public interface IValidatable
@@ -65,6 +67,7 @@ public sealed class CancelOrderHandler : IRequestHandler<CancelOrder>
     }
 }
 
+// #region notification
 public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity) : INotification;
 
 public sealed class ReserveStockOnOrderPlaced : INotificationHandler<OrderPlaced>
@@ -76,6 +79,8 @@ public sealed class ReserveStockOnOrderPlaced : INotificationHandler<OrderPlaced
     }
 }
 
+// #endregion notification
+
 public sealed class SendOrderConfirmationEmail : INotificationHandler<OrderPlaced>
 {
     public Task Handle(OrderPlaced notification, CancellationToken cancellationToken)
@@ -85,6 +90,7 @@ public sealed class SendOrderConfirmationEmail : INotificationHandler<OrderPlace
     }
 }
 
+// #region behavior
 public sealed class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : notnull
 {
@@ -96,6 +102,8 @@ public sealed class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRe
         return response;
     }
 }
+
+// #endregion behavior
 
 public sealed class ValidationBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IValidatable

@@ -7,6 +7,7 @@ using Sinew;
 var services = new ServiceCollection();
 services.AddSingleton<Catalogue>();
 
+// #region registration
 // Was: services.AddMediatR(cfg => { cfg.RegisterServicesFromAssemblyContaining<Program>(); ...behaviors... });
 // Same behaviors in the same order; no assembly scanning, because the source generator finds the handlers at build time.
 services.AddSinew(o => o.UseMediatRCompatibility(cfg =>
@@ -17,15 +18,18 @@ services.AddSinew(o => o.UseMediatRCompatibility(cfg =>
 
 // New line: registers the handlers the generator found in this project (generated from the assembly name).
 services.AddFromMediatRModule();
+// #endregion registration
 
 await using var provider = services.BuildServiceProvider(validateScopes: true);
 
 // New lines: IMediator is scoped now and Sinew fails closed without a caller. A web host sets the caller from the
 // authenticated user once per request; this console program is its own entry point, so it runs as the system.
+// #region scope-and-caller
 await using var scope = provider.CreateAsyncScope();
 scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("migration-sample"));
 
 var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+// #endregion scope-and-caller
 
 Console.WriteLine("Query:");
 var product = await mediator.Send(new GetProduct("SKU-1"));
