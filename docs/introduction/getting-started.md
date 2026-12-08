@@ -1,9 +1,17 @@
+---
+title: "Getting started"
+description: Build a small shop service with a query, a validated command, a local event and a test, using the compiled DocSamples project.
+type: tutorial
+area: introduction
+verified: af13b92
+---
+
 # Getting started
 
 This walk-through builds a small shop service in a console project: a product query, an order command with validation, a local event that reserves stock, and a test. It takes about 15 minutes. Every C# block on this page is included from `samples/DocSamples` or `tests/DocSamples.Tests`, which build in CI and whose tests run the behaviour described here.
 
 ::: info Status
-Stage 1 of the design is implemented: the dispatcher, pipeline, source generator and `Sinew.Testing`. HTTP bindings, the outbox, Kafka, Azure Service Bus, EF Core stores and Aspire are designed but not built, so this page does not use them; [what is planned](#what-is-not-available-yet) is at the end. For the full list read [stage status](https://github.com/thomas-tran/sinew/blob/main/docs/engineering/stages.md).
+Built and tested on net10.0 and net11.0: the dispatcher, pipeline, source generator and `Sinew.Testing`, which this page uses. Verified by the tests in `tests/DocSamples.Tests`, which run the behaviour described here. The messaging core, stores and transports exist but are not used on this page; start with [publishing integration events](/guide/messaging/publishing-integration-events) for them. Nothing is published to NuGet yet. Not verified: use outside this repository.
 :::
 
 ## What you will build
@@ -84,7 +92,7 @@ The order ID differs on every run. `TrySendAsync` returned the validation failur
 
 ## 6. Write a test
 
-`Sinew.Testing` runs the real pipeline (admission, access, validation, hooks, behaviors) and records every message dispatched through it. It has no store or transport, because Sinew has none yet; your services come from the test's own registrations.
+`Sinew.Testing` runs the real pipeline (admission, access, validation, hooks, behaviors) and records every message dispatched through it. It has no store or transport; your services come from the test's own registrations. Tests of the outbox use the in-memory store from `Sinew.Messaging`.
 
 <<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-host{csharp}
 
@@ -104,27 +112,9 @@ Run them with `dotnet test`. For a handler-only unit test, construct the handler
 | Dispatch fails with `no-policy-evaluator` | `[Access(Policy = ...)]` and no `IAccessPolicyEvaluator` registered | Register one |
 | Dispatch fails with `caller-kind-not-allowed` | The caller's kind is not in `[Access(Callers = ...)]` | Allow the kind, or dispatch as another caller |
 
-## What is not available yet
+## What this page does not cover
 
-The first version of this walk-through went further: HTTP endpoints, an outbox, Kafka and Azure Service Bus, EF Core and Aspire. None of that exists in the code, so none of it is on this page's compiled path. The shape the design aims for is below. It is fenced as `text` on purpose: it is not code you can run.
-
-```text
-// Planned, not yet available: Sinew.AspNetCore
-app.MapQuery<GetProduct>("/products/{sku}");   // GET
-app.MapCommand<PlaceOrder>("/orders");         // POST, with ProblemDetails on failure
-
-// Planned, not yet available: Sinew.Messaging, transports, stores
-{ "Sinew": { "Transports": { "events": { "Provider": "Kafka" } }, "Routes": { "orders.*": "events" } } }
-```
-
-| Planned | Needs | Status |
-|---|---|---|
-| HTTP bindings, user callers from tokens | `Sinew.AspNetCore` | Not built |
-| Outbox, integration events, remote commands | `Sinew.Messaging`, a store | Not built |
-| Kafka, Azure Service Bus, in-memory transport | Transport packages | Not built |
-| EF Core unit of work, `[Transactional]`, `[Idempotent]` | `Sinew.Store.EntityFrameworkCore` | Not built |
-| Aspire hosting, `dotnet sinew explain` | `Sinew.Aspire`, `Sinew.Tool` | Not built |
-| Generated `AddSinew()` that needs no per-project call | Generator | Not built |
+HTTP endpoints (`Sinew.AspNetCore`), the outbox and integration events (`Sinew.Messaging` with a store and a transport), and EF Core or PostgreSQL stores all exist and have their own pages: [HTTP](/guide/http), [publishing integration events](/guide/messaging/publishing-integration-events), [stores](/guide/stores/). Not built: an Aspire hosting package, `[Transactional]` and `[Idempotent]` attributes, and a generated `AddSinew()` that needs no per-project `Add{Name}Module()` call.
 
 ## Next steps
 

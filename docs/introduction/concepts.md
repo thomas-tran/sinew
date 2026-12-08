@@ -1,279 +1,152 @@
+---
+title: "Concepts"
+description: The vocabulary of Sinew, from messages and handlers to the outbox, the inbox and sagas, each tied to the code that exists.
+type: concept
+area: introduction
+verified: af13b92
+---
+
 # Concepts
 
-This page introduces the vocabulary used across the documentation. Feature developers need seven concepts; platform engineers add five more. Each section ends with a link to the guide page that covers it in depth.
+::: info Status
+Built and tested on net10.0 and net11.0. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real cloud service. Not built: rate limiting, an after-commit hook, `PublishToTopicAsync`, scheduling methods on `IDispatcher`, request/reply, MCP bindings, `[OrderingKey]` on a property, Kafka and RabbitMQ transports. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+:::
 
-## The seven concepts for feature developers
+This page is the vocabulary used across the documentation. Terms link to the [glossary](/reference/glossary).
 
-| Concept | Plain meaning | In code |
-|---|---|---|
-| Message | A request to do something, or a fact that happened | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, `IIntegrationEvent`, `IStreamQuery<T>` |
-| Handler | The class that does the work for a message | `ICommandHandler<,>`, `IQueryHandler<,>`, `IEventHandler<>` |
-| Dispatcher | What you call to send a message | `IDispatcher.SendAsync`, `PublishAsync`, `StreamAsync` |
-| Access | Who may call a route | Internal by default; `[Access(...)]` when exposed |
-| Binding | Where a route is reachable from | `app.MapCommand<T>(...)`, a transport route, or an MCP tool |
-| Behavior | Code that runs around many handlers | `IBehavior<TMessage, TResult>` |
-| Saga | A multi-step process across services, with compensation | `Saga<TState>` |
+## Definition
 
-## Messages
+A Sinew application sends **messages** through an `IDispatcher` to **handlers**, under an **access** policy, through a **pipeline**. Integration events can leave the process through an **outbox** and reach another service's **consumer**.
 
-A message is an immutable record. Its interface says what kind of message it is, and that decides how it is delivered.
+## Context
+
+A feature developer uses messages, handlers, the dispatcher, access and behaviors. A platform engineer configures the store, the transport, the relay and the consumer host. Without these concepts separated, in-process calls and broker messages end up with different error handling and no shared access rule.
+
+## Concepts
+
+### Messages
+
+A message is an immutable record. Its interface decides how it is handled.
 
 | Interface | Meaning | Handlers | Leaves the process? |
 |---|---|---|---|
 | `IQuery<TResult>` | Read data | Exactly one | No |
-| `ICommand` / `ICommand<TResult>` | Change state | Exactly one | Only as a remote command |
-| `IEvent` | Something happened; other parts of this service may react | Zero or more | No |
-| `IIntegrationEvent` | Something happened; other services may react | Zero or more, anywhere | Yes, through the outbox |
-| `IStreamQuery<TItem>` | Read a sequence of items as they are produced | Exactly one | No |
+| `ICommand`, `ICommand<TResult>` | Change state | Exactly one | No |
+| `IEvent` | Something happened; code in this service may react | Zero or more | No |
+| `IIntegrationEvent` | Something happened; other services may react | Local handlers are not called; consumers handle it | Yes, through the outbox |
+| `IStreamQuery<TItem>` | Read a sequence of items | Exactly one | No |
 
-```csharp
-public sealed record GetProduct(string Sku) : IQuery<ProductDto>;                       // query
-public sealed record PlaceOrder(Guid CartId, Address ShipTo) : ICommand<OrderReceipt>;  // command with result
-public sealed record CancelOrder(Guid OrderId) : ICommand;                              // command, no result
+An integration event carries `[Message("orders.order-placed", Version = 1)]`, the wire name and version used by routing and the manifest, so the .NET type can be renamed. Outbound names must be lower case. See [messages](/guide/messages) and [publishing integration events](/guide/messaging/publishing-integration-events).
 
-[Message("orders.order-placed", Version = 1)]
-public sealed record OrderPlaced(
-    [property: OrderingKey] Guid OrderId, Guid CustomerId,
-    IReadOnlyList<OrderLine> Lines, decimal Total) : IIntegrationEvent;                 // crosses services
+### Handlers
 
-public sealed record AskShoppingAssistant(string Question) : IStreamQuery<string>;      // streamed answer
-```
+A handler implements `ICommandHandler<,>`, `IQueryHandler<,>`, `IEventHandler<>` or `IStreamQueryHandler<,>`. Methods return `ValueTask` and take a `CancellationToken`. The source generator finds handlers at build time; there is no assembly scanning. A command or query with no handler is the build error `SNW0001`, with two handlers `SNW0002`. The handler runs in the caller's DI scope. See [handlers](/guide/handlers/).
 
-**Stable names.** A message that crosses a process boundary needs a stable wire name and version: `[Message("orders.order-placed", Version = 1)]`. Routing, schema-compatibility checks and the manifest all use the name, never the .NET type name, so you can rename or move the class without breaking consumers. Integration events and remote commands without a name fail the build (SNW0102).
-
-**Remote commands.** A command with a `[Message]` name and no handler in the current service is a remote command. `SendAsync` stages it in the outbox, and it is delivered to the one service that owns it. `AuthorizePayment`, sent from Orders to Payments over Service Bus, is the example used throughout.
-
-**`IEvent` versus `IIntegrationEvent`.** `IEvent` never leaves the process. `IIntegrationEvent` derives from `IEvent`, so the same `IEventHandler<T>` interface handles both, but an integration event always goes through the outbox and can reach other services.
-
-See [messages](/guide/messages).
-
-## Which interface do I use?
-
-| I want to... | Use | E-commerce example | Delivery |
-|---|---|---|---|
-| Read data | `IQuery<T>` | `GetProduct`, `GetCart` | In-process |
-| Change state in this service | `ICommand` / `ICommand<T>` | `AddToCart`, `PlaceOrder` | In-process, transactional if enabled |
-| Let other parts of this service react | `IEvent` | Cart abandoned, send a reminder | In-process, sequential by default |
-| Tell other services something happened | `IIntegrationEvent` + `[Message]` | `OrderPlaced` | Outbox, at-least-once, effects deduplicated |
-| Ask another service to do one thing | `ICommand` + `[Message]`, routed to a transport | `AuthorizePayment` | Outbox, one consumer |
-| Coordinate several services with compensation | `Saga<TState>` | Checkout | Outbox and saga state, one transaction |
-| Send high-volume, loss-tolerant signals | `IIntegrationEvent` + `[Delivery(DeliveryMode.BestEffort)]` | `ProductViewed` | Direct, at-most-once |
-| Stream results | `IStreamQuery<T>` | Shopping assistant answer | In-process `IAsyncEnumerable<T>` |
-| Expose to HTTP or AI agents | `[Access]` + `MapCommand` / `MapMcpTools` | `PlaceOrder`, `GetOrderStatus` | In-process behind the binding |
-
-**Do not** use integration events for request/reply between services, read another service's database from a handler, do I/O inside a saga handler, or catch and swallow exceptions inside handlers to avoid retries.
-
-## Handlers
-
-A handler implements one interface per message it handles. All handler methods return `ValueTask` or `ValueTask<T>` and take a `CancellationToken` last.
-
-```csharp
-public sealed class CancelOrderHandler(OrdersDb db) : ICommandHandler<CancelOrder>
-{
-    public async ValueTask HandleAsync(CancelOrder cmd, CancellationToken ct)
-    {
-        var order = await db.Orders.SingleAsync(o => o.Id == cmd.OrderId, ct);
-        order.Cancel();
-    }
-}
-```
-
-- The source generator finds handlers at build time. There is no registration and no assembly scanning.
-- A command or query has exactly one handler. None is a build error (SNW0001); more than one is a build error (SNW0002).
-- An event can have many handlers. When it arrives through a transport, each handler is an independent consumer with its own retries, dedupe record and quarantine, so a failing email handler never re-runs the loyalty handler.
-- The handler runs in the caller's DI scope. Inject your `DbContext` and services through the constructor.
-- `IMessageContext` gives a handler the message ID, correlation and causation IDs, tenant, attempt number, headers and an `IdempotencyKey` that stays the same across retries.
-
-See [handlers](/guide/handlers/).
-
-## The dispatcher
-
-`IDispatcher` is the single entry point for every kind of message.
+### The dispatcher
 
 | Method | Use |
 |---|---|
-| `SendAsync` | Run a command or query and get its result; stage a remote command |
-| `TrySendAsync` | Same as `SendAsync`, but returns `DispatchResult<T>` instead of throwing for expected failures (shed, denied, invalid, not found, conflict) |
-| `PublishAsync` | Publish an event: in-process handlers for `IEvent`, the outbox for `IIntegrationEvent` |
-| `PublishToTopicAsync` | Publish an integration event to a topic known only at runtime |
-| `BroadcastToInstancesAsync` | Send a control message to every running instance of this service |
+| `SendAsync` | Run a command or query; throws `DispatchFailedException` on an expected failure |
+| `TrySendAsync` | Same, but returns a `DispatchResult<T>` carrying a `DispatchProblem` instead of throwing |
+| `PublishAsync` | Publish an event: local handlers for `IEvent`, the outbox for `IIntegrationEvent` |
 | `StreamAsync` | Run a stream query |
-| `ScheduleAsync`, `CancelScheduledAsync` | Deliver a message later; cancel it in the same transaction as your business change |
-| `RequestAsync` | Request/reply between services (discouraged; prefer HTTP, gRPC or a saga) |
-| `AsSystem`, `ForTenant` | Act as the system or another tenant; restricted and audited |
 
-See [messaging overview](/guide/messaging/) and [sending and publishing](/guide/messaging/sending-and-publishing).
+Scheduling is a separate service, `IMessageScheduler`: see [scheduling](/guide/messaging/scheduling).
 
-## Routes, bindings and access
+### Access and caller identity
 
-A **route** is one message type and its handler, with an ID, an access level and its bindings. It is not an ASP.NET Core route.
+A message without `[Access]` is internal: only in-process code may send it. `[Access(Policy = ..., Callers = ...)]` lets the listed `CallerKinds` reach the route. The default `Callers` is `User | Service | Workload`; `Agent`, `Device` and `System` must be listed explicitly. Every dispatch has a `CallerContext`. Hosted code without a user uses `CallerContext.System(reason)`, the ASP.NET Core adapter builds user and service callers, and the consumer host runs handlers as `Workload`. See [access](/guide/security/access).
 
-A **binding** is a way a route is reached from outside the process: an HTTP endpoint (`MapCommand`, `MapQuery`, `MapStream`), a transport destination, or an MCP tool for AI agents.
+### The pipeline
 
-**Routes are internal until bound.** An internal route can be called only from code in the same process. Once you bind a route, it must declare who may call it:
-
-```csharp
-[Access(Policy = "Orders.ReadOwn", Callers = CallerKinds.User | CallerKinds.Agent)]
-public sealed record GetOrderStatus(Guid OrderId) : IQuery<OrderStatusDto>;
-```
-
-`Policy` names an ASP.NET Core authorization policy. `Callers` lists the caller kinds allowed; the default is `User | Service | Workload` (Workload is the consumer host calling on behalf of a transport), so an AI agent can call a route only if the route says so. A bound route without `[Access]` fails the build (SNW0101).
-
-See [access](/guide/security/access).
-
-## Caller identity
-
-Every dispatch has a caller, set by the entry adapter that received the request. Handlers can inject `ICallerContext` to read it.
-
-| Entry | Caller kind | Identity |
-|---|---|---|
-| ASP.NET Core | `User` or `Service` | Verified claims from host authentication |
-| Consumer host | `Workload` | The consuming service's identity; the original user is kept for audit only |
-| Background job | `System` | `CallerContext.System("job-name")` |
-| MCP tool | `Agent` | The agent's identity plus the user it acts for, never the user's full privileges |
-| IoT ingress | `Device` | Device identity verified by the IoT broker |
-
-Nested dispatch inherits the caller and the remaining deadline. **Deadlines stop at the outbox**: a durable message never inherits a request's deadline, because dropping `OrderPlaced` when an HTTP timeout passes would lose an order. Message types that really expire declare it with `[Expires(Seconds = 300)]`, and expired messages go to quarantine.
-
-## The pipeline
-
-Every dispatch runs the same fixed stages. You add your own code in the behaviors slot and through hooks.
-
-| # | Stage | What it does |
-|---|---|---|
-| 1 | Telemetry | Traces and metrics; skipped when nothing listens |
-| 2 | Admission | Rejects expired deadlines, limits concurrency, sheds by priority under overload |
-| 3 | Access guard | Checks the caller against the route's access policy |
-| 4 | Rate limit | Per user, tenant or route |
-| 5 | Validation | `IValidator<TMessage>`, DataAnnotations and `Microsoft.Extensions.Validation` attributes |
-| 6 | Resource authorization | Optional `IResourceAuthorizer<TMessage>` for checks that need data, such as "this cart belongs to the caller" |
-| 7 | **Behaviors** | Your cross-cutting code, ordered |
-| 8 | Unit of work | Idempotency reservation, then hooks and handler, then save and commit |
-| 9 | Handler | Your code |
-
-Because the pipeline for each route is generated at build time, `dotnet sinew explain PlaceOrder` can print it, and the manifest records it. A reviewer sees when a route loses auditing.
-
-**Behaviors** wrap everything after them and can short-circuit (caching, timing, feature flags). **Hooks** run inside the unit of work at fixed points: before the handler (`IBeforeHandler<T>`), after it (`IAfterHandler<T, R>`), after commit (`IAfterCommit<T, R>`) and always (`IFinallyHandler<T>`). **Exception handlers** can return a fallback result; **exception actions** run a side effect and rethrow.
+| Stage | What it does |
+|---|---|
+| Admission | Rejects a cancelled token; limits nesting (`SinewOptions.MaxNestingDepth`) |
+| Access guard | Checks the caller kind and policy |
+| Validation | `IValidator<TMessage>`; `Sinew.Validation` adds an adapter over `Microsoft.Extensions.Validation` |
+| Resource authorizer | Optional `IResourceAuthorizer<TMessage>` for checks that need data |
+| Behaviors | Your `IBehavior<TMessage, TResult>` code, ordered, struct-based |
+| Hooks and handler | `IBeforeHandler`, the handler, `IAfterHandler`, `IFinallyHandler` |
 
 See [middleware](/guide/handlers/middleware) and [validation](/guide/handlers/validation).
 
-## Delivery modes
+### Outbox, relay and inbox
 
-| Mode | Guarantee | Typical latency | E-commerce use |
-|---|---|---|---|
-| Local | In-process call | Nanoseconds | `GetProduct`, `PlaceOrder` |
-| Durable | At-least-once delivery; effects deduplicated | Milliseconds | `OrderPlaced`, `AuthorizePayment` |
-| BestEffort | At-most-once, no outbox | Sub-millisecond | `ProductViewed` |
+`PublishAsync` of an integration event writes an outbox row in the caller's store transaction, so the event exists only if the business change committed. The **relay** sends committed rows to the transport and marks them sent. The consumer writes an **inbox** record in the same transaction as the handler's writes, so a redelivered message is handled once. See [outbox and relay](/guide/messaging/outbox-and-relay) and [consumer and inbox](/guide/messaging/consumer-and-inbox).
 
-Durable is the default for integration events and remote commands.
+### Sagas
 
-## Unit of work and the outbox
+`Saga<TState>` handlers are synchronous methods that update state and call `Send`, `Publish`, `Schedule` or `Complete`. The framework saves the state and stages the messages in one transaction. A timeout is a scheduled message, registered with `AddSagaTimeouts`. See [sagas](/guide/sagas).
 
-When a command is `[Transactional]`, the framework opens a unit of work around the handler. After the handler returns, it saves your changes, the idempotency receipt, any saga state and any outbox rows in **one database transaction**. Either all of them commit or none do.
-
-Publishing an integration event inside the handler writes an outbox row rather than calling the broker. After commit, the **relay** sends the row to the transport. If the broker is down, the row waits; the order is never lost and never sent without being committed.
-
-```mermaid
-stateDiagram-v2
-    [*] --> Staged: PublishAsync in a transaction
-    Staged --> Ready: commit
-    Ready --> Claimed: relay claims (or CDC reads)
-    Claimed --> Ready: lease expired (same message ID)
-    Claimed --> Delivered: broker accepted
-    Delivered --> Processed: handler committed, or duplicate
-    Delivered --> RetryScheduled: transient failure
-    RetryScheduled --> Ready: due
-    RetryScheduled --> Quarantined: retries exhausted
-    Delivered --> Quarantined: invalid
-```
-
-The full lifecycle is in the [message lifecycle diagram](/diagrams/04-message-lifecycle.html), and the relay and consumer sequence in [diagram 2b](/diagrams/02b-relay-consume-sequence.html).
-
-See [durability](/guide/durability/).
-
-## Effectively-once processing
-
-No network system delivers exactly once. Sinew delivers at least once and applies every effect once. On the consumer side, a **dedupe record** is committed in the same transaction as the handler's writes. Three strategies are available per consumer:
-
-| Strategy | How it works | Use for |
-|---|---|---|
-| Inbox | One row per (tenant, consumer, message ID) | Default; any transport |
-| Offset checkpoint | Per partition: a watermark plus the completed offsets above it | Kafka consumer groups and Event Hubs at high volume |
-| Handler is idempotent | No record; the write itself is idempotent (upsert with version) | Projections, search indexing |
-
-The same idea applies at every layer, from the `Idempotency-Key` on `POST /orders` to `IMessageContext.IdempotencyKey` passed to a payment gateway. See [idempotency](/guide/durability/idempotency).
-
-## Ordering keys
-
-Messages about the same order, SKU or customer must often run one at a time and in order, while messages about different keys run in parallel. Mark one property with `[OrderingKey]`, or declare a rule in configuration:
-
-```csharp
-o.Ordering.ByMessage<IOrderEvent>(e => e.OrderId);
-```
-
-The framework keeps one lane per active key, uses the broker's native ordering when it has one (Kafka partition key, Service Bus sessions), and shards the route when it does not. A failing message parks only its own key. See [partitioning](/guide/messaging/partitioning) and the [partitioned processing diagram](/diagrams/07-partitioned-sequential-processing.html).
-
-## Sagas
-
-A saga coordinates several services and compensates when a step fails. Saga handlers are synchronous and do no I/O: they update state and emit messages, and the framework saves the state and stages the messages in one transaction.
-
-```csharp
-[Saga(CorrelateBy = "OrderId", Timeout = "00:15:00")]
-public sealed class CheckoutSaga : Saga<CheckoutState>
-{
-    public void Handle(OrderPlaced e)            => State.Total = e.Total;
-    public void Handle(StockReserved e)          => Send(new AuthorizePayment(e.OrderId, State.Total));
-    public void Handle(StockReservationFailed e) => Complete(new OrderCancelled(e.OrderId, "OutOfStock"));
-    // ...
-}
-```
-
-Long processes with human steps go to a workflow engine. See [sagas](/guide/sagas), [workflows](/guide/workflows) and the [checkout saga diagram](/diagrams/06-checkout-saga-lifecycle.html).
-
-## The five concepts for platform engineers
+### Platform concepts
 
 | Concept | Meaning | Configured with |
 |---|---|---|
-| Transport | The broker adapter: Azure Service Bus, Kafka, RabbitMQ, Event Hubs, MQTT, Dapr, database queues, in-memory, durable-local | `o.AddTransport("events", t => t.UseKafka("Kafka"))` or `Sinew:Transports` |
-| Message store | Outbox, inbox or offset checkpoints, idempotency receipts, saga state and quarantine, in the service's own database | `o.UsePostgreSql(...)` or `Sinew:Store` |
-| Relay | Moves committed outbox rows to the transport: signal + sweeper, or CDC | `Sinew:Relay:Mode` |
-| Scale tier | Which high-volume features are on (T1 to T4) | `o.ScaleTier = ScaleTier.T2` |
-| Manifest | The reviewable list of routes, access levels, schemas and bindings | `dotnet sinew manifest` and `diff` |
+| Transport | Broker adapter | `UseInMemoryTransport`, `UseAzureStorageQueues`, `UseAzureServiceBus` |
+| Message store | Outbox, inbox, sagas, receipts and quarantine in your database | `UseInMemoryStore`, `UsePostgreSql`, `UseEntityFrameworkCore<TContext>` |
+| Consumer host | Hosted services: relay, receivers, maintenance | `UseHost` |
+| Manifest | Reviewable list of routes and access levels | `dotnet sinew manifest` |
 
-**Capabilities.** Each transport declares what its broker does natively (settlement, ordering, deduplication, delayed delivery, dead-lettering, lease renewal, message size). The framework fills every gap from the database, so a route behaves the same on Service Bus, RabbitMQ or Kafka. At startup the host checks that each transport can satisfy every route's needs and refuses to start if it cannot.
+Each transport declares capabilities (ordering, deduplication, delay, dead letter, lease renewal, size). The host refuses to start when a route needs one the transport lacks.
 
-**Scale tiers.**
+## How it works
 
-| Tier | Per service | Configuration |
+1. A caller sends a message with `IDispatcher`.
+2. The pipeline checks admission, access and validation, then runs behaviors and the handler. Local dispatch stores nothing.
+3. For an integration event, the event is staged in the outbox in the caller's transaction. Staging is atomic with the business write.
+4. The relay sends it after commit. Delivery is at least once.
+5. A consumer reads it, checks the inbox and runs `IEventHandler<T>`. Effects in the handler's transaction happen once.
+
+![Containers of the Aspire shop sample: the order service, inventory and notification services, PostgreSQL and Azurite, and the messages between them.](/diagrams/09a-aspire-shop-containers.svg)
+
+[Open the interactive version](/diagrams/09a-aspire-shop-containers.html)
+
+### Reading the diagram
+
+Boxes are processes and containers. Arrows are calls or messages and are labelled with what travels. Read from the HTTP client to the order service, then through the outbox to the consumers. The point to take away: each service owns its database and talks to the others only through messages.
+
+| Component | Role | Data it holds |
 |---|---|---|
-| T1 | ≤ 1k msg/s | Signal + sweeper relay, inbox table, JSON |
-| T2 | 1k–20k msg/s | Partitioned outbox, sharded relays, batch consumers |
-| T3 | 20k–200k msg/s | CDC relay, offset-checkpoint dedupe, key-parallel consumers, admission control |
-| T4 | 200k+ msg/s, multi-region | Cells per region, Kafka-native streams, compact envelope, claim check |
+| Order API | Accepts orders, stages events | Orders, outbox |
+| Inventory | Reserves stock from events | Stock, inbox |
+| Notifications | Runs the order saga | Saga state |
+| PostgreSQL, Azurite | Store and queue | Rows and queue messages |
 
-Tier boundaries are planning estimates to be validated by benchmarks. See [scale tiers](/guide/hyperscale/scale-tiers), [transports](/guide/transports/) and [stores](/guide/stores/).
+## Using it
 
-## Three levels of use
+A query and its handler, from the compiled getting-started sample:
 
-| Level | Share of use cases (target) | What you write | Example |
+<<< @/../samples/DocSamples/GettingStarted.cs#query{csharp}
+
+The walk-through is in [getting started](/introduction/getting-started).
+
+## Configuration
+
+See the [configuration reference](/reference/configuration).
+
+## Behaviour under failure
+
+| Failure | What the framework does | Guarantee | What you do |
 |---|---|---|---|
-| 1. In-process | ~80% | Message and handler; inject `IDispatcher` and call `SendAsync` | `GetProduct`, `AddToCart` |
-| 2. Exposed or integrated | ~15% | Level 1 plus `[Access]`, `MapCommand`, or `IIntegrationEvent` | `PlaceOrder`, `OrderPlaced` |
-| 3. Advanced | ~5% | Sagas, admission priorities, ordering keys, batch handlers, error policies | Checkout saga, flash-sale admission |
+| Crash between commit and send | The relay sends the row on restart | At least once | Nothing |
+| Crash after send, before mark | Sends again with the same message ID; the inbox drops the duplicate | Effects once | Keep effects in the handler's transaction |
+| Handler throws | The failure policy retries, then rejects; quarantine can keep the message | Not lost | See [failure behaviour](/guide/operations/failure-behaviour) |
 
-Everything at levels 2 and 3 is opt-in and never required for the common case. The [developer path diagram](/diagrams/03-developer-workflow.html) shows the flow.
+## Security considerations
 
-## Glossary
+Routes are internal by default, and caller kinds are checked on every dispatch. Message bodies can be encrypted; Sinew does not hold keys. See [security design](/design/security).
 
-| Term | Meaning |
-|---|---|
-| Admission | The pipeline stage that drops expired work, limits concurrency and sheds low-priority work under overload |
-| Cell | A full copy of a service stack serving a slice of customers, so failures stay contained |
-| Claim check | Storing a large payload in blob storage and sending a reference |
-| Inbox / offset checkpoint | Records of what a consumer has processed, written with its effects |
-| Lease / fencing token | A time-limited claim with a token that stops a stale worker from applying its work |
-| Quarantine | Messages that need an operator: poison, invalid or out of retries |
-| Relay | The worker that moves committed outbox rows to the transport |
+## Limits and non-goals
+
+Not exactly once, not a workflow engine. Message and correlation IDs are strings of 1 to 128 UTF-16 code units. Not verified: any real cloud service.
+
+## Operations
+
+Metrics and spans are listed in the [metrics reference](/reference/metrics) and [telemetry](/guide/messaging/telemetry).
+
+## Compare and choose
+
+See [choosing Sinew](/introduction/choosing).
 
 ## Related
 
@@ -281,5 +154,3 @@ Everything at levels 2 and 3 is opt-in and never required for the common case. T
 - [Handlers](/guide/handlers/)
 - [Messaging overview](/guide/messaging/)
 - [Durability](/guide/durability/)
-- [Access](/guide/security/access)
-- [Design overview](/design/)
