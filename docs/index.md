@@ -46,7 +46,6 @@ features:
   <div class="stat"><strong>Apache-2.0</strong><span>no licence keys, no paid tier</span></div>
 </div>
 </div>
-</div>
 
 <div class="home-section">
 
