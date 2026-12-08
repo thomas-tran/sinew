@@ -130,7 +130,17 @@ function siteSidebar() {
         { text: 'Overview', link: '/use-cases/' },
         { text: 'Reliable order placement', link: '/use-cases/reliable-order-placement' },
         { text: 'Order fulfilment saga', link: '/use-cases/order-fulfilment-saga' },
-        { text: 'Migrating from MediatR', link: '/use-cases/migrating-from-mediatr' }
+        { text: 'Migrating from MediatR', link: '/use-cases/migrating-from-mediatr' },
+        {
+          text: 'E-commerce series',
+          collapsed: true,
+          items: [
+            { text: '1. Build a reliable order flow', link: '/use-cases/ecommerce/' },
+            { text: '2. Order access', link: '/use-cases/ecommerce/part-2-order-access' },
+            { text: '3. Stock reservation', link: '/use-cases/ecommerce/part-3-stock-reservation' },
+            { text: '4. Fulfilment recovery', link: '/use-cases/ecommerce/part-4-fulfilment-recovery' }
+          ]
+        }
       ]
     },
     {

@@ -52,6 +52,10 @@ export function defaultPages(root = docsRoot) {
     join(root, 'guide', 'http.md'),
     join(root, 'guide', 'sagas.md'),
     join(root, 'guide', 'durability', 'idempotency.md'),
+    join(root, 'use-cases', 'ecommerce', 'index.md'),
+    join(root, 'use-cases', 'ecommerce', 'part-2-order-access.md'),
+    join(root, 'use-cases', 'ecommerce', 'part-3-stock-reservation.md'),
+    join(root, 'use-cases', 'ecommerce', 'part-4-fulfilment-recovery.md'),
     ...conceptPages,
   ]
 }
