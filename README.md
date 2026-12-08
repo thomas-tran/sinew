@@ -26,9 +26,14 @@ and a reviewable record of who can call what. Wired at build time, with no assem
 
 ## What is Sinew?
 
-Sinew is a library for .NET 10 or later that sits between the code that receives a request and the code that handles it. You describe each piece of work as a **message** (a command, a query or an event) with a **handler**. Sinew calls the handler through a pipeline it generated for that message at build time, checks who is allowed to make the call, validates the input, and, when the message has to leave the process, saves it with your data and delivers it reliably.
+Sinew is an open-source .NET library for building services out of messages. Each operation is a small type, such as `PlaceOrder`, `GetProduct` or `OrderPlaced`, with one handler. You call it with `SendAsync` or `PublishAsync`, and Sinew does the work around the handler:
 
-If you have used MediatR, the shape is familiar: `SendAsync`, `PublishAsync`, handlers, pipeline behaviors. Sinew adds what teams usually build around it by hand: access control, a durable outbox and inbox, transports, and tests. A [compatibility package](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) gives you a MediatR-shaped API to migrate in steps.
+- **Access control.** The message says who may call it. Any other caller is refused before your code runs.
+- **Validation.** Bad input is rejected before the handler, and `TrySendAsync` returns it as a value instead of an exception.
+- **Reliable events.** An event is saved in the same transaction as your data, sent after the commit, and handled once by each receiver.
+- **Build-time wiring.** A source generator writes the routing. A missing or duplicate handler is a compile error.
+
+Coming from MediatR? The calls look the same, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
 
 ## The problems it solves
 
