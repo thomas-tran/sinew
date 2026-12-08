@@ -1,5 +1,13 @@
 {
   "diagrams": {
+    "02a-request-transaction-sequence": {
+      "source": "02a-request-transaction-sequence.archify.json",
+      "sourceSha256": "db4c88ba74226ed4915ef18d86bf899ec6f1ae41b433ed1c42d5930b272594fc",
+      "html": "02a-request-transaction-sequence.html",
+      "htmlSha256": "4e07867bd9b0e98a5322963533ae66bfc0c8c69809a728a357acda5dfc29a6cf",
+      "svg": "02a-request-transaction-sequence.svg",
+      "svgSha256": "82c06437443f2ec70a7974ae6cb53bf1dc5be0f72cef14b57509b176be3e887a"
+    },
     "09a-aspire-shop-containers": {
       "source": "09a-aspire-shop-containers.archify.json",
       "sourceSha256": "a94051f7dd0cb94428b21441c064dd89225fd74ddc4bf5fc567a36d2dbece7f2",

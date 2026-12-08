@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "One idempotent request: order and outbox row commit together",
+    "output": "02a-request-transaction-sequence.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 780],
+    "column_fit": "spread"
+  },
+  "participants": [
+    { "id": "client", "type": "external", "label": "Client", "sublabel": "HTTP caller" },
+    { "id": "api", "type": "backend", "label": "Endpoint", "sublabel": "MapCommand route" },
+    { "id": "disp", "type": "backend", "label": "Dispatcher", "sublabel": "generated route" },
+    { "id": "handler", "type": "backend", "label": "Handler", "sublabel": "PlaceOrderHandler" },
+    { "id": "db", "type": "database", "label": "Orders DB", "sublabel": "message store" }
+  ],
+  "messages": [
+    { "from": "client", "to": "api", "y": 190, "label": "1 POST /orders, Idempotency-Key", "variant": "emphasis" },
+    { "from": "api", "to": "db", "y": 236, "label": "2 begin transaction, claim receipt for the key", "variant": "default" },
+    { "from": "api", "to": "disp", "y": 282, "label": "3 SendAsync(PlaceOrder) with the caller context", "variant": "default" },
+    { "from": "disp", "to": "handler", "y": 328, "label": "4 admission, access, validation, then the handler", "variant": "default" },
+    { "from": "handler", "to": "db", "y": 374, "label": "5 insert the order row in the current transaction", "variant": "default" },
+    { "from": "handler", "to": "db", "y": 420, "label": "6 PublishAsync(OrderPlaced) stages an outbox row", "variant": "emphasis" },
+    { "from": "handler", "to": "api", "y": 466, "label": "7 OrderReceipt returns through the dispatcher", "variant": "return" },
+    { "from": "api", "to": "db", "y": 512, "label": "8 complete the receipt, COMMIT (atomic)", "variant": "emphasis" },
+    { "from": "api", "to": "client", "y": 558, "label": "9 200 with the order ID", "variant": "return" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Atomic", "items": ["Steps 2, 5, 6 and 8 are one store transaction: receipt, order row and outbox row commit together or not at all", "The relay never sees the outbox row before step 8 commits"] },
+    { "dot": "rose", "title": "Failure points", "items": ["A denied, invalid or failing dispatch (steps 3 to 7) ends without a commit: no order, no outbox row, and the key stays free", "A repeat of the same key and body after step 8 gets the stored response and the handler does not run"] }
+  ]
+}
