@@ -28,12 +28,10 @@ public sealed class ShopFixture : IAsyncLifetime
 {
     public const string SagaTimeout = "00:00:20";
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17.6-alpine").Build();
-
-    // Azurite's well-known development account is fine for a container that lives for one test run and is reachable only on loopback.
-    private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
-        .WithCommand("--skipApiVersionCheck", "--inMemoryPersistence")
-        .Build();
+    // Built in InitializeAsync, not here: building a container asks Docker, and a constructor that throws fails every test of the assembly,
+    // including those that need no container, instead of skipping the ones that do.
+    private PostgreSqlContainer? _postgres;
+    private AzuriteContainer? _azurite;
 
     private readonly List<WebApplication> _apps = [];
 
@@ -52,6 +50,12 @@ public sealed class ShopFixture : IAsyncLifetime
     {
         try
         {
+            _postgres = new PostgreSqlBuilder("postgres:17.6-alpine").Build();
+
+            // Azurite's well-known development account is fine for a container that lives for one test run and is reachable only on loopback.
+            _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
+                .WithCommand("--skipApiVersionCheck", "--inMemoryPersistence")
+                .Build();
             await _postgres.StartAsync();
             await _azurite.StartAsync();
 
@@ -113,7 +117,14 @@ public sealed class ShopFixture : IAsyncLifetime
             await app.DisposeAsync();
         }
 
-        await _azurite.DisposeAsync();
-        await _postgres.DisposeAsync();
+        if (_azurite is not null)
+        {
+            await _azurite.DisposeAsync();
+        }
+
+        if (_postgres is not null)
+        {
+            await _postgres.DisposeAsync();
+        }
     }
 }
