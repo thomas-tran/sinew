@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.OrderApi\AspireShop.OrderApi.csproj" />
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Inventory\AspireShop.Inventory.csproj" />
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Notifications\AspireShop.Notifications.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Tool\Sinew.Tool.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,7 +1,10 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Npgsql;
@@ -223,5 +226,69 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         }
         while (DateTime.UtcNow < until);
         Assert.Equal(0, remaining);
+    }
+
+    [Fact]
+    public async Task The_sinew_tool_lists_and_replays_a_quarantined_message_of_the_running_service()
+    {
+        RequireShop();
+        const string sku = "SKU-CLI";
+        var id = await PlaceAsync(sku, "cli-1");
+        var endpoint = new Uri(shop.Inventory.BaseAddress!, "/admin/quarantine").ToString();
+        const string token = "sub=ops;role=inventory-admin";
+
+        string? quarantineId = null;
+        var until = DateTime.UtcNow + Patience;
+        while (quarantineId is null && DateTime.UtcNow < until)
+        {
+            var (code, output, _) = await RunToolAsync(token, "list", "--reason", "unknown-sku", "--json", "--url", endpoint);
+            Assert.Equal(0, code);
+            using var listed = JsonDocument.Parse(output);
+            foreach (var item in listed.RootElement.EnumerateArray())
+            {
+                quarantineId = item.GetProperty("quarantineId").GetString();
+            }
+
+            if (quarantineId is null)
+            {
+                await Task.Delay(250, Ct);
+            }
+        }
+
+        Assert.NotNull(quarantineId);
+
+        var (anonymous, _, anonymousError) = await RunToolAsync("sub=alice", "list", "--url", endpoint);
+        Assert.Equal(2, anonymous);
+        Assert.Contains("403", anonymousError);
+
+        using (var put = await Send(shop.Inventory, Request(HttpMethod.Put, $"/admin/products/{sku}", token, new { onHand = 3 })))
+        {
+            put.EnsureSuccessStatusCode();
+        }
+
+        var (replayed, replayOutput, replayError) = await RunToolAsync(token, "replay", quarantineId, "--url", endpoint);
+        Assert.True(replayed == 0, replayOutput + replayError);
+
+        await WaitForStatusAsync(id, "confirmed");
+        var (again, _, _) = await RunToolAsync(token, "replay", quarantineId, "--url", endpoint);
+        Assert.NotEqual(0, again);
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunToolAsync(string token, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Sinew.Tool.dll"));
+        start.ArgumentList.Add("quarantine");
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment["SINEW_TOKEN"] = token;
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, await output, await error);
     }
 }

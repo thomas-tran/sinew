@@ -414,6 +414,12 @@
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
+      "sinew.tool": {
+        "type": "Project",
+        "dependencies": {
+          "Sinew": "[1.0.0, )"
+        }
+      },
       "sinew.transport.azurestoragequeues": {
         "type": "Project",
         "dependencies": {

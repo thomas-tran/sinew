@@ -41,6 +41,7 @@ Use the order API address from the dashboard (`$ORDERS`) and the inventory addre
 
    ```text
    GET  $INVENTORY/admin/quarantine                              X-Demo-Claims: sub=ops;role=inventory-admin   (active records; ?status=all for every state)
+      The same from a terminal: SINEW_TOKEN='sub=ops;role=inventory-admin' sinew quarantine list --url $INVENTORY/admin/quarantine
    PUT  $INVENTORY/admin/products/SKU-NEW   {"onHand":10}        X-Demo-Claims: sub=ops;role=inventory-admin
    POST $INVENTORY/admin/quarantine/{quarantineId}/replay        X-Demo-Claims: sub=ops;role=inventory-admin
    ```

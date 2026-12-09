@@ -651,7 +651,7 @@ Known gaps:
 |---|---|
 | `samples/AspireShop` | AppHost (PostgreSQL and Azurite containers, three services), `ServiceDefaults` (OpenTelemetry, health endpoints, development sign-in), `Common` (messaging setup, contracts), `OrderApi`, `Inventory`, `Notifications` |
 | Features shown | Outbox and relay through `UseHost`, consumer host, retry and quarantine with replay endpoints, scheduled messages, batch handler, encrypted bodies (random development key; Key Vault by configuration only), order saga with a timeout, retention, health checks, `Sinew` traces and metrics, access policies, a resource authorizer, idempotent POST |
-| `tests/AspireShop.Tests` | Six headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, saga timeout, retention. Skipped with the reason when the containers do not start |
+| `tests/AspireShop.Tests` | Nine headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, the `sinew quarantine` tool (a real process) listing and replaying the same way, saga timeout, retention. Skipped with the reason when the containers do not start |
 | Library change | `SinewMessagingBuilder.AddSagaTimeouts(destination)` with two tests |
 | Docs | Sample README, the [guide page](../guide/samples/aspire-shop.md) (compiled snippets only, in the sample checker) and the [design page](../guide/samples/aspire-shop-design.md) (architecture, contracts, failure analysis, decisions, with three diagrams in `docs/public/diagrams/09a` to `09c`, no C# fences) |
 
@@ -749,4 +749,4 @@ A deployed service behind a real identity provider.
 
 ### Aspire sample
 
-The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (8 tests, PostgreSQL and Azurite in Docker, none skipped) passes.
+The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (9 tests, PostgreSQL and Azurite in Docker, none skipped) passes. One of them runs the built `sinew` tool as a separate process against the running inventory service: it lists by reason, is refused with exit code 2 for a caller without the role, replays after the catalog is fixed (the order confirms), and exits non-zero on a second replay. The sample's development sign-in now also accepts its claims as a bearer token, because the tool sends only `Authorization: Bearer`.

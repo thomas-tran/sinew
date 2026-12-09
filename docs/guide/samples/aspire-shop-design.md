@@ -205,7 +205,7 @@ An **idempotency key** is a value the client chooses for one attempt and sends a
 
 Storage Queues has no dead-letter queue. When a consumer rejects a message, the queue deletes it. Setting `QuarantineRejected = true` on a subscription makes the consumer write the rejected message, with its reason, to a `quarantine` table in the service's own database first. The record keeps the envelope and the payload (still encrypted for an encrypted contract).
 
-An operator then lists the records, fixes the cause, and replays. In the sample the inventory service maps Sinew's own operator endpoints with `MapSinewQuarantine`, under `/admin/quarantine` and protected by the policy `Inventory.Admin` (claim `role=inventory-admin`). The same operations are available from a terminal as `sinew quarantine`:
+An operator then lists the records, fixes the cause, and replays. In the sample the inventory service maps Sinew's own operator endpoints with `MapSinewQuarantine`, under `/admin/quarantine` and protected by the policy `Inventory.Admin` (claim `role=inventory-admin`). The same operations are available from a terminal as `sinew quarantine`. Against the sample, set `SINEW_TOKEN` to the claims text (`sub=ops;role=inventory-admin`; the development sign-in accepts it as a bearer token) and pass `--url http://localhost:<port>/admin/quarantine`:
 
 | Endpoint | Does |
 |---|---|
