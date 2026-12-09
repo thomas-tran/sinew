@@ -15,7 +15,7 @@ The delivery order set on 2026-12-06 still applies: the core first, then the Azu
 
 ## Where things stand
 
-Updated 2026-12-09, against `develop`. Tiers 0 to 2 and the Azure items in the 1.0 scope are built and merged. `1.0.0-rc.1` and `1.0.0-rc.1.1` were published to NuGet as pre-releases on 2026-12-09. Package validation now fails a pack that removes or changes an API that rc.1 shipped.
+Updated 2026-12-09, against `develop`. Tiers 0 to 2 and the Azure items in the 1.0 scope are built and merged. `1.0.0-rc.1` (2026-12-08) and `1.0.0-rc.1.3` (2026-12-10) were published to NuGet as pre-releases with all 17 packages; rc.1.1 and rc.1.2 reached it only in part. Package validation now fails a pack that removes or changes an API that rc.1.3 shipped.
 
 Every 1.0 feature is built. What is left is milestone M5 and the release gates in the [version 1.0 plan](v1-plan.md).
 

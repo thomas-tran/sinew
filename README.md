@@ -9,7 +9,7 @@
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
 <img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10, not the EF Core store">
-<img src="https://img.shields.io/badge/status-1.0.0--rc.1-orange" alt="Release candidate 1.0.0-rc.1">
+<img src="https://img.shields.io/badge/status-1.0.0--rc.1.3-orange" alt="Release candidate 1.0.0-rc.1.3">
 </p>
 
 <p align="center">
@@ -65,7 +65,7 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 ## Try it
 
 ```powershell
-dotnet add package Sinew --version 1.0.0-rc.1
+dotnet add package Sinew --version 1.0.0-rc.1.3
 ```
 
 A message with an access rule, a validator and its handler, from [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted):
@@ -179,7 +179,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 
 ## Status and limits
 
-`1.0.0-rc.1` is the first release candidate, on NuGet as a pre-release. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1).
+`1.0.0-rc.1.3` is the current release candidate, on NuGet as a pre-release with all 17 packages. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1.3). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 
