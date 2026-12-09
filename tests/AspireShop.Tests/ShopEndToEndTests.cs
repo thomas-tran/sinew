@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -156,6 +158,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
     {
         RequireShop();
         const string sku = "SKU-POISON";
+        var known = await ActiveUnknownSkuIdsAsync();
         var id = await PlaceAsync(sku, "poison-1");
 
         // The inventory consumer rejects the reservation: the SKU is not in the catalog. It is quarantined, not retried forever.
@@ -163,9 +166,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         var until = DateTime.UtcNow + Patience;
         while (item is null && DateTime.UtcNow < until)
         {
-            using var list = await Send(shop.Inventory, Request(HttpMethod.Get, "/admin/quarantine", "sub=ops;role=inventory-admin"));
-            var items = (await list.Content.ReadFromJsonAsync<QuarantineItem[]>(Ct))!;
-            item = Array.Find(items, i => i.Reason == "unknown-sku" && i.Status == "active");
+            item = Array.Find(await ActiveUnknownSkuAsync(), i => !known.Contains(i.QuarantineId));
             if (item is null)
             {
                 await Task.Delay(250, Ct);
@@ -233,6 +234,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
     {
         RequireShop();
         const string sku = "SKU-CLI";
+        var known = await ActiveUnknownSkuIdsAsync();
         var id = await PlaceAsync(sku, "cli-1");
         var endpoint = new Uri(shop.Inventory.BaseAddress!, "/admin/quarantine").ToString();
         const string token = "sub=ops;role=inventory-admin";
@@ -246,7 +248,11 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
             using var listed = JsonDocument.Parse(output);
             foreach (var item in listed.RootElement.EnumerateArray())
             {
-                quarantineId = item.GetProperty("quarantineId").GetString();
+                var candidate = item.GetProperty("quarantineId").GetString()!;
+                if (!known.Contains(candidate))
+                {
+                    quarantineId = candidate;
+                }
             }
 
             if (quarantineId is null)
@@ -272,6 +278,16 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         var (again, _, _) = await RunToolAsync(token, "replay", quarantineId, "--url", endpoint);
         Assert.True(again != 0, "A second replay of the same message exited 0.");
     }
+
+    // The scenarios share one inventory database, so a record of an earlier test may still be active: a test takes only the record that appears after it placed its order.
+    private async Task<QuarantineItem[]> ActiveUnknownSkuAsync()
+    {
+        using var list = await Send(shop.Inventory, Request(HttpMethod.Get, "/admin/quarantine", "sub=ops;role=inventory-admin"));
+        var items = (await list.Content.ReadFromJsonAsync<QuarantineItem[]>(Ct))!;
+        return Array.FindAll(items, i => i.Reason == "unknown-sku" && i.Status == "active");
+    }
+
+    private async Task<HashSet<string>> ActiveUnknownSkuIdsAsync() => [.. (await ActiveUnknownSkuAsync()).Select(i => i.QuarantineId)];
 
     private static async Task<(int ExitCode, string Output, string Error)> RunToolAsync(string token, params string[] arguments)
     {
