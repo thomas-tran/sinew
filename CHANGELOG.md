@@ -10,6 +10,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 No change to the public API or to behaviour since `1.0.0-rc.1.2`. This release replaces `1.0.0-rc.1.1` and `1.0.0-rc.1.2`, and neither of them reached nuget.org in full: of the seventeen packages, rc.1.1 has twelve and rc.1.2 has three (`Sinew.Abstractions`, `Sinew.Store.EntityFrameworkCore` and `Sinew.Transport.AzureFunctions`). Use `1.0.0-rc.1.3`.
 
+### Fixed
+
+- `Sinew.Compat.MediatR` contained `README.md` twice (its own and the shared one), and nuget.org refuses such a package with "duplicated files in the same folder". That refusal is why `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached nuget.org only in part: one push of all packages stopped at it. A new check fails the build for any package that holds a file twice.
+
 ### Changed
 
 - The release workflow pushes each package to nuget.org on its own and reports every package that nuget.org refuses, with the reason, in the log and as an annotation. Before, one push of all packages stopped at the first refusal and left the rest unpushed.

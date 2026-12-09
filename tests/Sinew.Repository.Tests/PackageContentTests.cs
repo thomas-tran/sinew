@@ -78,6 +78,23 @@ public class PackageContentTests
         Assert.Equal(project.IsAotCompatible, (package.Metadata("tags") ?? string.Empty).Split(' ').Contains("aot"));
     }
 
+    // nuget.org answers a push of such a package with 400 "duplicated files in the same folder", after the build, tests and pack passed:
+    // 1.0.0-rc.1.1 and 1.0.0-rc.1.2 lost Sinew.Compat.MediatR, and with it the packages that were to be pushed after it, to two README.md files.
+    [Theory]
+    [MemberData(nameof(PackageFiles))]
+    public void Package_has_no_file_twice(string name)
+    {
+        if (!RequirePackages())
+        {
+            return;
+        }
+
+        var package = PackedPackages.Open(FileOf(name));
+        var twice = package.Entries.GroupBy(e => e, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+
+        Assert.True(twice.Count == 0, $"{package.Id} contains {string.Join(", ", twice)} more than once.");
+    }
+
     [Theory]
     [MemberData(nameof(PackageFiles))]
     public void Package_carries_an_assembly_and_documentation_for_every_target_framework(string name)

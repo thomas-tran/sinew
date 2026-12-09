@@ -34,9 +34,9 @@
     <None Include="buildTransitive\ApplyMediatRPipeline.cs" Pack="true" PackagePath="buildTransitive/ApplyMediatRPipeline.cs" />
   </ItemGroup>
 
-  <!-- This package has its own readme: it lists what is not provided. The repository readme that Packaging.props adds is replaced. -->
+  <!-- This package has its own readme: it lists what is not provided. The readme that Packaging.props adds is replaced; two files named README.md in one package are refused by nuget.org. -->
   <ItemGroup>
-    <None Remove="$(MSBuildThisFileDirectory)..\..\README.md" />
+    <None Remove="$(MSBuildThisFileDirectory)..\..\build\nuget-readme.md" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
