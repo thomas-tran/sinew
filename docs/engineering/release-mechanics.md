@@ -12,7 +12,7 @@ This page covers the two build-level controls that keep the public API from brea
 
 ## Where things stand
 
-- Every `PublicAPI.Unshipped.txt` under `src/` is empty (the `#nullable enable` header only). The whole public surface is in `PublicAPI.Shipped.txt`, 265 types and 1891 members across 16 packages. The analyzers `RS0016` (a public member that is not listed) and `RS0017` (a listed member that no longer exists) fail the build on any difference.
+- Every `PublicAPI.Unshipped.txt` under `src/` is empty (the `#nullable enable` header only). The whole public surface is in `PublicAPI.Shipped.txt`, 266 types and 1892 members across 16 packages. The analyzers `RS0016` (a public member that is not listed) and `RS0017` (a listed member that no longer exists) fail the build on any difference.
 - Nothing has been published and no tag exists. Until `v1.0.0-rc.1` is on nuget.org the move to `Shipped` can be undone at no cost to any consumer: edit the `Shipped` file directly, or put a `*REMOVED*` line in `Unshipped`.
 - `EnablePackageValidation` is on for every package (`build/Packaging.props`). With no baseline it checks that the target frameworks inside one package expose the same API. It compares with no earlier release, because there is none.
 - The baseline is a switch, `SinewApiBaselineVersion` in `build/Packaging.props`. It is empty now. `PackageValidationBaselineVersion` (the SDK property) is derived from it in that one place and nowhere else.

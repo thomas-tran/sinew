@@ -4,7 +4,7 @@ Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files 
 
 **Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
 
-Counts refreshed on 2026-12-08 from the 16 `PublicAPI.Shipped.txt` files: 265 public types, 1891 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+Counts refreshed on 2026-12-09 from the 16 `PublicAPI.Shipped.txt` files: 266 public types, 1892 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
@@ -203,13 +203,14 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.AspNetCore
 
-3 types, 10 members (`src/Sinew.AspNetCore/PublicAPI.Shipped.txt`).
+4 types, 11 members (`src/Sinew.AspNetCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
 | `AspNetCoreServiceCollectionExtensions` | static class | 2 | nothing |  |  |  |
 | `EntraAppOnlyOptions` | sealed class | 4 | own tests only | set 1, coll 1 | Review | Security-sensitive: `ReportOnly` turns enforcement off and `AllowedApplications` is a mutable list. The policy copies both at construction (`EntraAppOnly.cs`), so later changes have no effect; keep, and keep the XML warning. |
 | `SinewEndpointRouteBuilderExtensions` | static class | 4 | nothing |  |  |  |
+| `SinewQuarantineEndpointRouteBuilderExtensions` | static class | 1 | nothing |  |  | Added after rc.1 ([ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md)). The policy name is required, so the endpoints cannot be mapped open |
 
 ### Sinew.Validation
 

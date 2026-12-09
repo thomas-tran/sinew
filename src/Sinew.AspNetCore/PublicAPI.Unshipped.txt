@@ -1,3 +1,1 @@
 #nullable enable
-Sinew.AspNetCore.SinewQuarantineEndpointRouteBuilderExtensions
-static Sinew.AspNetCore.SinewQuarantineEndpointRouteBuilderExtensions.MapSinewQuarantine(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! authorizationPolicy, string! pattern = "/sinew/quarantine") -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

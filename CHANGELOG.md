@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1.2] - 2026-12-09
+
+This release replaces `1.0.0-rc.1.1`, which reached nuget.org only in part: twelve of the seventeen packages were published, and the other five (`Sinew.Abstractions`, `Sinew.AspNetCore`, `Sinew.Compat.MediatR`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Transport.AzureStorageQueues`) were not, so the published `Sinew` and `Sinew.Messaging` at that version could not be restored. Use `1.0.0-rc.1.2`. The public API only grows: nothing that rc.1 shipped is removed or changed.
+
 ### Added
 
 - **Quarantine from a terminal.** `MapSinewQuarantine(policy)` in `Sinew.AspNetCore` maps list, read, replay and discard endpoints for the messages a service parked, and `sinew quarantine list|show|replay|discard` calls them. The policy is required, the actor is the caller's `sub`, the token comes only from an environment variable, and replay runs inside the service. See [ADR M16](docs/adr/M16-quarantine-operator-endpoints-and-cli.md) and the [quarantine guide](docs/guide/durability/quarantine.md). The public API only grows.
@@ -77,6 +81,7 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.2...develop
+[1.0.0-rc.1.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...v1.0.0-rc.1.2
 [1.0.0-rc.1.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.1.1
 [1.0.0-rc.1]: https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1
