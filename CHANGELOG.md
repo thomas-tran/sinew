@@ -8,6 +8,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Added
 
+- **Quarantine from a terminal.** `MapSinewQuarantine(policy)` in `Sinew.AspNetCore` maps list, read, replay and discard endpoints for the messages a service parked, and `sinew quarantine list|show|replay|discard` calls them. The policy is required, the actor is the caller's `sub`, the token comes only from an environment variable, and replay runs inside the service. See [ADR M16](docs/adr/M16-quarantine-operator-endpoints-and-cli.md) and the [quarantine guide](docs/guide/durability/quarantine.md). The public API only grows.
 - Documentation: a use case, refunds with an AI assistant. A support assistant may read a refund case, only an approved person may approve it, and a change that lets agents approve fails the manifest check. The sample and its tests are in `samples/DocSamples/Refunds.cs` and `tests/DocSamples.Tests/RefundsTests.cs`.
 
 ## [1.0.0-rc.1.1] - 2026-12-09

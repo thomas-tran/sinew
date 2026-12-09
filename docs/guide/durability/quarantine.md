@@ -9,7 +9,7 @@ verified: af13b92
 # Quarantine
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: admin HTTP endpoints, a CLI, fingerprints and grouping, replay rate limits, authorization and an audit trail inside the service, quarantine for outbox rows. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: fingerprints and grouping, replay rate limits, an audit trail separate from the record, quarantine for outbox rows. The operator endpoints (`MapSinewQuarantine`) and the `sinew quarantine` commands are built and tested in memory against each other; they are not yet run against a deployed service. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 Quarantine keeps a message that a consumer rejected, in the service's own message store, so an operator can fix the cause and replay it or give it up. It is off by default and is switched on per subscription.
@@ -46,7 +46,7 @@ A record is `Active`, `Replayed` or `Discarded`. Resolving a record stores who d
 1. The consumer rejects a message and, because `QuarantineRejected` is true, opens a store transaction.
 2. It writes a `QuarantineEntry` (ID `q-` plus a GUID, tenant, consumer name, message ID, reason, description, delivery count, stored envelope and payload) and commits. A redelivery of a message that is already quarantined adds nothing.
 3. The transport settles the message as rejected. If the store write fails, the message is not settled and the broker redelivers it. Nothing is lost.
-4. An operator calls `QuarantineService.ListAsync`, then `ReplayAsync` or `DiscardAsync`.
+4. An operator lists, then replays or discards, from [the command line](#command-line-and-endpoints) or from code with `QuarantineService.ListAsync`, `ReplayAsync` and `DiscardAsync`.
 5. `ReplayAsync` reads the record, reads the stored envelope back and runs it through the consumer that rejected it, with that consumer's wire profile, allowlist, dedupe and handler. The delivery count restarts at 1. Only a handled message resolves the record as `Replayed`. A replay that fails again returns `StillFailing` and the record stays active.
 
 Replay is at least once. The record is resolved after the handler's transaction commits, so a crash between the two leaves the record active. A second replay then finds the inbox record and does not run the handler again (this holds for the inbox dedupe strategy; `HandlerIsIdempotent` runs the handler again).
@@ -72,6 +72,40 @@ Then resolve what it parked, from your own protected endpoint or tool:
 
 `QuarantineService` is registered by `AddSinewMessaging`. `ListAsync` returns the oldest active records first, 100 at most unless `QuarantineQuery.MaxRecords` says otherwise.
 
+### Command line and endpoints
+
+`MapSinewQuarantine` maps four endpoints that call `QuarantineService`, and `sinew quarantine` is the client for them. The tool does not open your database and does not run your code: the service replays the message through its own handlers.
+
+<<< @/../samples/DocSamples/QuarantineAdmin.cs#map-quarantine{csharp}
+
+The policy name is required, so the endpoints cannot be mapped open. A blank name throws `ArgumentException`, and mapping without `AddSinewMessaging` throws `InvalidOperationException` at startup.
+
+| Endpoint | Does | Answers |
+|---|---|---|
+| `GET /sinew/quarantine` | Lists records, oldest first, without the payload or the envelope | 200 with an array; 400 for a bad filter |
+| `GET /sinew/quarantine/{id}` | Reads one record | 200; 404 with a problem body |
+| `POST /sinew/quarantine/{id}/replay` | Replays through the consumer that rejected it | 200 `{"outcome":"Handled"}` or `StillFailing`; 404 `NotFound`; 409 `NotActive`, `UnknownConsumer` or `Unreadable` |
+| `POST /sinew/quarantine/{id}/discard` | Gives the message up. Optional body `{"note":"..."}` of at most 1000 characters | 204; 404 with a problem body if it is not active |
+
+List filters are `consumer`, `reason`, `tenant`, `status` (`active`, the default, `replayed`, `discarded` or `all`) and `max` (100 by default, 1000 at most). Replay and discard need a `sub` claim (or a name identifier) on the caller and answer 403 without one, because the record stores who resolved it. Listing and reading do not.
+
+```bash
+export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
+
+sinew quarantine list --url https://inventory.example.com/sinew/quarantine --consumer inventory --reason unknown-sku
+sinew quarantine show q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
+sinew quarantine replay q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
+sinew quarantine discard q-0193a1f2 --note "Test order from the load rehearsal" --url https://inventory.example.com/sinew/quarantine
+```
+
+The tool reads the bearer token from `SINEW_TOKEN`, or from the variable named by `--token-env`. There is no option that takes the token on the command line, so it cannot reach shell history or a process listing. It refuses to send a token over plain `http` to any host but localhost, and it does not follow redirects. `--json` prints the response body unchanged for scripts.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done: listed, shown, replayed and handled, or discarded |
+| 1 | The operation ran and did not succeed: `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer`, `Unreadable`, or a record that does not exist |
+| 2 | The tool could not do it: bad arguments, no route to the service, 401, 403, 400, a server error, or a URL that is not the quarantine endpoint |
+
 ## Configuration
 
 | Option | Default | Range | Effect |
@@ -94,13 +128,13 @@ Then resolve what it parked, from your own protected endpoint or tool:
 
 ## Security considerations
 
-`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210 and 212); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
+`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add exactly one thing: the authorization policy you name. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210 and 212); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
 
 Payloads are returned as stored: an encrypted payload stays encrypted. The quarantine table holds message data, so protect the database as you protect business data.
 
 ## Limits and non-goals
 
-- Not built: admin endpoints, the CLI, fingerprints and grouping, replay rate limits and stop-after-failure, a parked-key state, native dead-letter mirroring, an audit trail separate from the record.
+- Not built: fingerprints and grouping, replay rate limits and stop-after-failure (so `sinew quarantine` has no `--rate` or `--since`), a parked-key state, native dead-letter mirroring, an audit trail separate from the record, per-tenant operator scoping, replay or discard of many records in one call.
 - Outbox rows have no quarantine: an unreadable outbox row blocks its shard. See the [outbox runbook](/guide/operations/outbox-runbook).
 - Resolved records stay until [retention](/guide/messaging/retention) deletes them.
 
@@ -119,8 +153,10 @@ Use quarantine for messages that need a person. Use [failure policies](/guide/me
 
 ## Related
 
+- [Diagnostics and the sinew CLI](/guide/diagnostics#quarantine)
 - [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
 - [Error handling](/guide/handlers/error-handling)
 - [Retention](/guide/messaging/retention)
 - [Message store schema](/design/message-store-schema)
 - [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies)
+- [ADR M16](/adr/M16-quarantine-operator-endpoints-and-cli)

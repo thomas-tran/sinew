@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using Sinew.Infrastructure;
 
 namespace Sinew.Tool;
 
-/// <summary>The command line: parses arguments, runs one command and returns its exit code (0 ok, 1 violations, 2 the tool could not run).</summary>
+/// <summary>The command line: parses arguments, runs one command and returns its exit code (0 ok, 1 violations or an operation that did not succeed, 2 the tool could not run).</summary>
 internal static class SinewCli
 {
     private const string Usage = """
@@ -20,21 +21,35 @@ internal static class SinewCli
               (comma separated: widening, narrowing, changed, or any; default widening,narrowing).
           sinew explain <message full name> (<target>... | --manifest <file>)
               Prints the pipeline stages of one route.
+          sinew quarantine list [--consumer <name>] [--reason <code>] [--tenant <id>] [--status active|replayed|discarded|all] [--max <n>] [--json] --url <endpoint>
+          sinew quarantine show <id> [--json] --url <endpoint>
+          sinew quarantine replay <id> --url <endpoint>
+          sinew quarantine discard <id> [--note <text>] --url <endpoint>
+              Lists, reads, replays or discards the messages a service parked in its quarantine, through the endpoints the service maps with
+              MapSinewQuarantine. --url is the address it maps, for example https://inventory.example.com/sinew/quarantine. The bearer token is
+              read from the environment variable SINEW_TOKEN, or from the variable named by --token-env; it is never taken from the command
+              line. Plain http is accepted only for localhost. The service replays through its own handlers and records the token's sub claim.
 
         <target> is a built assembly (.dll), a project (.csproj) or a folder that holds one project. A project is built first, which runs the project's own build code
         (MSBuild targets and analyzers): use a project target only for projects you trust, or pass the built assembly.
-        Exit codes: 0 no violations, 1 violations, 2 the tool could not run.
+        Exit codes: 0 done, 1 violations, or a message that was not handled or not found, 2 the tool could not run.
         """;
 
     private static readonly string[] ValueOptions = ["--out", "--baseline", "--fail-on", "--configuration", "--framework", "--manifest"];
 
     private static readonly ChangeClass[] DefaultFailOn = [ChangeClass.Widening, ChangeClass.Narrowing];
 
-    public static int Run(string[] args, TextWriter output, TextWriter error, IDotNetHost host)
+    /// <param name="args">The command line.</param>
+    /// <param name="output">Standard output.</param>
+    /// <param name="error">Standard error.</param>
+    /// <param name="host">Runs <c>dotnet</c> to build a project target.</param>
+    /// <param name="http">Sends the quarantine commands' requests, or <see langword="null"/> for a real client. A seam for tests.</param>
+    /// <param name="environment">Reads an environment variable, or <see langword="null"/> for the process environment. A seam for tests.</param>
+    public static int Run(string[] args, TextWriter output, TextWriter error, IDotNetHost host, HttpMessageHandler? http = null, Func<string, string?>? environment = null)
     {
         try
         {
-            return Dispatch(args, output, error, new TargetResolver(host, error));
+            return Dispatch(args, output, error, new TargetResolver(host, error), new QuarantineCommands(http, environment ?? Environment.GetEnvironmentVariable));
         }
         catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException)
         {
@@ -43,7 +58,7 @@ internal static class SinewCli
         }
     }
 
-    private static int Dispatch(string[] args, TextWriter output, TextWriter error, TargetResolver resolver)
+    private static int Dispatch(string[] args, TextWriter output, TextWriter error, TargetResolver resolver, QuarantineCommands quarantine)
     {
         if (args.Length == 0)
         {
@@ -62,12 +77,14 @@ internal static class SinewCli
                 return WriteManifest(Parse(args[1..]), output, error, resolver);
             case "explain":
                 return Explain(Parse(args[1..]), output, resolver);
+            case "quarantine":
+                return quarantine.Run(args[1..], output, error);
             default:
                 throw new ToolException($"Unknown command '{args[0]}'.{Environment.NewLine}{Usage}");
         }
     }
 
-    private static int WriteManifest(Arguments arguments, TextWriter output, TextWriter error, TargetResolver resolver)
+    private static int WriteManifest(CliArguments arguments, TextWriter output, TextWriter error, TargetResolver resolver)
     {
         if (arguments.Positional.Count == 0)
         {
@@ -89,7 +106,7 @@ internal static class SinewCli
         return 0;
     }
 
-    private static int Check(Arguments arguments, TextWriter output, TargetResolver resolver)
+    private static int Check(CliArguments arguments, TextWriter output, TargetResolver resolver)
     {
         var baselinePath = arguments.Value("--baseline");
         if (arguments.Positional.Count == 0 || baselinePath is null)
@@ -154,7 +171,7 @@ internal static class SinewCli
         _ => " - does not change who can call a route",
     };
 
-    private static int Explain(Arguments arguments, TextWriter output, TargetResolver resolver)
+    private static int Explain(CliArguments arguments, TextWriter output, TargetResolver resolver)
     {
         const string explainUsage = "Usage: sinew explain <message full name> (<target>... | --manifest <file>)";
         if (arguments.Positional.Count == 0)
@@ -213,7 +230,7 @@ internal static class SinewCli
         return text.ToString();
     }
 
-    private static RouteManifest Load(Arguments arguments, TargetResolver resolver)
+    private static RouteManifest Load(CliArguments arguments, TargetResolver resolver)
     {
         var configuration = arguments.Value("--configuration") ?? "Release";
         var framework = arguments.Value("--framework");
@@ -267,36 +284,5 @@ internal static class SinewCli
         return result;
     }
 
-    private static Arguments Parse(string[] args)
-    {
-        var positional = new List<string>();
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < args.Length; i++)
-        {
-            var arg = args[i];
-            if (!arg.StartsWith("--", StringComparison.Ordinal))
-            {
-                positional.Add(arg);
-            }
-            else if (!ValueOptions.Contains(arg))
-            {
-                throw new ToolException($"Unknown option '{arg}'.{Environment.NewLine}{Usage}");
-            }
-            else if (i + 1 >= args.Length)
-            {
-                throw new ToolException($"Option '{arg}' needs a value.");
-            }
-            else
-            {
-                values[arg] = args[++i];
-            }
-        }
-
-        return new Arguments(positional, values);
-    }
-
-    private sealed record Arguments(IReadOnlyList<string> Positional, IReadOnlyDictionary<string, string> Values)
-    {
-        public string? Value(string name) => Values.TryGetValue(name, out var value) ? value : null;
-    }
+    private static CliArguments Parse(string[] args) => CliArguments.Parse(args, ValueOptions, [], Usage);
 }

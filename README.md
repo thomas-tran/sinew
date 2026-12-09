@@ -135,6 +135,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 **Security and governance**
 - Access rules on every route, caller kinds for users, services, workloads, devices and AI agents, and resource checks such as "does this customer own this order".
 - A route manifest and the `sinew` CLI (`manifest`, `manifest check`, `explain`) so CI flags any change that widens access.
+- Operator endpoints and `sinew quarantine` to list, replay or discard the messages a service parked, behind an authorization policy you name.
 - Validation through `Microsoft.Extensions.Validation` or your own validators.
 
 **Durable messaging**
@@ -172,7 +173,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
-| `Sinew.Tool` | The `sinew` CLI for the route manifest |
+| `Sinew.Tool` | The `sinew` CLI: route manifest, `explain` and quarantine commands |
 
 </details>
 

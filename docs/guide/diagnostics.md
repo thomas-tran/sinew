@@ -11,7 +11,7 @@ verified: af13b92
 Sinew moves as many mistakes as possible to build time, and makes the rest visible at startup or from the command line. This page covers the `dotnet sinew` CLI, the startup reports the host writes, and an overview of the analyzers. Use it when you want to know what a route actually does, why the host refused to start, or what is sitting in quarantine.
 
 ::: warning What is built
-Only `manifest`, `manifest check` and `explain` exist in stage 2, and they take a target (an assembly, a project or a folder), not `--project`, and are invoked as `sinew`, not `dotnet sinew`. `explain` takes the full message type name and prints the pipeline stages with a one-line description each; the bindings, admission, hooks and publish lines in the sample below, and the other commands in this page, are the target design.
+Only `manifest`, `manifest check`, `explain` and `quarantine` exist, and the first three take a target (an assembly, a project or a folder), not `--project`. `quarantine` takes the address of a running service (`--url`). All are invoked as `sinew`, not `dotnet sinew`. `explain` takes the full message type name and prints the pipeline stages with a one-line description each; the bindings, admission, hooks and publish lines in the sample below, and the other commands in this page, are the target design.
 :::
 
 ## Quick start
@@ -53,7 +53,7 @@ Publishes  orders.order-placed v1 -> transport "events" (Kafka), key OrderId, Du
 | `manifest` | Writes the manifest JSON | Project |
 | `diff --base <file>` | Compares manifests; non-zero exit on access widening or breaking schema change | Files |
 | `topology --format bicep\|terraform` | Exports broker topology (topics, subscriptions, queues, exchanges, consumer groups) for production | Project |
-| `quarantine list\|replay\|discard` | Browse and act on quarantined messages | Service admin API |
+| `quarantine list\|show\|replay\|discard` | Browse and act on quarantined messages | Service admin API (built) |
 | `schedule list\|cancel` | Inspect and cancel scheduled and recurring messages | Service admin API |
 | `store migrate\|script` | Apply or print the framework's store schema | Database |
 
@@ -73,28 +73,23 @@ Auto-provisioning (`ITransport.ProvisionAsync`) is for development only. In prod
 
 ### quarantine
 
-Quarantine commands call the admin endpoints of a running service, which enforce an access policy and audit every action. Map them in the service:
-
-> Not built: no compiled example exists, so none is shown.
+Built. The quarantine commands call the endpoints a service maps with `MapSinewQuarantine`, which enforce the access policy you name and record the caller's `sub` as the actor. The tool never opens the service's database or runs its code. Mapping the endpoints, the token, the filters and the exit codes are on the [quarantine page](/guide/durability/quarantine#command-line-and-endpoints).
 
 ```bash
-export SINEW_TOKEN=$(az account get-access-token --resource api://orders-admin --query accessToken -o tsv)
+export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
 
-dotnet sinew quarantine list --service https://orders.internal --since 2h --group-by fingerprint
-dotnet sinew quarantine replay --service https://orders.internal \
-    --fingerprint 7f3a9c --rate 50 --reason "INC-2041: gateway contract fixed"
-dotnet sinew quarantine discard --service https://orders.internal \
-    --id 0193a1f2-7c4e-7d3b-9a51-2f0c8e4b6d10 --reason "Test order from load rehearsal"
+sinew quarantine list --url https://inventory.example.com/sinew/quarantine --reason unknown-sku
+sinew quarantine replay q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
+sinew quarantine discard q-0193a1f2 --note "Test order from the load rehearsal" --url https://inventory.example.com/sinew/quarantine
 ```
 
 ```text
-FINGERPRINT  COUNT  ROUTE                         REASON         FIRST SEEN  LAST SEEN
-7f3a9c       214    payments.authorize-payment    HandlerError   09:12:04    09:47:51
-             ContractException at PaymentGatewayClient.AuthorizeAsync
-c01d2e       3      orders.order-placed           UnknownContract 09:30:10   09:30:12
+ID          CONSUMER   REASON       TENANT  DELIVERIES  STATUS  QUARANTINED
+q-0193a1f2  inventory  unknown-sku  -       3           active  2026-12-09 08:15:02Z
+1 quarantined message.
 ```
 
-Filters: `--route`, `--reason`, `--tenant`, `--since`, `--fingerprint`. Replay keeps the original message IDs, so deduplication still applies; `--rate` (messages per second, default 50) protects the consumer. Every replay and discard records the operator, reason and outcome. See [quarantine](/guide/durability/quarantine).
+Not built, and not accepted by the tool: `--since`, `--group-by`, `--rate`, `--fingerprint`. Replay goes through the consumer's inbox, so deduplication still applies.
 
 ### schedule
 
