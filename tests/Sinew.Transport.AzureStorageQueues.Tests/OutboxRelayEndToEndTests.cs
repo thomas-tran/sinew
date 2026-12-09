@@ -14,6 +14,7 @@ namespace Sinew.Transport.AzureStorageQueues.Tests;
 /// with <c>shop-</c>, so tests share the container by clearing the one queue the sample uses before they start.
 /// </summary>
 [Trait("Category", "Integration")]
+[Collection(ShopQueueCollection.Name)]
 public sealed class OutboxRelayEndToEndTests(AzuriteFixture azurite)
 {
     private const string Queue = "shop-" + ShopServices.OrdersDestination;

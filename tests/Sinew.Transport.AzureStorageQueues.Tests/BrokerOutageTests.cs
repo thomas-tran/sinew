@@ -13,6 +13,7 @@ namespace Sinew.Transport.AzureStorageQueues.Tests;
 /// outcome in both cases: no message is lost, none is handled twice, and nobody has to restart anything.
 /// </summary>
 [Trait("Category", "Integration")]
+[Collection(ShopQueueCollection.Name)]
 public sealed class BrokerOutageTests(AzuriteFixture azurite)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
