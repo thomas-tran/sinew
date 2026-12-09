@@ -686,13 +686,12 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 | Item | What exists |
 |---|---|
 | Fault injection | `FaultInjectingStore` fails one named store operation a set number of times and forwards the rest. `LogCapture` and `ActivityCapture` collect logs and spans for assertions |
-| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` (7, including the multi-shard isolation cases) in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite). Rows already covered by an earlier test reference it by name and add nothing |
+| Matrix tests | `ConsumerFailureTests` (8), `HostFailureTests` (4), `ClockSkewTests`, `RelayFailureTests` (7, including the multi-shard isolation cases) in `Sinew.Messaging.Tests`; `PostgreSqlFailureMatrixTests` (6, Docker); `SettlementFailureTests` for Service Bus (fake broker) and Storage Queues (Azurite); `BrokerOutageTests` for Storage Queues (2, Azurite behind `OutageProxy`) and Service Bus (3, fake namespace): a send outage keeps the event and sends it once after recovery, a receive outage leaves the message on the queue and delivers it once, an outage during handling redelivers. Rows already covered by an earlier test reference it by name and add nothing |
 | Gate 3 | `NoSecretsInTelemetryTests` (6), Service Bus `ConnectionStringSecretTests`, `PostgreSqlConnectionSecretTests` |
 
 ### Not built
 
-- No real broker or database outage; one terminated connection stands in for a database failure.
-- No Storage Queues receive-outage test.
+- No real Azure outage or database failover. Storage Queues is cut at the network level between the SDK and Azurite; Service Bus uses a switch on the fake namespace; one terminated connection stands in for a database failure.
 - No clock-skew guard: nothing detects hosts whose clocks disagree.
 - Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
 - No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
@@ -721,3 +720,26 @@ Decisions and options: [ADR M15](../adr/M15-sql-assets.md), **Accepted** on 2026
 ### Verification status (2026-12-08, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6 and SQL Server 2022)
 
 Native AOT publish of `samples/MessagingAot` with the CI command: no warnings; the executable ran its checks without services and against PostgreSQL, loading the embedded script in native code. Details and limits are in the ADR. Not run: Linux, the trimmed non-AOT publish, the .NET 11 runtime for the AOT sample.
+
+
+## Quarantine operator endpoints and CLI (ADR M16)
+
+Decisions and options: [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md), **Accepted** on 2026-12-09; implemented. User pages: [quarantine](../guide/durability/quarantine.md), [diagnostics](../guide/diagnostics.md).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Endpoints | `MapSinewQuarantine(policy, pattern)` in `Sinew.AspNetCore`: list, read, replay, discard as `RequestDelegate` handlers with a source-generated JSON context. A blank policy throws; mapping without `AddSinewMessaging` throws. The actor is the `sub` claim, else the name identifier; replay and discard answer 403 without one. List and read never return the payload or envelope |
+| CLI | `sinew quarantine list`, `show`, `replay`, `discard` with `--url`, filters, `--note`, `--json`, `--token-env`. The token comes only from an environment variable, is refused over http to a remote host, and redirects are not followed. Exit codes 0, 1 (the operation did not succeed), 2 (the tool could not do it) |
+| Tests | `QuarantineEndpointTests` (authorization of all four endpoints, filters, bounds, actor, replay outcomes), `QuarantineCommandTests` (requests, output, token rules, exit codes against a stand-in server), `QuarantineEndToEndTests` (the real tool against the real endpoints). A mutation check on `RequireAuthorization` and on the plain-http refusal failed the expected tests |
+| Docs | Quarantine guide, diagnostics, threat model F1, [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md), a compiled mapping sample in `samples/DocSamples/QuarantineAdmin.cs` |
+
+### Not built
+
+- Tenant scoping of operators, bulk replay, replay rate limits, fingerprint grouping.
+- Replacing the hand-written endpoints of the Aspire sample.
+
+### Not verified
+
+A deployed service behind a real identity provider; a Native AOT publish that maps the endpoints.
