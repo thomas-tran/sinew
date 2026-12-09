@@ -134,8 +134,34 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ttran
+      # One push per package. A single push of a glob stops at the first package nuget.org refuses and leaves the rest unpushed, so a
+      # refusal of one package hid the others. Here every package is tried, each refusal is written to the log and as an annotation
+      # naming the package, and the step fails at the end if any package was refused. A package already on nuget.org is skipped.
       - name: Push to NuGet
-        run: dotnet nuget push "artifacts/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        shell: bash
+        run: |
+          failed=()
+          for package in artifacts/packages/*.nupkg; do
+            name=$(basename "$package")
+            echo "::group::$name"
+            if output=$(dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate 2>&1); then
+              echo "$output"
+            else
+              echo "$output"
+              failed+=("$name")
+              summary=$(printf '%s' "$output" | tail -n 8 | head -c 900)
+              summary=${summary//'%'/'%25'}
+              summary=${summary//$'\r'/}
+              summary=${summary//$'\n'/'%0A'}
+              echo "::error title=NuGet refused $name::$summary"
+            fi
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "nuget.org refused ${#failed[@]} package(s):"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
       # The description comes from release-notes/<tag>.md when that file exists (written by hand from CHANGELOG.md), and is generated from

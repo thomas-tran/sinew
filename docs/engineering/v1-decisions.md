@@ -354,6 +354,7 @@ Facts about the repository that shape this:
 - The `publish` job comment says the environment has required reviewers. If the environment does not exist when the workflow first runs, GitHub creates it **with no protection and no secrets** (documented). Create it first.
 - The repository owner and name used in the docs are `thomas-tran/sinew`. I do not know whether the repository is public or which plan it is on; rulesets and some environment rules depend on that.
 - The release workflow has never run (`stages.md` line 99).
+- The push step pushes one package at a time and reports every refusal (2026-12-10). One `dotnet nuget push` of a glob stopped at the first package nuget.org refused: `1.0.0-rc.1.1` reached nuget.org for 12 of 17 packages and `1.0.0-rc.1.2` for 3 of 17, and the log with the reason was not readable without a GitHub sign-in. The step now tries every package, prints each refusal, writes it as an annotation that names the package, and fails at the end if any was refused.
 
 ### 11.1 Protect `v*` tags
 
