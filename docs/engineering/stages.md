@@ -547,7 +547,7 @@ Most tests **characterise** behaviour of tiers 1.6 to 1.8 and passed when first 
 
 ## Production hardening
 
-Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](roadmap.md#release-gates-for-1-0) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.
+Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gates](v1-plan.md#release-gates-for-10) 5 (Native AOT and trimming) and 9 (supply chain). No behaviour changed.
 
 ### Package lock files
 
