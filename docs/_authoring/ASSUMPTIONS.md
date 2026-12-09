@@ -101,7 +101,7 @@ Conflicts fixed: guide `next(...)` calls changed to `next.InvokeAsync(...)`; `ne
 - Validators, resource authorizers and hooks written for a base type or interface (including a plain `IMessage` interface) apply to every message that has it, the same rule events use. A type that implements a Sinew contract but is private, protected or generic is reported as `SNW0003` instead of being skipped.
 - Each module generates its own route for an event, so one event may have several routes. The dispatcher runs them one after another in registration order and stops at the first failure.
 - Generated type and file names escape `_` as `__` and `.` as `_`, so names that differ only in separators stay distinct.
-- The Native AOT sample overrides the SDK-bundled ILCompiler version (10.0.9, which carries CVE-2026-111497) with 10.0.15. Remove the override when the installed SDK bundles a patched version.
+- The Native AOT samples once overrode the SDK-bundled ILCompiler (10.0.9, CVE-2026-111497) with 10.0.15. The override was removed when CI moved to the pinned SDKs 10.0.405 and 11.0.101, which bundle a patched version; keeping it pinned the AOT compiler below the runtime and broke Linux publish.
 - A second review round changed these behaviours:
   - Publishing an event requires a caller even when no handler exists, so a missing caller shows up in development rather than only once a handler is added.
   - `[Access]` on an event type applies to its route; before, it was ignored and any caller kind could publish.

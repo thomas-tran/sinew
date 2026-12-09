@@ -21,14 +21,5 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
-  <!--
-    The SDK bundles ILCompiler 10.0.9, which has CVE-2026-111497 (fixed in 10.0.14) and fails the build through NU1903.
-    Remove this target once the installed SDK bundles a patched version.
-  -->
-  <Target Name="UsePatchedNativeAotToolchain" BeforeTargets="ProcessFrameworkReferences">
-    <ItemGroup>
-      <KnownILCompilerPack Update="@(KnownILCompilerPack)" ILCompilerPackVersion="10.0.15" Condition="'%(TargetFramework)' == 'net10.0'" />
-    </ItemGroup>
-  </Target>
 
 </Project>

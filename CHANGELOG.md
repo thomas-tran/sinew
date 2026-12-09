@@ -8,7 +8,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 Nothing yet.
 
-## [1.0.0-rc.2] - 2026-12-10
+## [1.0.0-rc.1.1] - 2026-12-09
 
 No change to the public API or to behaviour. Packaging and documentation only.
 
@@ -17,6 +17,7 @@ No change to the public API or to behaviour. Packaging and documentation only.
 - The packages carry their own Markdown-only readme. nuget.org showed the HTML tags of the repository README as text on the rc.1 package pages.
 - Package validation now compares every package with `1.0.0-rc.1` (`SinewApiBaselineVersion`), so a pack fails if it removes or changes a public API that rc.1 shipped.
 - The GitHub release takes its description from `release-notes/<tag>.md` when the file exists, and a tag with a hyphen is marked as a pre-release.
+- CI installs exact .NET SDK versions (10.0.405 and 11.0.101) and the lock files match them. The December SDK release had broken locked restore in every job.
 - README and documentation describe 1.0.0-rc.1 as published, introduce Sinew before showing how to use it, and link the documentation site.
 
 ## [1.0.0-rc.1] - 2026-12-09
@@ -72,6 +73,6 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...develop
-[1.0.0-rc.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.2
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...develop
+[1.0.0-rc.1.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.1.1
 [1.0.0-rc.1]: https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1

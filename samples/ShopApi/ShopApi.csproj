@@ -17,10 +17,5 @@
     <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
-  <Target Name="UsePatchedNativeAotToolchain" BeforeTargets="ProcessFrameworkReferences">
-    <ItemGroup>
-      <KnownILCompilerPack Update="@(KnownILCompilerPack)" ILCompilerPackVersion="10.0.15" Condition="'%(TargetFramework)' == 'net10.0'" />
-    </ItemGroup>
-  </Target>
 
 </Project>
