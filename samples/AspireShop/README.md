@@ -4,7 +4,7 @@ An order API, an inventory consumer and a notification service with an order sag
 
 ## Run it
 
-Needs the .NET 10 SDK and Docker (Linux containers).
+Needs the .NET 10 SDK and Docker (Linux containers). The projects use the released Sinew packages from nuget.org (the version is `SinewSampleVersion` in `Directory.Packages.props`), as an application of yours would, so they build without the Sinew source.
 
 ```text
 dotnet run --project samples/AspireShop/AspireShop.AppHost --launch-profile http

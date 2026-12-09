@@ -11,6 +11,22 @@
     <MsExtVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</MsExtVersion>
   </PropertyGroup>
 
+  <!--
+    The AspireShop sample uses the released Sinew packages, as an application would, so it shows what a consumer gets from nuget.org and
+    a change to the source cannot make it pass by accident. Move this to the next release candidate or release by hand.
+  -->
+  <PropertyGroup>
+    <SinewSampleVersion>1.0.0-rc.1.3</SinewSampleVersion>
+  </PropertyGroup>
+  <ItemGroup Label="Released Sinew packages (AspireShop sample)">
+    <PackageVersion Include="Sinew" Version="$(SinewSampleVersion)" />
+    <PackageVersion Include="Sinew.AspNetCore" Version="$(SinewSampleVersion)" />
+    <PackageVersion Include="Sinew.Messaging" Version="$(SinewSampleVersion)" />
+    <PackageVersion Include="Sinew.Messaging.KeyVault" Version="$(SinewSampleVersion)" />
+    <PackageVersion Include="Sinew.Store.PostgreSql" Version="$(SinewSampleVersion)" />
+    <PackageVersion Include="Sinew.Transport.AzureStorageQueues" Version="$(SinewSampleVersion)" />
+  </ItemGroup>
+
   <ItemGroup Label="Runtime">
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(MsExtVersion)" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="$(MsExtVersion)" />

@@ -751,4 +751,6 @@ The same sample now also calls `UseHost()` and `Subscribe(...)` and stages one m
 
 ### Aspire sample
 
+Since 2026-12-10 the sample's projects reference the released `1.0.0-rc.1.3` packages from nuget.org, not the source projects (the sample's `Sinew.Generators` analyzer reference is gone too: the `Sinew` package carries the generator). `AspireShop.Tests` (9 tests, Docker) pass on them, a locked-mode restore of the solution passes, and the solution builds with 0 warnings. The test project still builds the `Sinew.Tool` project, because the tool is run as a process and cannot be a package reference.
+
 The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (9 tests, PostgreSQL and Azurite in Docker, none skipped) passes. One of them runs the built `sinew` tool as a separate process against the running inventory service: it lists by reason, is refused with exit code 2 for a caller without the role, replays after the catalog is fixed (the order confirms), and exits non-zero on a second replay. The sample's development sign-in now also accepts its claims as a bearer token, because the tool sends only `Authorization: Bearer`.

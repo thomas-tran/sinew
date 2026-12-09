@@ -12,11 +12,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Sinew\Sinew.csproj" />
-    <ProjectReference Include="..\..\..\src\Sinew.Messaging\Sinew.Messaging.csproj" />
-    <ProjectReference Include="..\..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
-    <ProjectReference Include="..\..\..\src\Transports\Sinew.Transport.AzureStorageQueues\Sinew.Transport.AzureStorageQueues.csproj" />
-    <ProjectReference Include="..\..\..\src\Providers\Sinew.Messaging.KeyVault\Sinew.Messaging.KeyVault.csproj" />
+    <PackageReference Include="Sinew" />
+    <PackageReference Include="Sinew.Messaging" />
+    <PackageReference Include="Sinew.Store.PostgreSql" />
+    <PackageReference Include="Sinew.Transport.AzureStorageQueues" />
+    <PackageReference Include="Sinew.Messaging.KeyVault" />
   </ItemGroup>
 
   <ItemGroup>

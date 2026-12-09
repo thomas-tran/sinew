@@ -11,10 +11,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Sinew.AspNetCore\Sinew.AspNetCore.csproj" />
+    <PackageReference Include="Sinew.AspNetCore" />
     <ProjectReference Include="..\AspireShop.Common\AspireShop.Common.csproj" />
     <ProjectReference Include="..\AspireShop.ServiceDefaults\AspireShop.ServiceDefaults.csproj" />
-    <ProjectReference Include="..\..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
 </Project>

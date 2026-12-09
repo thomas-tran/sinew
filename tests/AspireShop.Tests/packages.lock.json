@@ -335,11 +335,11 @@
       "aspireshop.common": {
         "type": "Project",
         "dependencies": {
-          "Sinew": "[1.0.0, )",
-          "Sinew.Messaging": "[1.0.0, )",
-          "Sinew.Messaging.KeyVault": "[1.0.0, )",
-          "Sinew.Store.PostgreSql": "[1.0.0, )",
-          "Sinew.Transport.AzureStorageQueues": "[1.0.0, )"
+          "Sinew": "[1.0.0-rc.1.3, )",
+          "Sinew.Messaging": "[1.0.0-rc.1.3, )",
+          "Sinew.Messaging.KeyVault": "[1.0.0-rc.1.3, )",
+          "Sinew.Store.PostgreSql": "[1.0.0-rc.1.3, )",
+          "Sinew.Transport.AzureStorageQueues": "[1.0.0-rc.1.3, )"
         }
       },
       "aspireshop.inventory": {
@@ -347,7 +347,7 @@
         "dependencies": {
           "AspireShop.Common": "[1.0.0, )",
           "AspireShop.ServiceDefaults": "[1.0.0, )",
-          "Sinew.AspNetCore": "[1.0.0, )"
+          "Sinew.AspNetCore": "[1.0.0-rc.1.3, )"
         }
       },
       "aspireshop.notifications": {
@@ -362,7 +362,7 @@
         "dependencies": {
           "AspireShop.Common": "[1.0.0, )",
           "AspireShop.ServiceDefaults": "[1.0.0, )",
-          "Sinew.AspNetCore": "[1.0.0, )"
+          "Sinew.AspNetCore": "[1.0.0-rc.1.3, )"
         }
       },
       "aspireshop.servicedefaults": {
@@ -384,47 +384,10 @@
       "sinew.abstractions": {
         "type": "Project"
       },
-      "sinew.aspnetcore": {
-        "type": "Project",
-        "dependencies": {
-          "Sinew": "[1.0.0, )",
-          "Sinew.Messaging": "[1.0.0, )"
-        }
-      },
-      "sinew.messaging": {
-        "type": "Project",
-        "dependencies": {
-          "Sinew": "[1.0.0, )",
-          "Sinew.Abstractions": "[1.0.0, )",
-          "System.IO.Hashing": "[10.0.15, )"
-        }
-      },
-      "sinew.messaging.keyvault": {
-        "type": "Project",
-        "dependencies": {
-          "Azure.Identity": "[1.21.0, )",
-          "Azure.Security.KeyVault.Keys": "[4.10.2, )",
-          "Sinew.Messaging": "[1.0.0, )"
-        }
-      },
-      "sinew.store.postgresql": {
-        "type": "Project",
-        "dependencies": {
-          "Npgsql": "[10.0.4, )",
-          "Sinew.Messaging": "[1.0.0, )"
-        }
-      },
       "sinew.tool": {
         "type": "Project",
         "dependencies": {
           "Sinew": "[1.0.0, )"
-        }
-      },
-      "sinew.transport.azurestoragequeues": {
-        "type": "Project",
-        "dependencies": {
-          "Azure.Storage.Queues": "[12.28.2, )",
-          "Sinew.Messaging": "[1.0.0, )"
         }
       },
       "Azure.Identity": {
@@ -510,6 +473,64 @@
         "contentHash": "CpkfBbVIHR6Jn8QrGwt7RtOEDyKOHL2rs9HL+5ckzvlsvQiJ5lHD/qvB7NqJuFZIvXnACSYB7AD0ycXITPQFPg==",
         "dependencies": {
           "OpenTelemetry.Api": "[1.21.0, 2.0.0)"
+        }
+      },
+      "Sinew.AspNetCore": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0-rc.1.3, )",
+        "resolved": "1.0.0-rc.1.3",
+        "contentHash": "pdbAhquEVhU1ryhwpU2xKCCKNmVVG/7qzhTcR5Y9TnHJm6e0SnSLdDLRObSw66wwV6ouR86JGHxvcqlxv4po8A==",
+        "dependencies": {
+          "Sinew": "1.0.0-rc.1.3",
+          "Sinew.Messaging": "1.0.0-rc.1.3",
+          "System.IO.Hashing": "10.0.15"
+        }
+      },
+      "Sinew.Messaging": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0-rc.1.3, )",
+        "resolved": "1.0.0-rc.1.3",
+        "contentHash": "x7f4Uk1CA+s3OwVGW+kE5bG3rvL63UEuUIWJjjjFYN2A2CoLaMwb8DphDQNzvXdARDDHvvHCdFCk8j3vY5ICiQ==",
+        "dependencies": {
+          "Sinew": "1.0.0-rc.1.3",
+          "Sinew.Abstractions": "1.0.0-rc.1.3",
+          "System.IO.Hashing": "10.0.15"
+        }
+      },
+      "Sinew.Messaging.KeyVault": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0-rc.1.3, )",
+        "resolved": "1.0.0-rc.1.3",
+        "contentHash": "7ZdKaROaYssbx+bxdDFcjjG8fdmN130KcPetA8XcIs3zFCx58fzhe6EkBUGmTfkYUyNLg5sB1RN0GBOcvUOPdw==",
+        "dependencies": {
+          "Azure.Identity": "1.21.0",
+          "Azure.Security.KeyVault.Keys": "4.10.2",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
+          "Sinew.Messaging": "1.0.0-rc.1.3",
+          "System.IO.Hashing": "10.0.15"
+        }
+      },
+      "Sinew.Store.PostgreSql": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0-rc.1.3, )",
+        "resolved": "1.0.0-rc.1.3",
+        "contentHash": "mHc/mX5L25Xg9L1XEMCmrZXRygaesYPjWQCHvY/4603iosn3uwQpv9ys/rkuKl4OX+Q9OJ/UgVdhjKRseqJnog==",
+        "dependencies": {
+          "Npgsql": "10.0.4",
+          "Sinew.Messaging": "1.0.0-rc.1.3",
+          "System.IO.Hashing": "10.0.15"
+        }
+      },
+      "Sinew.Transport.AzureStorageQueues": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0-rc.1.3, )",
+        "resolved": "1.0.0-rc.1.3",
+        "contentHash": "deNo4YzALXBCb68JqjzLjNqkJlMwqiPmN6DG2Qji6v+0LAYvhQb8rZ8voipKZqTnbvttkcXByIWF166sDH/cGA==",
+        "dependencies": {
+          "Azure.Storage.Queues": "12.28.2",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
+          "Sinew.Messaging": "1.0.0-rc.1.3",
+          "System.IO.Hashing": "10.0.15"
         }
       },
       "System.IO.Hashing": {
