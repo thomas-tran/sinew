@@ -97,7 +97,7 @@ Dispatch emits the `sinew.dispatch.duration` histogram and spans; messaging adds
 
 ## Compare and choose
 
-See [choosing Sinew](/introduction/choosing) and the migration pages for [MediatR](/introduction/from-mediatr) and [Wolverine, MassTransit and NServiceBus](/introduction/from-wolverine).
+See [choosing Sinew](/introduction/choosing) and the migration pages for [MediatR](/introduction/from-mediatr), [Mediator.Net](/introduction/from-mediator-net), [MassTransit](/introduction/from-masstransit) and [Wolverine, MassTransit and NServiceBus](/introduction/from-wolverine).
 
 ## Related
 

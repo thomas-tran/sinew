@@ -59,7 +59,7 @@ A capability is something you can use today with the packages in this repository
 
 ## How it compares
 
-The comparison with other .NET libraries is in [choosing Sinew](/introduction/choosing) and in the migration pages for [MediatR](/introduction/from-mediatr) and [Wolverine, MassTransit and NServiceBus](/introduction/from-wolverine).
+The comparison with other .NET libraries is in [choosing Sinew](/introduction/choosing) and in the migration pages for [MediatR](/introduction/from-mediatr), [Mediator.Net](/introduction/from-mediator-net), [MassTransit](/introduction/from-masstransit) and [Wolverine, MassTransit and NServiceBus](/introduction/from-wolverine).
 
 ## Limits and non-goals
 

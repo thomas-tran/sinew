@@ -48,7 +48,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 | Per-key ordering (Wolverine partitioning, Service Bus sessions) | `SubscriptionOptions.OrderedByKey`, with a transport that declares ordering; see [ordered processing](/guide/messaging/ordered-processing) |
 | Scheduled and delayed messages | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
 | Error policies, retries | `IFailurePolicy`, `FailurePolicies.ExponentialRetry`, `BrokerManaged`, `Custom`. No circuit breaker. |
-| Dead-letter and replay | `QuarantineService` (`ListAsync`, `GetAsync`, `ReplayAsync`, `DiscardAsync`); no CLI command |
+| Dead-letter and replay | `QuarantineService` (`ListAsync`, `GetAsync`, `ReplayAsync`, `DiscardAsync`), `MapSinewQuarantine` endpoints and `sinew quarantine list`, `show`, `replay`, `discard` |
 | Sagas | `Saga<TState>` and `SagaDefinition<,>`. Handlers are synchronous; `Send`, `Publish`, `Schedule` and `Complete` are recorded and applied in the same transaction as the state. See [lightweight sagas](/guide/messaging/lightweight-sagas). |
 | MassTransit state machines and routing slips; NServiceBus saga data and timeouts API | Not built. `Saga<TState>` is the only workflow construct. |
 | Local queues | Not built |
@@ -142,3 +142,5 @@ A message that arrives from a broker is handled with a workload caller and reach
 - [Azure Service Bus](/guide/transports/azure-service-bus)
 - [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
 - [Migrating from MediatR](/introduction/from-mediatr)
+- [Migrating from MassTransit](/introduction/from-masstransit)
+- [Migrating from Mediator.Net](/introduction/from-mediator-net)

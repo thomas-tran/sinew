@@ -101,6 +101,8 @@ function siteSidebar() {
         { text: 'Key capabilities', link: '/introduction/capabilities' },
         { text: 'Choosing Sinew', link: '/introduction/choosing' },
         { text: 'Migrating from MediatR', link: '/introduction/from-mediatr' },
+        { text: 'Migrating from MassTransit', link: '/introduction/from-masstransit' },
+        { text: 'Migrating from Mediator.Net', link: '/introduction/from-mediator-net' },
         { text: 'From Wolverine, MassTransit, NServiceBus', link: '/introduction/from-wolverine' },
         { text: 'Supported .NET versions', link: '/introduction/target-frameworks' },
         { text: 'Getting started (install and first run)', link: '/introduction/getting-started' },

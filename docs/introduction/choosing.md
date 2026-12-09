@@ -57,7 +57,7 @@ Work through the table above in order; the first row that matches your need poin
 
 Evidence to ask a pilot for:
 
-- A migration of one real service using [from MediatR](/introduction/from-mediatr) or [from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine).
+- A migration of one real service using [from MediatR](/introduction/from-mediatr), [from Mediator.Net](/introduction/from-mediator-net), [from MassTransit](/introduction/from-masstransit) or [from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine).
 - A run of your own failure cases against the [failure behaviour](/guide/operations/failure-behaviour) matrix.
 - Your own measurement. The only recorded numbers are in the [performance section of stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance), from one named machine.
 

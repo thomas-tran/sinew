@@ -1,0 +1,139 @@
+---
+title: Migrating from MassTransit
+description: Move a MassTransit service to Sinew one flow at a time, with the concepts mapped, the wire format question settled, and the gaps named.
+type: guide
+area: introduction
+verified: 29dc43b
+---
+
+# Migrating from MassTransit
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, and the plain-properties wire profile it uses for coexistence (the compiled samples are in `samples/DocSamples`). Verified against: in-memory and container-based tests, the Service Bus emulator, Azurite and a fake Service Bus client. Not verified: any real broker namespace, and any message recorded from a real MassTransit system. Not built: an envelope mapper for MassTransit's own message format, state machines, routing slips, request clients, and the transports and stores listed under [What Sinew does not have](#what-sinew-does-not-have). Everything this page says about MassTransit comes from its public documentation and was not re-checked against your version; check its documentation first.
+:::
+
+This page is for a team with a MassTransit service that wants to move to Sinew. It does not migrate code for you. It shows what each MassTransit concept becomes, the one way two services on different frameworks can share a broker while you move, and the features you must keep elsewhere. The wider comparison with Wolverine and NServiceBus is on [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine).
+
+## Decide first
+
+- **The transport.** Sinew has Azure Service Bus and Azure Storage Queues. If the service runs on RabbitMQ, Amazon SQS, Kafka or ActiveMQ, Sinew cannot replace that transport. Stop here for that service.
+- **The store.** Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores. MassTransit's MongoDB, Redis, Dapper and Marten persistence has no equivalent.
+- **The licence of what you leave.** MassTransit v8 is Apache-2.0 and v9 is a commercial product, with official maintenance of v8 ending after 2026, according to the [MassTransit v9 announcement](https://masstransit.io/introduction/v9-announcement). Sinew is Apache-2.0. Check the current terms yourself before you plan around either date.
+- **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct. Leave state-machine flows in MassTransit until you have redesigned them.
+
+## Concept mapping
+
+| MassTransit | Sinew |
+|---|---|
+| `IConsumer<T>` | `IEventHandler<T>` (or `ICommandHandler<,>`), found by the source generator at build time. See [handlers](/guide/handlers/) |
+| `ConsumeContext<T>.Message` | The handler's message argument |
+| `MessageId`, `CorrelationId`, `ConversationId` on the context | `IMessageContext`: message ID, correlation ID, causation ID. IDs are strings of 1 to 128 characters |
+| `IPublishEndpoint.Publish`, `ISendEndpoint.Send` | `IDispatcher.PublishAsync` of an `IIntegrationEvent`, staged in the outbox; `IDirectPublisher` when there is no database transaction |
+| Message type and URN (`urn:message:Namespace:Type`) | `[Message("orders.order-placed", Version = 1)]` and `AddContract<T>(...)`. The wire name is yours; renaming the record does not break receivers |
+| Endpoint and queue naming conventions | An explicit `destination` on each contract and `Subscribe(destination, consumer, ...)` |
+| Bus outbox (`AddEntityFrameworkOutbox`, `UseBusOutbox`) and consumer inbox | Outbox, relay and inbox in `Sinew.Messaging`. You stage the event in the same store transaction as your data |
+| `UseMessageRetry` (immediate, interval, exponential) | `FailurePolicies.ExponentialRetry`, `BrokerManaged`, or `Custom`. No circuit breaker |
+| `_error` and `_skipped` queues | Quarantine in your database for a message the consumer rejects, listed and replayed with `sinew quarantine` or `QuarantineService`. On Service Bus, `BrokerManaged` leaves it to the broker's dead-letter queue |
+| Message scheduler | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
+| `PrefetchCount`, `ConcurrentMessageLimit` | `SubscriptionOptions.MaxInFlight` |
+| Partitioning, session-based ordering | `SubscriptionOptions.OrderedByKey` on a transport that supports it |
+| Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
+| Filters, `UseConsumeFilter` | `IBeforeHandler<T>`, `IAfterHandler<,>`, `IBehavior<,>`, `[Use]` |
+| Request client (`IRequestClient<T>`) | Not built over a broker. In process, `IDispatcher.SendAsync` returns a response |
+| State machine sagas, routing slips | Not built. `Saga<TState>` only |
+| Message encryption (a serializer plugin) | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider` |
+| Test harness | `Sinew.Testing` |
+
+## What Sinew does not have
+
+Keep these in MassTransit, replace them, or do not migrate that flow:
+
+- Transports other than Azure Service Bus and Azure Storage Queues, and in-process delivery.
+- Request/reply over the broker, topic broadcast to every instance, local queues, per-tenant routing.
+- State machines, routing slips, saga persistence other than `Saga<TState>`.
+- A mapper for MassTransit's own envelope (see the next section).
+- Migration tooling of any kind.
+
+## The message format on the wire
+
+This decides whether the two systems can talk while you move.
+
+MassTransit's default serializer writes a JSON envelope with the content type `application/vnd.masstransit+json`, which carries the message type as a URN and the message in a `message` property. Sinew does not read that envelope. Its own formats are CloudEvents and a plain-properties profile.
+
+MassTransit can write the plain JSON body instead. Its documentation describes `UseRawJsonSerializer`, with `RawSerializerOptions.AddTransportHeaders` to add the message ID and correlation ID as transport headers, and `UseRawJsonDeserializer` for the receive side. A raw JSON message is an ordinary `application/json` body, which Sinew can read through its plain-properties profile.
+
+So the order is:
+
+1. In the MassTransit service, switch the flow you are moving to raw JSON, and check what a message looks like on the broker with a tool that is not MassTransit.
+2. In Sinew, write the contract with the same wire name and give the destination a plain-properties profile with the property names your partner reads:
+
+<<< @/../samples/DocSamples/Interop.cs#configure-partner-route{csharp}
+
+3. Stage events with string IDs when the other side uses IDs that are not GUIDs:
+
+<<< @/../samples/DocSamples/Interop.cs#stage-with-string-ids{csharp}
+
+Test this against a recorded message from your own system. The acceptance tests in this repository use invented messages, not recordings from MassTransit, so a pass there does not show that your messages round-trip. Details and limits: [wire profiles and interop](/guide/messaging/wire-profiles-and-interop).
+
+## Move one flow
+
+1. **Pick a flow with one publisher and few consumers**, for example `OrderPlaced`. Do not start with a saga.
+2. **Write the contract.** The wire name is what the other side reads today.
+
+<<< @/../samples/DocSamples/MessagesPage.cs#integration-event{csharp}
+
+3. **Write the handler** and subscribe to the destination. Move the body of `Consume` across. A handler that did several things should still do them; Sinew changes how the message arrives, not what the handler does.
+
+<<< @/../samples/DocSamples/GettingStarted.cs#event-handler{csharp}
+
+4. **Choose the failure behaviour.** Match the old retry settings with a policy. There is no exact mapping for every MassTransit retry or redelivery rule, so compare the delay and the attempt count:
+
+<<< @/../samples/DocSamples/Lifecycle.cs#exponential-retry{csharp}
+
+5. **Decide where a failed message goes.** MassTransit moves it to an `_error` queue. Sinew can keep it in your database for an operator:
+
+<<< @/../samples/DocSamples/Lifecycle.cs#quarantine-subscription{csharp}
+
+Then list and replay it with `sinew quarantine` (see [quarantine](/guide/durability/quarantine#command-line-and-endpoints)).
+
+6. **Run both sides side by side.** The old consumer keeps reading. Compare what each side did with the same message before you stop the old publisher.
+7. **Move the next flow.** When no MassTransit consumer remains for a queue, remove it.
+
+## Behavioural differences to check
+
+| Area | Check |
+|---|---|
+| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice |
+| Outbox | Sinew stages in your store transaction. There is no bus outbox that intercepts `Publish` for you: you stage explicitly |
+| Redelivery and `_error` | A rejected message is parked in the quarantine table, not in a queue. Storage Queues has no dead-letter queue at all |
+| Consumer concurrency | `MaxInFlight` defaults to 1. Raise it per subscription; ordered subscriptions need `OrderedByKey` and a transport with ordering. Storage Queues has none |
+| Message identity | A message ID longer than 128 characters is refused at staging |
+| Saga state | Saga handlers are synchronous and do no I/O. Port async saga code to commands handled elsewhere |
+| Naming | Queue names are explicit. Check the destination spelling of every contract |
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A message is rejected as `UnknownContract` | The type name on the wire matches no registered contract | Register it; use `inboundOnly: true` for a name only the other system writes |
+| A message is rejected as `InvalidEnvelope` | The profile cannot read it. It is probably still the MassTransit envelope | Switch the sender to raw JSON, or read the message with a profile that matches what is on the broker |
+| Startup fails naming a wire profile | A profile was set for a destination no contract uses | Fix the destination spelling |
+| Messages arrive twice | The broker redelivers, or two relays raced | Check the handler uses the inbox transaction. See [failure behaviour](/guide/operations/failure-behaviour) |
+
+## Security considerations
+
+A message from a broker is handled with a workload caller and reaches only handlers of registered contracts, so an unknown type from a partner is rejected, not guessed. Check what MassTransit writes into message headers (conversation and initiator IDs, host information) before you copy headers anywhere. The quarantine endpoints need an authorization policy you name; they are not open by default.
+
+## Limits and non-goals
+
+- No migration tooling and no in-process bridge between the frameworks exist.
+- Parity with MassTransit is not claimed. The [What Sinew does not have](#what-sinew-does-not-have) list is the gap; the wider comparison is [Choosing Sinew](/introduction/choosing).
+- Nothing here was verified against a real broker namespace or a recording from a real MassTransit system.
+
+## Related
+
+- [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine)
+- [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop)
+- [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
+- [Quarantine](/guide/durability/quarantine)
+- [Azure Service Bus](/guide/transports/azure-service-bus)
