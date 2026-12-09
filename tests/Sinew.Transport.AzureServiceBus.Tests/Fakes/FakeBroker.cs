@@ -190,6 +190,9 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     /// <summary>When set, the next settlement (complete, abandon or dead-letter) fails with this exception once and leaves the message locked, as an unreachable service does.</summary>
     public Exception? FailNextSettle { get; set; }
 
+    /// <summary>While set, every send, receive and settlement on this entity fails with this exception and nothing changes, as an unreachable namespace does. Set it to null to end the outage.</summary>
+    public Exception? Outage { get; set; }
+
     public IReadOnlyList<FakeStored> Snapshot()
     {
         lock (_gate)
@@ -204,6 +207,11 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
 
     public void Add(ServiceBusMessage message, DateTimeOffset? scheduledAt)
     {
+        if (Outage is { } outage)
+        {
+            throw outage;
+        }
+
         var size = FakeBroker.SizeOf(message);
         if (size > FakeBroker.MaxMessageBytes)
         {
@@ -351,6 +359,11 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     {
         lock (_gate)
         {
+            if (Outage is { } down)
+            {
+                throw down;
+            }
+
             if (FailNextSettle is { } outage)
             {
                 FailNextSettle = null;
@@ -380,6 +393,11 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     {
         lock (_gate)
         {
+            if (Outage is { } down)
+            {
+                return down;
+            }
+
             var failure = FailNextReceive;
             FailNextReceive = null;
             return failure;
