@@ -241,8 +241,8 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         var until = DateTime.UtcNow + Patience;
         while (quarantineId is null && DateTime.UtcNow < until)
         {
-            var (code, output, _) = await RunToolAsync(token, "list", "--reason", "unknown-sku", "--json", "--url", endpoint);
-            Assert.Equal(0, code);
+            var (code, output, listError) = await RunToolAsync(token, "list", "--reason", "unknown-sku", "--json", "--url", endpoint);
+            Assert.True(code == 0, $"sinew quarantine list exited {code}. Output: {output} Error: {listError}");
             using var listed = JsonDocument.Parse(output);
             foreach (var item in listed.RootElement.EnumerateArray())
             {
@@ -258,8 +258,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         Assert.NotNull(quarantineId);
 
         var (anonymous, _, anonymousError) = await RunToolAsync("sub=alice", "list", "--url", endpoint);
-        Assert.Equal(2, anonymous);
-        Assert.Contains("403", anonymousError);
+        Assert.True(anonymous == 2 && anonymousError.Contains("403"), $"Expected exit code 2 and a 403, got {anonymous}: {anonymousError}");
 
         using (var put = await Send(shop.Inventory, Request(HttpMethod.Put, $"/admin/products/{sku}", token, new { onHand = 3 })))
         {
@@ -271,7 +270,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
 
         await WaitForStatusAsync(id, "confirmed");
         var (again, _, _) = await RunToolAsync(token, "replay", quarantineId, "--url", endpoint);
-        Assert.NotEqual(0, again);
+        Assert.True(again != 0, "A second replay of the same message exited 0.");
     }
 
     private static async Task<(int ExitCode, string Output, string Error)> RunToolAsync(string token, params string[] arguments)
