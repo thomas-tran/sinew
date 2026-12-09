@@ -103,6 +103,14 @@
       "htmlSha256": "e64e3f65a05a9a67a2946841d8a2e8070388778d0acc8c92f7cf664afaf9de83",
       "svg": "sinew-architecture.svg",
       "svgSha256": "09efd2db655773c3afa024bf1d95c7f530063edd0521d4bb199318c07303cbdf"
+    },
+    "uc-refund-approval-workflow": {
+      "source": "uc-refund-approval-workflow.archify.json",
+      "sourceSha256": "6eca6bd9fac2643657b1a592dd51c237330ff19cef17411dd6d0b9908434278b",
+      "html": "uc-refund-approval-workflow.html",
+      "htmlSha256": "2bab68ff44e27b67757a1740fbc25542615c27926bec1e084e7846f266bf456d",
+      "svg": "uc-refund-approval-workflow.svg",
+      "svgSha256": "9ef7e73c2e7822e9a5751e65d1b7cf58a4594b459bf7e22aa4373a904c9d6923"
     }
   }
 }

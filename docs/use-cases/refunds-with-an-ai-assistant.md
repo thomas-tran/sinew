@@ -27,6 +27,27 @@ The rule is easy to keep while there is one way in. A growing service adds more:
 
 When the check sits in the first endpoint, each new way in has to copy it. A way in that leaves it out still compiles and passes its tests. Sinew puts the rule on the message instead. Every way in goes through the same generated pipeline, and the access check runs before the handler. A [caller kind](/guide/security/access#caller-kind) says what kind of identity made the call, so the assistant is told apart from a person before any policy runs.
 
+![Refund approval workflow: a staff member and the other callers (the AI assistant, the marketplace integration and the nightly job) all send ApproveRefund into the same generated pipeline; the caller kind check refuses every caller that is not a User, the Refunds.Approve policy refuses a user who is not an approver, and only an approver reaches the handler, which records the approval.](/diagrams/uc-refund-approval-workflow.svg)
+
+<DiagramInteractive name="uc-refund-approval-workflow" />
+
+### Reading the diagram
+
+Lanes are the ways in (the staff screen at the top, the other callers below the pipeline), the Sinew dispatch pipeline in the middle, and the refusals at the bottom. Solid arrows are the path of a call. Dashed red arrows are refusals. Read it from left to right:
+
+1. A request to approve a refund arrives as `ApproveRefund`. The staff screen sends it as a `User` caller. The assistant sends it as `Agent`, the marketplace integration as `Service` and the nightly job as `System`.
+2. Every request enters the same generated pipeline. No way in has its own copy of the rule.
+3. The caller kind check reads `Callers = CallerKinds.User` from `[Access]`. Any other kind is refused.
+4. The policy check runs `Refunds.Approve`. A user who is not on the approver list is refused.
+5. Only then does `ApproveRefundHandler` run and record who approved.
+
+The point to take away: the rule is checked once, in one place, before the handler, whichever way the request came in.
+
+| Refusal | Detected by | What the caller gets | Handler runs? |
+|---|---|---|---|
+| The caller is not a `User` (assistant, marketplace, nightly job) | Caller kind check | `Denied`, code `caller-kind-not-allowed` | No |
+| The user is not on the approver list | `Refunds.Approve` policy | `Denied`, code `policy-denied` | No |
+
 ## What you will build
 
 | Piece | Role |

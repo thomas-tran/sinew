@@ -1,0 +1,234 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Refund approval: one check on every way in",
+    "output": "uc-refund-approval-workflow.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "frontend": { "label": "Person" },
+        "backend": { "label": "Sinew dispatch" },
+        "security": { "label": "Access check or refusal" },
+        "database": { "label": "Recorded result" },
+        "external": { "label": "Non-person caller" }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "staff",
+      "label": "Staff support screen"
+    },
+    {
+      "id": "sinew",
+      "label": "Sinew dispatch pipeline"
+    },
+    {
+      "id": "others",
+      "label": "Other ways in"
+    },
+    {
+      "id": "refused",
+      "label": "Refused",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "request",
+      "label": "Request",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "access",
+      "label": "Access check, before the handler",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "security"
+    },
+    {
+      "id": "approve",
+      "label": "Approve",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "mainPath": [
+    "staff_member",
+    "pipeline",
+    "kind_check",
+    "policy_check",
+    "handler",
+    "recorded"
+  ],
+  "nodes": [
+    {
+      "id": "staff_member",
+      "lane": "staff",
+      "col": 0,
+      "type": "frontend",
+      "label": "Staff member",
+      "sublabel": "manager or support agent",
+      "width": 150
+    },
+    {
+      "id": "other_callers",
+      "lane": "others",
+      "col": 0,
+      "type": "external",
+      "label": "Other callers",
+      "sublabel": "assistant, partner, job",
+      "width": 150
+    },
+    {
+      "id": "pipeline",
+      "lane": "sinew",
+      "col": 1,
+      "type": "backend",
+      "label": "ApproveRefund",
+      "sublabel": "generated pipeline",
+      "width": 150
+    },
+    {
+      "id": "kind_check",
+      "lane": "sinew",
+      "col": 2,
+      "type": "security",
+      "label": "Caller kind",
+      "sublabel": "Callers = User",
+      "tag": "[Access]",
+      "width": 150
+    },
+    {
+      "id": "policy_check",
+      "lane": "sinew",
+      "col": 3,
+      "type": "security",
+      "label": "Policy",
+      "sublabel": "Refunds.Approve",
+      "tag": "approver list",
+      "width": 150
+    },
+    {
+      "id": "handler",
+      "lane": "sinew",
+      "col": 4,
+      "type": "backend",
+      "label": "Handler runs",
+      "sublabel": "ApproveRefundHandler",
+      "width": 150
+    },
+    {
+      "id": "recorded",
+      "lane": "sinew",
+      "col": 5,
+      "type": "database",
+      "label": "Refund approved",
+      "sublabel": "ApprovedBy recorded",
+      "width": 150
+    },
+    {
+      "id": "kind_denied",
+      "lane": "refused",
+      "col": 2,
+      "type": "security",
+      "label": "Denied",
+      "sublabel": "caller-kind-not-allowed",
+      "width": 150
+    },
+    {
+      "id": "policy_denied",
+      "lane": "refused",
+      "col": 3,
+      "type": "security",
+      "label": "Denied",
+      "sublabel": "policy-denied",
+      "width": 150
+    }
+  ],
+  "edges": [
+    {
+      "id": "staff_sends",
+      "from": "staff_member",
+      "to": "pipeline",
+      "label": "User",
+      "variant": "emphasis"
+    },
+    {
+      "id": "others_send",
+      "from": "other_callers",
+      "to": "pipeline",
+      "label": "Agent, Service, System"
+    },
+    {
+      "id": "check_kind",
+      "from": "pipeline",
+      "to": "kind_check",
+      "variant": "emphasis"
+    },
+    {
+      "id": "kind_allowed",
+      "from": "kind_check",
+      "to": "policy_check",
+      "label": "User",
+      "variant": "emphasis"
+    },
+    {
+      "id": "kind_refused",
+      "from": "kind_check",
+      "to": "kind_denied",
+      "label": "not User",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "policy_allowed",
+      "from": "policy_check",
+      "to": "handler",
+      "label": "approver",
+      "variant": "emphasis"
+    },
+    {
+      "id": "policy_refused",
+      "from": "policy_check",
+      "to": "policy_denied",
+      "label": "not approver",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "record_approval",
+      "from": "handler",
+      "to": "recorded",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Same check on every way in",
+      "items": [
+        "The staff screen, the AI assistant, the marketplace integration and the nightly job all reach ApproveRefund through the same generated pipeline",
+        "The check runs before the handler, so a refused call records nothing"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Two questions, in order",
+      "items": [
+        "Caller kind: only User is listed, so Agent, Service and System callers are refused, including an assistant acting for a manager",
+        "Policy: Refunds.Approve accepts only staff on the approver list"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "What the assistant can do",
+      "items": [
+        "Run GetRefundCase, which lists User and Agent, to prepare the case",
+        "Adding Agent to ApproveRefund fails sinew manifest check in CI"
+      ]
+    }
+  ]
+}
