@@ -16,6 +16,19 @@ Built. Tested on .NET 10 and .NET 11: the access rules, handlers and policy in `
 
 A customer says their parcel never arrived and asks for a refund. An AI support assistant collects the order, the tracking status and the payment into one refund case, so that a person can decide quickly. The business rule is that only an approved staff member may approve the refund.
 
+![Who can approve a refund: staff and the other callers (the AI assistant, a marketplace partner and a nightly job) send the same refund request; a request that is not from a person is refused, a person who is not an approver is refused, and only an approver's request ends in an approved refund that records who approved.](/diagrams/uc-refund-approval-overview.svg)
+
+<DiagramInteractive name="uc-refund-approval-overview" />
+
+**Reading the diagram.** Each row is one step, read from top to bottom. Solid arrows are the path a request takes. Dashed red arrows are refusals.
+
+1. **One shared path.** The staff support screen and every other caller (the AI assistant, the marketplace partner integration and the nightly returns job) send the same refund request.
+2. **Is it a person?** Only people may approve, so the assistant, the integration and the job are refused.
+3. **Is it an approver?** A support agent who is not on the approver list is refused.
+4. **Refund approved.** Only an approver gets here, and the approval records who made it.
+
+Rows 2 and 3 are the caller kind check and the `Refunds.Approve` policy. The [second diagram](#how-the-check-runs-in-the-pipeline) shows where they run in the dispatch pipeline.
+
 The rule is easy to keep while there is one way in. A growing service adds more:
 
 | Way in | Caller kind | May approve? |
@@ -27,13 +40,13 @@ The rule is easy to keep while there is one way in. A growing service adds more:
 
 When the check sits in the first endpoint, each new way in has to copy it. A way in that leaves it out still compiles and passes its tests. Sinew puts the rule on the message instead. Every way in goes through the same generated pipeline, and the access check runs before the handler. A [caller kind](/guide/security/access#caller-kind) says what kind of identity made the call, so the assistant is told apart from a person before any policy runs.
 
+### How the check runs in the pipeline
+
 ![Refund approval workflow: a staff member and the other callers (the AI assistant, the marketplace integration and the nightly job) all send ApproveRefund into the same generated pipeline; the caller kind check refuses every caller that is not a User, the Refunds.Approve policy refuses a user who is not an approver, and only an approver reaches the handler, which records the approval.](/diagrams/uc-refund-approval-workflow.svg)
 
 <DiagramInteractive name="uc-refund-approval-workflow" />
 
-### Reading the diagram
-
-Lanes are the ways in (the staff screen at the top, the other callers below the pipeline), the Sinew dispatch pipeline in the middle, and the refusals at the bottom. Solid arrows are the path of a call. Dashed red arrows are refusals. Read it from left to right:
+**Reading the diagram.** Lanes are the ways in (the staff screen at the top, the other callers below the pipeline), the Sinew dispatch pipeline in the middle, and the refusals at the bottom. Solid arrows are the path of a call. Dashed red arrows are refusals. Read it from left to right:
 
 1. A request to approve a refund arrives as `ApproveRefund`. The staff screen sends it as a `User` caller. The assistant sends it as `Agent`, the marketplace integration as `Service` and the nightly job as `System`.
 2. Every request enters the same generated pipeline. No way in has its own copy of the rule.

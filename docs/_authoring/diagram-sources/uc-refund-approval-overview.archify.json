@@ -1,0 +1,178 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Who can approve a refund?",
+    "output": "uc-refund-approval-overview.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1093,
+      652
+    ],
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Person"
+        },
+        "backend": {
+          "label": "Sinew dispatch"
+        },
+        "security": {
+          "label": "Access check or refusal"
+        },
+        "database": {
+          "label": "Recorded result"
+        },
+        "external": {
+          "label": "Non-person caller"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "path",
+      "label": "One shared path"
+    },
+    {
+      "id": "person",
+      "label": "Is it a person?"
+    },
+    {
+      "id": "approver",
+      "label": "Is it an approver?"
+    },
+    {
+      "id": "approved",
+      "label": "Refund approved"
+    }
+  ],
+  "mainPath": [
+    "staff",
+    "request",
+    "person_check",
+    "approver_check",
+    "recorded"
+  ],
+  "nodes": [
+    {
+      "id": "staff",
+      "lane": "path",
+      "col": 0,
+      "type": "frontend",
+      "label": "Staff",
+      "sublabel": "manager, support agent",
+      "width": 180
+    },
+    {
+      "id": "request",
+      "lane": "path",
+      "col": 2,
+      "type": "backend",
+      "label": "Refund request",
+      "sublabel": "same path for all",
+      "width": 180
+    },
+    {
+      "id": "others",
+      "lane": "path",
+      "col": 4,
+      "type": "external",
+      "label": "Other callers",
+      "sublabel": "AI assistant, partner, job",
+      "width": 180
+    },
+    {
+      "id": "person_check",
+      "lane": "person",
+      "col": 2,
+      "type": "security",
+      "label": "Is it a person?",
+      "sublabel": "only people approve",
+      "width": 180
+    },
+    {
+      "id": "not_person",
+      "lane": "person",
+      "col": 4,
+      "type": "security",
+      "label": "Refused",
+      "sublabel": "assistant, partner, job",
+      "width": 180
+    },
+    {
+      "id": "approver_check",
+      "lane": "approver",
+      "col": 2,
+      "type": "security",
+      "label": "Is it an approver?",
+      "sublabel": "approver list",
+      "width": 180
+    },
+    {
+      "id": "not_approver",
+      "lane": "approver",
+      "col": 4,
+      "type": "security",
+      "label": "Refused",
+      "sublabel": "support agent",
+      "width": 180
+    },
+    {
+      "id": "recorded",
+      "lane": "approved",
+      "col": 2,
+      "type": "database",
+      "label": "Refund approved",
+      "sublabel": "records who approved",
+      "width": 180
+    }
+  ],
+  "edges": [
+    {
+      "id": "staff_request",
+      "from": "staff",
+      "to": "request",
+      "variant": "emphasis"
+    },
+    {
+      "id": "others_request",
+      "from": "others",
+      "to": "request"
+    },
+    {
+      "id": "check_person",
+      "from": "request",
+      "to": "person_check",
+      "variant": "emphasis"
+    },
+    {
+      "id": "person_no",
+      "from": "person_check",
+      "to": "not_person",
+      "label": "no",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "person_yes",
+      "from": "person_check",
+      "to": "approver_check",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approver_no",
+      "from": "approver_check",
+      "to": "not_approver",
+      "label": "no",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "approver_yes",
+      "from": "approver_check",
+      "to": "recorded",
+      "variant": "emphasis"
+    }
+  ]
+}
