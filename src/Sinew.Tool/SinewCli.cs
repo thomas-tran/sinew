@@ -18,7 +18,7 @@ internal static class SinewCli
               Writes the route manifest (JSON). Without --out it goes to standard output.
           sinew manifest check <target>... --baseline <file> [--fail-on <classes>] [--configuration <config>] [--framework <tfm>]
               Compares the current routes with a committed manifest. Exit code 1 when a difference is in --fail-on
-              (comma separated: widening, narrowing, changed, or any; default widening,narrowing).
+              (comma separated: widening, narrowing, changed, or any; default any, so the committed manifest never goes stale).
           sinew explain <message full name> (<target>... | --manifest <file>)
               Prints the pipeline stages of one route.
           sinew quarantine list [--consumer <name>] [--reason <code>] [--tenant <id>] [--status active|replayed|discarded|all] [--max <n>] [--json] --url <endpoint>
@@ -32,12 +32,15 @@ internal static class SinewCli
 
         <target> is a built assembly (.dll), a project (.csproj) or a folder that holds one project. A project is built first, which runs the project's own build code
         (MSBuild targets and analyzers): use a project target only for projects you trust, or pass the built assembly.
+        The routes of the assemblies a target references in its output folder, such as its module projects, are read too.
         Exit codes: 0 done, 1 violations, or a message that was not handled or not found, 2 the tool could not run.
         """;
 
     private static readonly string[] ValueOptions = ["--out", "--baseline", "--fail-on", "--configuration", "--framework", "--manifest"];
 
-    private static readonly ChangeClass[] DefaultFailOn = [ChangeClass.Widening, ChangeClass.Narrowing];
+    // Every class: any difference means the committed file no longer matches the code, and a stale file shows a reviewer
+    // unrelated changes next to the next access change.
+    private static readonly ChangeClass[] DefaultFailOn = Enum.GetValues<ChangeClass>();
 
     /// <param name="args">The command line.</param>
     /// <param name="output">Standard output.</param>
@@ -72,7 +75,7 @@ internal static class SinewCli
                 output.WriteLine(Usage);
                 return 0;
             case "manifest" when args.Length > 1 && args[1] == "check":
-                return Check(Parse(args[2..]), output, resolver);
+                return Check(Parse(args[2..]), output, error, resolver);
             case "manifest":
                 return WriteManifest(Parse(args[1..]), output, error, resolver);
             case "explain":
@@ -91,7 +94,7 @@ internal static class SinewCli
             throw new ToolException("Usage: sinew manifest <target>... [--out <file>]. Give an assembly, a project or a folder.");
         }
 
-        var manifest = Load(arguments, resolver);
+        var manifest = Load(arguments, resolver, error);
         var json = manifest.ToJson();
         if (arguments.Value("--out") is { } path)
         {
@@ -106,7 +109,7 @@ internal static class SinewCli
         return 0;
     }
 
-    private static int Check(CliArguments arguments, TextWriter output, TargetResolver resolver)
+    private static int Check(CliArguments arguments, TextWriter output, TextWriter error, TargetResolver resolver)
     {
         var baselinePath = arguments.Value("--baseline");
         if (arguments.Positional.Count == 0 || baselinePath is null)
@@ -116,7 +119,7 @@ internal static class SinewCli
 
         var failOn = ParseFailOn(arguments.Value("--fail-on"));
         var baseline = ReadManifestFile(baselinePath, "baseline");
-        var current = Load(arguments, resolver).Routes;
+        var current = Load(arguments, resolver, error).Routes;
 
         var changes = ManifestDiff.Compare(baseline, current);
         if (changes.Count == 0)
@@ -230,14 +233,17 @@ internal static class SinewCli
         return text.ToString();
     }
 
-    private static RouteManifest Load(CliArguments arguments, TargetResolver resolver)
+    // The assemblies the routes came from go to `sources`, so a reader can confirm every module project was found.
+    private static RouteManifest Load(CliArguments arguments, TargetResolver resolver, TextWriter? sources = null)
     {
         var configuration = arguments.Value("--configuration") ?? "Release";
         var framework = arguments.Value("--framework");
-        var routes = arguments.Positional
-            .SelectMany(target => AssemblyRouteReader.Read(resolver.ResolveAssembly(target, configuration, framework)))
-            .ToList();
-        return RouteManifest.Create(routes);
+        var assemblies = arguments.Positional.Select(target => resolver.ResolveAssembly(target, configuration, framework)).ToList();
+        var routesByAssembly = AssemblyRouteReader.ReadByAssembly(assemblies);
+        sources?.WriteLine("Routes read from " + string.Join(", ", routesByAssembly
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => $"{entry.Key} ({entry.Value.Count})")) + ".");
+        return RouteManifest.Create(routesByAssembly.Values.SelectMany(routes => routes));
     }
 
     private static IReadOnlyList<RouteDescriptor> ReadManifestFile(string path, string what)

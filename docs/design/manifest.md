@@ -3,13 +3,13 @@ title: Manifest design
 description: "Design of the route manifest and the sinew tool: the built route subset and manifest check, and the bindings, contracts, schema diff and startup check that are not built."
 type: design
 area: security
-verified: 0e051d9
+verified: 01245cb
 ---
 
 # Manifest design
 
 ::: info Status
-Built: the route subset of the design (route ID, kind, access level, caller kinds, policy, validation and resource-authorizer flags, pipeline stage names), canonical JSON with `manifestVersion` 1, and the `sinew manifest`, `sinew manifest check` and `sinew explain` commands. The tool reads `[assembly: SinewRoute]` attributes with `System.Reflection.Metadata` instead of loading the host. `manifest check` fails on widening and narrowing by default, with its own rule set (A1, A2, A4, A5, A10, A11 and R1) for the route subset. Tested on .NET 10 and .NET 11. Not built: bindings, contracts and schemas, topics, system elevations, configuration merge, the startup check and `Manifest:Enforce`, SNW0103 and SNW0104, a `diff` command, `topology`, `--format`, and JSON Schema publication. Sections for those parts are marked below.
+Built: the route subset of the design (route ID, kind, access level, caller kinds, policy, validation and resource-authorizer flags, pipeline stage names), canonical JSON with `manifestVersion` 1, and the `sinew manifest`, `sinew manifest check` and `sinew explain` commands. The tool reads `[assembly: SinewRoute]` attributes with `System.Reflection.Metadata` instead of loading the host, from each target and from the assemblies it references in its output folder. `manifest check` fails on any difference by default, with its own rule set (A1, A2, A4, A5, A10, A11 and R1) for the route subset. Tested on .NET 10 and .NET 11. Not built: bindings, contracts and schemas, topics, system elevations, configuration merge, the startup check and `Manifest:Enforce`, SNW0103 and SNW0104, a `diff` command, `topology`, `--format`, and JSON Schema publication. Sections for those parts are marked below.
 :::
 
 The manifest is the reviewable record of what a service exposes: every route with its access level, caller kinds, bindings and pipeline, every wire contract with its schema, ordering and delivery settings, every topic pattern and every elevation to `System`. The generator embeds fragments of it at build time, the CLI merges them with the host's configuration, CI diffs the result against a baseline, and the host checks it at startup. This page defines the format, the merge, the diff algorithm with its classification rules, and the CI integration. The user-facing view is in [manifest and CI gate](/guide/security/manifest).
@@ -30,7 +30,7 @@ The manifest is the reviewable record of what a service exposes: every route wit
 
 ## Context
 
-The [developer workflow](/diagrams/03-developer-workflow.html) (opens in a new tab) shows where the manifest gate sits: the build emits the route attributes and CI compares them with the committed file. The manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change) run the same diff logic in the IDE.
+The developer workflow diagram on the [source generator](/design/source-generator) page shows where the manifest gate sits: the build emits the route attributes and CI compares them with the committed file. The manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change) run the same diff logic in the IDE.
 
 ## Data structures
 
@@ -177,7 +177,7 @@ The published JSON Schema is design intent. It is not built and was not verified
 
 Field notes:
 - `access.callers` is the caller-kind list for each route. The diff tool derives a per-caller-kind exposure index from it (for example, every route an `Agent` can reach) for review reports; the index is not stored.
-- `pipeline` entries are strings: fixed stages by name (`Telemetry`, `Admission`, `Access`, `RateLimit`, `Validation`, `ResourceAuthorization`, `UnitOfWork`), `Behavior:{Type}({Order})`, `Before:{Type}`, `After:{Type}`, `AfterCommit:{Type}`, `Finally:{Type}`, `ExceptionHandler:{Type}`, `ExceptionAction:{Type}` and `Handler:{Type}`.
+- `pipeline` entries are strings. Built: `Telemetry`, `Admission` and `Access`, then `Validator:{Type}`, `ResourceAuthorizer:{Type}`, `Behavior:{Type}`, `Before:{Type}`, `Handler:{Type}`, `After:{Type}` and `Finally:{Type}`, with generic types named by their open name. Design intent: fixed stages by name (`Telemetry`, `Admission`, `Access`, `RateLimit`, `Validation`, `ResourceAuthorization`, `UnitOfWork`), `Behavior:{Type}({Order})`, `Before:{Type}`, `After:{Type}`, `AfterCommit:{Type}`, `Finally:{Type}`, `ExceptionHandler:{Type}`, `ExceptionAction:{Type}` and `Handler:{Type}`.
 - `notes` records generator decisions a reviewer should see, such as a `Parallel` publish strategy downgraded inside a unit of work, or a global behavior that could not be woven into a module route.
 - `bindings[].dynamic` is `true` when the generator could not read a constant pattern, tool name or destination; `source` then gives the file and line.
 
@@ -207,7 +207,7 @@ Each contract carries a JSON Schema 2020-12 document computed **at compile time*
 ### Not built: Building the manifest
 
 ::: warning Not built
-Only step 1 is built, in the form of `[assembly: SinewRoute]` attributes that the generator emits. Compile-time bindings, configuration bindings, transport resolution and the merge of fragments are design intent.
+Only step 1 is built, in the form of `[assembly: SinewRoute]` attributes that the generator emits. The tool finds the module assemblies by following the target's assembly references within its output folder, not by an `[assembly: SinewManifest]` marker. Compile-time bindings, configuration bindings, transport resolution and the merge of fragments are design intent.
 :::
 
 1. **Fragments.** For the host project and every referenced assembly that carries `[assembly: SinewManifest]`, read the fragment with `System.Reflection.Metadata` (no assembly loading, no code execution).
@@ -231,7 +231,7 @@ The startup check is design intent. It is not built and was not verified against
 ### Not built: Diff
 
 ::: warning Not built
-The built command is `sinew manifest check <target> --baseline <file> [--fail-on <classes>]`. It compares routes only and exits 1 when a difference is in `--fail-on` (`widening`, `narrowing`, `changed` or `any`; default `widening,narrowing`), 2 when the tool could not run. The algorithm below, with schema comparison and bindings, is design intent.
+The built command is `sinew manifest check <target> --baseline <file> [--fail-on <classes>]`. It compares routes only and exits 1 when a difference is in `--fail-on` (`widening`, `narrowing`, `changed` or `any`; default `any`), 2 when the tool could not run. The algorithm below, with schema comparison and bindings, is design intent.
 :::
 
 ```text
@@ -338,7 +338,7 @@ The built flow is a committed manifest file plus `sinew manifest check` in CI. T
 
 | Baseline | Where it lives | Used for |
 |---|---|---|
-| Committed manifest | `sinew.manifest.json` next to the host project, owned by security reviewers in `CODEOWNERS` | Stale check (`--fail-on any` against freshly generated output) and access review on every pull request; `AdditionalFiles` input for SNW0103 |
+| Committed manifest | `sinew-manifest.json` next to the host project, owned by security reviewers in `CODEOWNERS` | Stale check (`--fail-on any` against freshly generated output) and access review on every pull request; `AdditionalFiles` input for SNW0103 |
 | Target-branch manifest | The same file on the target branch (`git show origin/main:...`) | Diff shown in the pull request; fails on `breaking` |
 | Released manifest | Published by the release pipeline as a build artefact and stored at `manifest/released.json` (or read from the release tag) | Schema compatibility against what is actually deployed; `SinewManifestBaseline` MSBuild property for SNW0104 |
 
@@ -349,7 +349,7 @@ The flow that makes widening reviewable:
 2. Branch protection requires code-owner review, and security reviewers own the manifest file.
 3. The diff comment shows reviewers exactly which rules fired.
 
-Complete GitHub Actions and Azure Pipelines samples are in the [guide](/guide/security/manifest#ci-samples).
+The GitHub Actions sample is in the [guide](/guide/security/manifest#ci-gate).
 
 ## Not built: Concurrency and failure analysis
 

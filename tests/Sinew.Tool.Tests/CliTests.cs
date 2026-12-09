@@ -138,15 +138,42 @@ public class CliTests
     }
 
     [Fact]
-    public void Manifest_check_when_only_the_pipeline_differs_exits_0_by_default_and_lists_it_as_changed()
+    public void Manifest_check_when_only_the_pipeline_differs_exits_1_by_default_so_the_baseline_never_goes_stale()
     {
         using var temp = new TestAssembly.TempDirectory();
         var baseline = BaselineFile(temp, routes => routes.Select(r => r.Id == IdOf<ShipOrder>() ? With(r, pipeline: ["Telemetry", "Handler:Old.Handler"]) : r));
 
         var result = Run("manifest", "check", TestAssembly.Path, "--baseline", baseline);
 
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("CHANGED (1)", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_check_with_fail_on_widening_and_narrowing_exits_0_for_a_pipeline_only_difference_and_lists_it_as_changed()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var baseline = BaselineFile(temp, routes => routes.Select(r => r.Id == IdOf<ShipOrder>() ? With(r, pipeline: ["Telemetry", "Handler:Old.Handler"]) : r));
+
+        var result = Run("manifest", "check", TestAssembly.Path, "--baseline", baseline, "--fail-on", "widening,narrowing");
+
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("CHANGED (1)", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_of_a_host_without_routes_writes_the_routes_of_the_modules_it_references()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var module = Path.GetFileNameWithoutExtension(TestAssembly.Path);
+        File.Copy(TestAssembly.Path, temp.File(module + ".dll"));
+        var host = HostAssembly.Write(temp.DirectoryPath, "Shop.Host", module);
+
+        var result = Run("manifest", host);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(TestAssembly.Runtime().ToJson(), result.Output);
+        Assert.Contains($"Routes read from {module} ({TestAssembly.Runtime().Routes.Count}).", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]

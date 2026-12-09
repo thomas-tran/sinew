@@ -10,9 +10,9 @@ using Sinew.Infrastructure;
 namespace Sinew.Tool;
 
 /// <summary>
-/// Reads the routes a Sinew assembly declares from its metadata, using <c>SinewRoute</c> assembly attributes the source generator
-/// wrote. The assembly is never loaded: no static constructor, module initializer or user code runs, and the result does not
-/// depend on which version of Sinew the assembly was built against beyond the attribute shape.
+/// Reads the routes Sinew assemblies declare from their metadata, using <c>SinewRoute</c> assembly attributes the source generator
+/// wrote. No assembly is loaded: no static constructor, module initializer or user code runs, and the result does not depend on
+/// which version of Sinew the assembly was built against beyond the attribute shape.
 /// </summary>
 internal static class AssemblyRouteReader
 {
@@ -20,13 +20,67 @@ internal static class AssemblyRouteReader
     private const string AttributeName = "SinewRouteAttribute";
     private const int ArgumentCount = 8;
 
-    public static IReadOnlyList<RouteDescriptor> Read(string path)
+    /// <summary>The routes of one target, as <see cref="ReadByAssembly"/> reads them.</summary>
+    public static IReadOnlyList<RouteDescriptor> Read(string target) => [.. ReadByAssembly([target]).Values.SelectMany(routes => routes)];
+
+    /// <summary>
+    /// Reads the routes of each target and of every assembly it references, directly or through another reference, that sits in the
+    /// target's folder. Each project's generator records only that project's routes, so a host's module projects are reached through
+    /// its references, as the host reaches them when it calls their <c>Add{Name}Module()</c>. An assembly reached from several targets
+    /// is read once. Assemblies outside the folder, such as the shared framework, are not followed.
+    /// </summary>
+    /// <returns>The routes of each assembly that declares any, keyed by assembly name.</returns>
+    public static IReadOnlyDictionary<string, IReadOnlyList<RouteDescriptor>> ReadByAssembly(IReadOnlyList<string> targets)
     {
-        if (!File.Exists(path))
+        var routesByAssembly = new Dictionary<string, IReadOnlyList<RouteDescriptor>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var target in targets)
         {
-            throw new ToolException($"Assembly not found: {path}");
+            var reached = ReadReachable(target, routesByAssembly);
+            if (reached.All(name => routesByAssembly[name].Count == 0))
+            {
+                throw new ToolException(
+                    $"'{target}' and the assemblies it references in its folder have no Sinew routes. Check that it is the project's own assembly and that it was built with the Sinew source generator (a reference to the Sinew package, version 1.0 or later, and at least one handler).");
+            }
         }
 
+        return routesByAssembly.Where(entry => entry.Value.Count > 0).ToDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static List<string> ReadReachable(string target, Dictionary<string, IReadOnlyList<RouteDescriptor>> routesByAssembly)
+    {
+        if (!File.Exists(target))
+        {
+            throw new ToolException($"Assembly not found: {target}");
+        }
+
+        var folder = Path.GetDirectoryName(Path.GetFullPath(target))!;
+        var reached = new List<string>();
+        var pending = new Stack<string>([target]);
+        while (pending.TryPop(out var path))
+        {
+            var (name, routes, references) = ReadAssembly(path);
+            if (reached.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            reached.Add(name);
+            routesByAssembly.TryAdd(name, routes);
+            foreach (var reference in references)
+            {
+                var candidate = Path.Combine(folder, reference + ".dll");
+                if (!reached.Contains(reference, StringComparer.OrdinalIgnoreCase) && File.Exists(candidate))
+                {
+                    pending.Push(candidate);
+                }
+            }
+        }
+
+        return reached;
+    }
+
+    private static (string Name, IReadOnlyList<RouteDescriptor> Routes, IReadOnlyList<string> References) ReadAssembly(string path)
+    {
         try
         {
             using var stream = File.OpenRead(path);
@@ -36,11 +90,14 @@ internal static class AssemblyRouteReader
                 throw new BadImageFormatException();
             }
 
-            var routes = ReadRoutes(pe.GetMetadataReader());
-            return routes.Count > 0
-                ? routes
-                : throw new ToolException(
-                    $"'{path}' has no Sinew routes. Check that it is the project's own assembly and that it was built with the Sinew source generator (a reference to the Sinew package, version 1.0 or later, and at least one handler).");
+            var reader = pe.GetMetadataReader();
+            if (!reader.IsAssembly)
+            {
+                throw new BadImageFormatException();
+            }
+
+            var references = reader.AssemblyReferences.Select(handle => reader.GetString(reader.GetAssemblyReference(handle).Name)).ToList();
+            return (reader.GetString(reader.GetAssemblyDefinition().Name), ReadRoutes(reader), references);
         }
         catch (BadImageFormatException)
         {

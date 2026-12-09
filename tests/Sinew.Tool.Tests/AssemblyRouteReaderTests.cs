@@ -53,6 +53,43 @@ public class AssemblyRouteReaderTests
     }
 
     [Fact]
+    public void Read_includes_the_routes_of_a_module_assembly_the_target_references_in_its_folder()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var module = CopyTestAssemblyInto(temp);
+        var host = HostAssembly.Write(temp.DirectoryPath, "Shop.Host", module);
+
+        var read = AssemblyRouteReader.ReadByAssembly([host]);
+
+        var routes = Assert.Single(read, entry => entry.Key == module).Value;
+        Assert.Equal(TestAssembly.Summarize(TestAssembly.Runtime().Routes), TestAssembly.Summarize(routes.OrderBy(r => r.Id, StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void Read_does_not_include_an_assembly_in_the_folder_that_the_target_does_not_reference()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        CopyTestAssemblyInto(temp);
+        var host = HostAssembly.Write(temp.DirectoryPath, "Shop.Host", "Shop.Unrelated");
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.ReadByAssembly([host]));
+
+        Assert.Contains("no Sinew routes", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Read_when_a_module_is_also_given_as_a_target_reads_it_once()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var module = CopyTestAssemblyInto(temp);
+        var host = HostAssembly.Write(temp.DirectoryPath, "Shop.Host", module);
+
+        var read = AssemblyRouteReader.ReadByAssembly([host, temp.File(module + ".dll"), TestAssembly.Path]);
+
+        Assert.Equal([module], read.Keys);
+    }
+
+    [Fact]
     public void Read_when_the_assembly_has_no_sinew_routes_throws_with_the_likely_cause()
     {
         var sinewItself = typeof(IRouteManifest).Assembly.Location;
@@ -61,5 +98,13 @@ public class AssemblyRouteReaderTests
 
         Assert.Contains("no Sinew routes", ex.Message, StringComparison.Ordinal);
         Assert.Contains("built with the Sinew source generator", ex.Message, StringComparison.Ordinal);
+    }
+
+    // The copy keeps the test assembly's name, which is what a reference names.
+    private static string CopyTestAssemblyInto(TestAssembly.TempDirectory temp)
+    {
+        var name = Path.GetFileNameWithoutExtension(TestAssembly.Path);
+        File.Copy(TestAssembly.Path, temp.File(name + ".dll"));
+        return name;
     }
 }

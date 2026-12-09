@@ -17,7 +17,7 @@ Only `manifest`, `manifest check`, `explain` and `quarantine` exist, and the fir
 ## Quick start
 
 ```bash
-dotnet tool install --global Sinew.Tool      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool
+dotnet tool install --global Sinew.Tool --version 1.0.0-rc.1.3      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.0.0-rc.1.3
 
 dotnet sinew explain PlaceOrder --project src/Orders.Api
 ```

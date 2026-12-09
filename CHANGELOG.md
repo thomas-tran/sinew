@@ -6,6 +6,11 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Changed
+
+- `sinew manifest`, `manifest check` and `explain` also read the routes of the assemblies a target references in its output folder. Each project records only its own routes, so before, a manifest of a modular monolith's host missed every route in its module projects, and `manifest check` did not see a widening there. Giving the host is now enough; a host with no handlers of its own no longer fails with "has no Sinew routes". An assembly reached from several targets is read once. The assemblies read are listed on standard error. Regenerate a committed manifest of a host with module projects: it now holds their routes.
+- `sinew manifest check` fails on any difference by default (`--fail-on any`), not only on widening and narrowing. Before, a new internal route or a removed validator or behavior passed and left the committed manifest stale. Pass `--fail-on widening,narrowing` for the old behaviour.
+
 ## [1.0.0-rc.1.3] - 2026-12-10
 
 No change to the public API or to behaviour since `1.0.0-rc.1.2`. This release replaces `1.0.0-rc.1.1` and `1.0.0-rc.1.2`, and neither of them reached nuget.org in full: of the seventeen packages, rc.1.1 has twelve and rc.1.2 has three (`Sinew.Abstractions`, `Sinew.Store.EntityFrameworkCore` and `Sinew.Transport.AzureFunctions`). Use `1.0.0-rc.1.3`.
