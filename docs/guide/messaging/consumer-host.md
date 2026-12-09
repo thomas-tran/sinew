@@ -79,7 +79,7 @@ A message carries the W3C `traceparent` and `tracestate` of the span that staged
 - The host starts one receiver per subscription. A receiver that reports its own death (`IFaultReportingReceiver`) is replaced with backoff; see [Receiver restart](#receiver-restart). A first start that fails still fails the host, because a wrong queue name or credential is a configuration error. A transport whose receiver does not implement the interface is started once and not watched.
 - `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
 - Access denial and quarantine of messages the caller may not receive are not built (roadmap 0.3).
-- Native AOT and trimming of the messaging, in-memory, PostgreSQL and Storage Queues packages were checked on the paths listed in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening); the host and the hosted services were not part of that run.
+- Native AOT and trimming of the messaging, in-memory, PostgreSQL and Storage Queues packages were checked on the paths listed in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening); the host and the hosted services were checked separately, with the in-memory store and transport only (a Native AOT run of `samples/ShopApi` that stages a message and has the hosted relay and consumer handle it).
 
 ## Receiver restart
 

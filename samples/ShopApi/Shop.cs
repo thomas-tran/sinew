@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sinew;
+using Sinew.Messaging;
 
 namespace ShopApi;
 
@@ -23,9 +24,27 @@ namespace ShopApi;
 [JsonSerializable(typeof(HttpValidationProblemDetails))]
 [JsonSerializable(typeof(ProblemDetails))]
 [JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(StockChecked))]
 internal sealed partial class ShopJson : JsonSerializerContext;
 
 public sealed record OrderReceipt(Guid OrderId);
+
+[Message("shop.stock-checked", Version = 1)]
+public sealed record StockChecked(Guid Id, string Sku) : IEvent;
+
+public static class StockCheckedSignal
+{
+    public static SemaphoreSlim Handled { get; } = new(0);
+}
+
+public sealed class StockCheckedHandler : IEventHandler<StockChecked>
+{
+    public ValueTask HandleAsync(StockChecked message, CancellationToken ct)
+    {
+        StockCheckedSignal.Handled.Release();
+        return ValueTask.CompletedTask;
+    }
+}
 
 public sealed record ProductDto(string Sku, string Name);
 

@@ -34,7 +34,15 @@ builder.Services.AddAuthentication("Header").AddScheme<AuthenticationSchemeOptio
 builder.Services.AddAuthorizationBuilder().AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
 builder.Services.AddAuthorizationBuilder().AddPolicy("Quarantine.Admin", p => p.RequireAuthenticatedUser().RequireClaim("role", "quarantine-admin"));
 builder.Services.AddProblemDetails();
-builder.Services.AddSinewMessaging(m => { m.ServiceName = "shop"; m.UseInMemoryStore(); m.UseInMemoryTransport(); });
+builder.Services.AddSinewMessaging(m =>
+{
+    m.ServiceName = "shop";
+    m.UseInMemoryStore();
+    m.UseInMemoryTransport();
+    m.AddContract(ShopJson.Default.StockChecked, destination: "stock");
+    m.Subscribe("stock", "shop-stock");
+    m.UseHost();
+});
 builder.Services.AddSinew().AddShopApiModule().AddSinewAspNetCore();
 
 var app = builder.Build();
@@ -89,6 +97,14 @@ Expect("read missing quarantined message", (await Send(HttpMethod.Get, "/sinew/q
 Expect("replay for a consumer the service does not run", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/replay", Operator)).StatusCode, HttpStatusCode.Conflict);
 Expect("discard quarantined message", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/discard", Operator)).StatusCode, HttpStatusCode.NoContent);
 Expect("discard it again", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/discard", Operator)).StatusCode, HttpStatusCode.NotFound);
+
+await using (var stage = await app.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(CancellationToken.None))
+{
+    await app.Services.GetRequiredService<MessageStager>().StageAsync(stage, new StockChecked(Guid.CreateVersion7(), "SKU-1"));
+    await stage.CommitAsync(CancellationToken.None);
+}
+
+Expect("hosted relay and consumer handle a staged message", await StockCheckedSignal.Handled.WaitAsync(TimeSpan.FromSeconds(15)) ? HttpStatusCode.OK : HttpStatusCode.RequestTimeout, HttpStatusCode.OK);
 
 await app.StopAsync();
 return failures;
