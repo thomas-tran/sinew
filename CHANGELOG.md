@@ -6,6 +6,15 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1.3] - 2026-12-10
+
+No change to the public API or to behaviour since `1.0.0-rc.1.2`. This release replaces `1.0.0-rc.1.1` and `1.0.0-rc.1.2`, and neither of them reached nuget.org in full: of the seventeen packages, rc.1.1 has twelve and rc.1.2 has three (`Sinew.Abstractions`, `Sinew.Store.EntityFrameworkCore` and `Sinew.Transport.AzureFunctions`). Use `1.0.0-rc.1.3`.
+
+### Changed
+
+- The release workflow pushes each package to nuget.org on its own and reports every package that nuget.org refuses, with the reason, in the log and as an annotation. Before, one push of all packages stopped at the first refusal and left the rest unpushed.
+- Two test fixes: the Storage Queues tests that share the `shop-orders` queue run one after another, and the Aspire quarantine tests take only the record their own order created. Neither is shipped code.
+
 ## [1.0.0-rc.1.2] - 2026-12-09
 
 This release replaces `1.0.0-rc.1.1`, which reached nuget.org only in part: twelve of the seventeen packages were published, and the other five (`Sinew.Abstractions`, `Sinew.AspNetCore`, `Sinew.Compat.MediatR`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Transport.AzureStorageQueues`) were not, so the published `Sinew` and `Sinew.Messaging` at that version could not be restored. Use `1.0.0-rc.1.2`. The public API only grows: nothing that rc.1 shipped is removed or changed.
@@ -85,7 +94,8 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.2...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.3...develop
+[1.0.0-rc.1.3]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.2...v1.0.0-rc.1.3
 [1.0.0-rc.1.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...v1.0.0-rc.1.2
 [1.0.0-rc.1.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.1.1
 [1.0.0-rc.1]: https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1
