@@ -469,7 +469,7 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 | 4 | Clock skew | Document, add a skew probe | S, then M | No | No | Accepted 2026-12-07. Wording: Done (tolerance documented). Probe deferred to 1.1 |
 | 5 | Replay after inbox window | Keep the inbox; fix in the transaction later | S | No | No | Accepted 2026-12-07. Wording: Done (replay paragraph in the quarantine guide) |
 | 6 | M9 sub-decisions | `VerifyOnStartup` on; no re-wrap, no `TokenCredential`; keep names | S | Yes (default) | No | Accepted 2026-12-07. Wording: Done (Accepted status everywhere, M9 AOT text). `VerifyOnStartup` code and guide text: Done (default `true`, ADR M9 section 8 and owner answers, key-vault guide, branch `wt/behaviour`) |
-| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done except `engineering-standards.md` (owner's file) |
+| 7 | Licence exceptions | Accept, reword the rule | S | No | Yes (gate 3) | Accepted 2026-12-07. Wording: Done, including `engineering-standards.md` (2026-12-09) |
 | 8 | SUPPORT.md | Keep 12 months, reword | S | No | Yes (gate 10) | Accepted 2026-12-07. Done |
 | 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F9 build notice: Done (stderr line before a project build, help text, branch `wt/behaviour`). F3 limit: Done (`EnvelopeLimits`, merged earlier) |
 | 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: Done (`IsAotCompatible` false, no `aot` tag, `AotClaimTests` lists it as not claiming, branch `wt/behaviour`) |
