@@ -149,6 +149,7 @@ function siteSidebar() {
         { text: 'Reliable order placement', link: '/use-cases/reliable-order-placement' },
         { text: 'Order fulfilment saga', link: '/use-cases/order-fulfilment-saga' },
         { text: 'Migrating from MediatR', link: '/use-cases/migrating-from-mediatr' },
+        { text: 'Refunds with an AI assistant', link: '/use-cases/refunds-with-an-ai-assistant' },
         {
           text: 'E-commerce series',
           collapsed: true,

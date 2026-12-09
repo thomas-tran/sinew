@@ -161,7 +161,7 @@ The status is `placed`, then `confirmed` once the saga has processed the reply. 
 - AspireShop is a sample: development sign-in, Azurite instead of a real storage account, a random development encryption key, `net10.0` only. See the [Aspire shop guide](/guide/samples/aspire-shop) and its [design page](/guide/samples/aspire-shop-design).
 - Delivery is at least once, never exactly once. The inbox protects effects committed in the handler's own transaction. A call to another system needs its own operation key ([part 4](/use-cases/ecommerce/part-4-fulfilment-recovery)).
 - Not built in Sinew; application code: a warehouse adapter and its shipment status, payment and refund modules, and the order view that combines stock, payment and shipment status.
-- Not built: an MCP server, MCP tool registration, `Sinew.AI` and `Microsoft.Extensions.AI` behaviors. The `Agent` caller kind and the `[Access]` check exist; see [AI agents and MCP tools](/guide/ai). A refund proposal and approval flow is therefore not part of this series.
+- Not built: an MCP server, MCP tool registration, `Sinew.AI` and `Microsoft.Extensions.AI` behaviors. The `Agent` caller kind and the `[Access]` check exist; see [AI agents and MCP tools](/guide/ai). A refund prepared by an assistant and approved by a person is not part of this series; its access rules are in [refunds with an AI assistant](/use-cases/refunds-with-an-ai-assistant).
 - Not verified: any real cloud, broker or identity provider.
 
 ## Next steps

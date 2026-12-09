@@ -57,5 +57,6 @@ Use the Model Context Protocol SDK for the protocol and Sinew for the policy che
 ## Related
 
 - [Access policy](/guide/security/access)
+- [Use case: refunds with an AI assistant](/use-cases/refunds-with-an-ai-assistant)
 - [Testing](/guide/testing)
 - [Streaming handlers](/guide/handlers/streaming)

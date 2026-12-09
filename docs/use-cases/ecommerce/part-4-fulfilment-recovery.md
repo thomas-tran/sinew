@@ -155,7 +155,7 @@ The framework's tests cover quarantine and the saga: [quarantine tests](https://
 - Saga handlers are synchronous and cannot do I/O.
 - A late reservation is only compensated while the saga record or its tombstone exists, or through the `NotFound` handler afterwards. Keep the retention longer than the latest a reply can arrive, including operator replay ([sagas](/guide/sagas)).
 - Not built in Sinew; application code: the warehouse adapter, dispatch status tracking, payment confirmation and refunds.
-- Not built: MCP tools, `Sinew.AI`, and an agent-assisted refund with a human approval step. [AI agents and MCP tools](/guide/ai) lists what exists for agent callers.
+- Not built: MCP tools, `Sinew.AI`, and paying a refund. [AI agents and MCP tools](/guide/ai) lists what exists for agent callers, and [refunds with an AI assistant](/use-cases/refunds-with-an-ai-assistant) shows the access rules for a refund that an assistant prepares and a person approves.
 - Not verified: any real warehouse, broker or cloud, and the replay-after-timeout run described above.
 
 ## Next steps

@@ -6,7 +6,9 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Documentation: a use case, refunds with an AI assistant. A support assistant may read a refund case, only an approved person may approve it, and a change that lets agents approve fails the manifest check. The sample and its tests are in `samples/DocSamples/Refunds.cs` and `tests/DocSamples.Tests/RefundsTests.cs`.
 
 ## [1.0.0-rc.1.1] - 2026-12-09
 

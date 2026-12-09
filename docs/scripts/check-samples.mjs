@@ -56,6 +56,7 @@ export function defaultPages(root = docsRoot) {
     join(root, 'use-cases', 'ecommerce', 'part-2-order-access.md'),
     join(root, 'use-cases', 'ecommerce', 'part-3-stock-reservation.md'),
     join(root, 'use-cases', 'ecommerce', 'part-4-fulfilment-recovery.md'),
+    join(root, 'use-cases', 'refunds-with-an-ai-assistant.md'),
     ...conceptPages,
   ]
 }

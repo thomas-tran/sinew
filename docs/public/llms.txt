@@ -14,7 +14,7 @@ Use Sinew when a project needs in-process dispatch with a reviewable record of w
 ## Learn
 - [Concepts](https://thomas-tran.github.io/sinew/concepts/): the ideas in the order to learn them
 - [Tutorials](https://thomas-tran.github.io/sinew/tutorials/): a six-part track on the Orders, Inventory, Payments and Shipping scenario
-- [Use cases](https://thomas-tran.github.io/sinew/use-cases/): reliable order placement, an order fulfilment saga, migrating from MediatR
+- [Use cases](https://thomas-tran.github.io/sinew/use-cases/): reliable order placement, an order fulfilment saga, migrating from MediatR, refunds with an AI assistant
 
 ## Guide
 - [Handlers](https://thomas-tran.github.io/sinew/guide/handlers/): commands, queries, events, streaming, middleware, validation
