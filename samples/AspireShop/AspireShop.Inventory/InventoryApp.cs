@@ -1,6 +1,4 @@
 using System;
-using System.Linq;
-using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using AspireShop.Common;
@@ -11,13 +9,10 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sinew;
+using Sinew.AspNetCore;
 using Sinew.Messaging;
 
 namespace AspireShop.Inventory;
-
-public sealed record QuarantinedMessage(string QuarantineId, string Consumer, string Reason, string? Description, int DeliveryCount, string Status, DateTimeOffset QuarantinedAt, string? ResolvedBy);
-
-public sealed record DiscardRequest(string Note);
 
 public sealed record StockLevel(string Sku, int OnHand, long ReservedOrders);
 
@@ -75,20 +70,13 @@ public static class InventoryApp
     // #region quarantine-admin
     private static void MapAdminEndpoints(WebApplication app)
     {
-        // The actor is whoever the endpoint authenticated. Sinew records it with the outcome and the time but does not check it,
-        // so the policy on this group is what decides who may replay or discard.
+        // List, read, replay and discard, under /admin/quarantine. Only a caller who passes AdminPolicy reaches them, and the
+        // caller's sub claim is what Sinew records as the actor. The same operations are available as `sinew quarantine`.
+        app.MapSinewQuarantine(AdminPolicy, "/admin/quarantine");
+        // #endregion quarantine-admin
+
         var admin = app.MapGroup("/admin").RequireAuthorization(AdminPolicy);
 
-        admin.MapGet("/quarantine", async (QuarantineService quarantine, CancellationToken ct) =>
-            (await quarantine.ListAsync(new QuarantineQuery { Consumer = "inventory", Status = null }, ct))
-                .Select(r => new QuarantinedMessage(r.Entry.QuarantineId, r.Entry.Consumer, r.Entry.Reason, r.Entry.Description, r.Entry.DeliveryCount, r.Status.ToString(), r.QuarantinedAt, r.ResolvedBy)));
-
-        admin.MapPost("/quarantine/{id}/replay", async (string id, QuarantineService quarantine, ClaimsPrincipal user, CancellationToken ct) =>
-            Results.Ok(new { outcome = (await quarantine.ReplayAsync(id, Actor(user), ct)).ToString() }));
-
-        admin.MapPost("/quarantine/{id}/discard", async (string id, DiscardRequest request, QuarantineService quarantine, ClaimsPrincipal user, CancellationToken ct) =>
-            await quarantine.DiscardAsync(id, Actor(user), request.Note, ct) ? Results.NoContent() : Results.NotFound());
-        // #endregion quarantine-admin
 
         admin.MapPut("/products/{sku}", async (string sku, SetStock request, NpgsqlDataSource database, CancellationToken ct) =>
         {
@@ -109,6 +97,4 @@ public static class InventoryApp
             return await reader.ReadAsync(ct) ? Results.Ok(new StockLevel(sku, reader.GetInt32(0), reader.GetInt64(1))) : Results.NotFound();
         });
     }
-
-    private static string Actor(ClaimsPrincipal user) => user.FindFirst("sub")?.Value ?? "unknown";
 }

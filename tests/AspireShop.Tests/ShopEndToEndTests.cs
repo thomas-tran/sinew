@@ -162,7 +162,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         {
             using var list = await Send(shop.Inventory, Request(HttpMethod.Get, "/admin/quarantine", "sub=ops;role=inventory-admin"));
             var items = (await list.Content.ReadFromJsonAsync<QuarantineItem[]>(Ct))!;
-            item = Array.Find(items, i => i.Reason == "unknown-sku" && i.Status == "Active");
+            item = Array.Find(items, i => i.Reason == "unknown-sku" && i.Status == "active");
             if (item is null)
             {
                 await Task.Delay(250, Ct);

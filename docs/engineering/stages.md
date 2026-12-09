@@ -738,8 +738,15 @@ Decisions and options: [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cl
 ### Not built
 
 - Tenant scoping of operators, bulk replay, replay rate limits, fingerprint grouping.
-- Replacing the hand-written endpoints of the Aspire sample.
 
 ### Not verified
 
-A deployed service behind a real identity provider; a Native AOT publish that maps the endpoints.
+A deployed service behind a real identity provider.
+
+### Native AOT
+
+`samples/ShopApi` now maps `MapSinewQuarantine` over the in-memory store and transport, seeds one record and calls the endpoints (9 added checks: list as operator, anonymous and without the role, a bad filter, read, read missing, replay for an unknown consumer, discard, discard again). On 2026-12-09 (Windows 11 x64, SDK 11.0.101 building `net10.0`, ILCompiler 10.0.16) the Native AOT publish had no warnings and the executable passed all 15 checks of the sample. Not run: the Linux job in CI.
+
+### Aspire sample
+
+The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (8 tests, PostgreSQL and Azurite in Docker, none skipped) passes.

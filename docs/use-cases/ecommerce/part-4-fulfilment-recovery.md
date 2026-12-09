@@ -108,7 +108,7 @@ ORDER_ID=$(curl --fail-with-body -sS "$ORDERS/orders" \
 
 curl --fail-with-body -sS "$INVENTORY/admin/quarantine" \
   -H 'X-Demo-Claims: sub=ops;role=inventory-admin' \
-  | jq '.[] | select(.reason == "unknown-sku" and .status == "Active") | .quarantineId'
+  | jq '.[] | select(.reason == "unknown-sku" and .status == "active") | .quarantineId'
 
 curl --fail-with-body -sS "$ORDERS/orders/$ORDER_ID" \
   -H 'X-Demo-Claims: sub=alice;scope=orders.read' | jq '{status,statusReason}'

@@ -40,7 +40,7 @@ Use the order API address from the dashboard (`$ORDERS`) and the inventory addre
 2. **Quarantine and replay.** Order a SKU the catalog does not have (`SKU-NEW`). Inventory rejects the request and quarantines it. Add the product and replay it before the saga timeout:
 
    ```text
-   GET  $INVENTORY/admin/quarantine                              X-Demo-Claims: sub=ops;role=inventory-admin
+   GET  $INVENTORY/admin/quarantine                              X-Demo-Claims: sub=ops;role=inventory-admin   (active records; ?status=all for every state)
    PUT  $INVENTORY/admin/products/SKU-NEW   {"onHand":10}        X-Demo-Claims: sub=ops;role=inventory-admin
    POST $INVENTORY/admin/quarantine/{quarantineId}/replay        X-Demo-Claims: sub=ops;role=inventory-admin
    ```

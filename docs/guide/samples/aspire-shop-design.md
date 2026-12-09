@@ -205,15 +205,16 @@ An **idempotency key** is a value the client chooses for one attempt and sends a
 
 Storage Queues has no dead-letter queue. When a consumer rejects a message, the queue deletes it. Setting `QuarantineRejected = true` on a subscription makes the consumer write the rejected message, with its reason, to a `quarantine` table in the service's own database first. The record keeps the envelope and the payload (still encrypted for an encrypted contract).
 
-An operator then lists the records, fixes the cause, and replays. In the sample the inventory service exposes three endpoints under `/admin`, protected by the policy `Inventory.Admin` (claim `role=inventory-admin`):
+An operator then lists the records, fixes the cause, and replays. In the sample the inventory service maps Sinew's own operator endpoints with `MapSinewQuarantine`, under `/admin/quarantine` and protected by the policy `Inventory.Admin` (claim `role=inventory-admin`). The same operations are available from a terminal as `sinew quarantine`:
 
 | Endpoint | Does |
 |---|---|
-| `GET /admin/quarantine` | Lists records of the `inventory` consumer, any state |
+| `GET /admin/quarantine` | Lists records, oldest first, active ones unless `?status=` says otherwise (`replayed`, `discarded`, `all`), without the payload |
+| `GET /admin/quarantine/{id}` | Reads one record |
 | `POST /admin/quarantine/{id}/replay` | Replays and returns the outcome: `Handled`, `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer` or `Unreadable` |
 | `POST /admin/quarantine/{id}/discard` | Gives the message up, with a note. The record is kept as `Discarded` |
 
-Sinew records the actor with the outcome and the time but does not check who it is. The endpoint group's authorization decides who may call, and the sample passes the `sub` claim as the actor. Replay restarts the delivery count at 1. Read `Inventory/InventoryApp.cs` (`quarantine-admin`) and the `unknown-sku` branch in `Inventory/Stock.cs`. Background: [quarantine](/guide/durability/quarantine) (read its status note: only part of that page is built).
+The endpoints require the policy, and the `sub` claim of the caller is recorded as the actor; a caller without one cannot replay or discard. Replay restarts the delivery count at 1. Read `Inventory/InventoryApp.cs` (`quarantine-admin`, one line) and the `unknown-sku` branch in `Inventory/Stock.cs`. Background: [quarantine](/guide/durability/quarantine) (read its status note: only part of that page is built).
 
 ### Saga with a timeout
 

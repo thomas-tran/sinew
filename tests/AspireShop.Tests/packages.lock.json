@@ -346,7 +346,8 @@
         "type": "Project",
         "dependencies": {
           "AspireShop.Common": "[1.0.0, )",
-          "AspireShop.ServiceDefaults": "[1.0.0, )"
+          "AspireShop.ServiceDefaults": "[1.0.0, )",
+          "Sinew.AspNetCore": "[1.0.0, )"
         }
       },
       "aspireshop.notifications": {

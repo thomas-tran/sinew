@@ -38,6 +38,12 @@
           "System.IO.Hashing": "[10.0.15, )"
         }
       },
+      "sinew.transport.inmemory": {
+        "type": "Project",
+        "dependencies": {
+          "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
       "System.IO.Hashing": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",

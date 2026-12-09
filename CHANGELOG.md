@@ -16,6 +16,10 @@ This release replaces `1.0.0-rc.1.1`, which reached nuget.org only in part: twel
 - Documentation: migration guides for MassTransit and Mediator.Net. Every Sinew sample in them is compiled; what they say about the other frameworks comes from those frameworks' public documentation.
 - Documentation: a use case, refunds with an AI assistant. A support assistant may read a refund case, only an approved person may approve it, and a change that lets agents approve fails the manifest check. The sample and its tests are in `samples/DocSamples/Refunds.cs` and `tests/DocSamples.Tests/RefundsTests.cs`.
 
+### Changed
+
+- The Aspire shop sample maps `MapSinewQuarantine` instead of its own quarantine endpoints, and the `samples/ShopApi` Native AOT check calls them. The list answers active records by default.
+
 ## [1.0.0-rc.1.1] - 2026-12-09
 
 No change to the public API or to behaviour. Packaging and documentation only.

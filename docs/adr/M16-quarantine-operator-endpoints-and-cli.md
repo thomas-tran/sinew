@@ -9,7 +9,7 @@ verified: 8e73fa3
 # M16: Quarantine operator endpoints and the `sinew quarantine` commands
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the real endpoints and the real CLI in one process (in-memory store, in-memory transport, test server), and the CLI against a stand-in server. Not verified: a deployed service behind a real identity provider, a Native AOT publish of the endpoints. Not built: fingerprints and grouping, replay rate limits, per-tenant operator scoping, bulk replay.
+Built. Tested on .NET 10 and .NET 11. Verified against: the real endpoints and the real CLI in one process (in-memory store, in-memory transport, test server), and the CLI against a stand-in server. Also verified: a Native AOT publish of `samples/ShopApi` that maps and calls the endpoints (Windows, no warnings), and the Aspire inventory service on PostgreSQL and Azurite. Not verified: a deployed service behind a real identity provider, the Linux AOT job in CI. Not built: fingerprints and grouping, replay rate limits, per-tenant operator scoping, bulk replay.
 :::
 
 **Status:** Accepted by the product owner on 2026-12-09; implemented · **Roadmap:** 1.0 (the quarantine CLI named in the plan) · **Scope:** `Sinew.AspNetCore` (`MapSinewQuarantine`), `Sinew.Tool` (`quarantine`), the guide pages [Quarantine](/guide/durability/quarantine) and [Diagnostics](/guide/diagnostics)
@@ -58,7 +58,7 @@ Bearer token from `SINEW_TOKEN` or the variable `--token-env` names. There is no
 ## Consequences
 
 - `sinew quarantine` works against any service that maps the endpoints, whatever transport or store it uses.
-- The Aspire sample's hand-written endpoints can be replaced by one line.
+- The Aspire sample's hand-written endpoints are replaced by one line.
 - An operator who passes the policy sees every tenant's records. Per-tenant scoping is not built; the guide says so.
 - The two halves are written apart. `QuarantineEndToEndTests` runs the real tool against the real endpoints, so a change to either side that breaks the contract fails a test.
 

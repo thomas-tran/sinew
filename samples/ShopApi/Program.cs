@@ -23,6 +23,8 @@ using Microsoft.Extensions.Options;
 using ShopApi;
 using Sinew;
 using Sinew.AspNetCore;
+using Sinew.Messaging;
+using Sinew.Transport.InMemory;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.WebHost.UseUrls("http://127.0.0.1:5099");
@@ -30,7 +32,9 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, ShopJson.Default));
 builder.Services.AddAuthentication("Header").AddScheme<AuthenticationSchemeOptions, HeaderAuth>("Header", null);
 builder.Services.AddAuthorizationBuilder().AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
+builder.Services.AddAuthorizationBuilder().AddPolicy("Quarantine.Admin", p => p.RequireAuthenticatedUser().RequireClaim("role", "quarantine-admin"));
 builder.Services.AddProblemDetails();
+builder.Services.AddSinewMessaging(m => { m.ServiceName = "shop"; m.UseInMemoryStore(); m.UseInMemoryTransport(); });
 builder.Services.AddSinew().AddShopApiModule().AddSinewAspNetCore();
 
 var app = builder.Build();
@@ -38,6 +42,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapCommand<PlaceOrder, OrderReceipt>("/orders");
 app.MapQuery<GetProduct, ProductDto>("/products/{sku}");
+app.MapSinewQuarantine("Quarantine.Admin");
 
 await app.StartAsync();
 using var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:5099") };
@@ -48,6 +53,14 @@ async Task<HttpResponseMessage> Send(HttpMethod method, string path, string? cla
     if (claims is not null) { request.Headers.Add("X-Claims", claims); }
     if (body is not null) { request.Content = JsonContent.Create((PlaceOrder)body, ShopJson.Default.PlaceOrder); }
     return await client.SendAsync(request);
+}
+
+await using (var seed = await app.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(CancellationToken.None))
+{
+    await ((IQuarantineTransaction)seed).AddQuarantineAsync(
+        new QuarantineEntry { QuarantineId = "q-1", Consumer = "ghost", MessageId = "m-1", Reason = "bad-sku", DeliveryCount = 3, Envelope = new byte[] { 1 }, Payload = new byte[] { 2 } },
+        CancellationToken.None);
+    await seed.CommitAsync(CancellationToken.None);
 }
 
 var failures = 0;
@@ -65,6 +78,17 @@ Expect("place order without scope", (await Send(HttpMethod.Post, "/orders", "sub
 Expect("place order invalid", (await Send(HttpMethod.Post, "/orders", "sub=alice;scope=orders.write", new PlaceOrder(cart, ""))).StatusCode, HttpStatusCode.BadRequest);
 Expect("get product", (await Send(HttpMethod.Get, "/products/SKU-1", "sub=alice")).StatusCode, HttpStatusCode.OK);
 Expect("get missing product", (await Send(HttpMethod.Get, "/products/SKU-9", "sub=alice")).StatusCode, HttpStatusCode.NotFound);
+
+const string Operator = "sub=ops-1;role=quarantine-admin";
+Expect("list quarantine as operator", (await Send(HttpMethod.Get, "/sinew/quarantine", Operator)).StatusCode, HttpStatusCode.OK);
+Expect("list quarantine anonymous", (await Send(HttpMethod.Get, "/sinew/quarantine", null)).StatusCode, HttpStatusCode.Unauthorized);
+Expect("list quarantine without the role", (await Send(HttpMethod.Get, "/sinew/quarantine", "sub=alice")).StatusCode, HttpStatusCode.Forbidden);
+Expect("list quarantine with a bad filter", (await Send(HttpMethod.Get, "/sinew/quarantine?status=archived", Operator)).StatusCode, HttpStatusCode.BadRequest);
+Expect("read quarantined message", (await Send(HttpMethod.Get, "/sinew/quarantine/q-1", Operator)).StatusCode, HttpStatusCode.OK);
+Expect("read missing quarantined message", (await Send(HttpMethod.Get, "/sinew/quarantine/q-9", Operator)).StatusCode, HttpStatusCode.NotFound);
+Expect("replay for a consumer the service does not run", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/replay", Operator)).StatusCode, HttpStatusCode.Conflict);
+Expect("discard quarantined message", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/discard", Operator)).StatusCode, HttpStatusCode.NoContent);
+Expect("discard it again", (await Send(HttpMethod.Post, "/sinew/quarantine/q-1/discard", Operator)).StatusCode, HttpStatusCode.NotFound);
 
 await app.StopAsync();
 return failures;
