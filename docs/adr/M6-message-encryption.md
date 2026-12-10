@@ -12,7 +12,7 @@ verified: 0e051d9
 Built. Tested on .NET 10 and .NET 11. Verified against: unit and property tests and PostgreSQL 17.6, including a search of stored bytes. Not verified: an independent cryptography review, FIPS mode, any remote key service. Not built: AWS KMS and Google Cloud KMS providers, field-level encryption, crypto-shredding.
 :::
 
-**Status:** Accepted by the product owner on 2026-12-06; implemented. Still no independent cryptography review · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
+**Status:** Accepted by the product owner on 2026-12-06; implemented. Amended 2026-12-10: scheme version 2 binds the expiry (decision 5). Still no independent cryptography review · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
 
 ## Context
 
@@ -46,7 +46,7 @@ What is and is not protected:
 |---|---|
 | The payload bytes (the encoded message body) | Message ID, source, contract name and version, time, subject or topic, correlation and causation IDs, tenant, ordering key, expiry, origin subject, propagated headers, key ID, encryption algorithm and scheme version, payload size |
 
-Consequences the owner of a contract has to accept: a tenant ID, an ordering key or a propagated header that holds personal data is **not** encrypted. The outbox row's `tenant`, `message_type` and `ordering_key` columns are plaintext. Put identifiers there, not names or card numbers. Headers other than message ID, contract, tenant and the encryption attributes are not in the associated data, so an attacker who can write to the broker can change or remove `expiresat` or change `orderingkey` without breaking authentication; protect the broker's write path with its own access control. Whether 1.0 accepts this for the expiry is open decision B in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md#open-decisions-for-10).
+Consequences the owner of a contract has to accept: a tenant ID, an ordering key or a propagated header that holds personal data is **not** encrypted. The outbox row's `tenant`, `message_type` and `ordering_key` columns are plaintext. Put identifiers there, not names or card numbers. Headers other than message ID, contract, tenant, the encryption attributes and, from scheme version 2, the expiry are not in the associated data, so an attacker who can write to the broker can change `orderingkey` without breaking authentication; protect the broker's write path with its own access control. Scheme version 1 left the expiry out too, so such an attacker could change or remove `expiresat`; version 2 binds it (decision B in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md#decisions-for-10)).
 
 ## Decisions
 
@@ -111,7 +111,9 @@ A key ID is 1 to 64 characters from `A-Z a-z 0-9 . _ -`. The receiver validates 
 
 ### 5. Associated data: identity of the envelope
 
-The tag covers, in this order: a fixed magic string, key ID, algorithm, scheme version, **message ID as UTF-8 text**, contract name, contract version, and tenant (a presence flag, then the tenant). Every variable-length field is length-prefixed (4 bytes, big endian), so characters cannot be moved from one field to the next. The layout is pinned by a test (`Build_matches_the_documented_layout`).
+The tag covers, in this order: a fixed magic string, key ID, algorithm, scheme version, **message ID as UTF-8 text**, contract name, contract version, and tenant (a presence flag, then the tenant). From scheme version 2 the expiry follows: a presence flag, then the expiry in UTC ticks (8 bytes, big endian). Every variable-length field is length-prefixed (4 bytes, big endian), so characters cannot be moved from one field to the next. The layouts are pinned by tests (`Build_matches_the_documented_layout`, `Build_for_version_2_appends_an_expiry_flag_and_the_expiry_in_utc_ticks`).
+
+Amendment, 2026-12-10. Version 1 did not bind the expiry, and the inbox retention window relies on the expiry to refuse an old message sent again, so an outside review asked for it. Version 2 binds it; the owner chose to do so before 1.0 because a later change would need a scheme version and a coordinated upgrade of a released fleet. Senders write version 2 and receivers read 1 and 2. The scheme version is bound, so a version 2 message relabelled as version 1 fails authentication. A build that reads only version 1 refuses version 2, so receivers are upgraded first.
 
 The message ID is bound as text, not as the 16 bytes of a GUID, so an ID that is not a UUID binds the same way. The text is the canonical lowercase hyphenated form for the current GUID IDs. A message ID, correlation ID or tenant that changes representation between producer and consumer would fail authentication; that is the intended outcome for an ID that was altered and an argument to keep IDs canonical for an ID that was merely reformatted.
 
@@ -140,7 +142,7 @@ Additive extension attributes: `sinewencalg`, `sinewenckeyid`, `sinewencver` (as
 
 An encrypted envelope declares **format version 2** (`EnvelopeFormat.EncryptedVersion`). A reader that predates encryption reads only version 1 and refuses a version 2 envelope as unsupported, instead of treating ciphertext as the payload and failing later with a decode error. A reader that knows version 2 requires version 2 whenever the encryption attributes are present. A new golden file (`envelope-v2-encrypted.json`) pins the encrypted form.
 
-Payload layout, scheme version 1: `nonce (12 bytes) || ciphertext || tag (16 bytes)`. Overhead 28 bytes, which counts against the transport's size limit.
+Payload layout, scheme versions 1 and 2 (they differ only in the associated data): `nonce (12 bytes) || ciphertext || tag (16 bytes)`. Overhead 28 bytes, which counts against the transport's size limit.
 
 The encryption layer uses the envelope attribute names and the in-memory `PayloadEncryption` value, not the CloudEvents header names. A different wire profile maps the same three values; the associated data does not depend on how they travel.
 

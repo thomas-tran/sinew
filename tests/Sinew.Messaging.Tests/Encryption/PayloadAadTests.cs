@@ -9,14 +9,19 @@ public class PayloadAadTests
     private static readonly ContractKey Contract = new("orders.order-placed", 1);
     private static readonly PayloadEncryption Encryption = new("k1", PayloadEncryption.AesGcm256, 1);
 
-    private static byte[] Build(Guid? id = null, ContractKey? contract = null, string? tenant = "seller-42", PayloadEncryption? encryption = null) =>
-        PayloadAad.Build((id ?? Id).ToString("D"), contract ?? Contract, tenant, encryption ?? Encryption);
+    private static readonly DateTimeOffset Expiry = new(2026, 12, 5, 10, 20, 30, TimeSpan.Zero);
+
+    private static byte[] Build(
+        Guid? id = null, ContractKey? contract = null, string? tenant = "seller-42", DateTimeOffset? expiresAt = null, PayloadEncryption? encryption = null) =>
+        PayloadAad.Build((id ?? Id).ToString("D"), contract ?? Contract, tenant, expiresAt, encryption ?? Encryption);
+
+    private static byte[] BuildV2(DateTimeOffset? expiresAt) => Build(expiresAt: expiresAt, encryption: Encryption with { Version = 2 });
 
     [Fact]
     public void Build_binds_any_string_id_not_only_a_uuid()
     {
-        var a = PayloadAad.Build("order-8841/evt-1", Contract, null, Encryption);
-        var b = PayloadAad.Build("order-8841/evt-2", Contract, null, Encryption);
+        var a = PayloadAad.Build("order-8841/evt-1", Contract, null, null, Encryption);
+        var b = PayloadAad.Build("order-8841/evt-2", Contract, null, null, Encryption);
 
         Assert.NotEqual(a, b);
     }
@@ -82,6 +87,29 @@ public class PayloadAadTests
         var b = Build(contract: new ContractKey("a", 1), encryption: Encryption with { KeyId = "bc" });
 
         Assert.False(a.SequenceEqual(b));
+    }
+
+    [Fact]
+    public void Build_for_version_2_differs_when_the_expiry_differs_or_is_removed()
+    {
+        Assert.NotEqual(BuildV2(Expiry), BuildV2(Expiry.AddMilliseconds(1)));
+        Assert.NotEqual(BuildV2(Expiry), BuildV2(null));
+    }
+
+    [Fact]
+    public void Build_for_version_1_leaves_the_expiry_out()
+    {
+        Assert.Equal(Build(expiresAt: null), Build(expiresAt: Expiry));
+    }
+
+    [Fact]
+    public void Build_for_version_2_appends_an_expiry_flag_and_the_expiry_in_utc_ticks()
+    {
+        var v1 = Convert.ToHexString(Build()).ToLowerInvariant();
+        var withVersion2 = v1.Replace("4132353647434d00000001", "4132353647434d00000002", StringComparison.Ordinal);
+
+        Assert.Equal(withVersion2 + "01" + "08df52b96366ab00", Convert.ToHexString(BuildV2(Expiry)).ToLowerInvariant());
+        Assert.Equal(withVersion2 + "00", Convert.ToHexString(BuildV2(null)).ToLowerInvariant());
     }
 
     [Fact]

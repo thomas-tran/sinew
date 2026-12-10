@@ -285,7 +285,7 @@ public sealed class MessageSerializer
 
         var encryption = new PayloadEncryption(keyId, PayloadEncryption.AesGcm256, PayloadEncryption.CurrentVersion);
         var encrypted = header with { Encryption = encryption };
-        var aad = PayloadAad.Build(IdText(encrypted), entry.Key, encrypted.Tenant, encryption);
+        var aad = PayloadAad.Build(IdText(encrypted), entry.Key, encrypted.Tenant, encrypted.ExpiresAt, encryption);
         var sealedPayload = PayloadCipher.Encrypt(key.Material.Span, plaintext, aad);
         CryptographicOperations.ZeroMemory(plaintext);
         return (encrypted, sealedPayload);
@@ -397,7 +397,7 @@ public sealed class MessageSerializer
         EnvelopeHeader header, PayloadEncryption encryption, ContractEntry entry, ReadOnlyMemory<byte> payload, CancellationToken ct)
     {
         // The envelope reader enforces these, but a header can also be built in code, and ciphertext must never reach the decoder.
-        if (encryption.Algorithm != PayloadEncryption.AesGcm256 || encryption.Version != PayloadEncryption.CurrentVersion || !MessageKey.IsValidId(encryption.KeyId))
+        if (encryption.Algorithm != PayloadEncryption.AesGcm256 || !PayloadEncryption.IsReadable(encryption.Version) || !MessageKey.IsValidId(encryption.KeyId))
         {
             return new DeserializeResult(RejectReason.InvalidEnvelope, "The envelope encryption attributes are not supported by this build.");
         }
@@ -411,7 +411,7 @@ public sealed class MessageSerializer
                     : $"Message {header.Id} is encrypted with key '{encryption.KeyId}', which the key provider does not know.");
         }
 
-        var aad = PayloadAad.Build(IdText(header), header.Contract, header.Tenant, encryption);
+        var aad = PayloadAad.Build(IdText(header), header.Contract, header.Tenant, header.ExpiresAt, encryption);
         if (!PayloadCipher.TryDecrypt(key.Material.Span, payload.Span, aad, out var plaintext))
         {
             return new DeserializeResult(RejectReason.DecryptFailed,

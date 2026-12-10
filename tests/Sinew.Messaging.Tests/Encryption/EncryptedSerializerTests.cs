@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
@@ -69,7 +70,7 @@ public class EncryptedSerializerTests
     {
         var message = await CreateWith(_k1).SerializeAsync(Order(), ct: Ct);
 
-        Assert.Equal(new PayloadEncryption("k1", PayloadEncryption.AesGcm256, 1), message.Header.Encryption);
+        Assert.Equal(new PayloadEncryption("k1", PayloadEncryption.AesGcm256, 2), message.Header.Encryption);
         Assert.Equal(-1, message.Payload.Span.IndexOf("SKU-SECRET-1"u8));
         Assert.Equal(-1, message.Payload.Span.IndexOf("orderId"u8));
     }
@@ -280,6 +281,56 @@ public class EncryptedSerializerTests
     }
 
     [Fact]
+    public async Task DeserializeAsync_when_the_expiry_is_changed_or_removed_rejects_with_DecryptFailed()
+    {
+        var serializer = CreateWith(_k1);
+        var message = await serializer.SerializeAsync(Order(), new StageOptions { ExpiresIn = TimeSpan.FromMinutes(1) }, Ct);
+
+        var later = await serializer.DeserializeAsync(message.Header with { ExpiresAt = message.Header.ExpiresAt!.Value.AddDays(1) }, message.Payload, Ct);
+        var removed = await serializer.DeserializeAsync(message.Header with { ExpiresAt = null }, message.Payload, Ct);
+
+        Assert.Equal(RejectReason.DecryptFailed, later.Reason);
+        Assert.Equal(RejectReason.DecryptFailed, removed.Reason);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_when_the_expiry_is_added_to_a_message_sent_without_one_rejects_with_DecryptFailed()
+    {
+        var serializer = CreateWith(_k1);
+        var message = await serializer.SerializeAsync(Order(), ct: Ct);
+
+        var result = await serializer.DeserializeAsync(message.Header with { ExpiresAt = Start.AddDays(1) }, message.Payload, Ct);
+
+        Assert.Equal(RejectReason.DecryptFailed, result.Reason);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_when_a_version_2_message_is_relabelled_as_version_1_rejects_with_DecryptFailed()
+    {
+        var serializer = CreateWith(_k1);
+        var message = await serializer.SerializeAsync(Order(), new StageOptions { ExpiresIn = TimeSpan.FromMinutes(1) }, Ct);
+
+        var relabelled = message.Header with { Encryption = message.Header.Encryption! with { Version = 1 }, ExpiresAt = null };
+
+        Assert.Equal(RejectReason.DecryptFailed, (await serializer.DeserializeAsync(relabelled, message.Payload, Ct)).Reason);
+    }
+
+    [Fact]
+    public async Task DeserializeAsync_reads_a_version_1_message_from_an_earlier_build()
+    {
+        var serializer = CreateWith(_k1);
+        var sent = await serializer.SerializeAsync(Order(), new StageOptions { Tenant = "seller-42", ExpiresIn = TimeSpan.FromMinutes(1) }, Ct);
+        var v1 = sent.Header with { Encryption = sent.Header.Encryption! with { Version = 1 } };
+        var plaintext = JsonSerializer.SerializeToUtf8Bytes(Order(), ShopJsonContext.Default.OrderPlaced);
+        var payload = PayloadCipher.Encrypt(_k1.Material.Span, plaintext, PayloadAad.Build(v1.Id, v1.Contract, v1.Tenant, v1.ExpiresAt, v1.Encryption!));
+
+        var result = await serializer.DeserializeAsync(v1, payload, Ct);
+
+        Assert.True(result.IsSuccess, result.Detail);
+        Assert.Equal(Order(), result.Message);
+    }
+
+    [Fact]
     public async Task DeserializeAsync_when_the_contract_is_changed_rejects_with_DecryptFailed()
     {
         var contracts = new ContractRegistryBuilder()
@@ -399,7 +450,7 @@ public class EncryptedSerializerTests
     {
         var serializer = CreateWith(_k1);
         var header = (await serializer.SerializeAsync(Order(), ct: Ct)).Header;
-        var aad = PayloadAad.Build(header.Id, header.Contract, header.Tenant, header.Encryption!);
+        var aad = PayloadAad.Build(header.Id, header.Contract, header.Tenant, header.ExpiresAt, header.Encryption!);
         var forged = PayloadCipher.Encrypt(_k1.Material.Span, Encoding.UTF8.GetBytes("not json"), aad);
 
         var result = await serializer.DeserializeAsync(header, forged, Ct);

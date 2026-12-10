@@ -63,7 +63,7 @@ public class EncryptedEnvelopeTests
         Assert.Equal(Encrypted(), parsed);
         Assert.Equal("A256GCM", headers["ce_sinewencalg"]);
         Assert.Equal("orders-2026-12", headers["ce_sinewenckeyid"]);
-        Assert.Equal("1", headers["ce_sinewencver"]);
+        Assert.Equal("2", headers["ce_sinewencver"]);
         Assert.Equal("2", headers["ce_sinewenvversion"]);
     }
 
@@ -96,12 +96,23 @@ public class EncryptedEnvelopeTests
     [Fact]
     public void TryRead_when_the_scheme_version_is_not_supported_fails()
     {
-        var json = Json(Encrypted()).Replace("\"sinewencver\":\"1\"", "\"sinewencver\":\"2\"", StringComparison.Ordinal);
+        var json = Json(Encrypted()).Replace("\"sinewencver\":\"2\"", "\"sinewencver\":\"3\"", StringComparison.Ordinal);
 
         var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out _, out var error);
 
         Assert.False(ok);
         Assert.Contains("scheme version", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TryRead_reads_scheme_version_1_written_by_earlier_builds()
+    {
+        var json = Golden().Replace("\"sinewencver\":\"2\"", "\"sinewencver\":\"1\"", StringComparison.Ordinal);
+
+        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out var parsed, out var error);
+
+        Assert.True(ok, error);
+        Assert.Equal(1, parsed!.Encryption!.Version);
     }
 
     [Theory]

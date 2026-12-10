@@ -57,7 +57,7 @@ The envelope is built by the dispatcher when a message is staged ([dispatcher an
 | `replyto` | Extension | Reply address | Only on `RequestAsync` requests |
 | `originsub` | Extension | `c-8a1f` | Originating user subject, for consumer audit only (`Envelope:PropagateOriginSubject`) |
 | `claimcheck` | Extension | `https://.../seller-42/2026/12/05/0192f3c1...;sha256=...;len=4194304` | Blob reference, SHA-256 of the stored bytes and length |
-| `sinewencalg`, `sinewenckeyid`, `sinewencver` | Extension | `A256GCM`; `orders-2026-12`; `1` | Built (ADR [M6](/adr/M6-message-encryption)). Present together, only on encrypted messages: algorithm, key ID, scheme version. The wrapped-data-key attributes `encdek` and `enckek` of the earlier design are not built |
+| `sinewencalg`, `sinewenckeyid`, `sinewencver` | Extension | `A256GCM`; `orders-2026-12`; `2` | Built (ADR [M6](/adr/M6-message-encryption)). Present together, only on encrypted messages: algorithm, key ID, scheme version (written as 2; 1 is still read). The wrapped-data-key attributes `encdek` and `enckek` of the earlier design are not built |
 | `signature` | Extension | Detached JWS | Optional producer signature |
 | `sinewenvversion` | Extension | `1`, or `2` when the payload is encrypted | Envelope format version ([versioning](/design/versioning-and-compatibility)). A reader that predates encryption refuses `2` |
 
@@ -145,7 +145,7 @@ A typical telemetry event with tenant and ordering key carries about 60 bytes of
 ### Payload encoding
 
 1. The codec writes into a pooled `IBufferWriter<byte>` (`ArrayPool<byte>` segments). JSON uses the generated `JsonTypeInfo<T>`; other codecs come from `Sinew.Codecs.*`.
-2. Encrypted contracts (built, ADR [M6](/adr/M6-message-encryption)): the encoded bytes are encrypted with AES-256-GCM under the key the key provider names as current, with a random 96-bit nonce; the payload becomes `nonce || ciphertext || tag`. The associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, and tenant, length-prefixed, so a ciphertext cannot be moved to another envelope. The key ID, algorithm and scheme version go into `sinewenckeyid`, `sinewencalg` and `sinewencver`. The `[Encrypted]` attribute and a wrapped data key in every message (`encdek`, `enckek`) are planned, not built.
+2. Encrypted contracts (built, ADR [M6](/adr/M6-message-encryption)): the encoded bytes are encrypted with AES-256-GCM under the key the key provider names as current, with a random 96-bit nonce; the payload becomes `nonce || ciphertext || tag`. The associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, tenant and, from scheme version 2, the expiry, length-prefixed, so a ciphertext cannot be moved to another envelope and its expiry cannot be changed or removed. The key ID, algorithm and scheme version go into `sinewenckeyid`, `sinewencalg` and `sinewencver`. The `[Encrypted]` attribute and a wrapped data key in every message (`encdek`, `enckek`) are planned, not built.
 3. Claim check (below) replaces the body with a reference if the result is too large.
 4. The bytes are hashed, written to the outbox, and never touched again. The relay sends exactly these bytes.
 

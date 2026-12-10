@@ -306,9 +306,10 @@ public static class EnvelopeFormat
             return false;
         }
 
-        if (!int.TryParse(attributes[Attributes.EncryptionVersion], NumberStyles.None, CultureInfo.InvariantCulture, out var scheme) || scheme != PayloadEncryption.CurrentVersion)
+        if (!int.TryParse(attributes[Attributes.EncryptionVersion], NumberStyles.None, CultureInfo.InvariantCulture, out var scheme) || !PayloadEncryption.IsReadable(scheme))
         {
-            error = "The envelope encryption scheme version is not supported; this build reads version " + PayloadEncryption.CurrentVersion.ToString(CultureInfo.InvariantCulture) + ".";
+            error = "The envelope encryption scheme version is not supported; this build reads versions "
+                + PayloadEncryption.FirstVersion.ToString(CultureInfo.InvariantCulture) + " to " + PayloadEncryption.CurrentVersion.ToString(CultureInfo.InvariantCulture) + ".";
             return false;
         }
 
