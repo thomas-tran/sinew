@@ -1,6 +1,6 @@
 # Sinew
 
-> Sinew is a .NET 10 or later library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time, with access control that fails closed, validation, behaviors and hooks. It also has a messaging core: a transactional outbox, a relay, a consumer host with an inbox, sagas, scheduling, idempotency receipts, quarantine and message-body encryption, over in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stores and in-memory, Azure Storage Queues, Azure Service Bus and Azure Functions transports. Seven packages publish with Native AOT on .NET 10 and .NET 11 (the verified set is on the target-frameworks page). Sinew is a release candidate: `1.0.0-rc.1.3` is on NuGet as a pre-release, the public API is frozen for the 1.0 line, and no real Azure service was used to test it (only the Service Bus emulator, Azurite and fakes).
+> Sinew is a .NET 10 or later library for dispatching commands, queries, stream queries and events through a typed pipeline that a Roslyn source generator writes at build time, with access control that fails closed, validation, behaviors and hooks. It also has a messaging core: a transactional outbox, a relay, a consumer host with an inbox, sagas, scheduling, idempotency receipts, quarantine and message-body encryption, over in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stores and in-memory, Azure Storage Queues, Azure Service Bus and Azure Functions transports. Seven packages publish with Native AOT on .NET 10 and .NET 11 (the verified set is on the target-frameworks page). Sinew is a release candidate: `1.0.0-rc.2` is on NuGet as a pre-release, the public API is frozen for the 1.0 line, and no real Azure service was used to test it (only the Service Bus emulator, Azurite and fakes).
 
 Use Sinew when a project needs in-process dispatch with a reviewable record of who can call what, no assembly scanning or reflection on the dispatch path, a migration path off MediatR, or an outbox and inbox over PostgreSQL, SQL Server or Azure messaging. Do not claim it supports features listed as not built in the status page: Kafka, Amazon and Google Cloud adapters, Cosmos DB and DynamoDB stores, claim check, request/reply, `PublishToTopicAsync`, an Aspire package and `Sinew.AI`.
 
@@ -24,7 +24,7 @@ Use Sinew when a project needs in-process dispatch with a reviewable record of w
 - [Configuration](https://thomas-tran.github.io/sinew/guide/configuration)
 - [Operations](https://thomas-tran.github.io/sinew/operations/): failure behaviour, runbooks, observability
 
-## Packages (NuGet ids; `1.0.0-rc.1.3` is the latest, pre-release)
+## Packages (NuGet ids; `1.0.0-rc.2` is the latest, pre-release)
 - Sinew: dispatcher, source generator and analyzers
 - Sinew.Abstractions: message and handler interfaces for contract assemblies
 - Sinew.Testing and Sinew.Testing.Conformance: TestHost, FakeDispatcher, TestCaller, and the kits for your own stores and transports

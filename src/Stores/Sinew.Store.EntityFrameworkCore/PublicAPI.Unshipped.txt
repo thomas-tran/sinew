@@ -1,3 +1,1 @@
 #nullable enable
-Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>

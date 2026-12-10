@@ -9,7 +9,7 @@ verified: 5457b84
 # Package reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. The latest version on nuget.org is the pre-release 1.0.0-rc.1.3; 1.0.0 is not released. Packages that are designed but have no project are not listed here; they are on the roadmap.
+Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. The latest version on nuget.org is the pre-release 1.0.0-rc.2; 1.0.0 is not released. Packages that are designed but have no project are not listed here; they are on the roadmap.
 :::
 
 ## Target frameworks
@@ -57,7 +57,7 @@ See [target frameworks](/introduction/target-frameworks).
 | `Sinew.Transport.InMemory` | `net10.0`, `net11.0` | In-process transport for tests and development | `Sinew.Messaging` |
 | `Sinew.Transport.AzureStorageQueues` | `net10.0`, `net11.0` | Azure Storage Queues transport | `Sinew.Messaging`; `Azure.Storage.Queues`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
 | `Sinew.Transport.AzureServiceBus` | `net10.0`, `net11.0` | Azure Service Bus transport | `Sinew.Messaging`; `Azure.Messaging.ServiceBus`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
-| `Sinew.Transport.RabbitMq` | `net10.0`, `net11.0` | RabbitMQ transport (AMQP 0-9-1). New for 1.0; not in `1.0.0-rc.1.3` | `Sinew.Messaging`; `RabbitMQ.Client`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
+| `Sinew.Transport.RabbitMq` | `net10.0`, `net11.0` | RabbitMQ transport (AMQP 0-9-1). New in `1.0.0-rc.2` | `Sinew.Messaging`; `RabbitMQ.Client`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
 | `Sinew.Transport.AzureFunctions` | `net10.0`, `net11.0` | Azure Functions isolated-worker adapter for a Service Bus trigger | `Sinew.Messaging`; `Sinew.Transport.AzureServiceBus`; `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions` |
 
 See [Transports](/guide/transports/). There is no durable local transport.

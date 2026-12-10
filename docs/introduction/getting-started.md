@@ -11,7 +11,7 @@ verified: 5457b84
 This tutorial starts in an empty folder and ends with a running program. You create a console project, add Sinew from NuGet, write a product query, an order command with validation and an access rule, and a local event, then run it. It takes about 10 minutes.
 
 ::: info Status
-Built. Run on 2026-12-10 from an empty folder with the `Sinew` 1.0.0-rc.1.3 package from nuget.org, on Windows, with the .NET 10 SDK (10.0.116) and the .NET 11 SDK (11.0.101), targeting `net10.0`. The two C# files on this page are `samples/GettingStarted/Program.cs` and `Shop.cs`, which CI builds against the source and publishes with Native AOT. Not verified with the package: Linux, macOS and a `net11.0` target.
+Built. Run on 2026-12-11 from an empty folder with a local pack of the `Sinew` 1.0.0-rc.2 release commit (the run against nuget.org follows the publish), on Windows, with the .NET 10 SDK (10.0.116) and the .NET 11 SDK (11.0.101), targeting `net10.0`. The two C# files on this page are `samples/GettingStarted/Program.cs` and `Shop.cs`, which CI builds against the source and publishes with Native AOT. Not verified with the package: Linux, macOS and a `net11.0` target.
 :::
 
 ## Prerequisites
@@ -32,7 +32,7 @@ The folder name becomes the project and assembly name, `GettingStarted`. The nam
 ## 2. Add the packages
 
 ```shell
-dotnet add package Sinew --version 1.0.0-rc.1.3
+dotnet add package Sinew --version 1.0.0-rc.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -43,7 +43,7 @@ The project file now has these references:
 ```xml
 <ItemGroup>
   <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-  <PackageReference Include="Sinew" Version="1.0.0-rc.1.3" />
+  <PackageReference Include="Sinew" Version="1.0.0-rc.2" />
 </ItemGroup>
 ```
 
@@ -97,7 +97,7 @@ The order ID changes on every run. The decimal separator follows your culture.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `There are no stable versions available, 1.0.0-rc.1.3 is the best available` | `dotnet add package Sinew` without a version | Add `--version 1.0.0-rc.1.3` or `--prerelease` |
+| `There are no stable versions available, 1.0.0-rc.2 is the best available` | `dotnet add package Sinew` without a version | Add `--version 1.0.0-rc.2` or `--prerelease` |
 | `error CS1061: 'IServiceCollection' does not contain a definition for 'AddGettingStartedModule'` | The assembly is not named `GettingStarted` | Call `Add{AssemblyName}Module()`, or set `<SinewModuleName>GettingStarted</SinewModuleName>` in the project file |
 | Build error SNW0001 on `PlaceOrder` | No handler, or the handler's result type differs from the command's | Add `ICommandHandler<PlaceOrder, OrderReceipt>` with the same result type |
 | Build error SNW0002 | Two handlers for one command or query | Remove one |

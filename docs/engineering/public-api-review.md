@@ -4,7 +4,7 @@ Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files 
 
 **Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
 
-Counts refreshed on 2026-12-09 from the 16 `PublicAPI.Shipped.txt` files: 266 public types, 1892 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+Counts refreshed on 2026-12-11 from the 17 `PublicAPI.Shipped.txt` files: 271 public types, 1940 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
@@ -68,7 +68,7 @@ Ordered by what I would look at first. Confidence says how sure I am that the it
 ### E. Not judged
 
 - Member-level visibility (for example a public method that could be an explicit interface implementation). The tables stop at the type.
-- The `Sinew.Testing.Conformance` abstract test classes (six types, 136 members): shipped as a package on purpose, so adapter authors can run them.
+- The `Sinew.Testing.Conformance` abstract test classes (six types, 141 members): shipped as a package on purpose, so adapter authors can run them.
 - `Sinew.Analyzers`, `Sinew.Analyzers.CodeFixes`, `Sinew.Generators` and `Sinew.Tool` have no public API files (the generator's output is pinned by snapshot tests).
 
 
@@ -250,7 +250,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Messaging
 
-135 types, 1221 members (`src/Sinew.Messaging/PublicAPI.Shipped.txt`).
+135 types, 1228 members (`src/Sinew.Messaging/PublicAPI.Shipped.txt`).
 
 **Area: Consumer**
 
@@ -449,7 +449,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Interop
 
-3 types, 38 members (`src/Sinew.Interop/PublicAPI.Shipped.txt`).
+3 types, 40 members (`src/Sinew.Interop/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -470,7 +470,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.PostgreSql
 
-5 types, 45 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
+5 types, 48 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -482,7 +482,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.EntityFrameworkCore
 
-7 types, 39 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Shipped.txt`).
+7 types, 41 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -539,9 +539,9 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Transport.RabbitMq
 
-0 types, 0 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
+5 types, 29 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
 
-The package has not been released, so its surface is in `PublicAPI.Unshipped.txt`: 5 types, 29 members. It moves to `Shipped` with the first release that contains the package.
+The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that release. The project clears `PackageValidationBaselineVersion` until `rc.2` is published, because the baseline, `rc.1.3`, has no such package.
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -564,7 +564,7 @@ The package has not been released, so its surface is in `PublicAPI.Unshipped.txt
 
 ### Sinew.Testing.Conformance
 
-6 types, 136 members (`src/Sinew.Testing.Conformance/PublicAPI.Shipped.txt`).
+6 types, 141 members (`src/Sinew.Testing.Conformance/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|

@@ -141,3 +141,8 @@ Sinew.Testing.Conformance.RetentionStoreConformanceTests.Store.get -> Sinew.Mess
 Sinew.Testing.Conformance.RetentionStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
 abstract Sinew.Testing.Conformance.RetentionStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
 virtual Sinew.Testing.Conformance.RetentionStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_held_by_an_open_transaction_keeps_a_concurrent_resolve_from_succeeding() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_without_envelope_and_payload_returns_the_rest_of_each_record() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S24_settling_a_row_leaves_another_tenants_row_with_the_same_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.StoreConformanceTests.CK_S25_settling_a_row_leaves_another_shards_row_with_the_same_id_and_fence() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_list_due_by_name_applies_the_names_before_the_limit() -> System.Threading.Tasks.Task!

@@ -11,7 +11,7 @@ verified: 89eed6c
 The RabbitMQ adapter sends and receives messages through a RabbitMQ broker over AMQP 0-9-1. A destination is a durable queue, or a fan-out exchange with one queue per consumer. Rejected messages go to a dead-letter queue, and retries wait in TTL queues, so the consumer's failure policy works as on the other transports.
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against a RabbitMQ 4.1.8 container: the transport conformance kit, behaviour tests, a connection cut and restored, and an outbox-to-consumer run. Not verified: a cluster, a managed broker, TLS, a node failing during a send, and throughput or latency. The package is `Sinew.Transport.RabbitMq`; it is new for 1.0 and is not in `1.0.0-rc.1.3`. Native AOT is not claimed. The decisions are in [ADR M17](/adr/M17-rabbitmq-transport).
+Built. Tested on .NET 10 and .NET 11. Verified against a RabbitMQ 4.1.8 container: the transport conformance kit, behaviour tests, a connection cut and restored, and an outbox-to-consumer run. Not verified: a cluster, a managed broker, TLS, a node failing during a send, and throughput or latency. The package is `Sinew.Transport.RabbitMq`; it is new in `1.0.0-rc.2`. Native AOT is not claimed. The decisions are in [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
 Use it when the broker is RabbitMQ already, or when you need an on-premises or cloud-neutral broker. Use [Azure Service Bus](/guide/transports/azure-service-bus) when you want a managed service with native duplicate detection and per-key sessions.

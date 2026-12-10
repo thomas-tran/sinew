@@ -9,7 +9,7 @@
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
 <img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10 and .NET 11, not the EF Core store">
-<img src="https://img.shields.io/badge/status-1.0.0--rc.1.3-orange" alt="Release candidate 1.0.0-rc.1.3">
+<img src="https://img.shields.io/badge/status-1.0.0--rc.2-orange" alt="Release candidate 1.0.0-rc.2">
 </p>
 
 <p align="center">
@@ -70,7 +70,7 @@ Sinew is on NuGet as a pre-release. In an empty folder, with the .NET 10 SDK:
 mkdir GettingStarted
 cd GettingStarted
 dotnet new console --framework net10.0
-dotnet add package Sinew --version 1.0.0-rc.1.3
+dotnet add package Sinew --version 1.0.0-rc.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -177,7 +177,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 | `Sinew.Transport.AzureServiceBus` | Azure Service Bus transport: queues, topics and subscriptions, managed identity, native duplicate detection and dead-lettering, scheduled delivery, sessions, existing-topology mode |
 | `Sinew.Transport.AzureFunctions` | Azure Functions isolated-worker adapter: runs the consumer pipeline for a Service Bus trigger message and settles through `ServiceBusMessageActions` |
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
-| `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New for 1.0; not in `1.0.0-rc.1.3` |
+| `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New in `1.0.0-rc.2` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI: route manifest, `explain` and quarantine commands |
@@ -186,7 +186,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 
 ## Status and limits
 
-`1.0.0-rc.1.3` is the current release candidate, on NuGet as a pre-release with all 17 packages that existed then (`Sinew.Transport.RabbitMq` is the 18th and ships with the next release). The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1.3). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0-rc.2` is the current release candidate, on NuGet as a pre-release with all 18 packages. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.2). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 

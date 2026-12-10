@@ -15,7 +15,7 @@ Built. Tested on .NET 10 and .NET 11 (see [what is Sinew](/introduction/what-is-
 This page helps you decide whether Sinew fits, and says plainly when it does not.
 
 ::: warning The main risk
-Sinew has no production history, and its latest version is a release candidate (1.0.0-rc.1.3); 1.0.0 is not released. The alternatives named here have been used in production for years, according to their own pages. If you need something in production this quarter, or a vendor support contract, choose an existing tool.
+Sinew has no production history, and its latest version is a release candidate (1.0.0-rc.2); 1.0.0 is not released. The alternatives named here have been used in production for years, according to their own pages. If you need something in production this quarter, or a vendor support contract, choose an existing tool.
 :::
 
 ## Definition

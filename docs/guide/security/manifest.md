@@ -35,7 +35,7 @@ The gate makes every such change edit one file. Code owners on that file turn "t
 1. Install the tool and write the manifest next to the service. Give the host project; the routes of the module projects it references are read too (see [Several projects and modules](#several-projects-and-modules)):
 
    ```bash
-   dotnet tool install --global Sinew.Tool --version 1.0.0-rc.1.3
+   dotnet tool install --global Sinew.Tool --version 1.0.0-rc.2
    sinew manifest src/Orders.Api --out src/Orders.Api/sinew-manifest.json
    git add src/Orders.Api/sinew-manifest.json
    ```
@@ -228,7 +228,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet tool install --global Sinew.Tool --version 1.0.0-rc.1.3
+      - run: dotnet tool install --global Sinew.Tool --version 1.0.0-rc.2
       - name: Committed manifest is up to date
         run: >
           sinew manifest check src/Orders.Api

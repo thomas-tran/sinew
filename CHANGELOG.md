@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-11
+
+This release adds `Sinew.Transport.RabbitMq`, the 18th package, and fixes the security findings of the outside reviews of `1.0.0-rc.1.3`. Use it instead of `1.0.0-rc.1.3`.
+
 ### Security
 
 - The expiry of an encrypted message is now authenticated. Before, it was not in the associated data, so whoever could rewrite broker headers could remove the expiry of a captured message and send it again after the inbox retention window, where only the expiry refuses it. Encryption scheme version 2 binds the expiry; senders write version 2 and receivers read versions 1 and 2, so messages staged by an earlier build are still read, with their expiry unbound. A version 2 message relabelled as version 1 fails authentication. `PayloadEncryption.CurrentVersion` is now 2. **A build before this one reads only version 1 and refuses version 2 as `InvalidEnvelope`: upgrade the services that receive an encrypted contract before the services that send it.**
@@ -141,7 +145,8 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.3...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...develop
+[1.0.0-rc.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.3...v1.0.0-rc.2
 [1.0.0-rc.1.3]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.2...v1.0.0-rc.1.3
 [1.0.0-rc.1.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...v1.0.0-rc.1.2
 [1.0.0-rc.1.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1...v1.0.0-rc.1.1

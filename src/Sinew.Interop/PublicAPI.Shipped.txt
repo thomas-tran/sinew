@@ -40,3 +40,5 @@ Sinew.Interop.PlainPropertiesProfile.Write(Sinew.Messaging.EnvelopeHeader! heade
 Sinew.Interop.TypeSource
 Sinew.Interop.TypeSource.MessageTypeProperty = 0 -> Sinew.Interop.TypeSource
 Sinew.Interop.TypeSource.NativeSubject = 1 -> Sinew.Interop.TypeSource
+Sinew.Interop.PlainPropertiesOptions.Limits.get -> Sinew.Messaging.EnvelopeLimits!
+Sinew.Interop.PlainPropertiesOptions.Limits.set -> void

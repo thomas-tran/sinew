@@ -9,7 +9,7 @@ verified: 5457b84
 # Key capabilities
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.1.3, a pre-release on NuGet; 1.0.0 is not released. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
+Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.2, a pre-release on NuGet; 1.0.0 is not released. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
 :::
 
 This page lists what Sinew can do, so you can decide whether to read on. It marks each capability Built or Not built. A capability that is not built is not documented as a feature anywhere on this site.

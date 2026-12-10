@@ -1,10 +1,1 @@
 #nullable enable
-Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.get -> bool
-Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.init -> void
-Sinew.Messaging.IMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Messaging.IMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Messaging.InMemoryMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Messaging.InMemoryMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
-Sinew.Messaging.IRecurringTransaction.ListDueRecurringAsync(System.Collections.Generic.IReadOnlyCollection<string!>! names, int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
-*REMOVED*const Sinew.Messaging.PayloadEncryption.CurrentVersion = 1 -> int
-const Sinew.Messaging.PayloadEncryption.CurrentVersion = 2 -> int

@@ -67,7 +67,6 @@ Sinew.Messaging.PayloadEncryption.<Clone>$() -> Sinew.Messaging.PayloadEncryptio
 const Sinew.Messaging.PayloadEncryption.AesGcm256 = "A256GCM" -> string!
 Sinew.Messaging.PayloadEncryption.Algorithm.get -> string!
 Sinew.Messaging.PayloadEncryption.Algorithm.init -> void
-const Sinew.Messaging.PayloadEncryption.CurrentVersion = 1 -> int
 Sinew.Messaging.PayloadEncryption.Deconstruct(out string! KeyId, out string! Algorithm, out int Version) -> void
 Sinew.Messaging.PayloadEncryption.Equals(Sinew.Messaging.PayloadEncryption? other) -> bool
 override Sinew.Messaging.PayloadEncryption.Equals(object? obj) -> bool
@@ -1355,3 +1354,11 @@ Sinew.Messaging.SerializedMessage.PayloadHash.get -> System.ReadOnlyMemory<byte>
 Sinew.Messaging.SerializedMessage.SerializedMessage(Sinew.Messaging.EnvelopeHeader! Header, System.ReadOnlyMemory<byte> Payload, System.ReadOnlyMemory<byte> PayloadHash, string! Destination, System.DateTimeOffset DueAt) -> void
 Sinew.Messaging.QuarantineQuery.Tenant.get -> string?
 Sinew.Messaging.QuarantineQuery.Tenant.init -> void
+Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.get -> bool
+Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.init -> void
+Sinew.Messaging.IMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IRecurringTransaction.ListDueRecurringAsync(System.Collections.Generic.IReadOnlyCollection<string!>! names, int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+const Sinew.Messaging.PayloadEncryption.CurrentVersion = 2 -> int

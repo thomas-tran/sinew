@@ -39,7 +39,7 @@ In each project that references MediatR:
 <!-- Before -->
 <PackageReference Include="MediatR" Version="12.5.0" />
 <!-- After -->
-<PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0-rc.1.3" />
+<PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0-rc.2" />
 ```
 
 The latest published version is a pre-release, so `dotnet add package` needs the version or `--prerelease`.

@@ -17,7 +17,7 @@ The tool has four commands: `manifest`, `manifest check`, `explain` and `quarant
 ## Quick start
 
 ```bash
-dotnet tool install --global Sinew.Tool --version 1.0.0-rc.1.3      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.0.0-rc.1.3
+dotnet tool install --global Sinew.Tool --version 1.0.0-rc.2      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.0.0-rc.2
 
 sinew explain Shop.Orders.PlaceOrder src/Orders.Api/bin/Release/net10.0/Orders.Api.dll
 ```
