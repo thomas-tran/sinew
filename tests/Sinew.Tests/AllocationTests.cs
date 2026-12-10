@@ -19,6 +19,7 @@ public class AllocationTests
 {
     private const int Warmup = 2_000;
     private const int Iterations = 20_000;
+    private const int Rounds = 3;
 
     public static bool IsDebugBuild =>
 #if DEBUG
@@ -100,6 +101,8 @@ public class AllocationTests
         Assert.Equal(0, allocated);
     }
 
+    // The least of several rounds: an allocation made by every call, or by every hundredth call, shows in each round, while a
+    // one-off by the runtime (12 KB once in 20,000 calls was seen on a Windows runner) shows in one round only.
     private static async Task<long> MeasureAsync(Func<ValueTask> dispatch)
     {
         for (var i = 0; i < Warmup; i++)
@@ -107,13 +110,19 @@ public class AllocationTests
             await dispatch();
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Iterations; i++)
+        var least = long.MaxValue;
+        for (var round = 0; round < Rounds; round++)
         {
-            await dispatch();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < Iterations; i++)
+            {
+                await dispatch();
+            }
+
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        return least;
     }
 }
 
