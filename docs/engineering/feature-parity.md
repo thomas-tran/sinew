@@ -219,7 +219,7 @@ Ordered by importance for a decision maker.
 Ordered by importance. "Built" evidence for the neighbouring pieces is in the matrix.
 
 1. **Dispatcher-to-outbox integration** (`PublishAsync`/`SendAsync` staging, `[Message]` routes, unit of work). Without it the outbox is a library, not a framework feature. Every messaging competitor has it integrated.
-2. **Real transports.** Only in-memory exists. Azure Service Bus, RabbitMQ, Kafka and SQS are the first expected by users.
+2. **Real transports.** In-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ exist. Kafka and SQS are the next expected by users.
 3. **Consumer host** (hosted service that wires transport, inbox, handlers, settlement). `MessageConsumer` is a sink only. Batching, partitioning and local queues depend on it.
 4. **Error policy engine, quarantine and replay, circuit breaker.** Today a consumer retries and rejects. Wolverine, MassTransit, NSB and CAP all offer operator replay.
 5. **Scheduling API and recurring messages.** Store and saga timeouts exist; user-facing `ScheduleAsync`, cancel, and cron do not.

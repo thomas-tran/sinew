@@ -36,7 +36,7 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 
 ## Packages
 
-Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`, `Sinew.Messaging`, a store (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`) and a transport (`Sinew.Transport.AzureServiceBus`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Transport.AzureFunctions`, `Sinew.Transport.InMemory`) as you need them. The `sinew` CLI is the `Sinew.Tool` package.
+Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`, `Sinew.Messaging`, a store (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`) and a transport (`Sinew.Transport.AzureServiceBus`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Transport.AzureFunctions`, `Sinew.Transport.RabbitMq`, `Sinew.Transport.InMemory`) as you need them. The `sinew` CLI is the `Sinew.Tool` package.
 
 ## Status
 

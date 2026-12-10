@@ -43,7 +43,7 @@ The right-hand column names tools to evaluate. Check each project's current docu
 | If you need | Tools to evaluate |
 |---|---|
 | A commercially supported product with an SLA today | NServiceBus or MassTransit (commercial editions) |
-| Kafka, RabbitMQ, Amazon SQS/SNS or Google Pub/Sub adapters now | Wolverine, MassTransit or NServiceBus; Sinew has no such adapter |
+| Kafka, Amazon SQS/SNS or Google Pub/Sub adapters now | Wolverine, MassTransit or NServiceBus; Sinew has no such adapter |
 | Event sourcing on PostgreSQL | Wolverine with Marten |
 | Long-running, human-in-the-loop workflows | Temporal or Durable Task; Sinew sagas cover short compensating flows |
 | Millions of stateful entities with in-memory state | Orleans |

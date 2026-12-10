@@ -2,7 +2,7 @@
 
 This page defines what "production ready" means for Sinew 1.0, what it contains, and the gates that must pass before a 1.0 tag. It refines the [roadmap](roadmap.md) and uses the [feature-parity matrix](feature-parity.md) for the adoption argument.
 
-Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. Every gate below is done or deferred by owner decision except the migration-guide try in gate 8.
+Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). `Sinew.Transport.RabbitMq` (the 18th package) was added to the 1.0 scope on 2026-12-10; it is not in either release candidate, so it needs a new candidate (`1.0.0-rc.2`) before 1.0. Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. Every gate below is done or deferred by owner decision except the migration-guide try in gate 8.
 
 ## What 1.0 promises
 
@@ -15,7 +15,7 @@ Concretely, 1.0 contains:
 | Dispatch | Everything built today, plus handler lifetimes and open-generic handlers | MediatR features outside the compatibility list in the docs |
 | Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
 | Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
-| Transport | In-memory, **Azure Service Bus** (with existing-topology mode), **Azure Storage Queues**, **Azure Functions trigger adapter** | Kafka, RabbitMQ, AWS, Google (after 1.0) |
+| Transport | In-memory, **Azure Service Bus** (with existing-topology mode), **Azure Storage Queues**, **RabbitMQ**, **Azure Functions trigger adapter** | Kafka, AWS, Google (after 1.0) |
 | Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB, DynamoDB, a dedicated ADO.NET SQL Server store |
 | Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
 | Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |

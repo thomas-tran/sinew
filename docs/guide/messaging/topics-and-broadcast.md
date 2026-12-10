@@ -20,7 +20,7 @@ A topic would let a subscriber receive part of a stream, and broadcast would let
 |---|---|---|
 | `OutgoingEnvelope.Topic` | transport SPI | Carries `StageOptions.Subject` (the envelope `subject`), which is null unless the caller sets it. No transport routes by it. |
 | `SenderDescriptor.TopicTemplate`, `SubscriptionDescriptor.TopicPatterns` | transport SPI | Fields. Nothing fills them. The in-memory transport throws when `TopicPatterns` is not empty. |
-| `ConsumerMode` (`Competing`, `ConsumerGroup`, `ShareGroup`, `Broadcast`) | transport SPI | `SubscriptionDescriptor.Mode` defaults to `Competing`. The in-memory, Service Bus and Storage Queues transports throw `NotSupportedException` when a subscription asks for any other mode. |
+| `ConsumerMode` (`Competing`, `ConsumerGroup`, `ShareGroup`, `Broadcast`) | transport SPI | `SubscriptionDescriptor.Mode` defaults to `Competing`. The in-memory, Service Bus, Storage Queues and RabbitMQ transports throw `NotSupportedException` when a subscription asks for any other mode. |
 | `SubscriptionOptions` | [consumer host](/guide/messaging/consumer-host) | Has no setting for a mode or a topic pattern, so the host never asks for one. |
 
 ## Not built

@@ -118,4 +118,4 @@ The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topol
 
 - Whether the host should mark routes ordered from contracts (see ADR M12).
 - Whether `TransportCapabilities` needs a batch byte limit.
-- Which of Kafka, RabbitMQ and the other clouds are built, and in what order.
+- Which of Kafka and the other clouds are built, and in what order. RabbitMQ is built.

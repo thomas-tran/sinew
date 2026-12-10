@@ -53,7 +53,7 @@ A capability is something you can use today with the packages in this repository
 | Plain-properties wire profile for partner systems (`Sinew.Interop`) | Built | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | Stores: in-memory, PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built | [Stores](/guide/stores/) |
 | Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built | [Transports](/guide/transports/) |
-| Kafka, RabbitMQ, AWS and Google Cloud adapters | Not built | [Transports](/guide/transports/) |
+| Kafka, AWS and Google Cloud adapters | Not built | [Transports](/guide/transports/) |
 | Cosmos DB and DynamoDB stores | Not built | [Stores](/guide/stores/) |
 | Claim check, request/reply, `PublishToTopicAsync` | Not built | |
 | Aspire package, `Sinew.AI` | Not built | |

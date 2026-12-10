@@ -104,7 +104,7 @@ For the quarantine demo, start the [Aspire shop](/guide/samples/aspire-shop), or
 - Not verified against a real broker.
 - Two transactions that stage the same ordering key at once can commit in the opposite order of their sequence numbers ([outbox and relay](/guide/messaging/outbox-and-relay#limits-today)).
 - A saga cannot yet be subscribed by the consumer host; see the [saga use case](/use-cases/order-fulfilment-saga).
-- Not built: `PublishToTopicAsync`, best-effort delivery, remote commands through `SendAsync`, Kafka and RabbitMQ transports.
+- Not built: `PublishToTopicAsync`, best-effort delivery, remote commands through `SendAsync`, a Kafka transport.
 
 ## Next steps
 

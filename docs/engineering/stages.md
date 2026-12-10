@@ -12,7 +12,7 @@ Decided by the product owner on 2026-12-06. Each step is finished and verified b
 |---|---|---|
 | 1. Core | Local dispatch, policy and manifest, messaging core (envelope, in-memory transport, outbox and inbox, PostgreSQL store, lightweight sagas, scheduling), testing kit | Unit, property and Docker-based integration tests; allocation gates |
 | 2. Azure stack | Azure Service Bus transport, Azure SQL (SQL Server) store, Cosmos DB store, Azure Functions and Container Apps hosting, Azure Monitor and OpenTelemetry export, Key Vault and Entra ID caller identity, Durable Task for long workflows | Local emulators and containers (Service Bus emulator, SQL Server, Cosmos DB emulator, Azurite) in CI; a real Azure subscription in the nightly workflow, which needs an account that does not exist yet |
-| 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka and RabbitMQ stay cloud-neutral and may come earlier | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
+| 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka stays cloud-neutral and may come earlier; RabbitMQ is built (see below) | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
 
 Built from rows 2 and 3 (details in the sections below): the Azure Storage Queues transport, the Azure Service Bus transport, the Azure Functions trigger adapter, the SQL Server store through the EF Core store, the Key Vault key provider and Entra app-only callers. Not built: the Cosmos DB store, Durable Task, Container Apps hosting packages, Azure Monitor export beyond OpenTelemetry, and everything in row 3. None of the built Azure parts has run against a real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
 
@@ -241,6 +241,42 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 | Service Bus emulator | **Run on 2026-12-07** (emulator 2.0.1, SQL Server 2022, in containers; opt-in with `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y`, nightly `emulator.yml`, not in the default build): conformance kit CK-T01 to T06, the management endpoint and existing-topology checks, duplicate detection, dead-letter, maximum delivery count, scheduling, delayed retry, lock renewal, sessions, size limit, and the Interop filter-routing scenario against real subscription rules. One transport defect fixed and the fake aligned; differences are in the [guide](../guide/transports/azure-service-bus.md#the-emulator). The `UseAzureServiceBusEmulator` registration was not exercised |
 | Real namespace, Entra ID, Functions host | **Not run** |
 | Native AOT | Not claimed on either package (`IsAotCompatible=false`) |
+
+## RabbitMQ transport (M17)
+
+`Sinew.Transport.RabbitMq` sends and receives through RabbitMQ over AMQP 0-9-1. Decisions and options: [ADR M17](../adr/M17-rabbitmq-transport.md). Guide: [RabbitMQ](../guide/transports/rabbitmq.md). Added for 1.0 on 2026-12-10 at the owner's decision, after the release candidates: it is not in `1.0.0-rc.1.3`.
+
+### Built and tested
+
+| Area | What exists |
+|---|---|
+| Package | `Sinew.Transport.RabbitMq`: `RabbitMqTransport`, `RabbitMqOptions`, `RabbitMqTopologyMode`, `RabbitMqQueueType`, `UseRabbitMq` (AMQP URI, or a `ConnectionFactory`). `RabbitMQ.Client` 7.3.0. Not claimed for Native AOT |
+| Destinations | A durable queue, or a fan-out exchange with one queue per consumer (`exchange.consumer`, or a mapped name). Quorum queues by default, classic optional, `x-delivery-limit=-1` so the broker never drops a message on its own |
+| Send | Persistent messages, publisher confirms, one serialized channel per sender; `mandatory` for a queue send; failures follow the prefix rule (`SendBatchException`); size limit from `MaxMessageBytes` |
+| Receive | Prefetch equals `MaxInFlight`; deferred messages stay unacknowledged; graceful stop returns unfinished messages; backlog reported to `sinew.consumer.backlog` |
+| Retry | TTL queues `<queue>.retry.<ms>` (1 s, 5 s, 30 s, 2 min, 10 min, 1 h), delay rounded up; the delivery count survives in `sinew.redeliveries` |
+| Reject | A copy in `<queue>.dead` with the reason as headers; or dropped when `DeadLetterQueue` is off |
+| Ordering | `x-single-active-consumer` with one message in flight; retries held in the consumer; a route and subscription that disagree are refused with an explanation |
+| Topology | `CreateMissing` (default), `Existing` (checks, names the missing entity), `ExistingUnchecked` |
+| Faults | The receiver reports a fault for a deleted queue and for a channel the broker closed with 311, 312, 313, 403, 404, 405 or 406; a cut connection is recovered by the client |
+| Startup refusal | Topic templates and patterns, consumer modes other than competing, names starting `amq.`, a connection factory without automatic and topology recovery, inconsistent options |
+| Metric | `sinew.consumer.lease.lost` and `sinew.consumer.backlog`, tag `messaging.system` = `rabbitmq` |
+
+### Not built
+
+- Stream queues, broker-side filtering, routing keys, topic exchanges, native delayed delivery (the delayed-message plugin), claim check.
+- Sharing one broker with a MassTransit or other framework's exchanges: the transport reads and writes queues you name.
+- Native AOT and trimming.
+
+### Verification status (2026-12-10, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with RabbitMQ 4.1.8)
+
+| Check | Status |
+|---|---|
+| Build, Release, whole solution | 0 warnings, 0 errors |
+| Tests of this package, per target framework | 63 per target framework: 30 without Docker, 11 conformance, 22 specific (behaviour, a connection cut through a TCP proxy, the outbox relay to a `MessageConsumer`). All passed on `net10.0` and `net11.0` |
+| Conformance kit | Passes against the container |
+| Broker behaviour checked by a test | The delivery limit (removing `x-delivery-limit` makes the test fail), retry queues, single active consumer, publisher confirms, the channel close codes |
+| Not verified | A cluster or a failover, a managed broker, TLS, the consumer acknowledgement timeout, throughput and latency, Native AOT |
 
 ## Scheduling and idempotency (roadmap 0.4 and 0.5)
 

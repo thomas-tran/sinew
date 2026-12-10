@@ -76,7 +76,7 @@ A message carries the W3C `traceparent` and `tracestate` of the span that staged
 ## Limits
 
 - Sagas are not subscribed through the host. Maintenance purges saga tombstones. Outbox, inbox, receipt and quarantine rows are deleted only by [retention](/guide/messaging/retention), which is off until you turn it on.
-- The host was run against the in-process transport and fake or in-process broker clients, not against a real broker (Azure Service Bus and Azure Storage Queues transports exist; see [transports](/guide/messaging/transports-and-conformance)).
+- The host was run against the in-process transport and fake or in-process broker clients, not against a real broker (Azure Service Bus, Azure Storage Queues and RabbitMQ transports exist; see [transports](/guide/messaging/transports-and-conformance)).
 - The host starts one receiver per subscription. A receiver that reports its own death (`IFaultReportingReceiver`) is replaced with backoff; see [Receiver restart](#receiver-restart). A first start that fails still fails the host, because a wrong queue name or credential is a configuration error. A transport whose receiver does not implement the interface is started once and not watched.
 - `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
 - Access denial of messages the caller may not receive is not built (roadmap 0.3). A message the consumer rejects can be kept with `QuarantineRejected`.

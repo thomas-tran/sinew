@@ -64,8 +64,8 @@ Trace context travels in the message headers; see [Messaging telemetry](/guide/m
 | `sinew.consumer.handled` | Counter | | `sinew.consumer`, `sinew.outcome` | Messages settled |
 | `sinew.consumer.duration` | Histogram | `s` | | Delivery time |
 | `sinew.consumer.in_flight` | UpDownCounter | `{message}` | `sinew.consumer` | Deliveries being handled |
-| `sinew.consumer.backlog` | Gauge | `{message}` | `sinew.consumer` | Messages waiting; only for transports with `IBacklogReportingReceiver` (Storage Queues) |
-| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system`, `messaging.destination.name` | Lock lost mid-handler (Service Bus, Storage Queues, Functions) |
+| `sinew.consumer.backlog` | Gauge | `{message}` | `sinew.consumer` | Messages waiting; only for transports with `IBacklogReportingReceiver` (Storage Queues, RabbitMQ) |
+| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system`, `messaging.destination.name` | Lock lost mid-handler (Service Bus, Storage Queues, RabbitMQ, Functions) |
 | `sinew.consumer.hook.failures` | Counter | `{failure}` | `sinew.hook` | A lifecycle hook threw |
 | `sinew.duplicates` | Counter | `{message}` | `sinew.layer`, `sinew.consumer` | Duplicates caught |
 | `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` | Messages quarantined |
@@ -109,7 +109,7 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 | Blocked shard | `sinew_relay_shards_failing > 0` for 5 minutes | A row the relay cannot prepare blocks its shard | Page |
 | Stalled relay | `sinew_relay_cycle_age_seconds` above the lease lifetime | No relay is cycling | Page |
 | Receiver down | `sinew_receiver_running == 0` for 2 minutes | A consumer delivers nothing | Page |
-| Consumer backlog | `sinew_consumer_backlog` growing for 10 minutes | Consumers are behind (Storage Queues only) | Ticket |
+| Consumer backlog | `sinew_consumer_backlog` growing for 10 minutes | Consumers are behind (Storage Queues and RabbitMQ only) | Ticket |
 | Quarantine growth | `increase(sinew_quarantine_added_total[15m]) > 50` | Poison messages | Ticket |
 | Lock losses | `increase(sinew_consumer_lease_lost_total[10m]) > 5` | Handlers outlast the lock | Ticket |
 | Receiver restarts | `increase(sinew_receiver_restarts_total[15m]) > 0` | A delivery loop died | Ticket |

@@ -235,6 +235,7 @@ function siteSidebar() {
             { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
             { text: 'Azure Functions trigger', link: '/guide/transports/azure-functions' },
             { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
+            { text: 'RabbitMQ', link: '/guide/transports/rabbitmq' },
             { text: 'Azure', link: '/guide/cloud/azure' }
           ]
         },
@@ -316,7 +317,6 @@ function siteSidebar() {
         { text: 'Other stores (not built)', link: '/guide/stores/other-stores' },
         { text: 'Claim check (not built)', link: '/guide/durability/claim-check' },
         { text: 'Azure Event Hubs (not built)', link: '/guide/transports/azure-event-hubs' },
-        { text: 'RabbitMQ (not built)', link: '/guide/transports/rabbitmq' },
         { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
         { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
         { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },

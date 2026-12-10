@@ -149,7 +149,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 - A relay with fencing, so a paused relay cannot mark messages as sent after another takes over.
 - An inbox that runs each message once and rejects a reused message ID with different content.
 - Lightweight sagas with timeouts, and delayed delivery.
-- PostgreSQL and EF Core stores, in-memory, Azure Storage Queues and Azure Service Bus transports, with conformance test kits for writing your own.
+- PostgreSQL and EF Core stores, in-memory, Azure Storage Queues, Azure Service Bus and RabbitMQ transports, with conformance test kits for writing your own.
 
 **Integration**
 - ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
@@ -159,7 +159,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 ## Packages
 
 <details>
-<summary>17 packages. Start with <code>Sinew</code>; add the others as you need them.</summary>
+<summary>18 packages. Start with <code>Sinew</code>; add the others as you need them.</summary>
 
 | Package | Purpose |
 |---|---|
@@ -177,6 +177,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 | `Sinew.Transport.AzureServiceBus` | Azure Service Bus transport: queues, topics and subscriptions, managed identity, native duplicate detection and dead-lettering, scheduled delivery, sessions, existing-topology mode |
 | `Sinew.Transport.AzureFunctions` | Azure Functions isolated-worker adapter: runs the consumer pipeline for a Service Bus trigger message and settles through `ServiceBusMessageActions` |
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
+| `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New for 1.0; not in `1.0.0-rc.1.3` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI: route manifest, `explain` and quarantine commands |
@@ -185,14 +186,14 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 
 ## Status and limits
 
-`1.0.0-rc.1.3` is the current release candidate, on NuGet as a pre-release with all 17 packages. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1.3). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0-rc.1.3` is the current release candidate, on NuGet as a pre-release with all 17 packages that existed then (`Sinew.Transport.RabbitMq` is the 18th and ships with the next release). The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.1.3). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 
-- Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. The Key Vault provider was tested against a fake.
+- Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. RabbitMQ was tested against a single-node container, not a cluster or a managed broker. The Key Vault provider was tested against a fake.
 - One outside security review has been done (December 2026, not a dedicated cryptography review), and packages are not author-signed (nuget.org adds its repository signature, and each release has a build provenance attestation).
 - There are no messaging throughput figures yet. The only recorded numbers are dispatch time and allocation on one named machine, in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance).
-- Not built: Kafka, RabbitMQ, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
+- Not built: Kafka, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
 
 [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything that is built, verified and not verified.
 

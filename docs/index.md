@@ -167,7 +167,7 @@ The latest published version is 1.0.0-rc.1.3, a release candidate on NuGet as a 
 | Stores: PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built and tested |
 | Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built; tested against fakes, Azurite and the Service Bus emulator, not against a real Azure service |
 | Aspire shop sample | Built and run locally |
-| Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
+| Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
 
 </div>
 

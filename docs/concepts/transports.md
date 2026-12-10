@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Storage Queues and Azure Service Bus transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client and the Service Bus emulator 2.0.1. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host. Not built: Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, claim check, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Storage Queues and Azure Service Bus transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client and the Service Bus emulator 2.0.1. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host. Not built: Kafka, SQS, Pub/Sub and Event Hubs transports, claim check, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
 :::
 
 A transport is the adapter between Sinew and a message broker. You choose one per host. It moves envelopes and says what the broker does natively.
@@ -146,7 +146,7 @@ Names are in the [metrics reference](/reference/metrics).
 | Cheap queues, no ordering or topics | Azure Storage Queues |
 | Topics, dead-letter reasons, sessions for ordering | Azure Service Bus |
 | Functions with a Service Bus trigger | The Functions adapter |
-| Kafka, RabbitMQ, SQS, Pub/Sub | Not built |
+| Kafka, SQS, Pub/Sub | Not built |
 
 ## Related
 

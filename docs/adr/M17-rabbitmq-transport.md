@@ -1,0 +1,87 @@
+---
+title: "M17: RabbitMQ transport"
+description: Decision on the RabbitMQ transport, its topology modes, retry queues, dead-letter queue, ordering and failure handling.
+type: design
+area: transports
+verified: 89eed6c
+---
+
+# M17: RabbitMQ transport
+
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Verified against: a RabbitMQ 4.1.8 container (the transport conformance kit, behaviour tests, a cut connection, an outbox-to-consumer run). Not verified: a clustered or managed broker, TLS, a federated or shoveled topology. Not built: stream queues, broker-side filtering, claim check, Native AOT.
+:::
+
+**Status:** Accepted by the product owner on 2026-12-10 as part of 1.0 (adopters asked for it) · **Scope:** `src/Transports/Sinew.Transport.RabbitMq`, tests under `tests/Sinew.Transport.RabbitMq.Tests`
+
+## Context
+
+RabbitMQ is the broker many existing MassTransit and Mediator.Net services already run on. Without a transport, a team on RabbitMQ had to change broker and code at the same time to adopt Sinew. The invariant of the other adapters applies: **the adapter never claims more than the broker does, and a configuration that needs more fails when the sender or receiver is created.**
+
+## Decisions
+
+### 1. Client library and protocol
+
+`RabbitMQ.Client` 7.3.0 (Apache-2.0 and MPL-2.0), AMQP 0-9-1, with its automatic connection and topology recovery. The registration refuses a connection factory with either switched off, because the receiver relies on recovery to resume. One lazily opened connection is shared by the transport; each sender and receiver has its own channel.
+
+Alternatives rejected: a custom AMQP client (large, no advantage); AMQP 1.0 (the Service Bus transport already covers that, and RabbitMQ's 0-9-1 path is the one the ecosystem uses).
+
+### 2. Destinations and topology
+
+A destination is a durable queue. A destination mapped with `options.Exchange(...)` is a fan-out exchange, and each consumer gets its own queue named `exchange.consumer`, or a name given with `Subscription(...)`. Only competing consumers are supported; topic templates, topic patterns and other consumer modes are refused before any connection is opened. Names starting `amq.` are refused.
+
+| Mode | Behaviour |
+|---|---|
+| `CreateMissing` (default) | Declares what is missing, with the settings in the options. An existing queue with other arguments makes the broker refuse, and the error names the queue. |
+| `Existing` | Declares nothing. At receiver creation each queue and each retry queue is checked passively, and a missing one fails naming the entity. |
+| `ExistingUnchecked` | No check. A missing queue shows at the first send or receive. |
+
+Queues are quorum queues by default (`RabbitMqQueueType.Classic` is available), with `x-delivery-limit=-1`. Without that argument the broker drops a message after 20 returns to the queue, silently, which would bypass Sinew's own failure policy; a test returns a message 30 times and fails when the argument is removed.
+
+### 3. Mapping to the SPI
+
+| SPI | RabbitMQ |
+|---|---|
+| Send | Persistent message, publisher confirms, one channel serialized per sender. A queue send sets `mandatory`; an exchange send does not, because a fan-out with no bound queue is legal. |
+| `OutgoingEnvelope.MessageId`, `Headers` | `MessageId` and headers, text. Names starting `sinew.` are reserved and refused on send. The client's own `x-` headers are not mapped back. |
+| Batch send | Sequential publish with a confirm for each; the first failure at index i reports indexes i onward (the prefix rule). |
+| `Complete` | Ack. |
+| `Reject` | A copy goes to `<queue>.dead` with `sinew.reject-reason`, `sinew.reject-description` and the settlement properties as headers, then ack. With `DeadLetterQueue = false` the message is acked and dropped with a log line. |
+| `RetryLater` | See 4. |
+| `Deferred` | The message stays unacknowledged until the host settles it. |
+| Delivery count | `sinew.redeliveries` plus the broker's `x-delivery-count` (or one for a redelivered message) plus one. |
+
+### 4. Retry delay: TTL queues
+
+RabbitMQ has no per-message delay for a queue. Options:
+
+| # | Option | Verdict |
+|---|---|---|
+| A | Nack and requeue | Rejected: redelivery is immediate, so a poison message spins. |
+| B | The delayed-message plugin | Rejected: a plugin the adopter's broker may not have, and it is not supported on managed brokers. |
+| C | Retry queues `<queue>.retry.<ms>` with `x-message-ttl`, dead-lettering back to the queue | **Used.** The receiver publishes a copy to the step queue, with `sinew.redeliveries` and `sinew.origin-message-id`, and acks the original. |
+
+The steps are 1 s, 5 s, 30 s, 2 min, 10 min and 1 h (`RetryDelays` changes them). A delay is rounded **up** to the next step, and a delay longer than the last step waits the last step. The queues are declared up front with the main queue, so that a topology created by this mode is complete for `Existing` mode. A failed republish falls back to a nack with requeue. A crash between the republish and the ack duplicates the message, and the inbox absorbs it.
+
+Consequence: the transport declares `NativeDelayedDelivery = false`. The relay sends only due rows, so nothing in 1.0 needs more.
+
+### 5. Ordering
+
+An ordered route or subscription declares the queue with `x-single-active-consumer=true` and one message in flight, and the transport declares `OrderingModel.SingleActiveConsumer` and `PerKeyOrderingAcrossConsumers = false`. A message that must wait is held by the consumer, unacknowledged (up to `MaxHeldRetry`, 20 minutes by default, then returned), instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A route and a subscription that disagree about ordering make the broker refuse the declaration, and the error says "agree on ordering".
+
+The conformance kit requires a transport either to refuse an ordered subscription or to deliver in send order; this one delivers in order.
+
+### 6. Failure handling
+
+- A sink that throws is retried after `HandlerFailureDelay` (1 s by default), as after a crash.
+- The receiver reports `Faulted` when the broker cancels the consumer and the client does not register it again within three seconds (a deleted queue), or when the channel is closed by the broker with reply code 311, 312, 313, 403, 404, 405 or 406. A cut connection is not a fault: the client reconnects and the consumer registers again, and a message in flight is redelivered by the broker.
+- A settle on a channel that is gone is logged and counted in `sinew.consumer.lease.lost`, not thrown, as the other transports do.
+- Stopping cancels the consumer, waits for the messages in flight up to the drain time, and returns the rest with a nack and requeue.
+
+### 7. Capabilities declared
+
+Settlement per message; no native deduplication; no native delayed delivery; native dead-letter when `DeadLetterQueue` is on; no lease renewal (the broker holds an unacknowledged message until the channel closes, with the consumer acknowledgement timeout of 30 minutes by default, which is why `MaxHeldRetry` stays below it); `MaxMessageBytes` from an option (16 MiB default; the broker's own limit is higher and configurable); no broker-side filtering.
+
+## Not verified
+
+A cluster failover, a node restart in the middle of a send, TLS and client certificates, the consumer acknowledgement timeout, and a broker older than 4.0. The package does not claim Native AOT.

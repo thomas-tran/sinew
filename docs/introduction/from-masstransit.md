@@ -16,7 +16,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 
 ## Decide first
 
-- **The transport.** Sinew has Azure Service Bus and Azure Storage Queues. If the service runs on RabbitMQ, Amazon SQS, Kafka or ActiveMQ, Sinew cannot replace that transport. Stop here for that service.
+- **The transport.** Sinew has Azure Service Bus, Azure Storage Queues and RabbitMQ. If the service runs on Amazon SQS, Kafka or ActiveMQ, Sinew cannot replace that transport. Stop here for that service. On RabbitMQ, Sinew reads and writes queues you name; it does not use MassTransit's message-type exchanges, so sharing one broker with a MassTransit service is not covered here and was not tried.
 - **The store.** Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores. MassTransit's MongoDB, Redis, Dapper and Marten persistence has no equivalent.
 - **The licence of what you leave.** MassTransit v8 is Apache-2.0 and v9 is a commercial product, with official maintenance of v8 ending after 2026, according to the [MassTransit v9 announcement](https://masstransit.io/introduction/v9-announcement). Sinew is Apache-2.0. Check the current terms yourself before you plan around either date.
 - **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct. Leave state-machine flows in MassTransit until you have redesigned them.
@@ -48,7 +48,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 
 Keep these in MassTransit, replace them, or do not migrate that flow:
 
-- Transports other than Azure Service Bus and Azure Storage Queues, and in-process delivery.
+- Transports other than Azure Service Bus, Azure Storage Queues, RabbitMQ and in-process delivery.
 - Request/reply over the broker, topic broadcast to every instance, local queues, per-tenant routing.
 - State machines, routing slips, saga persistence other than `Saga<TState>`.
 - A mapper for MassTransit's own envelope (see the next section).

@@ -29,7 +29,7 @@ This project uses Sinew for in-process dispatch. Do not add MediatR.
 - A message without `[Access]` is internal: only in-process code can send it. Do not widen `[Access]` to make a test pass; use `TestCaller` from `Sinew.Testing`.
 - Test with `TestHost` and `FakeDispatcher` from `Sinew.Testing`.
 - A build error `SNW0001` means a message has no handler; `SNW0002` means two handlers.
-- Sinew is a release candidate on NuGet (`1.0.0-rc.1.3`). Check `docs/engineering/stages.md` in the Sinew repository for what is built; there is no `Sinew.AI` or Aspire package, no Cosmos DB or DynamoDB store, and no Kafka, RabbitMQ, AWS or Google Cloud transport.
+- Sinew is a release candidate on NuGet (`1.0.0-rc.1.3`). Check `docs/engineering/stages.md` in the Sinew repository for what is built; there is no `Sinew.AI` or Aspire package, no Cosmos DB or DynamoDB store, and no Kafka, AWS or Google Cloud transport. A RabbitMQ transport (`Sinew.Transport.RabbitMq`) is in the repository for 1.0 and is not in `1.0.0-rc.1.3`.
 ```
 
 ## Point the assistant at the docs index

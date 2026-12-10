@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Transport.RabbitMq</RootNamespace>
+    <Description>RabbitMQ transport for Sinew over AMQP 0-9-1: durable quorum queues, publisher confirms, fan-out exchanges with a queue per subscriber, delayed retry through TTL queues, a dead-letter queue that keeps the reject reason, and single-active-consumer ordering. An existing-topology mode creates nothing and checks at startup that every queue and exchange exists.</Description>
+    <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+    <!-- New in 1.0: nothing to compare with until its first release is published (docs/engineering/release-mechanics.md). -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.Transport.RabbitMq.Tests" />
+  </ItemGroup>
+
+</Project>

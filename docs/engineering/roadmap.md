@@ -6,7 +6,7 @@ Updated 2026-12-10, against `develop`.
 
 ## Where things stand
 
-Every feature in the 1.0 scope is built and merged. `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached it only in part; do not use them). `1.0.0` is not tagged. Package validation fails a pack that removes or changes an API that `1.0.0-rc.1.3` shipped.
+Every feature in the 1.0 scope is built and merged. `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached it only in part; do not use them). `1.0.0` is not tagged. Package validation fails a pack that removes or changes an API that `1.0.0-rc.1.3` shipped. The RabbitMQ transport (`Sinew.Transport.RabbitMq`, the 18th package) was added to the 1.0 scope on 2026-12-10 at the owner's request. It is built and tested against a RabbitMQ container, but it is not in any release candidate, so a new release candidate is needed before 1.0 so that its API and package are exercised from nuget.org first.
 
 The release gates in the [version 1.0 plan](v1-plan.md) are met or deferred by owner decision, except one: the MassTransit and Mediator.Net migration guides have not been tried on a real solution. The owner decides whether 1.0 ships with that stated or waits.
 
@@ -85,7 +85,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 - A dedicated ADO.NET SQL Server store, if benchmarks show the EF Core overhead matters on the relay path; a Cosmos DB store.
 - A claim-check blob store and `[PersonalData]` marking (the pointer property and its rule are built).
-- Kafka and RabbitMQ transports, which are cloud-neutral and may come earlier if a user needs them; then Amazon and Google, which stay plans until the Azure stack is verified against real services.
+- A Kafka transport, which is cloud-neutral and may come earlier if a user needs it; then Amazon and Google, which stay plans until the Azure stack is verified against real services.
 - AWS KMS and Google Cloud KMS key providers; Azure Monitor and Container Apps hosting packages.
 - The eBay-style bidding ebook (D4), which needs batching, ordering and sagas.
 

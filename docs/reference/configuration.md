@@ -204,6 +204,18 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `QueueNames` | `IDictionary<string, string>` | empty | valid queue names | Queue name per destination that cannot be a queue name as written; ignores `QueueNamePrefix` | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `UndecodableMessageDelay` | `TimeSpan` | `01:00:00` | any | Delay of a message the adapter cannot decode | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 
+## RabbitMqOptions
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Topology` | `RabbitMqTopologyMode` | `CreateMissing` | enum | `CreateMissing` declares queues, exchanges and retry queues; `Existing` only checks them; `ExistingUnchecked` checks nothing | [RabbitMQ](/guide/transports/rabbitmq) |
+| `QueueType` | `RabbitMqQueueType` | `Quorum` | enum | Queue type declared in `CreateMissing` mode; `Classic` has no broker delivery count | [RabbitMQ](/guide/transports/rabbitmq) |
+| `MaxMessageBytes` | `int` | `16777216` | 1024 or more | Largest message the transport accepts | [RabbitMQ](/guide/transports/rabbitmq) |
+| `RetryDelays` | `IList<TimeSpan>` | 1 s, 5 s, 30 s, 2 min, 10 min, 1 h | whole milliseconds, increasing, at least one | Steps of the retry queues; a delay rounds up to the next step | [RabbitMQ](/guide/transports/rabbitmq) |
+| `DeadLetterQueue` | `bool` | `true` | any | Keep rejected messages in `<queue>.dead`; `false` acknowledges and drops them | [RabbitMQ](/guide/transports/rabbitmq) |
+| `HandlerFailureDelay` | `TimeSpan` | `00:00:01` | not negative | Wait before retrying a message whose handler threw before settling | [RabbitMQ](/guide/transports/rabbitmq) |
+| `MaxHeldRetry` | `TimeSpan` | `00:20:00` | positive | Longest an ordered queue holds a message for a retry | [RabbitMQ](/guide/transports/rabbitmq) |
+
 ## KeyVaultKeyProviderOptions
 
 | Property | Type | Default | Valid range | Effect | Explained in |

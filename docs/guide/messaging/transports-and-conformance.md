@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports and the conformance kit
 
 ::: info Status
-Built and tested: the SPI, the conformance kit, and the in-memory, Azure Storage Queues and Azure Service Bus transports. Not verified: any transport against the real service (fake clients, an in-process emulation and the Service Bus emulator only where stated on the transport page).
+Built and tested: the SPI, the conformance kit, and the in-memory, Azure Storage Queues, Azure Service Bus and RabbitMQ transports. Not verified: any Azure transport against the real service (fake clients, an in-process emulation and the Service Bus emulator only where stated on the transport page), and RabbitMQ against anything but a single-node container.
 :::
 
 A transport moves envelopes between your service and a broker. The framework owns delivery guarantees (outbox, inbox, retries); an adapter only reports what its broker does natively and passes messages through. Design background is in [transport SPI](/design/transport-spi).

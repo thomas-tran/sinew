@@ -11,7 +11,7 @@ verified: 5457b84
 An integration event tells other services that something happened. `PublishAsync` does not call anyone: it writes the event to the outbox table, in the same database transaction as the change that caused it. A relay sends committed rows to the transport, and a consumer handles them. If the transaction rolls back, nothing is sent.
 
 ::: info Status
-Built and tested, on PostgreSQL and in memory. Transports exist for in-process delivery, Azure Storage Queues and Azure Service Bus; none was run against the real service. The [consumer host](/guide/messaging/consumer-host) runs the relay and the receivers. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
+Built and tested, on PostgreSQL and in memory. Transports exist for in-process delivery, Azure Storage Queues, Azure Service Bus and RabbitMQ; the Azure ones were not run against the real service, and RabbitMQ only against a single-node container. The [consumer host](/guide/messaging/consumer-host) runs the relay and the receivers. The decisions behind this page are in [ADR M1](/adr/M1-dispatcher-to-outbox).
 :::
 
 The sample is `samples/OutboxShop`. A test runs it against PostgreSQL, so the code below is code that works.

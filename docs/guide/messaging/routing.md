@@ -26,7 +26,7 @@ Feature code never names a broker. It publishes an event; the contract registrat
 | `Subscribe(destination, consumer, ...)` | [consumer host](/guide/messaging/consumer-host) | Receives what is sent to `destination`. Registration throws when no registered contract uses that destination. |
 | `UseWireProfile(destination, profile)` | [wire profiles](/guide/messaging/wire-profiles-and-interop) | How envelopes map to broker properties for that destination, on the send side and the receive side. |
 | `PublishDirect(destination)` | [direct publish](/guide/messaging/direct-publish) | Events of that destination skip the outbox. Registration throws when no registered contract uses that destination. |
-| `UseInMemoryTransport`, `UseAzureServiceBus`, `UseAzureStorageQueues` | [transports](/guide/messaging/transports-and-conformance) | The one transport of the service. Each call registers a single `ITransport`. |
+| `UseInMemoryTransport`, `UseAzureServiceBus`, `UseAzureStorageQueues`, `UseRabbitMq` | [transports](/guide/messaging/transports-and-conformance) | The one transport of the service. Each call registers a single `ITransport`. |
 
 The relay and the direct publisher create a sender per destination, with `Route` and `Destination` set to the same string.
 

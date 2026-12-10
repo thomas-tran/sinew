@@ -35,6 +35,7 @@ These are design records, not usage pages. Each one says what was decided, why, 
 | [M16](/adr/M16-quarantine-operator-endpoints-and-cli) | Quarantine operator endpoints and the `sinew quarantine` commands |
 | [M7](/adr/M7-azure-storage-queues) | Azure Storage Queues transport |
 | [M12](/adr/M12-azure-service-bus-and-functions) | Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter |
+| [M17](/adr/M17-rabbitmq-transport) | RabbitMQ transport |
 | [M6](/adr/M6-message-encryption) | Message-body encryption |
 | [M9](/adr/M9-azure-key-vault-key-provider) | Azure Key Vault key provider |
 

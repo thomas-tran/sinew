@@ -9,7 +9,7 @@ verified: 5457b84
 # Concepts
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real cloud service. Not built: rate limiting, an after-commit hook, `PublishToTopicAsync`, scheduling methods on `IDispatcher`, request/reply, MCP bindings, `[OrderingKey]` on a property, Kafka and RabbitMQ transports. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real cloud service. Not built: rate limiting, an after-commit hook, `PublishToTopicAsync`, scheduling methods on `IDispatcher`, request/reply, MCP bindings, `[OrderingKey]` on a property, a Kafka transport. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
 This page is the vocabulary used across the documentation. Terms link to the [glossary](/reference/glossary).
@@ -82,7 +82,7 @@ See [middleware](/guide/handlers/middleware) and [validation](/guide/handlers/va
 
 | Concept | Meaning | Configured with |
 |---|---|---|
-| Transport | Broker adapter | `UseInMemoryTransport`, `UseAzureStorageQueues`, `UseAzureServiceBus` |
+| Transport | Broker adapter | `UseInMemoryTransport`, `UseAzureStorageQueues`, `UseAzureServiceBus`, `UseRabbitMq` |
 | Message store | Outbox, inbox, sagas, receipts and quarantine in your database | `UseInMemoryStore`, `UsePostgreSql`, `UseEntityFrameworkCore<TContext>` |
 | Consumer host | Hosted services: relay, receivers, maintenance | `UseHost` |
 | Manifest | Reviewable list of routes and access levels | `dotnet sinew manifest` |

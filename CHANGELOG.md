@@ -22,6 +22,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Added
 
+- `Sinew.Transport.RabbitMq`, the 18th package: a RabbitMQ transport over AMQP 0-9-1. A destination is a durable (quorum by default) queue, or a fan-out exchange with a queue per consumer. Retries wait in TTL queues, rejected messages go to a `<queue>.dead` queue, an ordered subscription uses a single active consumer, and the topology can be created, checked or left alone (`RabbitMqTopologyMode`). It passes the transport conformance kit against a RabbitMQ 4.1.8 container, which also covered a cut connection and the outbox-to-consumer path. Not verified: a cluster, a managed broker, TLS and throughput. Native AOT is not claimed. See [ADR M17](docs/adr/M17-rabbitmq-transport.md).
 - `QuarantineQuery.IncludeEnvelopeAndPayload`. The quarantine endpoints list with it off, so a listing of up to a thousand records reads no envelopes or payloads from the store.
 - Quarantine conformance cases for a resolve held by an open transaction and for a listing without envelopes and payloads, and a recurring conformance case for listing due schedules by name.
 

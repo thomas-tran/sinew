@@ -18,8 +18,11 @@ public partial class PublicApiFreezeTests
     public void Shipped_file_starts_with_the_nullable_header_and_lists_the_surface(string id)
     {
         var lines = ReadLines(id, "PublicAPI.Shipped.txt");
+        var neverReleased = PackableProject.All.Single(p => p.Id == id).Property("PackageValidationBaselineVersion") == string.Empty;
 
-        Assert.True(lines.Count > 1 && lines[0] == NullableHeader, $"{id}: PublicAPI.Shipped.txt must start with '{NullableHeader}' and list the public surface.");
+        Assert.True(
+            lines.Count > 0 && lines[0] == NullableHeader && (neverReleased || lines.Count > 1),
+            $"{id}: PublicAPI.Shipped.txt must start with '{NullableHeader}' and list the public surface. Only a package that has never been released (an empty PackageValidationBaselineVersion) may have the header alone.");
     }
 
     [Theory]

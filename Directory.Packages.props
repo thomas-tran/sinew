@@ -54,6 +54,8 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Azure.Storage.Queues (Microsoft, MIT): the first-party Storage Queues client. Needed by Sinew.Transport.AzureStorageQueues; no other package covers the service. -->
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
+    <!-- RabbitMQ.Client (Broadcom, Apache-2.0 and MPL-2.0 dual licence): the first-party .NET client for RabbitMQ over AMQP 0-9-1. Needed by Sinew.Transport.RabbitMq; no other package speaks the protocol. -->
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <!-- Azure.Security.KeyVault.Keys and Azure.Identity (Microsoft, MIT): the first-party Key Vault key client (CryptographyClient wraps and unwraps data keys) and DefaultAzureCredential (managed identity). Needed by Sinew.Messaging.KeyVault; no other package covers the service. -->
     <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
@@ -92,6 +94,8 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Testcontainers.Azurite (MIT, same release train as Testcontainers.PostgreSql) starts the Azurite storage emulator for the Storage Queues tests. Tests only. -->
     <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
+    <!-- Testcontainers.RabbitMq (MIT, same release train) starts a RabbitMQ broker for the RabbitMQ transport tests. Tests only. -->
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- Testcontainers.ServiceBus (MIT, same release train) starts the Azure Service Bus emulator and its SQL Server backend for the Service Bus tests, only when the person running the tests accepts the emulator and SQL Server licence terms (see ServiceBusEmulatorFixture). Tests only. -->
     <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />

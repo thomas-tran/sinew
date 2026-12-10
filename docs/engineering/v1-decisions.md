@@ -476,6 +476,20 @@ The owner also decided that the docs review of that day counts as the read by so
 
 ---
 
+## 13. RabbitMQ in 1.0
+
+Adopters asked for a RabbitMQ transport, and the owner added it to the 1.0 scope on 2026-12-10, reversing the earlier recommendation to leave it until after 1.0. The earlier recommendation was about risk: a transport built late has a short verification period. The owner accepted that and asked for production readiness: RabbitMQ and PostgreSQL. PostgreSQL was already in 1.0 (`Sinew.Store.PostgreSql` and the EF Core store, both tested against a PostgreSQL container).
+
+| Item | Decision | Why |
+|---|---|---|
+| Scope | One package, `Sinew.Transport.RabbitMq`; AMQP 0-9-1 through `RabbitMQ.Client` | The client is the first-party one and the only maintained .NET client |
+| Topology default | `CreateMissing`, unlike Service Bus (`Existing`) | An AMQP application usually declares its own queues, and a queue with other arguments is refused rather than changed. `Existing` is there for a platform-managed broker |
+| Retries | TTL queues, not the delayed-message plugin | The plugin is not on every broker, and not on managed ones |
+| Ordering | Single active consumer per queue | Matches what the conformance kit asks for and what RabbitMQ does natively |
+| AOT | Not claimed | Not tried; `AotClaimTests` lists the package as not claiming |
+| Release | A new release candidate before 1.0 | The package and its API have never been on nuget.org; its baseline for package validation stays empty until then |
+| What is not covered | A cluster, failover, TLS, throughput, and sharing a broker with another framework's exchanges | Stated on the guide page and in [ADR M17](../adr/M17-rabbitmq-transport.md) |
+
 ## Summary table
 
 | # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release | Status |
@@ -499,6 +513,7 @@ The owner also decided that the docs review of that day counts as the read by so
 | 12 | Outside review of 2026-12-10: A, B, C, D | A accept; B and C fix; D keep | S to M | No | Yes (B, C) | Accepted 2026-12-10. B: Done (scheme version 2). C: Done (`IAccessCheck`). A and D: Done (documented) |
 | 13 | Gate 3 reviewer (11.7) | The reviews of 2026-12-10 count | S | No | Yes (gate 3) | Accepted 2026-12-10. Wording: Done |
 | 14 | Gate 8 reader who has not read the design | The docs review of 2026-12-10 counts | S | No | Yes (gate 8) | Accepted 2026-12-10. Wording: Done. The migration guides are still open |
+| 15 | RabbitMQ in 1.0 | Build `Sinew.Transport.RabbitMq` for 1.0; ship it in a new release candidate first | L | No | Yes (adopters asked for it) | Accepted 2026-12-10. Built; see section 13 |
 
 ## Where this page contradicts other pages
 

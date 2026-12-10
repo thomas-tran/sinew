@@ -1,0 +1,148 @@
+using System;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Sinew.Messaging;
+
+namespace Sinew.Transport.RabbitMq.Tests;
+
+[Message("orders.order-placed", Version = 1)]
+public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity);
+
+[JsonSerializable(typeof(OrderPlaced))]
+internal sealed partial class EndToEndJson : JsonSerializerContext
+{
+}
+
+/// <summary>A staged event travels the outbox relay and a RabbitMQ queue to a <see cref="MessageConsumer"/>, which handles it once.</summary>
+[Trait("Category", "Integration")]
+public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private sealed class Handled : IDisposable
+    {
+        private readonly SemaphoreSlim _settled = new(0);
+        private int _runs;
+
+        public int Runs => Volatile.Read(ref _runs);
+
+        public OrderPlaced? Last { get; private set; }
+
+        public void Record(OrderPlaced order)
+        {
+            Last = order;
+            Interlocked.Increment(ref _runs);
+        }
+
+        public void Settled() => _settled.Release();
+
+        public Task WaitAsync(CancellationToken ct) => _settled.WaitAsync(ct);
+
+        public void Dispose() => _settled.Dispose();
+    }
+
+    private sealed class SettledSignal(IMessageSink inner, Handled handled) : IMessageSink
+    {
+        public async ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
+        {
+            var decision = await inner.OnMessageAsync(envelope, ct);
+            handled.Settled();
+            return decision;
+        }
+    }
+
+    private ServiceProvider Compose(string destination, Handled handled)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(handled);
+        // #region register
+        services.AddSinewMessaging(messaging =>
+        {
+            messaging.ServiceName = "shop";
+            messaging.UseInMemoryStore();
+            messaging.UseRabbitMq(broker.Uri, options => options.Queue(destination));
+            messaging.AddContract(EndToEndJson.Default.OrderPlaced, destination: destination);
+        });
+        // #endregion register
+        return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    private static MessageConsumer Consumer(IServiceProvider services, Handled handled, int failFirst)
+    {
+        var options = new MessageConsumerOptions { Name = "inventory", RetryBaseDelay = TimeSpan.FromMilliseconds(100), RetryMaxDelay = TimeSpan.FromSeconds(1) };
+        return new MessageConsumer(
+                services.GetRequiredService<IMessageStore>(),
+                services.GetRequiredService<MessageSerializer>(),
+                services.GetRequiredService<MessageStager>(),
+                services.GetRequiredService<TimeProvider>(),
+                options)
+            .Handle<OrderPlaced>((order, context, _) =>
+            {
+                if (context.DeliveryCount <= failFirst)
+                {
+                    throw new InvalidOperationException("The inventory system is unavailable.");
+                }
+
+                handled.Record(order);
+                return ValueTask.CompletedTask;
+            });
+    }
+
+    private static async Task<Guid> PlaceAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var store = services.GetRequiredService<IMessageStore>();
+        var stager = services.GetRequiredService<MessageStager>();
+        await using var transaction = await store.BeginTransactionAsync(ct);
+        var orderId = Guid.CreateVersion7();
+        await stager.StageAsync(transaction, new OrderPlaced(orderId, "SKU-1", 2), ct: ct);
+        await transaction.CommitAsync(ct);
+        return orderId;
+    }
+
+    private static async Task<IReceiver> SubscribeAsync(IServiceProvider services, string destination, MessageConsumer consumer, Handled handled)
+    {
+        // #region subscribe
+        var receiver = await services.GetRequiredService<RabbitMqTransport>().CreateReceiverAsync(
+            new SubscriptionDescriptor { Subscription = "inventory", Source = destination, MaxInFlight = 4 }, new SettledSignal(consumer, handled), Ct);
+        await receiver.StartAsync(Ct);
+        // #endregion subscribe
+        return receiver;
+    }
+
+    [Fact]
+    public async Task A_staged_event_is_relayed_through_the_queue_and_handled_once()
+    {
+        var destination = RabbitMqFixture.NewQueueName();
+        using var handled = new Handled();
+        await using var provider = Compose(destination, handled);
+        await using var receiver = await SubscribeAsync(provider, destination, Consumer(provider, handled, failFirst: 0), handled);
+
+        var orderId = await PlaceAsync(provider, Ct);
+        var first = await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+        await handled.WaitAsync(Ct);
+        var second = await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+
+        Assert.Equal(1, first.Sent);
+        Assert.Equal(0, second.Sent);
+        Assert.Equal(1, handled.Runs);
+        Assert.Equal(orderId, handled.Last!.OrderId);
+    }
+
+    [Fact]
+    public async Task A_handler_that_fails_once_is_retried_through_the_retry_queue_and_then_succeeds()
+    {
+        var destination = RabbitMqFixture.NewQueueName();
+        using var handled = new Handled();
+        await using var provider = Compose(destination, handled);
+        await using var receiver = await SubscribeAsync(provider, destination, Consumer(provider, handled, failFirst: 1), handled);
+
+        await PlaceAsync(provider, Ct);
+        await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+        await handled.WaitAsync(Ct);
+        await handled.WaitAsync(Ct);
+
+        Assert.Equal(1, handled.Runs);
+    }
+}

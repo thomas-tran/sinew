@@ -51,6 +51,7 @@ Ordered by what I would look at first. Confidence says how sure I am that the it
 | C1 | `Sinew.Transport.AzureServiceBus` | `ServiceBusClient`, `ServiceBusAdministrationClient`, `Azure.Core.TokenCredential` | A major version of `Azure.Messaging.ServiceBus` or `Azure.Core` is a Sinew major. Keeping them to the registration methods (A6) narrows it |
 | C2 | `Sinew.Transport.AzureFunctions` | `ServiceBusReceivedMessage`, `ServiceBusMessageActions` (Functions worker extension) | Inevitable for a trigger adapter; same consequence |
 | C3 | `Sinew.Transport.AzureStorageQueues` | `QueueClientOptions`, `QueueServiceClient` (factory delegate) | Same |
+| C3a | `Sinew.Transport.RabbitMq` | `RabbitMQ.Client.ConnectionFactory` (registration overload) | Same: a major version of `RabbitMQ.Client` is a Sinew major. The `Uri` overload does not expose it |
 | C4 | `Sinew.Store.PostgreSql` | `NpgsqlDataSource`, `NpgsqlConnection`, `NpgsqlTransaction` | Deliberate (application SQL joins the outbox transaction). Npgsql is 10.x on `net10.0` and 11.x on `net11.0`; the type names match, the assemblies differ |
 | C5 | `Sinew.Store.EntityFrameworkCore` | `DbContext`, `ModelBuilder`, `DbContextOptionsBuilder` | Deliberate. EF Core 10 and 11 per target |
 | C6 | `Sinew.Messaging.KeyVault` | None | Good: the credential is `DefaultAzureCredential` inside the package, so the Azure SDK can change without an API change |
@@ -535,6 +536,20 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `AzureStorageQueuesOptions` | sealed class | 16 | own tests only | set 7, coll 1 | Review | `QueueNames` is a mutable `IDictionary`, and 7 setters. Options pattern. |
 | `AzureStorageQueuesRegistration` | static class | 2 | nothing | ext 1 | Review | `UseAzureStorageQueues` takes the same factory; Azure types in the signature. |
 | `AzureStorageQueuesTransport` | sealed class | 5 | samples 2 | ext 1 | Done | Public ctor takes a `Func<QueueClientOptions, QueueServiceClient>`; two samples use it. Done: the constructor is internal. |
+
+### Sinew.Transport.RabbitMq
+
+0 types, 0 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
+
+The package has not been released, so its surface is in `PublicAPI.Unshipped.txt`: 5 types, 29 members. It moves to `Shipped` with the first release that contains the package.
+
+| Type | Kind | Mem. | Used by | Flags | Rec. | Note |
+|---|---|---|---|---|---|---|
+| `RabbitMqOptions` | sealed class | 17 | own tests | set 6, coll 1 | Review | Options pattern. `RetryDelays` is a mutable `IList<TimeSpan>`, as `QueueNames` is for Storage Queues. |
+| `RabbitMqQueueType` | enum | 2 | own tests |  |  |  |
+| `RabbitMqRegistration` | static class | 2 | own tests | ext 2 | Review | One overload takes a `ConnectionFactory` (C3a). |
+| `RabbitMqTopologyMode` | enum | 3 | own tests |  |  | Same names as the Service Bus enum; the defaults differ (`CreateMissing` here), see ADR M17. |
+| `RabbitMqTransport` | sealed class | 5 | own tests |  |  | The constructor is internal from the start. |
 
 ### Sinew.Testing
 

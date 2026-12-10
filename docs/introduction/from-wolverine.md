@@ -9,14 +9,14 @@ verified: af13b92
 # Migrating from Wolverine, MassTransit or NServiceBus
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the pieces this page relies on, namely the outbox and inbox, the consumer host, `Saga<TState>`, scheduling, the Azure Service Bus and Azure Storage Queues transports, the PostgreSQL and Entity Framework Core stores, and the `Sinew.Interop` plain-properties wire profile. Verified against: in-memory and container-based tests, the Service Bus emulator and Azurite, and a fake Service Bus client. Not verified: any real broker namespace, and any recorded message from a real Wolverine, MassTransit or NServiceBus system. Not built: a bridge adapter for another framework, envelope mappers for MassTransit, NServiceBus or Wolverine, Kafka, RabbitMQ and AWS transports, and the features listed under [Not built](#not-built). Everything this page says about Wolverine, MassTransit and NServiceBus comes from their public documentation and was not re-checked here; check their documentation for the version you run. This guide has not been tried on a real solution.
+Built. Tested on .NET 10 and .NET 11: the pieces this page relies on, namely the outbox and inbox, the consumer host, `Saga<TState>`, scheduling, the Azure Service Bus and Azure Storage Queues transports, the PostgreSQL and Entity Framework Core stores, and the `Sinew.Interop` plain-properties wire profile. Verified against: in-memory and container-based tests, the Service Bus emulator and Azurite, and a fake Service Bus client. Not verified: any real broker namespace, and any recorded message from a real Wolverine, MassTransit or NServiceBus system. Not built: a bridge adapter for another framework, envelope mappers for MassTransit, NServiceBus or Wolverine, Kafka and AWS transports, and the features listed under [Not built](#not-built). Everything this page says about Wolverine, MassTransit and NServiceBus comes from their public documentation and was not re-checked here; check their documentation for the version you run. This guide has not been tried on a real solution.
 :::
 
 This page is for teams that already run a .NET messaging framework. It maps their concepts to Sinew, says which of them Sinew has not built, and describes the one coexistence approach that exists: services on both frameworks exchange messages through a shared broker, with Sinew reading and writing the other side's message shape through a wire profile. There is no in-process bridge.
 
 ## Prerequisites
 
-- A decision on the broker. Sinew has two real transports: Azure Service Bus (queues, topics, subscriptions, sessions) and Azure Storage Queues. If you run Kafka, RabbitMQ or Amazon SQS today, Sinew cannot replace that transport yet.
+- A decision on the broker. Sinew has three real transports: Azure Service Bus (queues, topics, subscriptions, sessions), Azure Storage Queues and RabbitMQ (queues and fan-out exchanges). If you run Kafka or Amazon SQS today, Sinew cannot replace that transport yet.
 - A decision on the store. Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores, and an in-memory store for tests.
 - A list of the message types that cross a service boundary, with the exact names and properties the other side reads. Plain-properties interop depends on it.
 
@@ -68,7 +68,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 
 These exist in the other frameworks and have no Sinew implementation. Keep them in the old framework, replace them with something else, or do not migrate that flow:
 
-- Transports other than Azure Service Bus, Azure Storage Queues and in-process. No Kafka, RabbitMQ, Amazon SQS or SNS, Google Pub/Sub, Event Hubs or Dapr.
+- Transports other than Azure Service Bus, Azure Storage Queues, RabbitMQ and in-process. No Kafka, Amazon SQS or SNS, Google Pub/Sub, Event Hubs or Dapr.
 - Stores other than PostgreSQL and Entity Framework Core. No Cosmos DB, DynamoDB or event store.
 - Request/reply, topic publish, broadcast to every instance, local queues, per-tenant routing, cascading messages.
 - Envelope mappers for MassTransit, NServiceBus or Wolverine. Only the plain-properties profile and CloudEvents exist.

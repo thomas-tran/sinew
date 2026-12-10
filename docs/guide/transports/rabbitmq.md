@@ -1,32 +1,144 @@
 ---
-title: RabbitMQ
-description: RabbitMQ is not built; this page says what to use today and where it sits on the roadmap.
-type: concept
+title: RabbitMQ transport
+description: Send and receive Sinew messages through RabbitMQ, with queues, fan-out exchanges, retry queues and a dead-letter queue, and its limits stated.
+type: guide
 area: transports
-verified: 5457b84
+verified: 89eed6c
 ---
 
 # RabbitMQ
 
+The RabbitMQ adapter sends and receives messages through a RabbitMQ broker over AMQP 0-9-1. A destination is a durable queue, or a fan-out exchange with one queue per consumer. Rejected messages go to a dead-letter queue, and retries wait in TTL queues, so the consumer's failure policy works as on the other transports.
+
 ::: info Status
-Not built. There is no RabbitMQ transport package. Nothing on this page is a feature. Built transports: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues) and [in-memory](/guide/transports/in-memory).
+Built. Tested on .NET 10 and .NET 11. Verified against a RabbitMQ 4.1.8 container: the transport conformance kit, behaviour tests, a connection cut and restored, and an outbox-to-consumer run. Not verified: a cluster, a managed broker, TLS, a node failing during a send, and throughput or latency. The package is `Sinew.Transport.RabbitMq`; it is new for 1.0 and is not in `1.0.0-rc.1.3`. Native AOT is not claimed. The decisions are in [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
-## Definition
+Use it when the broker is RabbitMQ already, or when you need an on-premises or cloud-neutral broker. Use [Azure Service Bus](/guide/transports/azure-service-bus) when you want a managed service with native duplicate detection and per-key sessions.
 
-A transport is the adapter between Sinew and a broker ([glossary](/reference/glossary)). The RabbitMQ adapter does not exist, so a Sinew service cannot send to or receive from it through a supported package.
+## Capabilities against the other transports
 
-## Context
+| Capability | RabbitMQ | Service Bus | Storage Queues |
+|---|---|---|---|
+| Fan-out to several consumers | Fan-out exchange, one queue per consumer | Topic and subscriptions | No |
+| Ordering | One consumer at a time per queue (`SingleActiveConsumer`), when the destination is ordered | Per session | No |
+| Duplicate detection | None. The consumer's inbox removes duplicates | Native window | None |
+| Dead-letter queue | `<queue>.dead`, made by the adapter | Native | None |
+| Delayed delivery | Not native. Retries use TTL queues | Native | Up to 7 days |
+| Message size | 16 MiB default option | 256 KiB default option | 48 KiB |
+| Lease renewal | None. The broker holds an unacknowledged message until the channel closes | Yes | Yes |
+| Consumer modes | Competing consumers only | Competing, plus subscriptions | Competing only |
 
-RabbitMQ may come earlier than the other clouds if a user needs it. The delivery order and what is not built are in the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md) and [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+## Send and receive
 
-## What to do today
+The code below is from the test that runs the whole path against a broker: a staged event, the outbox relay, a queue, a `MessageConsumer`. It keeps the outbox in memory; a real service uses a durable store such as [PostgreSQL](/guide/stores/postgresql-message-store).
 
-- Use a built transport. For a queue with topics, ordering by session and dead-lettering, use [Azure Service Bus](/guide/transports/azure-service-bus). For a cheap queue without those, use [Azure Storage Queues](/guide/transports/azure-storage-queues).
-- To write your own adapter, implement `ITransport` and run the conformance kit. See [Transport SPI design](/design/transport-spi).
-- Capabilities, limits and settings of this broker are not documented here because no code uses them.
+### Register the transport
+
+`UseRabbitMq` takes an AMQP URI (`amqp://user:password@host:5672/vhost`, or `amqps://` for TLS), or a function that returns a configured `ConnectionFactory`. The factory must keep `AutomaticRecoveryEnabled` and `TopologyRecoveryEnabled` on, which is the client's default; registration refuses a factory that turns either off, because the receiver relies on them to resume after a connection loss.
+
+<<< @/../tests/Sinew.Transport.RabbitMq.Tests/RabbitMqOutboxEndToEndTests.cs#register{csharp}
+
+A destination that is not mapped is a durable queue with the destination's name. Names starting `amq.` are refused. Do not put the password in source: read the URI from configuration or a secret store.
+
+### Subscribe
+
+With `UseHost()`, the consumer host starts the relay and one receiver per subscription. The code below creates a receiver by hand, which is what a custom host does.
+
+<<< @/../tests/Sinew.Transport.RabbitMq.Tests/RabbitMqOutboxEndToEndTests.cs#subscribe{csharp}
+
+## Queues, exchanges and topology
+
+| Destination | What the adapter uses |
+|---|---|
+| `options.Queue("orders")` or nothing | A durable queue `orders` |
+| `options.Queue("orders", "shop.orders")` | A durable queue named `shop.orders` |
+| `options.Exchange("order-events")` | A fan-out exchange `order-events`; each consumer reads its own queue `order-events.<consumer>` |
+| `options.Subscription("order-events", "billing", "billing.order-events")` | Names the queue that the `billing` consumer reads |
+
+The topology mode says what the adapter does with them:
+
+| `Topology` | Behaviour |
+|---|---|
+| `CreateMissing` (default) | Declares every queue, exchange, binding, retry queue and dead-letter queue it uses. A queue that exists with different arguments is refused by the broker, and the error names it. |
+| `Existing` | Declares nothing. When a sender or receiver is created, each queue and retry queue is checked, and a missing one fails naming it. Create the retry queues and `<queue>.dead` yourself; the names are below. |
+| `ExistingUnchecked` | No check, for a user without the right to inspect. A missing queue shows at the first send or receive. |
+
+The default differs from Service Bus, where nothing is created unless you ask. A RabbitMQ application usually owns its queues, and a queue declared with the wrong arguments is refused rather than changed. Use `Existing` when a platform team manages the broker.
+
+Queues are quorum queues, which are replicated and count deliveries. Set `QueueType = RabbitMqQueueType.Classic` for a single-node or development broker. A classic queue has no delivery count: the count is 1 for a first delivery and 2 after any redelivery, so `MaxDeliveryAttempts` counts retries only through the adapter's own retry copies.
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `Topology` | `CreateMissing` | See above |
+| `QueueType` | `Quorum` | `Classic` is the other choice. Applies when the adapter declares the queue |
+| `MaxMessageBytes` | 16 MiB | Declared as the largest message. A larger message fails with its size |
+| `RetryDelays` | 1 s, 5 s, 30 s, 2 min, 10 min, 1 h | The steps of the retry queues |
+| `DeadLetterQueue` | `true` | Keep rejected messages in `<queue>.dead`. Off: a rejected message is acknowledged and dropped, with a log line |
+| `HandlerFailureDelay` | 1 second | The wait before a message is retried when the handler threw before settling |
+| `MaxHeldRetry` | 20 minutes | The longest an ordered queue holds a message for a retry. Keep it below the broker's consumer acknowledgement timeout (30 minutes by default) |
+
+## What the adapter does
+
+- **Send.** Messages are persistent and sent with publisher confirms, in order. A failure at message `i` leaves the earlier ones sent and fails `i` and all later ones, which is what the relay expects. A send to a queue that does not exist fails with the broker's reason, not silently: the queue send is `mandatory`.
+- **Receive.** Prefetch equals `MaxInFlight`, so a message never waits at the client for a free handler slot. A message is acknowledged after the consumer decides.
+- **Retry.** The adapter has no per-message delay, so a retry waits in a queue `<queue>.retry.<ms>`: its messages expire after the step and return to the main queue. The delay is rounded **up** to the next step, and a delay longer than the last step waits the last step. The message is republished to the step queue and the original is acknowledged. A crash between the two duplicates the message; the inbox absorbs it. If the republish fails, the message goes back to the queue at once.
+- **Reject.** A copy goes to `<queue>.dead` with the reason, the description and the settlement properties as `sinew.reject-*` headers, and the original is acknowledged. The quarantine of the message store still applies first when `QuarantineRejected` is on.
+- **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A route and a subscription that disagree about ordering fail with a message that says they must agree.
+- **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering.
+- **Deferred messages.** A message whose settlement the host does later stays unacknowledged until the host settles it.
+- **Stop.** The consumer is cancelled, handlers get the drain time, and unfinished messages return to the queue.
+- **Backlog.** The receiver reports the queue's message count to `sinew.consumer.backlog`.
+- **Faults.** If the broker cancels the consumer (the queue was deleted) or closes the channel for a reason that a retry cannot fix (access refused, queue not found, a precondition failed), the receiver reports a fault, and receiver supervision restarts it. A lost network connection is not a fault: the client reconnects and the consumer resumes, and a message that was in flight is delivered again.
+- **Headers.** Names starting `sinew.` are reserved and refused on send. The broker's own `x-` headers are not delivered to handlers.
+
+## What fails at startup
+
+| Configuration | Result |
+|---|---|
+| A topic template or topic patterns | `NotSupportedException` |
+| A consumer mode other than competing | `NotSupportedException` |
+| A name starting `amq.` | `ArgumentException` |
+| A connection factory with automatic or topology recovery off | `InvalidOperationException` at registration |
+| `Existing` mode and a missing queue, exchange or retry queue | `InvalidOperationException` naming it |
+| An ordered route with an unordered subscription on one queue, or the reverse | `InvalidOperationException` that says "agree on ordering" |
+
+## Testing
+
+The tests start RabbitMQ in a container with the Testcontainers package and the image `rabbitmq:4.1.8`. They need a running Docker daemon; skip them with `--filter-not-trait "Category=Integration"`. The transport conformance kit passes, and these cases are specific to this adapter:
+
+| Case | Checked |
+|---|---|
+| Reject | A copy in `<queue>.dead` with its reason; off: nothing kept |
+| Fan-out | Two consumers each get every message |
+| Competing consumers | Every message handled once |
+| `Existing` mode | A missing queue fails naming it; prepared queues work and nothing is declared |
+| Size limit | Earlier messages sent, the rest reported failed |
+| Retry | Delivery counts 1, 2, 3 across retries; the delay rounds up and clamps |
+| Ordered queue | Send order held while a message is retried; mismatch refused |
+| Deferred | Not redelivered while the host holds it |
+| Stop with a message in flight | The message is back on the queue |
+| Backlog and a deleted queue | The count is reported; the receiver reports a fault |
+| Delivery limit | A message returned to the queue 30 times is not dropped by the broker |
+| Connection cut | The consumer keeps receiving; a message in flight is delivered again; sending fails naming the batch, then works |
+| Outbox relay and `MessageConsumer` | Delivery once, a second relay cycle sends nothing, a failing handler succeeds on the retry |
+
+A container is one node on one machine. It does not exercise clustering, failover, TLS, memory alarms or flow control.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Message size | 16 MiB default option, within the broker's `max_message_size` |
+| Retry steps | The configured `RetryDelays`; a longer delay waits the last step |
+| Ordering | One consumer per queue; one ordered subscription's messages are handled one at a time |
+| Duplicate detection | None; the inbox covers it |
+| Throughput, latency | Not measured |
 
 ## Related
 
 - [Transports overview](/guide/transports/)
-- [Transport SPI design](/design/transport-spi)
+- [Azure Service Bus](/guide/transports/azure-service-bus)
+- [ADR M17](/adr/M17-rabbitmq-transport)

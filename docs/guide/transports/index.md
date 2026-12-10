@@ -1,6 +1,6 @@
 ---
 title: Transports
-description: What a Sinew transport is, which three are built, what each declares, and how the framework covers what a broker lacks.
+description: What a Sinew transport is, which are built, what each declares, and how the framework covers what a broker lacks.
 type: concept
 area: transports
 verified: 5457b84
@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, throughput and cost. Kafka, RabbitMQ, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr and database queues are not built. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [RabbitMQ](/guide/transports/rabbitmq), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, a RabbitMQ 4.1.8 container, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, a RabbitMQ cluster or managed broker, throughput and cost. Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr and database queues are not built. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
 A transport is the adapter between Sinew and a message broker. It moves envelopes and says what the broker does natively. Sinew supplies the guarantees the broker lacks, so the same outbox, inbox and consumer code runs on every transport. Read this page to choose a transport and to understand what each one promises.
@@ -47,18 +47,18 @@ A transport should declare only what the conformance kit can verify.
 
 ### What the built transports declare
 
-| Capability | Service Bus | Storage Queues | In-memory |
-|---|---|---|---|
-| Settlement | Per message | Per message | Per message |
-| Ordering | `MessageGroup` only when a destination is mapped with sessions, otherwise `None` | `None` | `SingleActiveConsumer` |
-| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No |
-| Native delay | Yes | Yes, up to 7 days | No |
-| Lease renewal | Yes | Yes | No |
-| Message size | 256 KiB default option | 49152 bytes | 1 MiB default option |
-| Topics and fan-out | Topics with one subscription per consumer | No | No |
-| Broker-side filtering | No | No | No |
+| Capability | Service Bus | Storage Queues | RabbitMQ | In-memory |
+|---|---|---|---|---|
+| Settlement | Per message | Per message | Per message | Per message |
+| Ordering | `MessageGroup` only when a destination is mapped with sessions, otherwise `None` | `None` | `SingleActiveConsumer` | `SingleActiveConsumer` |
+| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No | No |
+| Native delay | Yes | Yes, up to 7 days | No (retries use TTL queues) | No |
+| Lease renewal | Yes | Yes | No | No |
+| Message size | 256 KiB default option | 49152 bytes | 16 MiB default option | 1 MiB default option |
+| Topics and fan-out | Topics with one subscription per consumer | No | Fan-out exchange with one queue per consumer | No |
+| Broker-side filtering | No | No | No | No |
 
-Dead letters differ in practice. Service Bus dead-letters a rejected message with its reason. Storage Queues deletes it. The in-memory transport records it in `Rejected`. Check the Service Bus size against your tier.
+Dead letters differ in practice. Service Bus dead-letters a rejected message with its reason. RabbitMQ keeps it in `<queue>.dead`, with the reason in headers. Storage Queues deletes it. The in-memory transport records it in `Rejected`. Check the Service Bus size against your tier.
 
 ### Who owns the guarantee
 
@@ -90,6 +90,7 @@ Registration is one call on the messaging builder, inside `AddSinewMessaging`:
 - `UseInMemoryTransport(name = "memory")`
 - `UseAzureStorageQueues(connectionString or clientFactory, configure, name = "storage-queues")`
 - `UseAzureServiceBus(namespace, credential, configure, name = "service-bus")` and `UseAzureServiceBusEmulator(...)`
+- `UseRabbitMq(uri or connectionFactory, configure, name = "rabbitmq")`
 
 Compiled examples are on each transport page. Configuration is code; there is no `Sinew:Transports` configuration section.
 
@@ -110,18 +111,18 @@ Options are per transport; each page lists them with defaults and ranges. There 
 
 ## Security considerations
 
-Service Bus takes a namespace host name and signs in with Entra ID (`DefaultAzureCredential` unless you pass a credential). Its only connection-string entry point is for the emulator and refuses a string without `UseDevelopmentEmulator=true`. Storage Queues takes a connection string, or a client factory for a credential. Headers travel as broker properties, so do not put secrets in them. Message-body encryption is separate: [encryption](/guide/security/encryption).
+Service Bus takes a namespace host name and signs in with Entra ID (`DefaultAzureCredential` unless you pass a credential). Its only connection-string entry point is for the emulator and refuses a string without `UseDevelopmentEmulator=true`. Storage Queues takes a connection string, or a client factory for a credential. RabbitMQ takes an AMQP URI, which carries the password, or a connection factory: read it from a secret store, and use `amqps://` over any network you do not control. Headers travel as broker properties, so do not put secrets in them. Message-body encryption is separate: [encryption](/guide/security/encryption).
 
 ## Limits and non-goals
 
 - One transport per host; no per-route transport.
 - No claim check, topic filters, per-instance broadcast or ordering from contracts.
-- Not built: Kafka, RabbitMQ, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr, database queues. Their pages say so.
+- Not built: Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr, database queues. Their pages say so.
 - Nothing was run against a real Azure service. No throughput, latency or cost figure exists.
 
 ## Operations
 
-Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messaging.destination.name`) from Service Bus and Storage Queues. Storage Queues also feeds `sinew.consumer.backlog` through `IBacklogReportingReceiver`. Relay, consumer and receiver signals are in [Observability](/guide/observability).
+Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messaging.destination.name`) from Service Bus, Storage Queues and RabbitMQ. Storage Queues and RabbitMQ also feed `sinew.consumer.backlog` through `IBacklogReportingReceiver`. Relay, consumer and receiver signals are in [Observability](/guide/observability).
 
 ## Compare and choose
 
@@ -129,6 +130,7 @@ Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messagi
 |---|---|
 | Topics, per-key order, native duplicate detection, dead-lettering | [Service Bus](/guide/transports/azure-service-bus) |
 | A cheap Azure queue and the limits are acceptable | [Storage Queues](/guide/transports/azure-storage-queues) |
+| RabbitMQ is the broker you run, or you need a cloud-neutral one | [RabbitMQ](/guide/transports/rabbitmq) |
 | Functions hosts the consumer | [Functions trigger](/guide/transports/azure-functions) with Service Bus |
 | Tests and local runs | [In-memory](/guide/transports/in-memory) |
 | Any other broker | Not built. Write an adapter against [the SPI](/design/transport-spi) and run the kit |
