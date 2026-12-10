@@ -8,7 +8,7 @@ Updated 2026-12-10, against `develop`.
 
 Every feature in the 1.0 scope is built and merged. `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached it only in part; do not use them). `1.0.0` is not tagged. Package validation fails a pack that removes or changes an API that `1.0.0-rc.1.3` shipped. The RabbitMQ transport (`Sinew.Transport.RabbitMq`, the 18th package) was added to the 1.0 scope on 2026-12-10 at the owner's request. It is built and tested against a RabbitMQ container, but it is not in any release candidate, so a new release candidate is needed before 1.0 so that its API and package are exercised from nuget.org first.
 
-The release gates in the [version 1.0 plan](v1-plan.md) are met or deferred by owner decision, except one: the MassTransit and Mediator.Net migration guides have not been tried on a real solution. The owner decides whether 1.0 ships with that stated or waits.
+The release gates in the [version 1.0 plan](v1-plan.md) are met or deferred by owner decision, except one: the MassTransit and Mediator.Net migration guides were tried once each on an open-source project, not on a production application. The owner decides whether that closes the gate or whether 1.0 waits for an adopter.
 
 ## How priority is decided
 
@@ -65,7 +65,7 @@ These are runs, not code. Each needs something that was not available: an Azure 
 | A 24-hour soak run with injected faults | A machine that stays on (gate 6) |
 | Interop fixtures recorded from a real system; the quarantine endpoints behind a real identity provider; a Functions host run | An adopter or a test tenant |
 | A cryptography review of the encryption design | A reviewer with applied cryptography experience |
-| The MassTransit and Mediator.Net migration guides tried on a real solution | An application that uses one of them |
+| The MassTransit and Mediator.Net migration guides tried on a production application | An application that uses one of them |
 
 ### 2. Gaps in built features
 
@@ -80,6 +80,15 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, ordering across processes, and a clock-skew probe ([decisions](v1-decisions.md) item 4).
 - **HTTP:** `MapCommand` and `MapQuery` routes are not in the OpenAPI document.
 - **CLI:** `topology` and an environment check.
+- **Found by the migration trials (2026-12-10), documented in the migration guides:**
+  - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
+  - `TestHost` cannot be combined with the consumer host, and there is no wait-for-consumed helper.
+  - A saga receiver written by hand has no restart supervision and no health check.
+  - `[assembly: ApplyBehavior]` does not filter on a type constraint on `TResult` (the generated code fails to compile), and over an event namespace it is ignored with no diagnostic.
+  - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
+  - `EmitCompilerGeneratedFiles` fails with `CS0016` on Windows when a route file name from a closed generic message is too long.
+  - `UseInMemoryTransport()` makes one transport per container, so services cannot be separate containers on one in-memory broker.
+  - No documented recipe to create a database and the Sinew tables on first start.
 
 ### 3. New adapters and stores
 

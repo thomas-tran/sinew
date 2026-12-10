@@ -136,7 +136,7 @@ Behaviors are applied in two ways, both resolved at build time:
 | Attribute | `[Use(typeof(FraudCheck<,>), Order = 300)]` on a message | That route |
 | Assembly | `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "...", Order = 200)]` | Every route whose message is in the namespace |
 
-A constraint on the behavior filters the routes it can apply to. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
+A constraint on the behavior filters the routes it can apply to: a base type or interface constraint on `TMessage`, and `class`, `struct` or `new()` on either parameter. A type constraint on `TResult` is not used to filter, so a route whose result does not satisfy it fails to compile in the generated code; constrain on `TMessage`, or test the result type at run time. Behaviors and hooks run on command, query and stream routes only: an event route runs telemetry, admission, access and the handlers, and `ApplyBehavior` over an event namespace is ignored without a diagnostic. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
 
 ### Ordering
 

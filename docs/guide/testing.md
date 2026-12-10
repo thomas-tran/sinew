@@ -77,6 +77,10 @@ For a handler tested on its own, inject `FakeDispatcher`. It records instead of 
 
 The test host does not wire messaging. To test code that uses the outbox, the inbox or sagas, build the service provider yourself with `AddSinewMessaging` and the in-memory pieces: `UseInMemoryStore()` ([store contract and in-memory store](/guide/stores/message-store)) and `UseInMemoryTransport()` ([in-memory transport](/guide/transports/in-memory)). The in-memory transport records settlements and rejected messages for assertions, and takes its time from the `TimeProvider` you pass it, so a test that advances a fake clock controls redelivery.
 
+`TestHost` cannot be combined with the consumer host: it replaces `IDispatcher` with a recording wrapper, and the host then fails every delivery because it needs the dispatcher that `AddSinew()` registers. To test a flow across services, build the provider yourself, call `UseHost()`, start the hosted services and poll the store for the outcome; test a single handler with `FakeDispatcher`. There is no helper that waits for a message to be consumed.
+
+xUnit v3 on the .NET 10 SDK runs under Microsoft.Testing.Platform. If `dotnet test` reports that VSTest is not supported, set `"test": { "runner": "Microsoft.Testing.Platform" }` in `global.json`; the commands on this page (`--project`, `--solution`) need it.
+
 ## Conformance kit for adapter authors
 
 A store or transport adapter is only as pluggable as the cases it passes. Derive a test class from the abstract class, implement the factory method and run it.

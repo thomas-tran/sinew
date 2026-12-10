@@ -32,6 +32,7 @@ There is no scanning and no generator. A `SagaDefinition` lists the saga name, i
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#wire-saga{csharp}
 
+- The consumer host does not subscribe sagas. A saga runs in a hosted service you write: it creates a `MessageConsumer`, calls `SagaHost.Register` and starts a receiver for the saga's destination. `OrderSagaService` in the [Aspire shop](/guide/samples/aspire-shop) is the working example (region `saga-receiver`). Nothing supervises that receiver or reports it to the health checks, so add a restart and a health check if the saga must keep running.
 - `StartedBy` creates an instance when none exists. `Handles` runs on existing instances only.
 - Correlation is a function that returns a string. The runtime combines it with the tenant and the saga name, so two tenants with the same order ID never share an instance.
 - Register the saga timeout message (wire name `sinew.saga-timeout`, `SagaContracts.TimeoutWireName`; the C# type is internal) with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.

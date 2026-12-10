@@ -44,7 +44,7 @@ A `StockReserved` that arrives while the stage is `Cancelled` makes the saga sen
 
 ## How it works
 
-For every message a saga handles, the consumer host:
+For every message a saga handles, the saga host (`SagaHost`, run by a receiver you write; the consumer host does not subscribe sagas):
 
 1. Reads the correlation value from the message (`OrderId`).
 2. Loads the saga state for that value, or creates it if the message is the `StartedBy` type.

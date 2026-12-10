@@ -9,7 +9,7 @@ verified: 29dc43b
 # Migrating from MassTransit
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, and the plain-properties wire profile it uses for coexistence (the compiled samples are in `samples/DocSamples`). Verified against: in-memory and container-based tests, the Service Bus emulator, Azurite and a fake Service Bus client. Not verified: any real broker namespace, any message recorded from a real MassTransit system, and a real MassTransit solution moved end to end. This guide has not been tried on a real solution. Not built: an envelope mapper for MassTransit's own message format, state machines, routing slips, request clients, and the transports and stores listed under [What Sinew does not have](#what-sinew-does-not-have). Everything this page says about MassTransit comes from its public documentation and was not re-checked against your version; check its documentation first.
+Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, and the plain-properties wire profile it uses for coexistence (the compiled samples are in `samples/DocSamples`). Verified against: in-memory and container-based tests, the Service Bus emulator, Azurite and a fake Service Bus client. Tried once, on an open-source MassTransit saga sample moved to Sinew with the in-memory transport and a real SQL Server (see [What was tried](#what-was-tried)). Not verified: any real broker namespace, any message recorded from a real MassTransit system, and a production MassTransit solution moved end to end. Not built: an envelope mapper for MassTransit's own message format, state machines, routing slips, request clients, and the transports and stores listed under [What Sinew does not have](#what-sinew-does-not-have). Everything this page says about MassTransit comes from its public documentation and was not re-checked against your version; check its documentation first.
 :::
 
 This page is for a team with a MassTransit service that wants to move to Sinew. It does not migrate code for you. It shows what each MassTransit concept becomes, the one way two services on different frameworks can share a broker while you move, and the features you must keep elsewhere. The wider comparison with Wolverine and NServiceBus is on [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine).
@@ -17,9 +17,11 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 ## Decide first
 
 - **The transport.** Sinew has Azure Service Bus, Azure Storage Queues and RabbitMQ. If the service runs on Amazon SQS, Kafka or ActiveMQ, Sinew cannot replace that transport. Stop here for that service. On RabbitMQ, Sinew reads and writes queues you name; it does not use MassTransit's message-type exchanges, so sharing one broker with a MassTransit service is not covered here and was not tried.
-- **The store.** Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores. MassTransit's MongoDB, Redis, Dapper and Marten persistence has no equivalent.
+- **Changing the broker.** Moving from RabbitMQ to Service Bus, or any other change of broker, means the old and new code cannot share a broker. The side-by-side steps below assume one broker. Move every service that exchanges messages in one step, or bridge the two brokers yourself.
+- **Azure Service Bus access.** Sinew signs in to Service Bus with Microsoft Entra ID only; there is no connection string or shared access key. The default topology mode creates nothing, so every queue must exist before the host starts, and the start-up check needs a role that can read entities. Use `CreateMissing` only where the application may create them ([Service Bus](/guide/transports/azure-service-bus)).
+- **The store.** Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores. MassTransit's MongoDB, Redis, Dapper and Marten persistence has no equivalent. If your business data is in a store Sinew has no adapter for, add a PostgreSQL or SQL Server store for the outbox and inbox next to it. A write to the other store cannot join the inbox transaction, so make that handler idempotent. The Entity Framework Core store needs EF Core 10.0.15 or later.
 - **The licence of what you leave.** MassTransit v8 is Apache-2.0 and v9 is a commercial product, with official maintenance of v8 ending after 2026, according to the [MassTransit v9 announcement](https://masstransit.io/introduction/v9-announcement). Sinew is Apache-2.0. Check the current terms yourself before you plan around either date.
-- **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct. Leave state-machine flows in MassTransit until you have redesigned them.
+- **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no automatic Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct, and a simple orchestration can be rewritten as one (see the mapping below). A saga runs through a hosted receiver you write: the consumer host does not subscribe sagas ([lightweight sagas](/guide/messaging/lightweight-sagas)). Leave complex flows, with timeouts, composite events or routing slips, in MassTransit until you have redesigned them.
 
 ## Concept mapping
 
@@ -28,7 +30,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 | `IConsumer<T>` | `IEventHandler<T>` (or `ICommandHandler<,>`), found by the source generator at build time. See [handlers](/guide/handlers/) |
 | `ConsumeContext<T>.Message` | The handler's message argument |
 | `MessageId`, `CorrelationId`, `ConversationId` on the context | An `IEventHandler<T>` receives only the message. A consumer you wire yourself with `MessageConsumer.Handle<T>` gets a `ConsumeContext` with the envelope `Header` (message ID, correlation ID, causation ID) and `DeliveryCount`. IDs are strings of 1 to 128 characters. See [headers and metadata](/guide/messaging/headers-and-metadata#what-a-handler-can-read) |
-| `IPublishEndpoint.Publish`, `ISendEndpoint.Send` | `IDispatcher.PublishAsync` of an `IIntegrationEvent`, staged in the outbox; `IDirectPublisher` when there is no database transaction |
+| `IPublishEndpoint.Publish`, `ISendEndpoint.Send` | `IDispatcher.PublishAsync` of an `IIntegrationEvent`, staged in the outbox; `IDirectPublisher` when there is no database transaction. A contract has one destination, so one message type cannot be sent to queues chosen per call. `PublishAsync` needs a caller: inside a consumer handler the host sets one; elsewhere, set one first (see below) |
 | Message type and URN (`urn:message:Namespace:Type`) | `[Message("orders.order-placed", Version = 1)]` and `AddContract<T>(...)`. The wire name is yours; renaming the record does not break receivers |
 | Endpoint and queue naming conventions | An explicit `destination` on each contract and `Subscribe(destination, consumer, ...)` |
 | Bus outbox (`AddEntityFrameworkOutbox`, `UseBusOutbox`) and consumer inbox | Outbox, relay and inbox in `Sinew.Messaging`. You stage the event in the same store transaction as your data |
@@ -40,9 +42,10 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 | Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
 | Filters, `UseConsumeFilter` | `IBeforeHandler<T>`, `IAfterHandler<,>`, `IBehavior<,>`, `[Use]` |
 | Request client (`IRequestClient<T>`) | Not built over a broker. In process, `IDispatcher.SendAsync` returns a response |
-| State machine sagas, routing slips | Not built. `Saga<TState>` only |
+| `MassTransitStateMachine<T>` | `Saga<TState>` and a `SagaDefinition`. `CorrelateById` or `CorrelateBy` becomes the correlation function of the definition. `Initially` and `During(state)` become a guard on a stage field of the state, and `TransitionTo` an assignment to it. `Send(new Uri("queue:..."))` becomes `Send(message)`, which goes to the contract's destination. `Finalize` becomes `Complete()`, which keeps a tombstone (7 days by default) instead of deleting the row. State is stored as one JSON value, not as columns. An event that arrives in the wrong stage is ignored by your guard; MassTransit faults it |
+| Routing slips | Not built |
 | Message encryption | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider` |
-| Test harness | `Sinew.Testing` |
+| Test harness | `Sinew.Testing` runs local dispatch and single handlers, and `FakeDispatcher` tests a handler on its own. It is not a message test harness: `TestHost` cannot be combined with the consumer host, because it replaces the dispatcher the host needs. To test a flow across services, build the service provider yourself with the in-memory store (or a real one) and the in-memory transport, start the hosted services and poll for the outcome ([testing](/guide/testing)). There is no wait-for-consumed helper |
 
 ## What Sinew does not have
 
@@ -82,7 +85,7 @@ Test this against a recorded message from your own system. The acceptance tests 
 
 <<< @/../samples/DocSamples/MessagesPage.cs#integration-event{csharp}
 
-3. **Write the handler** and subscribe to the destination. Move the body of `Consume` across. A handler that did several things should still do them; Sinew changes how the message arrives, not what the handler does.
+3. **Write the handler** and subscribe to the destination. `Subscribe` needs `UseHost()`, and each consumer name must be unique because it keys the inbox. Move the body of `Consume` across. A handler that did several things should still do them; Sinew changes how the message arrives, not what the handler does.
 
 <<< @/../samples/DocSamples/GettingStarted.cs#event-handler{csharp}
 
@@ -99,16 +102,23 @@ Then list and replay it with `sinew quarantine` (see [quarantine](/guide/durabil
 6. **Run both sides side by side.** The old consumer keeps reading. Compare what each side did with the same message before you stop the old publisher.
 7. **Move the next flow.** When no MassTransit consumer remains for a queue, remove it.
 
+## What was tried
+
+The guide was followed once on an open-source MassTransit sample, an order saga across Order, Stock and Payment services on RabbitMQ and MongoDB, with five consumers and one state machine. It was moved to Sinew `1.0.0-rc.1.3` with Azure Service Bus configured for the real run and the in-memory transport in the tests. The result builds with no warnings, and its 8 tests pass: three end-to-end order flows (completed, payment failure with stock rollback, short stock) against a real SQL Server, three handler tests with `FakeDispatcher`, and two for the messaging database.
+
+The limits: nothing ran against Service Bus, MongoDB or RabbitMQ, and the four service entry points were compiled but not started. MongoDB stayed, outside the inbox transaction. A finished saga is kept instead of deleted, a stage-guarded event is ignored where MassTransit faults it, and no saga timeout was added. The tried sample is one small solution; a larger one will meet more of the differences above.
+
 ## Behavioural differences to check
 
 | Area | Check |
 |---|---|
-| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice |
+| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice. With the Entity Framework Core store, write through the consumer's context, `((EfCoreStoreTransaction<TContext>)transactions.Current!).Context`, not a `DbContext` injected into the handler. The injected one is a different instance: its writes commit outside the inbox transaction, with no error |
 | Outbox | Sinew stages in your store transaction. There is no bus outbox that intercepts `Publish` for you: you stage explicitly |
-| Redelivery and `_error` | A rejected message is parked in the quarantine table, not in a queue. Storage Queues has no dead-letter queue at all |
+| Redelivery and `_error` | A rejected message is parked in the quarantine table, not in a queue. Storage Queues has no dead-letter queue at all. The default policy is 5 attempts with exponential backoff, then reject; MassTransit with no retry configured sends a failure to `_error` at once |
 | Consumer concurrency | `MaxInFlight` defaults to 1. Raise it per subscription; ordered subscriptions need `OrderedByKey` and a transport with ordering. Storage Queues has none |
 | Message identity | A message ID longer than 128 characters is refused at staging |
-| Saga state | Saga handlers are synchronous and do no I/O. Port async saga code to commands handled elsewhere |
+| Saga state | Saga handlers are synchronous and do no I/O. Port async saga code to commands handled elsewhere. A finished saga, failed or not, is kept as a tombstone for the saga retention (7 days by default) |
+| A dispatch with no caller | An endpoint with no authenticated user, or a background job, has no caller, and `PublishAsync` of an integration event is denied with `no-caller-context`. Set one first with `ICallerContextAccessor.Set(CallerContext.System("order-api"))` ([access](/guide/security/access)) |
 | Naming | Queue names are explicit. Check the destination spelling of every contract |
 
 ## Troubleshooting
@@ -128,7 +138,7 @@ A message from a broker is handled with a workload caller and reaches only handl
 
 - No migration tooling and no in-process bridge between the frameworks exist.
 - Parity with MassTransit is not claimed. The [What Sinew does not have](#what-sinew-does-not-have) list is the gap; the wider comparison is [Choosing Sinew](/introduction/choosing).
-- Nothing here was verified against a real broker namespace, a recording from a real MassTransit system or a real MassTransit solution.
+- Nothing here was verified against a real broker namespace, a recording from a real MassTransit system or a production MassTransit solution.
 
 ## Related
 
@@ -137,3 +147,9 @@ A message from a broker is handled with a workload caller and reaches only handl
 - [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
 - [Quarantine](/guide/durability/quarantine)
 - [Azure Service Bus](/guide/transports/azure-service-bus)
+- [RabbitMQ](/guide/transports/rabbitmq)
+- [Consumer host](/guide/messaging/consumer-host)
+- [Publishing integration events](/guide/messaging/publishing-integration-events)
+- [Entity Framework Core store](/guide/stores/entity-framework-core)
+- [Lightweight sagas](/guide/messaging/lightweight-sagas)
+- [Testing](/guide/testing)
