@@ -7,7 +7,7 @@
 
   <!-- Microsoft.Extensions.*: 10.x for net10.0 and netstandard2.0, 11.x for net11.0. -->
   <PropertyGroup>
-    <MsExtVersion>10.0.15</MsExtVersion>
+    <MsExtVersion>10.0.16</MsExtVersion>
     <MsExtVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</MsExtVersion>
   </PropertyGroup>
 
