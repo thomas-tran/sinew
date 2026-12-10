@@ -171,6 +171,14 @@ internal abstract partial class StoreDialect
     public string Release(int count) =>
         $"UPDATE {S}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE message_id IN ({IdList(count)}) AND claim_fence = @fence AND status = 0";
 
+    /// <summary>The statement that marks rows sent, for <paramref name="count"/> sequences.</summary>
+    public string MarkSentBySequence(int count) =>
+        $"UPDATE {S}.outbox SET status = 1, claim_until = NULL, sent_at = @sent WHERE sequence IN ({ParameterList("sequence", count)}) AND claim_fence = @fence AND status = 0";
+
+    /// <summary>The statement that releases claimed rows and counts the failed attempt, for <paramref name="count"/> sequences.</summary>
+    public string ReleaseBySequence(int count) =>
+        $"UPDATE {S}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE sequence IN ({ParameterList("sequence", count)}) AND claim_fence = @fence AND status = 0";
+
     public static IEnumerable<(int Start, int Count)> Chunks(int total)
     {
         for (var start = 0; start < total; start += MaxIdsPerStatement)
@@ -179,12 +187,14 @@ internal abstract partial class StoreDialect
         }
     }
 
-    protected static string IdList(int count)
+    protected static string IdList(int count) => ParameterList("id", count);
+
+    private static string ParameterList(string prefix, int count)
     {
         var text = new StringBuilder();
         for (var i = 0; i < count; i++)
         {
-            text.Append(i == 0 ? "@id" : ", @id").Append(i.ToString(CultureInfo.InvariantCulture));
+            text.Append(i == 0 ? "@" : ", @").Append(prefix).Append(i.ToString(CultureInfo.InvariantCulture));
         }
 
         return text.ToString();

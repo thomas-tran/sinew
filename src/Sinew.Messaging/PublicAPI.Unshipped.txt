@@ -1,3 +1,7 @@
 #nullable enable
 Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.get -> bool
 Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.init -> void
+Sinew.Messaging.IMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.IMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Messaging.InMemoryMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>

@@ -242,17 +242,30 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 
     public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
+        CrashIfAsked();
+        return inner.MarkSentAsync(messageIds, fence, ct);
+    }
+
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        CrashIfAsked();
+        return inner.MarkSentAsync(rows, fence, ct);
+    }
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
+        inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct) =>
+        inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+
+    private void CrashIfAsked()
+    {
         if (CrashOnNextMark)
         {
             CrashOnNextMark = false;
             throw new InvalidOperationException("simulated crash after send, before mark");
         }
-
-        return inner.MarkSentAsync(messageIds, fence, ct);
     }
-
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
-        inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);
 }

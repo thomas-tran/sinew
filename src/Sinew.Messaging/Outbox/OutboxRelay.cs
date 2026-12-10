@@ -306,7 +306,7 @@ public sealed class OutboxRelay : IDisposable
         }
 
         Volatile.Write(ref _unpreparable[shard], 0);
-        var unsettled = claimed.Select(c => c.Message.MessageId).ToHashSet();
+        var unsettled = claimed.Select(c => c.Sequence).ToHashSet();
         int sent = 0, released = 0, lost = 0;
         var failed = false;
         try
@@ -331,7 +331,8 @@ public sealed class OutboxRelay : IDisposable
             // Hand the rows back at once so the next relay does not wait for the claim to lapse, then let the caller see the cancellation.
             if (unsettled.Count > 0)
             {
-                await _store.ReleaseOutboxAsync(unsettled.ToArray(), lease.FencingToken, "cancelled", CancellationToken.None).ConfigureAwait(false);
+                var rows = claimed.Where(c => unsettled.Contains(c.Sequence)).ToArray();
+                await _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", CancellationToken.None).ConfigureAwait(false);
             }
 
             await ReleaseLeaseAsync(shard).ConfigureAwait(false);
@@ -367,14 +368,13 @@ public sealed class OutboxRelay : IDisposable
 
         // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
         // after the operator repairs the bad one.
-        var ids = claimed.Select(c => c.Message.MessageId).ToArray();
-        var released = await _store.ReleaseOutboxAsync(ids, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
+        var released = await _store.ReleaseOutboxAsync(claimed, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
         _failures[shard]++;
         Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
         return new RelayCycleResult(0, released, 0);
     }
 
-    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<string> unsettled, CancellationToken ct)
+    private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<long> unsettled, CancellationToken ct)
     {
         var destination = group[0].Row.Message.Destination;
         var accepted = group.Count;
@@ -415,14 +415,16 @@ public sealed class OutboxRelay : IDisposable
         var sent = 0;
         if (accepted > 0)
         {
-            var ids = group.Take(accepted).Select(g => g.Row.Message.MessageId).ToArray();
-            var marked = await _store.MarkSentAsync(ids, fence, CancellationToken.None).ConfigureAwait(false);
-            foreach (var id in ids)
+            var rows = group.Take(accepted).Select(g => g.Row).ToArray();
+            var marked = await _store.MarkSentAsync(rows, fence, CancellationToken.None).ConfigureAwait(false);
+            unsettled.ExceptWith(rows.Select(r => r.Sequence));
+            if (marked > rows.Length)
             {
-                unsettled.Remove(id);
+                throw new InvalidOperationException(
+                    $"{_store.GetType().Name} marked {marked} outbox rows sent when given {rows.Length} claimed rows. A store must match each row by its sequence and fence.");
             }
 
-            if (marked < ids.Length)
+            if (marked < rows.Length)
             {
                 return new GroupOutcome(marked, 0, failure is not null, LeaseLost: true);
             }
@@ -434,12 +436,9 @@ public sealed class OutboxRelay : IDisposable
         var released = 0;
         if (accepted < group.Count)
         {
-            var ids = group.Skip(accepted).Select(g => g.Row.Message.MessageId).ToArray();
-            released = await _store.ReleaseOutboxAsync(ids, fence, failure ?? "unknown", CancellationToken.None).ConfigureAwait(false);
-            foreach (var id in ids)
-            {
-                unsettled.Remove(id);
-            }
+            var rows = group.Skip(accepted).Select(g => g.Row).ToArray();
+            released = await _store.ReleaseOutboxAsync(rows, fence, failure ?? "unknown", CancellationToken.None).ConfigureAwait(false);
+            unsettled.ExceptWith(rows.Select(r => r.Sequence));
         }
 
         return new GroupOutcome(sent, released, failure is not null, LeaseLost: false);

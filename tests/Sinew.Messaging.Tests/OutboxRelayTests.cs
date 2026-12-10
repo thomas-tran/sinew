@@ -176,6 +176,37 @@ public class OutboxRelayTests
     }
 
     [Fact]
+    public async Task RunOnce_when_two_tenants_staged_the_same_message_id_settles_each_row_on_its_own()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        await shop.StageAsync(Order(), new StageOptions { MessageId = "ORD-1", Tenant = "seller-1" });
+        await shop.StageAsync(Order(), new StageOptions { MessageId = "ORD-1", Tenant = "seller-2" });
+        var rejectSecond = true;
+        shop.Transport.BeforeSend = batch =>
+        {
+            if (!rejectSecond)
+            {
+                return null;
+            }
+
+            rejectSecond = false;
+            return new SendBatchException([1], new InvalidOperationException("partition unavailable"));
+        };
+        var relay = shop.CreateRelay(configure: o => o.Jitter = () => 0.0);
+
+        var first = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        // The test sender delivers nothing from a failed batch, so the sink sees only the resent row of the second tenant.
+        Assert.Equal((1, 1, 0), (first.Sent, first.Released, first.LeasesLost));
+        Assert.Equal((1, 0, 0), (second.Sent, second.Released, second.LeasesLost));
+        Assert.Equal(["ORD-1"], sink.Ids);
+    }
+
+    [Fact]
     public async Task RunOnce_when_the_relay_crashes_after_sending_a_new_owner_resends_the_same_message_id_after_the_lease_expires()
     {
         await using var shop = new ShopHarness();

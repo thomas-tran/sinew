@@ -160,6 +160,39 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
     }
 
     /// <inheritdoc />
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        using var command = _dataSource.CreateCommand(_sql.MarkSentBySequence);
+        command.Parameters.Add(Sequences(rows));
+        command.Parameters.AddWithValue("fence", fence);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
+        using var command = _dataSource.CreateCommand(_sql.ReleaseBySequence);
+        command.Parameters.Add(Sequences(rows));
+        command.Parameters.AddWithValue("fence", fence);
+        command.Parameters.AddWithValue("now", _time.GetUtcNow());
+        command.Parameters.AddWithValue("failure", failure);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
     {
         using var command = _dataSource.CreateCommand(_sql.PurgeSagas);
@@ -258,6 +291,17 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    private static NpgsqlParameter Sequences(IReadOnlyList<ClaimedOutboxMessage> rows)
+    {
+        var sequences = new long[rows.Count];
+        for (var i = 0; i < sequences.Length; i++)
+        {
+            sequences[i] = rows[i].Sequence;
+        }
+
+        return new NpgsqlParameter { ParameterName = "sequences", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Bigint, Value = sequences };
+    }
+
     private static string[] ToArray(IReadOnlyList<string> ids)
     {
         var array = new string[ids.Count];
@@ -293,6 +337,8 @@ internal sealed class Sql
             """;
         MarkSent = $"UPDATE {schema}.outbox SET status = 1, claim_until = NULL, sent_at = @now WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
         Release = $"UPDATE {schema}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE message_id = ANY(@ids) AND claim_fence = @fence AND status = 0";
+        MarkSentBySequence = $"UPDATE {schema}.outbox SET status = 1, claim_until = NULL, sent_at = @now WHERE sequence = ANY(@sequences) AND claim_fence = @fence AND status = 0";
+        ReleaseBySequence = $"UPDATE {schema}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE sequence = ANY(@sequences) AND claim_fence = @fence AND status = 0";
         Stage = $"""
             INSERT INTO {schema}.outbox (message_id, tenant, message_type, contract_version, destination, topic, ordering_key, shard, envelope, payload, payload_hash, due_at)
             VALUES (@message_id, @tenant, @message_type, @contract_version, @destination, @topic, @ordering_key, @shard, @envelope, @payload, @payload_hash, @due_at)
@@ -405,6 +451,10 @@ internal sealed class Sql
     public string MarkSent { get; }
 
     public string Release { get; }
+
+    public string MarkSentBySequence { get; }
+
+    public string ReleaseBySequence { get; }
 
     public string Stage { get; }
 

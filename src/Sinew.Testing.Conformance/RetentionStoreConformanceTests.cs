@@ -370,7 +370,7 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
         Assert.Equal(first, backlog.OldestDueAt);
 
         var sent = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromSeconds(30)), guard.Token);
-        await Store.MarkSentAsync(sent.Select(c => c.Message.MessageId).ToArray(), 1, guard.Token);
+        await Store.MarkSentAsync(sent, 1, guard.Token);
 
         var after = await Backlog.GetOutboxBacklogAsync(guard.Token);
         Assert.Equal(1, after.Pending);
@@ -431,7 +431,7 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
     private async Task Send(CancellationToken ct)
     {
         var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 1000, TimeSpan.FromSeconds(30)), ct);
-        var marked = await Store.MarkSentAsync(claimed.Select(c => c.Message.MessageId).ToArray(), 1, ct);
+        var marked = await Store.MarkSentAsync(claimed, 1, ct);
         Assert.Equal(claimed.Count, marked);
     }
 

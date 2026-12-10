@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -210,20 +211,66 @@ public interface IMessageStore
     /// <returns>The claimed rows, in sequence order.</returns>
     ValueTask<IReadOnlyList<ClaimedOutboxMessage>> ClaimOutboxAsync(OutboxClaim claim, CancellationToken ct);
 
-    /// <summary>Marks rows sent. Fenced: rows adopted by a newer owner are not touched.</summary>
+    /// <summary>
+    /// Marks every unsent row with one of these message IDs and this fence sent. A message ID is unique only within its tenant, and fences
+    /// are numbered per shard, so this can mark a row that another tenant staged with the same ID. The relay calls
+    /// <see cref="MarkSentAsync(IReadOnlyList{ClaimedOutboxMessage}, long, CancellationToken)"/> instead.
+    /// </summary>
     /// <param name="messageIds">The rows.</param>
     /// <param name="fence">The fence the rows were claimed under.</param>
     /// <param name="ct">Cancels the call.</param>
-    /// <returns>How many rows were marked. Fewer than requested means the lease was lost.</returns>
+    /// <returns>How many rows were marked.</returns>
     ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct);
 
-    /// <summary>Releases rows the broker did not accept so they can be claimed at once. Counts the failed attempt.</summary>
+    /// <summary>
+    /// Releases every unsent row with one of these message IDs and this fence, and counts the failed attempt. Like
+    /// <see cref="MarkSentAsync(IReadOnlyList{string}, long, CancellationToken)"/> it can match another tenant's row with the same ID. The
+    /// relay calls <see cref="ReleaseOutboxAsync(IReadOnlyList{ClaimedOutboxMessage}, long, string, CancellationToken)"/> instead.
+    /// </summary>
     /// <param name="messageIds">The rows.</param>
     /// <param name="fence">The fence the rows were claimed under.</param>
     /// <param name="failure">A short, non-sensitive description of the failure.</param>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>How many rows were released.</returns>
     ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct);
+
+    /// <summary>
+    /// Marks claimed rows sent. Each row is matched by its <see cref="ClaimedOutboxMessage.Sequence"/>, which is unique in the store, and
+    /// must still be unsent and hold <paramref name="fence"/>, so a row adopted by a newer owner, a row of another shard and another
+    /// tenant's row with the same message ID are not touched.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation calls <see cref="MarkSentAsync(IReadOnlyList{string}, long, CancellationToken)"/> with the rows' message
+    /// IDs, so a store written before this overload keeps working, with that overload's weakness. A store implements this one.
+    /// </remarks>
+    /// <param name="rows">The rows, as <see cref="ClaimOutboxAsync"/> returned them.</param>
+    /// <param name="fence">The fence the rows were claimed under.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>How many rows were marked: the number given, or fewer when the lease was lost.</returns>
+    ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return MarkSentAsync(rows.Select(r => r.Message.MessageId).ToArray(), fence, ct);
+    }
+
+    /// <summary>
+    /// Releases claimed rows the broker did not accept so they can be claimed at once, and counts the failed attempt. Rows are matched as
+    /// <see cref="MarkSentAsync(IReadOnlyList{ClaimedOutboxMessage}, long, CancellationToken)"/> matches them.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation calls <see cref="ReleaseOutboxAsync(IReadOnlyList{string}, long, string, CancellationToken)"/> with the
+    /// rows' message IDs. A store implements this one.
+    /// </remarks>
+    /// <param name="rows">The rows, as <see cref="ClaimOutboxAsync"/> returned them.</param>
+    /// <param name="fence">The fence the rows were claimed under.</param>
+    /// <param name="failure">A short, non-sensitive description of the failure.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>How many rows were released: the number given, or fewer when the lease was lost.</returns>
+    ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return ReleaseOutboxAsync(rows.Select(r => r.Message.MessageId).ToArray(), fence, failure, ct);
+    }
 
     /// <summary>Deletes completed saga records whose purge time has passed.</summary>
     /// <param name="maxRecords">The most records to delete.</param>

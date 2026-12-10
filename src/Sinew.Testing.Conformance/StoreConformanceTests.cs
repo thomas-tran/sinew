@@ -294,11 +294,11 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         using var guard = new CancellationTokenSource(Guard);
         var message = Message(0);
         await Commit(tx => tx.StageAsync(message, guard.Token), guard.Token);
-        await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
-        await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-b", 2, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        var first = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        var adopted = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-b", 2, 10, TimeSpan.FromMinutes(5)), guard.Token);
 
-        var stale = await Store.MarkSentAsync([message.MessageId], 1, guard.Token);
-        var current = await Store.MarkSentAsync([message.MessageId], 2, guard.Token);
+        var stale = await Store.MarkSentAsync(first, 1, guard.Token);
+        var current = await Store.MarkSentAsync(adopted, 2, guard.Token);
         var again = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-c", 3, 10, TimeSpan.FromMinutes(5)), guard.Token);
 
         Assert.Equal(0, stale);
@@ -314,9 +314,9 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         using var guard = new CancellationTokenSource(Guard);
         var message = Message(0);
         await Commit(tx => tx.StageAsync(message, guard.Token), guard.Token);
-        await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
 
-        var released = await Store.ReleaseOutboxAsync([message.MessageId], 1, "broker unavailable", guard.Token);
+        var released = await Store.ReleaseOutboxAsync(claimed, 1, "broker unavailable", guard.Token);
         var again = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
 
         Assert.Equal(1, released);
@@ -641,7 +641,7 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         await Commit(tx => tx.InsertSagaAsync(Saga("order-1") with { RecentMessageIds = ids, TimeoutId = ids[0] }, guard.Token), guard.Token);
 
         var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 100, TimeSpan.FromSeconds(30)), guard.Token);
-        var marked = await Store.MarkSentAsync(ids, 1, guard.Token);
+        var marked = await Store.MarkSentAsync(claimed, 1, guard.Token);
         await using var check = await Store.BeginTransactionAsync(guard.Token);
         var duplicate = await check.RecordInboxAsync(new InboxEntry(null, "inventory", "ORDER-1", new byte[] { 1 }), guard.Token);
         var saga = await check.LoadSagaAsync(new SagaKey(null, "checkout", "order-1"), guard.Token);
@@ -691,6 +691,55 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         Assert.Equal(2, claimed.Count);
         Assert.Equal(["ORD-1", "ORD-1"], claimed.Select(c => c.Message.MessageId));
         Assert.Equal([null, "seller-2"], claimed.Select(c => c.Message.Tenant).OrderBy(t => t, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// CK-S24: settling a claimed row touches that row only. Two tenants' rows with the same message ID, claimed together under one fence,
+    /// are marked and released one by one.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S24_settling_a_row_leaves_another_tenants_row_with_the_same_id()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1"), guard.Token), guard.Token);
+        await Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1") with { Tenant = "seller-2" }, guard.Token), guard.Token);
+        var claimed = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        var first = claimed.Single(c => c.Message.Tenant is null);
+        var second = claimed.Single(c => c.Message.Tenant == "seller-2");
+
+        var marked = await Store.MarkSentAsync([first], 1, guard.Token);
+        var released = await Store.ReleaseOutboxAsync([second], 1, "broker unavailable", guard.Token);
+        var again = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+
+        Assert.Equal(1, marked);
+        Assert.Equal(1, released);
+        var row = Assert.Single(again);
+        Assert.Equal("seller-2", row.Message.Tenant);
+        Assert.Equal(1, row.Attempts);
+    }
+
+    /// <summary>
+    /// CK-S25: fences are numbered per shard, so two shards' owners can hold the same fence. Settling one shard's row leaves the other
+    /// shard's row with the same message ID and fence unsent.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task CK_S25_settling_a_row_leaves_another_shards_row_with_the_same_id_and_fence()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await Commit(async tx => await tx.StageAsync(Message(shard: 0, id: "ORD-1"), guard.Token), guard.Token);
+        await Commit(async tx => await tx.StageAsync(Message(shard: 1, id: "ORD-1") with { Tenant = "seller-2" }, guard.Token), guard.Token);
+        var shard0 = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-a", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+        var shard1 = await Store.ClaimOutboxAsync(new OutboxClaim(1, "relay-b", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+
+        var marked = await Store.MarkSentAsync(shard0, 1, guard.Token);
+        var released = await Store.ReleaseOutboxAsync(shard1, 1, "broker unavailable", guard.Token);
+        var again = await Store.ClaimOutboxAsync(new OutboxClaim(1, "relay-b", 1, 10, TimeSpan.FromMinutes(5)), guard.Token);
+
+        Assert.Equal(1, marked);
+        Assert.Equal(1, released);
+        Assert.Equal("seller-2", Assert.Single(again).Message.Tenant);
     }
 
     /// <summary>CK-S10: a completed saga stays loadable with its state and recent message IDs intact until it is purged.</summary>

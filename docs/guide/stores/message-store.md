@@ -25,7 +25,7 @@ This page describes the store contract in `Sinew.Messaging` and the in-memory st
 | `IStoreTransaction.CancelStagedAsync` | Removes a staged row that no relay has claimed. Returns `false` otherwise. |
 | `IStoreTransaction.RecordInboxAsync` | Inserts `(tenant, consumer, message ID)` with the payload hash and returns `Recorded`, `Duplicate` or `IdConflict`. A concurrent duplicate waits for the first transaction to end. |
 | `IStoreTransaction.LoadSagaAsync`, `InsertSagaAsync`, `UpdateSagaAsync` | Saga records with optimistic concurrency. Insert throws `SagaConflictException` when the key exists; update throws it when the stored version is not the expected one. |
-| `IMessageStore.ClaimOutboxAsync`, `MarkSentAsync`, `ReleaseOutboxAsync` | The relay's calls. Claims carry a fencing token; marking and releasing only touch rows claimed under that token. |
+| `IMessageStore.ClaimOutboxAsync`, `MarkSentAsync`, `ReleaseOutboxAsync` | The relay's calls. Claims carry a fencing token. The relay marks and releases with the overloads that take the claimed rows: a store matches each row by its sequence, which is unique, and the token, and touches nothing else. The overloads that take message IDs match every unsent row with an ID and token, which can include another tenant's row with the same ID or another shard's row with the same token; a store written before the row overloads existed keeps working through their default implementations, with that weakness. |
 | `IMessageStore.PurgeSagasAsync` | Deletes completed saga records past their purge time. |
 | `ILeaseStore` | `TryAcquireAsync`, `RenewAsync`, `ReleaseAsync` for per-shard relay leases. A new acquisition always gets a larger fencing token; a renewal keeps it. |
 
@@ -67,6 +67,7 @@ What the rule means for an implementer: a library release can add a capability b
 | CK-S19 | Rows of transactions that commit out of staging order are claimed in commit order; sequence never goes backwards between claims; a rolled-back stager does not block others. |
 | CK-S20, CK-S21 | String message IDs round trip exactly and are case sensitive; an ID is unique within its tenant. |
 | CK-S22, CK-S23 | An inbox entry may replace the stored payload hash of a reused ID; a rolled-back replacement keeps the old hash. |
+| CK-S24, CK-S25 | Marking or releasing claimed rows touches those rows only, matched by sequence and fence: not another tenant's row with the same message ID, nor another shard's row whose owner holds the same fence. |
 
 Four more abstract classes cover the optional capabilities, and a store runs the ones it implements: `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`.
 

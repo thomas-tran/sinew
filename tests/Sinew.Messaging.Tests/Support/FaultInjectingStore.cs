@@ -96,6 +96,18 @@ internal sealed class FaultInjectingStore : IMessageStore
         return _inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
     }
 
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        Hit(StoreOperation.MarkSent);
+        return _inner.MarkSentAsync(rows, fence, ct);
+    }
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        Hit(StoreOperation.Release);
+        return _inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+    }
+
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => _inner.PurgeSagasAsync(maxRecords, ct);
 }
 

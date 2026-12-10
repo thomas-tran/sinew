@@ -226,6 +226,11 @@ internal sealed class KillableStore : IMessageStore
     public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
         _dead ? new ValueTask<int>(0) : _inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct) => Alive(() => _inner.MarkSentAsync(rows, fence, ct));
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct) =>
+        _dead ? new ValueTask<int>(0) : _inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => Alive(() => _inner.PurgeSagasAsync(maxRecords, ct));
 
     internal ValueTask<T> Alive<T>(Func<ValueTask<T>> call) =>

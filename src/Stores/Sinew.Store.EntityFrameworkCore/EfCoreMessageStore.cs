@@ -117,6 +117,26 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     }
 
     /// <inheritdoc />
+    public async ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var now = _time.GetUtcNow();
+        return await RunAsync(
+            (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.MarkSentBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var now = _time.GetUtcNow();
+        return await RunAsync(
+            (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.ReleaseBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
+            ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
     {
         var now = _time.GetUtcNow();
@@ -250,24 +270,31 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         }, ct).ConfigureAwait(false);
     }
 
-    private static async Task<int> UpdateByIdsAsync(DbConnection connection, IReadOnlyList<string> ids, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct)
+    private static Task<int> UpdateByIdsAsync(DbConnection connection, IReadOnlyList<string> ids, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct) =>
+        UpdateInChunksAsync(connection, ids.Count, statement, (command, i) => command.With("id" + i.Local, DbType.String, ids[i.Global]), addValues, ct);
+
+    private static Task<int> UpdateBySequenceAsync(DbConnection connection, IReadOnlyList<ClaimedOutboxMessage> rows, Func<int, string> statement, Func<DbCommand, DbCommand> addValues, CancellationToken ct) =>
+        UpdateInChunksAsync(connection, rows.Count, statement, (command, i) => command.With("sequence" + i.Local, DbType.Int64, rows[i.Global].Sequence), addValues, ct);
+
+    private static async Task<int> UpdateInChunksAsync(
+        DbConnection connection, int total, Func<int, string> statement, Action<DbCommand, (int Local, int Global)> addKey, Func<DbCommand, DbCommand> addValues, CancellationToken ct)
     {
-        var total = 0;
-        foreach (var (start, count) in StoreDialect.Chunks(ids.Count))
+        var updated = 0;
+        foreach (var (start, count) in StoreDialect.Chunks(total))
         {
             var command = addValues(Db.Command(connection, null, statement(count)));
             for (var i = 0; i < count; i++)
             {
-                command.With("id" + i, DbType.String, ids[start + i]);
+                addKey(command, (i, start + i));
             }
 
             await using (command.ConfigureAwait(false))
             {
-                total += await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                updated += await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
         }
 
-        return total;
+        return updated;
     }
 
     // Runs one statement or short batch on a connection from a context of its own, then disposes the scope, which closes the connection.

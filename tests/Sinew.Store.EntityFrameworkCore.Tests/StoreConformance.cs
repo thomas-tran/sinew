@@ -79,6 +79,10 @@ internal sealed class JoinedStore(TestEnvironment environment) : IMessageStore
 
     public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) => environment.Store.ReleaseOutboxAsync(messageIds, fence, failure, ct);
 
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct) => environment.Store.MarkSentAsync(rows, fence, ct);
+
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct) => environment.Store.ReleaseOutboxAsync(rows, fence, failure, ct);
+
     public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => environment.Store.PurgeSagasAsync(maxRecords, ct);
 
     private sealed class AppTransaction(AsyncServiceScope scope, TestDb db, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, IStoreTransaction joined) : IStoreTransaction

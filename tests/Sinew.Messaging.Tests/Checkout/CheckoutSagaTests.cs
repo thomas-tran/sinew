@@ -62,7 +62,7 @@ public class CheckoutSagaTests
         {
             var fence = Interlocked.Increment(ref _fence);
             var rows = await Shop.Store.ClaimOutboxAsync(new OutboxClaim(0, "probe", fence, 1000, TimeSpan.FromMinutes(1)), CancellationToken.None);
-            await Shop.Store.MarkSentAsync(rows.Select(r => r.Message.MessageId).ToArray(), fence, CancellationToken.None);
+            await Shop.Store.MarkSentAsync(rows, fence, CancellationToken.None);
             return rows.Select(r => r.Message).ToList();
         }
 

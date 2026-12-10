@@ -95,12 +95,42 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
     public ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
+        var wanted = messageIds.ToHashSet(StringComparer.Ordinal);
+        return MarkSent(r => wanted.Contains(r.Message.MessageId), fence, ct);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var wanted = rows.Select(r => r.Sequence).ToHashSet();
+        return MarkSent(r => wanted.Contains(r.Sequence), fence, ct);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        var wanted = messageIds.ToHashSet(StringComparer.Ordinal);
+        return Release(r => wanted.Contains(r.Message.MessageId), fence, failure, ct);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var wanted = rows.Select(r => r.Sequence).ToHashSet();
+        return Release(r => wanted.Contains(r.Sequence), fence, failure, ct);
+    }
+
+    private ValueTask<int> MarkSent(Func<Row, bool> wanted, long fence, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         lock (_gate)
         {
             var marked = 0;
             var now = _time.GetUtcNow();
-            foreach (var row in Fenced(messageIds, fence))
+            foreach (var row in Fenced(wanted, fence))
             {
                 row.Status = RowStatus.Sent;
                 row.SentAt = now;
@@ -111,16 +141,14 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
         }
     }
 
-    /// <inheritdoc />
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
+    private ValueTask<int> Release(Func<Row, bool> wanted, long fence, string failure, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(messageIds);
         ct.ThrowIfCancellationRequested();
         var now = _time.GetUtcNow();
         lock (_gate)
         {
             var released = 0;
-            foreach (var row in Fenced(messageIds, fence))
+            foreach (var row in Fenced(wanted, fence))
             {
                 row.ClaimUntil = now;
                 row.Attempts++;
@@ -319,11 +347,8 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
         return default;
     }
 
-    private List<Row> Fenced(IReadOnlyList<string> ids, long fence)
-    {
-        var wanted = ids.ToHashSet();
-        return _outbox.Where(r => wanted.Contains(r.Message.MessageId) && r.ClaimFence == fence && r.Status == RowStatus.Ready).ToList();
-    }
+    private List<Row> Fenced(Func<Row, bool> wanted, long fence) =>
+        _outbox.Where(r => wanted(r) && r.ClaimFence == fence && r.Status == RowStatus.Ready).ToList();
 
     private static string Normalize(string? tenant) => tenant ?? string.Empty;
 
