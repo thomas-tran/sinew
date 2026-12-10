@@ -90,6 +90,23 @@ public class AssemblyRouteReaderTests
     }
 
     [Fact]
+    public void Read_when_two_targets_hold_different_builds_with_one_assembly_name_throws_naming_both_files()
+    {
+        using var first = new TestAssembly.TempDirectory();
+        using var second = new TestAssembly.TempDirectory();
+        var module = CopyTestAssemblyInto(first);
+        CopyTestAssemblyInto(second);
+        var hostA = HostAssembly.Write(first.DirectoryPath, "Shop.Host", module);
+        var hostB = HostAssembly.Write(second.DirectoryPath, "Shop.Host", module);
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.ReadByAssembly([hostA, hostB]));
+
+        Assert.Contains("Two different builds of assembly 'Shop.Host'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFullPath(hostA), ex.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFullPath(hostB), ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Read_when_the_assembly_has_no_sinew_routes_throws_with_the_likely_cause()
     {
         var sinewItself = typeof(IRouteManifest).Assembly.Location;

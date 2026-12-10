@@ -27,15 +27,18 @@ internal static class AssemblyRouteReader
     /// Reads the routes of each target and of every assembly it references, directly or through another reference, that sits in the
     /// target's folder. Each project's generator records only that project's routes, so a host's module projects are reached through
     /// its references, as the host reaches them when it calls their <c>Add{Name}Module()</c>. An assembly reached from several targets
-    /// is read once. Assemblies outside the folder, such as the shared framework, are not followed.
+    /// is read once if every copy is the same build. Two different builds with one name fail, naming both files, because a manifest keys
+    /// routes by assembly name and would keep only one of them. Assemblies outside the folder, such as the shared framework, are not
+    /// followed.
     /// </summary>
     /// <returns>The routes of each assembly that declares any, keyed by assembly name.</returns>
     public static IReadOnlyDictionary<string, IReadOnlyList<RouteDescriptor>> ReadByAssembly(IReadOnlyList<string> targets)
     {
         var routesByAssembly = new Dictionary<string, IReadOnlyList<RouteDescriptor>>(StringComparer.OrdinalIgnoreCase);
+        var builds = new Dictionary<string, (Guid Build, string Path)>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
-            var reached = ReadReachable(target, routesByAssembly);
+            var reached = ReadReachable(target, routesByAssembly, builds);
             if (reached.All(name => routesByAssembly[name].Count == 0))
             {
                 throw new ToolException(
@@ -46,7 +49,8 @@ internal static class AssemblyRouteReader
         return routesByAssembly.Where(entry => entry.Value.Count > 0).ToDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
-    private static List<string> ReadReachable(string target, Dictionary<string, IReadOnlyList<RouteDescriptor>> routesByAssembly)
+    private static List<string> ReadReachable(
+        string target, Dictionary<string, IReadOnlyList<RouteDescriptor>> routesByAssembly, Dictionary<string, (Guid Build, string Path)> builds)
     {
         if (!File.Exists(target))
         {
@@ -58,12 +62,20 @@ internal static class AssemblyRouteReader
         var pending = new Stack<string>([target]);
         while (pending.TryPop(out var path))
         {
-            var (name, routes, references) = ReadAssembly(path);
+            var (name, build, routes, references) = ReadAssembly(path);
             if (reached.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
 
+            var fullPath = Path.GetFullPath(path);
+            if (builds.TryGetValue(name, out var first) && first.Build != build)
+            {
+                throw new ToolException(
+                    $"Two different builds of assembly '{name}' were found: '{first.Path}' and '{fullPath}'. A manifest keys routes by assembly name, so it cannot hold both. Rebuild so the folders hold the same build, or give them different assembly names.");
+            }
+
+            builds.TryAdd(name, (build, fullPath));
             reached.Add(name);
             routesByAssembly.TryAdd(name, routes);
             foreach (var reference in references)
@@ -79,7 +91,7 @@ internal static class AssemblyRouteReader
         return reached;
     }
 
-    private static (string Name, IReadOnlyList<RouteDescriptor> Routes, IReadOnlyList<string> References) ReadAssembly(string path)
+    private static (string Name, Guid Build, IReadOnlyList<RouteDescriptor> Routes, IReadOnlyList<string> References) ReadAssembly(string path)
     {
         try
         {
@@ -97,7 +109,8 @@ internal static class AssemblyRouteReader
             }
 
             var references = reader.AssemblyReferences.Select(handle => reader.GetString(reader.GetAssemblyReference(handle).Name)).ToList();
-            return (reader.GetString(reader.GetAssemblyDefinition().Name), ReadRoutes(reader), references);
+            var build = reader.GetGuid(reader.GetModuleDefinition().Mvid);
+            return (reader.GetString(reader.GetAssemblyDefinition().Name), build, ReadRoutes(reader), references);
         }
         catch (BadImageFormatException)
         {

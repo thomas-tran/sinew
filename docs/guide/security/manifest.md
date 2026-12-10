@@ -92,7 +92,7 @@ Routes read from Orders.Api (1), Inventory.Module (4), Orders.Module (2).
 Wrote 7 routes to src/Orders.Api/sinew-manifest.json
 ```
 
-Check the `Routes read from` line once: every project with handlers should be in it. An assembly is read once, even when it is reached from several targets, so also listing a module as a target is harmless.
+Check the `Routes read from` line once: every project with handlers should be in it. An assembly is read once, even when it is reached from several targets, so also listing a module as a target is harmless. Two different builds with one assembly name, such as two services whose host assembly is called `Api`, or a module and a stale copy of it in another target's folder, stop the command with both paths: the manifest keys routes by assembly name and would keep only one.
 
 What is followed and what is not:
 
