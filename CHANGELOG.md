@@ -9,6 +9,17 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 ### Security
 
 - `Sinew.Validation` and every other package depend on `Microsoft.Extensions.*` 10.0.16 on `net10.0`, up from 10.0.15. `Microsoft.Extensions.Validation` before 10.0.16 has a denial-of-service advisory, GHSA-rqwp-67g9-2w53 (CVE-2026-136568). An application that uses `Sinew.Validation` 1.0.0-rc.1.3 or earlier should reference `Microsoft.Extensions.Validation` 10.0.16 itself until it moves to the next release. The nightly workflow now fails when any dependency has a known vulnerability.
+- A quarantine replay claims its record in the same transaction as the handler's work. Before, it checked the record, ran the handler and then resolved the record without checking that the resolve succeeded, so a discard in between left the record `Discarded` after the handler ran and the replay still reported `Handled`. Now a discard or second replay that comes first makes the replay return `NotActive` without running the handler, and one that comes while it runs does not resolve the record. A consumer without a message store cannot claim this way; for it, a resolve that loses is logged.
+- The quarantine endpoints check their authorization policy themselves as well. Before, `AllowAnonymous` on an enclosing route group made ASP.NET Core skip the policy and opened them to anonymous callers. Mapping them now also fails at startup when authorization is not registered.
+- A refusal no longer repeats a value from the received message unless it is at most 100 characters of printable ASCII, so a sender cannot put a line break or a long value into logs, quarantine descriptions and the operator API through an unknown contract name, content type or envelope version.
+- A message refused as over the receive limit is quarantined without its payload; its size is in the description. Before, the whole payload was copied into the store.
+- The plain-properties profile (`Sinew.Interop`) checks the same header count and length limits as the CloudEvents profile before it reads a message (`PlainPropertiesOptions.Limits`).
+- On Service Bus, a negative `sinew.redeliveries` property set by a sender no longer lowers the delivery count, and a very large one no longer overflows it.
+
+### Added
+
+- `QuarantineQuery.IncludeEnvelopeAndPayload`. The quarantine endpoints list with it off, so a listing of up to a thousand records reads no envelopes or payloads from the store.
+- Quarantine conformance cases for a resolve held by an open transaction and for a listing without envelopes and payloads.
 
 ### Changed
 

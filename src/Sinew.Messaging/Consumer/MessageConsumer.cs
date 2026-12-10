@@ -339,10 +339,20 @@ public sealed partial class MessageConsumer : IMessageSink
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
+        return await DeliverAsync(envelope, null, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs a quarantined message again, claiming its record in the transaction that runs the handler.</summary>
+    /// <exception cref="ReplayClaimLostException">The record was no longer active when the transaction claimed it. Nothing was handled.</exception>
+    internal ValueTask<SettlementDecision> ReplayAsync(IncomingEnvelope envelope, ReplayClaim claim, CancellationToken ct) =>
+        DeliverAsync(envelope, claim, ct);
+
+    private async ValueTask<SettlementDecision> DeliverAsync(IncomingEnvelope envelope, ReplayClaim? claim, CancellationToken ct)
+    {
         _telemetry.ConsumerInFlight(_options.Name, 1);
         try
         {
-            return await HandleDeliveryAsync(envelope, ct).ConfigureAwait(false);
+            return await HandleDeliveryAsync(envelope, claim, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -350,7 +360,7 @@ public sealed partial class MessageConsumer : IMessageSink
         }
     }
 
-    private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, CancellationToken ct)
+    private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, ReplayClaim? claim, CancellationToken ct)
     {
 
         var started = _time.GetTimestamp();
@@ -374,7 +384,7 @@ public sealed partial class MessageConsumer : IMessageSink
         {
             if (_batchHandlers.TryGetValue(message.GetType(), out var batchHandler))
             {
-                return await RunAsBatchOfOneAsync(envelope, header, message, batchHandler, started, activity, ct).ConfigureAwait(false);
+                return await RunAsBatchOfOneAsync(envelope, header, message, batchHandler, claim, started, activity, ct).ConfigureAwait(false);
             }
 
             return await RefuseAsync(envelope, header, ConsumerStage.Validation, RejectReason.NoHandler, $"Consumer '{_options.Name}' has no handler for {message.GetType().Name}.", null, started, activity, ct).ConfigureAwait(false);
@@ -383,7 +393,7 @@ public sealed partial class MessageConsumer : IMessageSink
         var stage = ConsumerStage.Handler;
         try
         {
-            var outcome = await RunHandlerAsync(envelope, header, message, handler, ct).ConfigureAwait(false);
+            var outcome = await RunHandlerAsync(envelope, header, message, handler, claim, ct).ConfigureAwait(false);
             if (outcome == HandlerOutcome.IdConflict)
             {
                 return await RefuseAsync(envelope, header, ConsumerStage.Validation, RejectReason.IdConflict, $"Message {header.Id} was seen before with a different payload.", null, started, activity, ct).ConfigureAwait(false);
@@ -410,6 +420,11 @@ public sealed partial class MessageConsumer : IMessageSink
             activity?.SetTag("sinew.outcome", "cancelled");
             throw;
         }
+        catch (ReplayClaimLostException)
+        {
+            activity?.SetTag("sinew.outcome", "not-active");
+            throw;
+        }
         catch (RejectMessageException ex)
         {
             return await RefuseAsync(envelope, header, stage, ex.Reason, ex.Message, ex, started, activity, ct).ConfigureAwait(false);
@@ -433,7 +448,7 @@ public sealed partial class MessageConsumer : IMessageSink
 
     // The transaction ends before this returns, so the hook never runs with a database transaction open.
     private async ValueTask<HandlerOutcome> RunHandlerAsync(
-        IncomingEnvelope envelope, EnvelopeHeader header, object message, Func<object, ConsumeContext, CancellationToken, ValueTask> handler, CancellationToken ct)
+        IncomingEnvelope envelope, EnvelopeHeader header, object message, Func<object, ConsumeContext, CancellationToken, ValueTask> handler, ReplayClaim? claim, CancellationToken ct)
     {
         if (_store is null)
         {
@@ -444,10 +459,17 @@ public sealed partial class MessageConsumer : IMessageSink
 
         var transaction = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var _ = transaction.ConfigureAwait(false);
+        if (claim is not null)
+        {
+            await claim.TakeAsync(transaction, ct).ConfigureAwait(false);
+        }
+
         var hash = PayloadHash.Compute(envelope.Payload.Span);
         switch (await _options.Dedupe.BeginAsync(transaction, _options.Name, header, hash, ct).ConfigureAwait(false))
         {
             case DedupeDecision.Duplicate:
+                // An earlier replay or delivery handled it; the claim is the only write, and committing it resolves the record.
+                await CommitClaimOnlyAsync(transaction, claim, ct).ConfigureAwait(false);
                 return HandlerOutcome.Duplicate;
             case DedupeDecision.IdConflict:
                 return HandlerOutcome.IdConflict;
@@ -456,7 +478,19 @@ public sealed partial class MessageConsumer : IMessageSink
         var context = new ConsumeContext(_stager, transaction, header, _options.Name, envelope.DeliveryCount);
         await handler(message, context, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
+        claim?.Committed();
         return HandlerOutcome.Handled;
+    }
+
+    private static async ValueTask CommitClaimOnlyAsync(IStoreTransaction transaction, ReplayClaim? claim, CancellationToken ct)
+    {
+        if (claim is null)
+        {
+            return;
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        claim.Committed();
     }
 
     private async ValueTask RunSucceededHookAsync(
@@ -596,7 +630,10 @@ public sealed partial class MessageConsumer : IMessageSink
             Description = decision.Description,
             DeliveryCount = envelope.DeliveryCount,
             Envelope = QuarantineEnvelope.Write(envelope),
-            Payload = envelope.Payload.ToArray(),
+
+            // The receive limit is there so a sender cannot make this service hold large payloads, and a replay would refuse the payload
+            // again; the description keeps its size.
+            Payload = decision.Reason == RejectReason.Oversize ? ReadOnlyMemory<byte>.Empty : envelope.Payload.ToArray(),
         };
         var added = await quarantine.AddQuarantineAsync(entry, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);

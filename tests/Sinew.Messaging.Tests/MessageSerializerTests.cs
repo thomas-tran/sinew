@@ -160,6 +160,18 @@ public class MessageSerializerTests
     }
 
     [Fact]
+    public void Deserialize_does_not_repeat_an_unknown_contract_name_that_holds_a_line_break()
+    {
+        var serializer = Create();
+        var header = Samples.MinimalHeader() with { Contract = new ContractKey("unknown\r\nforged log line", 1) };
+
+        var result = serializer.Deserialize(header, "{}"u8.ToArray());
+
+        Assert.Equal(RejectReason.UnknownContract, result.Reason);
+        Assert.DoesNotContain("forged", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Deserialize_when_the_version_is_not_allowlisted_rejects_it()
     {
         var serializer = Create();

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Linq;
 using Sinew.Messaging;
 
 namespace Sinew.Interop;
@@ -113,7 +114,7 @@ public sealed class PlainPropertiesProfile : IWireProfile
         received = null;
         var headers = envelope.Headers;
 
-        if (!TryResolveType(envelope, out var typeName, out failure))
+        if (!WithinLimits(headers, _o.Limits, out failure) || !TryResolveType(envelope, out var typeName, out failure))
         {
             return false;
         }
@@ -176,6 +177,30 @@ public sealed class PlainPropertiesProfile : IWireProfile
         return true;
     }
 
+    private static bool WithinLimits(IReadOnlyDictionary<string, string> headers, EnvelopeLimits limits, [NotNullWhen(false)] out string? failure)
+    {
+        if (headers.Count > limits.MaxHeaderCount)
+        {
+            failure = string.Create(CultureInfo.InvariantCulture, $"The message has {headers.Count} headers; the limit is {limits.MaxHeaderCount}.");
+            return false;
+        }
+
+        foreach (var (name, value) in headers)
+        {
+            if (name.Length > limits.MaxHeaderNameLength || value.Length > limits.MaxHeaderValueLength)
+            {
+                failure = string.Create(CultureInfo.InvariantCulture, $"A header name or value is longer than the limit ({limits.MaxHeaderNameLength} characters for a name, {limits.MaxHeaderValueLength} for a value).");
+                return false;
+            }
+        }
+
+        failure = null;
+        return true;
+    }
+
+    private static string Shown(string value) =>
+        value.Length <= 100 && value.All(c => c is >= ' ' and <= '~') ? "'" + value + "'" : string.Create(CultureInfo.InvariantCulture, $"(a value of {value.Length} characters that is not shown)");
+
     private bool TryResolveType(IncomingEnvelope envelope, out string typeName, [NotNullWhen(false)] out string? failure)
     {
         typeName = string.Empty;
@@ -201,8 +226,8 @@ public sealed class PlainPropertiesProfile : IWireProfile
             }
             else if (!string.Equals(found, value, StringComparison.Ordinal))
             {
-                // Both are headers, not payload, so naming them is safe, and the operator needs them to find the producer that is wrong.
-                failure = $"The message names two different types: '{found}' in {foundSource} and '{value}' in {label}. "
+                // The operator needs the two names to find the producer that is wrong. They come from the sender, so only short printable ones are shown.
+                failure = $"The message names two different types: {Shown(found)} in {foundSource} and {Shown(value)} in {label}. "
                     + "Fix the producer, or remove one source from PlainPropertiesOptions.TypeSources.";
                 return false;
             }

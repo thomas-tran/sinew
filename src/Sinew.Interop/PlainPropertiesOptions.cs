@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Sinew.Messaging;
 
 namespace Sinew.Interop;
 
@@ -84,6 +85,12 @@ public sealed class PlainPropertiesOptions
     /// property. A business key is always written as a property named by the key, whether or not it is listed here. Default none.
     /// </summary>
     public IList<string> BusinessKeyProperties { get; } = [];
+
+    /// <summary>
+    /// The most headers a received message may carry and the longest name and value, checked before anything else is read. A message over
+    /// a limit is refused; nothing is truncated. Default <see cref="EnvelopeLimits.Default"/>, the limits of the CloudEvents profile.
+    /// </summary>
+    public EnvelopeLimits Limits { get; set; } = EnvelopeLimits.Default;
 
     internal PlainPropertiesOptions Clone()
     {

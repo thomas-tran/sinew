@@ -78,7 +78,7 @@ public static class CloudEventsHeaders
     /// <param name="headers">The raw headers of a received message.</param>
     /// <param name="limits">The size limits. A message over a limit is refused; nothing is truncated.</param>
     /// <param name="header">The envelope when the method returns <see langword="true"/>.</param>
-    /// <param name="error">What is wrong when the method returns <see langword="false"/>. It never contains a header name or value.</param>
+    /// <param name="error">What is wrong when the method returns <see langword="false"/>. It names no header, and it shows a value read from the message only when the value is at most 100 characters of printable ASCII.</param>
     /// <returns><see langword="true"/> when the headers describe a valid envelope.</returns>
     public static bool TryRead(IReadOnlyDictionary<string, string> headers, EnvelopeLimits limits, [NotNullWhen(true)] out EnvelopeHeader? header, [NotNullWhen(false)] out string? error)
     {

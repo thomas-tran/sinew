@@ -44,12 +44,12 @@ A record is `Active`, `Replayed` or `Discarded`. Resolving a record stores who d
 ## How it works
 
 1. The consumer rejects a message and, because `QuarantineRejected` is true, opens a store transaction.
-2. It writes a `QuarantineEntry` (ID `q-` plus a GUID, tenant, consumer name, message ID, reason, description, delivery count, stored envelope and payload) and commits. A redelivery of a message that is already quarantined adds nothing.
+2. It writes a `QuarantineEntry` (ID `q-` plus a GUID, tenant, consumer name, message ID, reason, description, delivery count, stored envelope and payload) and commits. A redelivery of a message that is already quarantined adds nothing. A message refused as `Oversize` is stored without its payload: the receive limit exists so a sender cannot make the service hold large payloads. Its size is in the description, and it cannot be replayed; discard it.
 3. The transport settles the message as rejected. If the store write fails, the message is not settled and the broker redelivers it. Nothing is lost.
 4. An operator lists, then replays or discards, from [the command line](#command-line-and-endpoints) or from code with `QuarantineService.ListAsync`, `ReplayAsync` and `DiscardAsync`.
 5. `ReplayAsync` reads the record, reads the stored envelope back and runs it through the consumer that rejected it, with that consumer's wire profile, allowlist, dedupe and handler. The delivery count restarts at 1. Only a handled message resolves the record as `Replayed`. A replay that fails again returns `StillFailing` and the record stays active.
 
-Replay is at least once. The record is resolved after the handler's transaction commits, so a crash between the two leaves the record active. A second replay then finds the inbox record and does not run the handler again (this holds for the inbox dedupe strategy; `HandlerIsIdempotent` runs the handler again).
+A replay resolves the record in the same transaction as the handler's work, so the record says `Replayed` exactly when that work committed, and a crash part way leaves it active with nothing committed. A discard or a second replay that resolves the record first makes this replay return `NotActive` without running the handler. One that comes while the replay runs does not succeed: on PostgreSQL and SQL Server it waits for the replay's transaction and then finds the record resolved. A message that an earlier delivery already handled (the inbox has it) is acknowledged without running the handler again; with `HandlerIsIdempotent` the handler runs again. A consumer without a message store has no transaction to resolve the record in, so for it the record is resolved after the handler ran, and a resolve that loses to a discard is logged.
 
 | `ReplayOutcome` | Meaning |
 |---|---|
@@ -78,7 +78,9 @@ Then resolve what it parked, from your own protected endpoint or tool:
 
 <<< @/../samples/DocSamples/QuarantineAdmin.cs#map-quarantine{csharp}
 
-The policy name is required, so the endpoints cannot be mapped open. A blank name throws `ArgumentException`, and mapping without `AddSinewMessaging` throws `InvalidOperationException` at startup.
+The endpoints are for operators of the whole service. One policy covers every consumer and every tenant; the `tenant` filter of a listing narrows what is shown and grants nothing. Give the policy only to people who may read and replay any tenant's messages.
+
+The policy name is required: a blank name throws `ArgumentException`, and mapping without `AddSinewMessaging` or without authorization registered throws `InvalidOperationException` at startup. Each endpoint checks the policy itself as well as through the authorization middleware, because ASP.NET Core skips every policy of an endpoint that also carries `AllowAnonymous` metadata, for example from an enclosing route group. Even so, review the route groups you map them into. Serve them over HTTPS: the CLI sends a bearer token.
 
 | Endpoint | Does | Answers |
 |---|---|---|
@@ -130,7 +132,7 @@ The tool reads the bearer token from `SINEW_TOKEN`, or from the variable named b
 
 `QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add exactly one thing: the authorization policy you name. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210 and 212); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
 
-Payloads are returned as stored: an encrypted payload stays encrypted. The quarantine table holds message data, so protect the database as you protect business data.
+Payloads are returned as stored, so an encrypted payload stays encrypted. A listing for display can leave them out with `QuarantineQuery.IncludeEnvelopeAndPayload = false`, which the endpoints do. The quarantine table holds message data, so protect the database as you protect business data.
 
 ## Limits and non-goals
 

@@ -97,7 +97,10 @@ internal abstract partial class StoreDialect
     /// <summary>Counts the unsent due rows and finds the earliest due time, ignoring rows an open transaction is still writing. Parameter: now.</summary>
     public abstract string OutboxBacklog { get; }
 
-    /// <summary>Lists quarantine records, oldest first. Parameters: consumer, reason, status (each may be null) and max.</summary>
+    /// <summary>
+    /// Lists quarantine records, oldest first, in the column order of <see cref="QuarantineColumns"/>. Parameters: consumer, reason, status
+    /// (each may be null), max, and content, which when false returns empty envelopes and payloads so a listing reads no blobs.
+    /// </summary>
     public abstract string ListQuarantine { get; }
 
     // Retention. Each statement deletes at most @max rows older than @cutoff and skips rows another statement has locked, so two

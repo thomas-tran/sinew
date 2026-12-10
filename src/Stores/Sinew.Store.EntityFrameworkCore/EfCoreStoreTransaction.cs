@@ -292,7 +292,8 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
             .With("reason", DbType.String, query.Reason)
             .With("tenant", DbType.String, query.Tenant)
             .With("status", DbType.Int16, query.Status is { } status ? (short)status : null)
-            .With("max", DbType.Int32, query.MaxRecords);
+            .With("max", DbType.Int32, query.MaxRecords)
+            .With("content", DbType.Boolean, query.IncludeEnvelopeAndPayload);
         await using (command.ConfigureAwait(false))
         {
             var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);

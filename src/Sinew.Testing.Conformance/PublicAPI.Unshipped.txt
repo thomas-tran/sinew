@@ -1,1 +1,3 @@
 #nullable enable
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_held_by_an_open_transaction_keeps_a_concurrent_resolve_from_succeeding() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_without_envelope_and_payload_returns_the_rest_of_each_record() -> System.Threading.Tasks.Task!

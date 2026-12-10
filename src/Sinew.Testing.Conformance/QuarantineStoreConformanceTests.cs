@@ -303,6 +303,31 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         Assert.Equal(QuarantineStatus.Active, (await Read("q-1", guard.Token))?.Status);
     }
 
+    /// <summary>
+    /// While one transaction has resolved a record and not yet committed, a resolve of that record in another transaction does not succeed:
+    /// a database store makes it wait and then finds the record resolved. Quarantine replay depends on this to hold its record while the
+    /// handler runs.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_resolve_held_by_an_open_transaction_keeps_a_concurrent_resolve_from_succeeding()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await AddAndCommit(Entry(), guard.Token);
+        await using var first = await Store.BeginTransactionAsync(guard.Token);
+        Assert.True(await Quarantine(first).ResolveQuarantineAsync("q-1", QuarantineStatus.Replayed, "replayer", null, guard.Token));
+
+        await using var second = await Store.BeginTransactionAsync(guard.Token);
+        var competing = Quarantine(second).ResolveQuarantineAsync("q-1", QuarantineStatus.Discarded, "discarder", null, guard.Token).AsTask();
+        await first.CommitAsync(guard.Token);
+
+        Assert.False(await competing);
+        await second.CommitAsync(guard.Token);
+        var record = await Read("q-1", guard.Token);
+        Assert.Equal(QuarantineStatus.Replayed, record?.Status);
+        Assert.Equal("replayer", record?.ResolvedBy);
+    }
+
     /// <summary>Once a message's record is resolved, the same message can be quarantined again.</summary>
     /// <returns>A task.</returns>
     [Fact]
@@ -317,6 +342,25 @@ public abstract class QuarantineStoreConformanceTests : IAsyncLifetime
         }
 
         Assert.True(await AddAndCommit(Entry(id: "q-2"), guard.Token));
+    }
+
+    /// <summary>A listing that leaves out the envelope and payload returns every other field, and empty envelopes and payloads.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Quarantine_list_without_envelope_and_payload_returns_the_rest_of_each_record()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        var entry = Entry();
+        await AddAndCommit(entry, guard.Token);
+
+        var listed = Assert.Single(await ListAll(new QuarantineQuery { IncludeEnvelopeAndPayload = false }, guard.Token));
+
+        Assert.True(listed.Entry.Envelope.IsEmpty);
+        Assert.True(listed.Entry.Payload.IsEmpty);
+        Assert.Equal(
+            (entry.QuarantineId, entry.Tenant, entry.Consumer, entry.MessageId, entry.Reason, entry.Description, entry.DeliveryCount),
+            (listed.Entry.QuarantineId, listed.Entry.Tenant, listed.Entry.Consumer, listed.Entry.MessageId, listed.Entry.Reason, listed.Entry.Description, listed.Entry.DeliveryCount));
+        Assert.Equal(entry.Payload.ToArray(), Assert.Single(await ListAll(new QuarantineQuery(), guard.Token)).Entry.Payload.ToArray());
     }
 
     /// <summary>List returns oldest first, filters by consumer, reason and status, and honours the limit.</summary>

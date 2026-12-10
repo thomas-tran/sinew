@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -52,17 +53,27 @@ internal static class QuarantineEndpoints
     // A discard body is a note of at most MaxNoteLength characters; even with every character escaped it fits.
     private const int MaxBodyBytes = 8 * 1024;
 
-    public static void Map(RouteGroupBuilder group)
+    public static void Map(RouteGroupBuilder group, string policy)
     {
-        RequestDelegate list = ListAsync;
-        RequestDelegate show = ShowAsync;
-        RequestDelegate replay = ReplayAsync;
-        RequestDelegate discard = DiscardAsync;
-        group.MapGet(string.Empty, list);
-        group.MapGet("/{id}", show);
-        group.MapPost("/{id}/replay", replay);
-        group.MapPost("/{id}/discard", discard);
+        group.MapGet(string.Empty, Guarded(ListAsync, policy));
+        group.MapGet("/{id}", Guarded(ShowAsync, policy));
+        group.MapPost("/{id}/replay", Guarded(ReplayAsync, policy));
+        group.MapPost("/{id}/discard", Guarded(DiscardAsync, policy));
     }
+
+    // The authorization middleware already applied the policy, unless the endpoint also carries AllowAnonymous metadata (from an outer
+    // group, say), which makes the middleware skip every policy. The handler checks again so that metadata cannot open these endpoints.
+    private static RequestDelegate Guarded(RequestDelegate handler, string policy) => async context =>
+    {
+        var authorization = context.RequestServices.GetRequiredService<IAuthorizationService>();
+        if ((await authorization.AuthorizeAsync(context.User, policy).ConfigureAwait(false)).Succeeded)
+        {
+            await handler(context).ConfigureAwait(false);
+            return;
+        }
+
+        context.Response.StatusCode = HttpCaller.IsAuthenticated(context.User) ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized;
+    };
 
     /// <summary>The HTTP status of a replay outcome. A replay that ran but did not succeed is still a 200: the body says what happened.</summary>
     internal static int StatusOf(ReplayOutcome outcome) => outcome switch
@@ -207,6 +218,7 @@ internal static class QuarantineEndpoints
             Tenant = query.TryGetValue("tenant", out var tenant) ? tenant.ToString() : null,
             Status = status,
             MaxRecords = max,
+            IncludeEnvelopeAndPayload = false,
         };
         return errors.Count == 0;
     }

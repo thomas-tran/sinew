@@ -354,6 +354,33 @@ public class QuarantineEndpointTests
         }
     }
 
+    [Theory]
+    [InlineData("GET", "/ops/sinew/quarantine", null, HttpStatusCode.Unauthorized)]
+    [InlineData("POST", "/ops/sinew/quarantine/q-1/discard", null, HttpStatusCode.Unauthorized)]
+    [InlineData("POST", "/ops/sinew/quarantine/q-1/replay", NotAnOperator, HttpStatusCode.Forbidden)]
+    public async Task AllowAnonymous_on_an_enclosing_group_does_not_open_the_endpoints(string method, string path, string? caller, HttpStatusCode expected)
+    {
+        await using var app = await ShopApp.StartAsync(
+            map => map.MapGroup("/ops").AllowAnonymous().MapSinewQuarantine(Policy),
+            services =>
+            {
+                services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAuthenticatedUser().RequireClaim("role", "quarantine-admin"));
+                services.AddSinewMessaging(m =>
+                {
+                    m.ServiceName = "shop";
+                    m.UseInMemoryStore();
+                    m.UseInMemoryTransport();
+                });
+            });
+        await AddAsync(app, "q-1");
+
+        var response = await app.SendAsync(new HttpMethod(method), path, caller);
+
+        Assert.Equal(expected, response.StatusCode);
+        var still = await JsonAsync(await app.GetAsync("/ops/sinew/quarantine/q-1", Operator));
+        Assert.Equal("active", still.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task The_endpoints_can_be_mapped_under_another_pattern()
     {

@@ -34,10 +34,11 @@ public enum ReplayOutcome
 /// handler, so a message that was refused for a bug the service has since fixed is handled the normal way.
 /// </summary>
 /// <remarks>
-/// Replay is at least once. It resolves the record after the handler's transaction committed, so a crash between the two leaves the
-/// record active; replaying it again finds the inbox record and acknowledges without running the handler a second time (with the inbox
-/// dedupe; <see cref="DedupeStrategies.HandlerIsIdempotent"/> runs it again). Two operators replaying one record at once are serialised
-/// the same way. The consumer's <see cref="MessageConsumerOptions.OnSucceeded"/> and <see cref="MessageConsumerOptions.OnFailed"/> hooks run
+/// A replay resolves the record in the transaction that runs the handler, so the record says <see cref="QuarantineStatus.Replayed"/>
+/// exactly when the handler's work committed. A discard or another replay that resolves the record first makes this replay return
+/// <see cref="ReplayOutcome.NotActive"/> without handling it; on a database store, one that comes while this replay runs waits for it and
+/// then finds the record resolved. A consumer without a message store has no transaction to resolve the record in: it is resolved after
+/// the handler ran, and a discard in between is logged. The consumer's <see cref="MessageConsumerOptions.OnSucceeded"/> and <see cref="MessageConsumerOptions.OnFailed"/> hooks run
 /// on a replay as on a delivery. A replay or discard names an actor, which the store records with the time and the outcome on the quarantine
 /// record and which is written to the log. Sinew does not authenticate the actor: it is whatever the caller passes, so the caller (an admin
 /// endpoint behind authorization, say) must pass the identity it has verified.
@@ -65,7 +66,7 @@ public sealed class QuarantineService
     /// <summary>Lists quarantined messages, oldest first.</summary>
     /// <param name="query">What to list, or <see langword="null"/> for the first 100 active records of every consumer.</param>
     /// <param name="ct">Cancels the call.</param>
-    /// <returns>The records. Payloads are returned as stored: an encrypted payload is still encrypted.</returns>
+    /// <returns>The records. Payloads are returned as stored, so an encrypted payload is still encrypted, unless the query leaves them out (<see cref="QuarantineQuery.IncludeEnvelopeAndPayload"/>).</returns>
     /// <exception cref="InvalidOperationException">The store does not support quarantine.</exception>
     public async ValueTask<IReadOnlyList<QuarantineRecord>> ListAsync(QuarantineQuery? query = null, CancellationToken ct = default)
     {
@@ -125,8 +126,22 @@ public sealed class QuarantineService
             return ReplayOutcome.Unreadable;
         }
 
-        var decision = await consumer.OnMessageAsync(envelope, ct).ConfigureAwait(false);
-        if (decision.Kind != SettlementKind.Complete)
+        var claim = new ReplayClaim(quarantineId, actor);
+        SettlementDecision decision;
+        try
+        {
+            decision = await consumer.ReplayAsync(envelope, claim, ct).ConfigureAwait(false);
+        }
+        catch (ReplayClaimLostException)
+        {
+            return ReplayOutcome.NotActive;
+        }
+
+        if (claim.IsCommitted)
+        {
+            _telemetry.QuarantineResolved("replayed");
+        }
+        else if (decision.Kind != SettlementKind.Complete)
         {
             if (_logger is not null)
             {
@@ -135,9 +150,11 @@ public sealed class QuarantineService
 
             return ReplayOutcome.StillFailing;
         }
+        else if (!await ResolveAsync(quarantineId, QuarantineStatus.Replayed, actor, null, ct).ConfigureAwait(false) && _logger is not null)
+        {
+            QuarantineLog.ResolvedDuringReplay(_logger, quarantineId, entry.Consumer);
+        }
 
-        // The handler committed. If the record cannot be resolved now it stays active, and a second replay finds the inbox record.
-        await ResolveAsync(quarantineId, QuarantineStatus.Replayed, actor, null, ct).ConfigureAwait(false);
         if (_logger is not null)
         {
             QuarantineLog.Replayed(_logger, quarantineId, entry.Consumer, actor);
@@ -181,7 +198,7 @@ public sealed class QuarantineService
         return resolved;
     }
 
-    private static IQuarantineTransaction Quarantine(IStoreTransaction transaction) =>
+    internal static IQuarantineTransaction Quarantine(IStoreTransaction transaction) =>
         transaction as IQuarantineTransaction
         ?? throw new InvalidOperationException(
             "The message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does: the in-memory and PostgreSQL stores do.");
@@ -214,4 +231,34 @@ internal static partial class QuarantineLog
 
     [LoggerMessage(EventId = 213, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} of consumer {Consumer} has a stored envelope this version cannot read. It stays quarantined.")]
     public static partial void Unreadable(ILogger logger, string quarantineId, string consumer);
+
+    [LoggerMessage(EventId = 214, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer}, which has no message store, and the record was resolved by someone else meanwhile.")]
+    public static partial void ResolvedDuringReplay(ILogger logger, string quarantineId, string consumer);
+}
+
+/// <summary>A replay found its quarantine record already resolved when it tried to claim it. Nothing was handled.</summary>
+internal sealed class ReplayClaimLostException : Exception
+{
+    public ReplayClaimLostException()
+        : base("The quarantine record is no longer active.")
+    {
+    }
+}
+
+/// <summary>A replay's hold on its record, taken in the consumer's transaction before the dedupe check and the handler.</summary>
+internal sealed class ReplayClaim(string quarantineId, string actor)
+{
+    /// <summary>The transaction that holds the claim committed: the record is <see cref="QuarantineStatus.Replayed"/>.</summary>
+    public bool IsCommitted { get; private set; }
+
+    /// <exception cref="ReplayClaimLostException">The record is not active, or another open transaction is resolving it.</exception>
+    public async ValueTask TakeAsync(IStoreTransaction transaction, CancellationToken ct)
+    {
+        if (!await QuarantineService.Quarantine(transaction).ResolveQuarantineAsync(quarantineId, QuarantineStatus.Replayed, actor, null, ct).ConfigureAwait(false))
+        {
+            throw new ReplayClaimLostException();
+        }
+    }
+
+    public void Committed() => IsCommitted = true;
 }

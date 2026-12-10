@@ -139,6 +139,155 @@ public class QuarantineServiceTests
     }
 
     [Fact]
+    public async Task A_discard_that_resolves_the_record_after_the_replay_read_it_wins_and_the_handler_does_not_run()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+        var record = Assert.Single(await s.Service.ListAsync(ct: Ct));
+        s.Fixed = true;
+        QuarantineEnvelope.TryRead(record.Entry.Envelope, record.Entry.Payload, 1, new SpyReceived(), out var envelope);
+
+        // The window between the replay's status check and its claim: an operator discards the record.
+        Assert.True(await s.Service.DiscardAsync(record.Entry.QuarantineId, "discarder", ct: Ct));
+        await Assert.ThrowsAsync<ReplayClaimLostException>(
+            async () => await s.Consumer.ReplayAsync(envelope, new ReplayClaim(record.Entry.QuarantineId, "replayer"), Ct));
+
+        Assert.Empty(s.Handled);
+        Assert.Equal(QuarantineStatus.Discarded, (await s.Service.GetAsync(record.Entry.QuarantineId, Ct))!.Status);
+    }
+
+    [Fact]
+    public async Task A_discard_while_the_replay_runs_does_not_resolve_the_record_and_the_replay_resolves_it()
+    {
+        await using var shop = new ShopHarness();
+        QuarantineService? service = null;
+        string? quarantineId = null;
+        bool? discarded = null;
+        var consumer = Consumer(shop, o => o.QuarantineRejected = true)
+            .Handle<OrderPlaced>(async (_, _, ct) =>
+            {
+                if (quarantineId is null)
+                {
+                    throw new RejectMessageException("bad-sku", "Rejected on first delivery.");
+                }
+
+                discarded = await service!.DiscardAsync(quarantineId, "discarder", ct: ct);
+            });
+        service = new QuarantineService(shop.Store, _ => consumer, new MessagingTelemetry(shop.Meters));
+        await consumer.OnMessageAsync(Envelope(shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "BAD", 1))), Ct);
+        quarantineId = Assert.Single(await service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        var outcome = await service.ReplayAsync(quarantineId, "replayer", Ct);
+
+        Assert.Equal(ReplayOutcome.Handled, outcome);
+        Assert.False(discarded);
+        var record = (await service.GetAsync(quarantineId, Ct))!;
+        Assert.Equal(QuarantineStatus.Replayed, record.Status);
+        Assert.Equal("replayer", record.ResolvedBy);
+    }
+
+    [Fact]
+    public async Task Two_replays_at_once_run_the_handler_once_and_the_second_reports_not_active()
+    {
+        await using var shop = new ShopHarness();
+        using var inHandler = new SemaphoreSlim(0);
+        using var release = new SemaphoreSlim(0);
+        var rejected = false;
+        var handled = 0;
+        var consumer = Consumer(shop, o => o.QuarantineRejected = true)
+            .Handle<OrderPlaced>(async (_, _, ct) =>
+            {
+                if (!rejected)
+                {
+                    rejected = true;
+                    throw new RejectMessageException("bad-sku", "Rejected on first delivery.");
+                }
+
+                Interlocked.Increment(ref handled);
+                inHandler.Release();
+                await release.WaitAsync(ct);
+            });
+        var service = new QuarantineService(shop.Store, _ => consumer, new MessagingTelemetry(shop.Meters));
+        await consumer.OnMessageAsync(Envelope(shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "BAD", 1))), Ct);
+        var id = Assert.Single(await service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        var first = service.ReplayAsync(id, "first", Ct).AsTask();
+        await inHandler.WaitAsync(Ct);
+        var second = await service.ReplayAsync(id, "second", Ct);
+        release.Release();
+
+        Assert.Equal(ReplayOutcome.NotActive, second);
+        Assert.Equal(ReplayOutcome.Handled, await first);
+        Assert.Equal(1, handled);
+        Assert.Equal("first", (await service.GetAsync(id, Ct))!.ResolvedBy);
+    }
+
+    [Fact]
+    public async Task A_replay_whose_success_hook_fails_after_the_handler_committed_reports_handled()
+    {
+        await using var shop = new ShopHarness();
+        var rejected = false;
+        var consumer = Consumer(shop, o =>
+            {
+                o.QuarantineRejected = true;
+                o.OnSucceeded = (_, _) => rejected ? throw new InvalidOperationException("The hook failed.") : default;
+            })
+            .Handle<OrderPlaced>((_, _, _) =>
+            {
+                if (!rejected)
+                {
+                    rejected = true;
+                    throw new RejectMessageException("bad-sku", "Rejected on first delivery.");
+                }
+
+                return default;
+            });
+        var service = new QuarantineService(shop.Store, _ => consumer, new MessagingTelemetry(shop.Meters));
+        await consumer.OnMessageAsync(Envelope(shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "BAD", 1))), Ct);
+        var id = Assert.Single(await service.ListAsync(ct: Ct)).Entry.QuarantineId;
+
+        var outcome = await service.ReplayAsync(id, "operator", Ct);
+
+        // The handler's work and the claim committed together; the record and the outcome agree.
+        Assert.Equal(ReplayOutcome.Handled, outcome);
+        Assert.Equal(QuarantineStatus.Replayed, (await service.GetAsync(id, Ct))!.Status);
+    }
+
+    [Fact]
+    public async Task A_message_over_the_receive_limit_is_quarantined_with_its_size_but_not_its_payload()
+    {
+        await using var s = Create();
+        var message = s.Shop.Serializer.Serialize(new OrderPlaced(Guid.NewGuid(), "SKU-1", 1));
+        var oversized = new IncomingEnvelope
+        {
+            Headers = CloudEventsHeaders.Write(message.Header),
+            Payload = new byte[(1024 * 1024) + 1],
+            DeliveryCount = 1,
+            Received = new SpyReceived(),
+        };
+
+        await s.Consumer.OnMessageAsync(oversized, Ct);
+
+        var record = Assert.Single(await s.Service.ListAsync(ct: Ct));
+        Assert.Equal(RejectReason.Oversize, record.Entry.Reason);
+        Assert.True(record.Entry.Payload.IsEmpty);
+        Assert.Contains("1048577 bytes", record.Entry.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_listing_can_leave_out_the_envelope_and_payload()
+    {
+        await using var s = Create();
+        await s.DeliverAsync("BAD");
+
+        var listed = Assert.Single(await s.Service.ListAsync(new QuarantineQuery { IncludeEnvelopeAndPayload = false }, Ct));
+        var full = Assert.Single(await s.Service.ListAsync(ct: Ct));
+
+        Assert.True(listed.Entry.Payload.IsEmpty && listed.Entry.Envelope.IsEmpty);
+        Assert.False(full.Entry.Payload.IsEmpty || full.Entry.Envelope.IsEmpty);
+    }
+
+    [Fact]
     public async Task Discarding_resolves_the_record_without_handling_it()
     {
         await using var s = Create();

@@ -1,1 +1,3 @@
 #nullable enable
+Sinew.Interop.PlainPropertiesOptions.Limits.get -> Sinew.Messaging.EnvelopeLimits!
+Sinew.Interop.PlainPropertiesOptions.Limits.set -> void

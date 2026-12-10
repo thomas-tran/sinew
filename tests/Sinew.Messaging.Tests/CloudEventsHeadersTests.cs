@@ -69,6 +69,27 @@ public class CloudEventsHeadersTests
         Assert.Equal(Samples.MinimalHeader(), parsed);
     }
 
+    [Theory]
+    [InlineData("0.3\n2026-12-10 INFO forged line")]
+    [InlineData("a value far longer than anyone needs to see in a log line, repeated to be sure it is over the limit of what is shown")]
+    public void TryRead_does_not_repeat_a_received_value_that_holds_a_line_break_or_is_long(string specVersion)
+    {
+        var headers = new Dictionary<string, string>(CloudEventsHeaders.Write(Samples.MinimalHeader())) { ["ce_specversion"] = specVersion };
+
+        Assert.False(CloudEventsHeaders.TryRead(headers, out _, out var error));
+        Assert.DoesNotContain(specVersion, error, StringComparison.Ordinal);
+        Assert.Contains("not shown", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryRead_shows_a_short_printable_value_so_the_operator_can_find_the_sender()
+    {
+        var headers = new Dictionary<string, string>(CloudEventsHeaders.Write(Samples.MinimalHeader())) { ["ce_specversion"] = "0.3" };
+
+        Assert.False(CloudEventsHeaders.TryRead(headers, out _, out var error));
+        Assert.Contains("'0.3'", error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TryRead_when_the_format_version_is_newer_than_supported_fails()
     {

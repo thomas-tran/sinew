@@ -77,7 +77,7 @@ internal sealed class SqlServerDialect : StoreDialect
         // what is wanted: a row that is not committed is not part of the backlog yet.
         OutboxBacklog = $"SELECT COUNT_BIG(*), MIN(due_at) FROM {S}.outbox WITH (READPAST) WHERE status = 0 AND due_at <= @now";
         ListQuarantine = $"""
-            SELECT TOP (@max) {QuarantineColumns} FROM {S}.quarantine
+            SELECT TOP (@max) quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, CASE WHEN @content = 1 THEN envelope ELSE 0x END, CASE WHEN @content = 1 THEN payload ELSE 0x END, quarantined_at, status, resolved_at, resolved_by, resolution_note FROM {S}.quarantine
             WHERE (@consumer IS NULL OR consumer = @consumer) AND (@reason IS NULL OR reason = @reason) AND (@tenant IS NULL OR tenant = @tenant) AND (@status IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id
             """;

@@ -338,8 +338,9 @@ internal sealed class Sql
             """;
         QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at, resolved_by, resolution_note";
         GetQuarantine = $"SELECT {QuarantineColumns} FROM {schema}.quarantine WHERE quarantine_id = @id";
+        // A listing for display leaves the envelope and payload out (@content false), so up to a thousand records cost no blob reads.
         ListQuarantine = $"""
-            SELECT {QuarantineColumns} FROM {schema}.quarantine
+            SELECT quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, CASE WHEN @content THEN envelope ELSE ''::bytea END, CASE WHEN @content THEN payload ELSE ''::bytea END, quarantined_at, status, resolved_at, resolved_by, resolution_note FROM {schema}.quarantine
             WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@tenant::text IS NULL OR tenant = @tenant) AND (@status::smallint IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id LIMIT @max
             """;
@@ -737,6 +738,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.Add(Nullable("tenant", NpgsqlDbType.Text, query.Tenant));
         command.Parameters.Add(new NpgsqlParameter("status", NpgsqlDbType.Smallint) { Value = query.Status is { } status ? (object)(short)status : DBNull.Value });
         command.Parameters.AddWithValue("max", query.MaxRecords);
+        command.Parameters.AddWithValue("content", query.IncludeEnvelopeAndPayload);
         var records = new List<QuarantineRecord>();
         var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))

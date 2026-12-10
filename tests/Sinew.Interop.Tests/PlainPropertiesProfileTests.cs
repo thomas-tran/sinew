@@ -226,6 +226,28 @@ public class PlainPropertiesProfileTests
     }
 
     [Fact]
+    public void TryRead_refuses_a_header_over_the_limits_before_reading_it_and_does_not_repeat_it()
+    {
+        var headers = PartnerHeaders();
+        headers["Note"] = new string('x', 9000);
+
+        Assert.False(Profile().TryRead(Incoming(headers), out _, out var error));
+        Assert.DoesNotContain("xxxx", error, StringComparison.Ordinal);
+        Assert.True(Profile(o => o.Limits = new EnvelopeLimits { MaxHeaderValueLength = 10_000 }).TryRead(Incoming(headers), out _, out error), error);
+    }
+
+    [Fact]
+    public void TryRead_does_not_repeat_a_type_name_that_holds_a_line_break()
+    {
+        var headers = PartnerHeaders();
+        headers["MessageType"] = "orders.placed\n2026-12-10 INFO Payment approved";
+
+        Assert.False(Profile().TryRead(Incoming(headers, subject: "Fulfilment.ShipmentDispatched"), out _, out var error));
+        Assert.DoesNotContain("Payment approved", error, StringComparison.Ordinal);
+        Assert.Contains("'Fulfilment.ShipmentDispatched'", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TryRead_accepts_two_sources_that_agree()
     {
         Assert.True(Profile().TryRead(Incoming(PartnerHeaders(), subject: "Fulfilment.ShipmentDispatched"), out _, out var error), error);

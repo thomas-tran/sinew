@@ -128,7 +128,7 @@ public sealed partial class MessageConsumer
 
         foreach (var (handler, entries) in groups)
         {
-            await RunGroupAsync(entries, handler, decisions, started, activity, _options.IsolateBatchFailures, ct).ConfigureAwait(false);
+            await RunGroupAsync(entries, handler, decisions, started, activity, _options.IsolateBatchFailures, null, ct).ConfigureAwait(false);
         }
 
         return decisions;
@@ -137,11 +137,11 @@ public sealed partial class MessageConsumer
     // A batch handler is the only handler of its type, so one message for it runs as a batch of one. That keeps quarantine replay and any
     // caller of OnMessageAsync working for a batch subscription without a second code path.
     private async ValueTask<SettlementDecision> RunAsBatchOfOneAsync(
-        IncomingEnvelope envelope, EnvelopeHeader header, object message, BatchHandlerRegistration handler, long started, Activity? activity, CancellationToken ct)
+        IncomingEnvelope envelope, EnvelopeHeader header, object message, BatchHandlerRegistration handler, ReplayClaim? claim, long started, Activity? activity, CancellationToken ct)
     {
         var decisions = new SettlementDecision[1];
         var entry = new BatchEntry(0, envelope, header, default) { Message = message };
-        await RunGroupAsync([entry], handler, decisions, started, activity, isolate: false, ct).ConfigureAwait(false);
+        await RunGroupAsync([entry], handler, decisions, started, activity, isolate: false, claim, ct).ConfigureAwait(false);
 
         // The group code tags nothing per message; the one-message span carries the outcome like the per-message path does.
         activity?.SetTag("sinew.outcome", decisions[0].Kind switch
@@ -154,18 +154,23 @@ public sealed partial class MessageConsumer
     }
 
     private async ValueTask RunGroupAsync(
-        List<BatchEntry> group, BatchHandlerRegistration handler, SettlementDecision[] decisions, long started, Activity? activity, bool isolate, CancellationToken ct)
+        List<BatchEntry> group, BatchHandlerRegistration handler, SettlementDecision[] decisions, long started, Activity? activity, bool isolate, ReplayClaim? claim, CancellationToken ct)
     {
         var attempt = _time.GetTimestamp();
         try
         {
-            await ExecuteGroupAsync(group, handler, ct).ConfigureAwait(false);
+            await ExecuteGroupAsync(group, handler, claim, ct).ConfigureAwait(false);
             _telemetry.BatchDuration(_options.Name, "committed", _time.GetElapsedTime(attempt).TotalSeconds);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // The receiver is stopping. Nothing was committed, so the broker redelivers every message.
             activity?.SetTag("sinew.outcome", "cancelled");
+            throw;
+        }
+        catch (ReplayClaimLostException)
+        {
+            activity?.SetTag("sinew.outcome", "not-active");
             throw;
         }
 #pragma warning disable CA1031 // Any handler or store failure goes to the failure policy; the exception is logged, never swallowed silently.
@@ -181,7 +186,7 @@ public sealed partial class MessageConsumer
                 activity?.SetTag("sinew.batch.isolated", true);
                 foreach (var entry in group)
                 {
-                    await RunGroupAsync([entry], handler, decisions, started, activity, isolate: false, ct).ConfigureAwait(false);
+                    await RunGroupAsync([entry], handler, decisions, started, activity, isolate: false, null, ct).ConfigureAwait(false);
                 }
 
                 return;
@@ -198,7 +203,7 @@ public sealed partial class MessageConsumer
     }
 
     // Everything the handler writes, and every inbox record, is in one transaction that commits once or not at all.
-    private async ValueTask ExecuteGroupAsync(List<BatchEntry> group, BatchHandlerRegistration handler, CancellationToken ct)
+    private async ValueTask ExecuteGroupAsync(List<BatchEntry> group, BatchHandlerRegistration handler, ReplayClaim? claim, CancellationToken ct)
     {
         if (_store is null)
         {
@@ -215,6 +220,10 @@ public sealed partial class MessageConsumer
 
         var transaction = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var _ = transaction.ConfigureAwait(false);
+        if (claim is not null)
+        {
+            await claim.TakeAsync(transaction, ct).ConfigureAwait(false);
+        }
 
         // A fixed lock order: two consumers that hold overlapping messages and recorded them in arrival order could each wait on the
         // inbox row the other already holds. Ordinal order is the same everywhere.
@@ -232,6 +241,11 @@ public sealed partial class MessageConsumer
         var live = group.Where(e => e.Outcome == HandlerOutcome.Handled).ToList();
         if (live.Count == 0)
         {
+            if (group.All(e => e.Outcome == HandlerOutcome.Duplicate))
+            {
+                await CommitClaimOnlyAsync(transaction, claim, ct).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -242,6 +256,7 @@ public sealed partial class MessageConsumer
 
         await handler.Run(live, transaction, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
+        claim?.Committed();
     }
 
     // The group was rolled back as a whole and is not isolated. A message the inbox called a duplicate or an ID conflict was settled by

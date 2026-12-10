@@ -360,14 +360,14 @@ public sealed class MessageSerializer
         if (!_contracts.TryResolve(header.Contract, out entry))
         {
             refusal = new DeserializeResult(RejectReason.UnknownContract,
-                $"Contract '{header.Contract}' is not in the allowlist of this service.");
+                $"Contract {WireText.Quote(header.Contract.ToString())} is not in the allowlist of this service.");
             return false;
         }
 
         if (!string.Equals(entry.ContentType, header.ContentType, StringComparison.OrdinalIgnoreCase))
         {
             refusal = new DeserializeResult(RejectReason.UnsupportedContentType,
-                $"Contract '{entry.Key}' is read as '{entry.ContentType}', not '{header.ContentType}'.");
+                $"Contract '{entry.Key}' is read as '{entry.ContentType}', not {WireText.Quote(header.ContentType)}.");
             return false;
         }
 

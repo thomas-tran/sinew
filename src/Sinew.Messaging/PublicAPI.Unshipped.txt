@@ -1,1 +1,3 @@
 #nullable enable
+Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.get -> bool
+Sinew.Messaging.QuarantineQuery.IncludeEnvelopeAndPayload.init -> void

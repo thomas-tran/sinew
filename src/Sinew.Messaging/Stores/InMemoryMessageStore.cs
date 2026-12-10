@@ -713,6 +713,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                     .OrderBy(r => r.QuarantinedAt)
                     .ThenBy(r => r.Entry.QuarantineId, StringComparer.Ordinal)
                     .Take(query.MaxRecords)
+                    .Select(r => query.IncludeEnvelopeAndPayload ? r : r with { Entry = r.Entry with { Envelope = ReadOnlyMemory<byte>.Empty, Payload = ReadOnlyMemory<byte>.Empty } })
                     .ToList();
                 return new ValueTask<IReadOnlyList<QuarantineRecord>>(found);
             }

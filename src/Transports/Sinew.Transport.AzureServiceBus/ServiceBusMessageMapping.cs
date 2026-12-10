@@ -34,10 +34,14 @@ internal static class ServiceBusMessageMapping
         message.ApplicationProperties.TryGetValue(MessageProperties.OriginMessageId, out var origin) && origin is string id ? id : message.MessageId;
 
     /// <summary>The service's delivery count plus the deliveries before the copy that is being delivered now.</summary>
+    /// <remarks>
+    /// Any sender can set the property, so it can only add deliveries: a negative value would buy a message more retries than the policy
+    /// allows, and a huge one would overflow into a negative count.
+    /// </remarks>
     public static int TotalDeliveries(ServiceBusReceivedMessage message)
     {
-        var before = message.ApplicationProperties.TryGetValue(MessageProperties.Redeliveries, out var value) && value is int count ? count : 0;
-        return before + message.DeliveryCount;
+        var before = message.ApplicationProperties.TryGetValue(MessageProperties.Redeliveries, out var value) && value is int count && count > 0 ? count : 0;
+        return (int)Math.Min((long)before + message.DeliveryCount, int.MaxValue);
     }
 
     public static Dictionary<string, object> DeadLetterProperties(SettlementDecision decision)

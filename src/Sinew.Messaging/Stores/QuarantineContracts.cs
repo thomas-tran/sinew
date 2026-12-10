@@ -84,6 +84,13 @@ public sealed record QuarantineQuery
 
     /// <summary>The most records to return, oldest first. Default 100.</summary>
     public int MaxRecords { get; init; } = 100;
+
+    /// <summary>
+    /// Whether each record carries its stored envelope and payload. Default <see langword="true"/>. A listing for display sets it to
+    /// <see langword="false"/>: the store then reads neither, and the records have an empty <see cref="QuarantineEntry.Envelope"/> and
+    /// <see cref="QuarantineEntry.Payload"/>.
+    /// </summary>
+    public bool IncludeEnvelopeAndPayload { get; init; } = true;
 }
 
 /// <summary>

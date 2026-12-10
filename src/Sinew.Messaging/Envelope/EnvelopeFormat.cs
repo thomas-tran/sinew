@@ -176,7 +176,7 @@ public static class EnvelopeFormat
 
         if (attributes[Attributes.SpecVersion] != "1.0")
         {
-            error = "The envelope specversion '" + attributes[Attributes.SpecVersion] + "' is not supported; expected '1.0'.";
+            error = "The envelope specversion " + WireText.Quote(attributes[Attributes.SpecVersion]) + " is not supported; expected '1.0'.";
             return false;
         }
 
@@ -184,7 +184,7 @@ public static class EnvelopeFormat
         if (attributes.TryGetValue(Attributes.FormatVersion, out var formatVersion)
             && (!int.TryParse(formatVersion, NumberStyles.None, CultureInfo.InvariantCulture, out parsedVersion) || parsedVersion < 1 || parsedVersion > EncryptedVersion))
         {
-            error = "The envelope format version '" + formatVersion + "' is not supported; this build reads versions 1 to " + EncryptedVersion.ToString(CultureInfo.InvariantCulture) + ".";
+            error = "The envelope format version " + WireText.Quote(formatVersion) + " is not supported; this build reads versions 1 to " + EncryptedVersion.ToString(CultureInfo.InvariantCulture) + ".";
             return false;
         }
 
@@ -209,7 +209,7 @@ public static class EnvelopeFormat
         var contract = new ContractKey(name, 0);
         if (attributes.TryGetValue(Attributes.DataSchema, out var dataSchema) && !ContractKey.TryParseDataSchema(dataSchema, name, out contract))
         {
-            error = "The envelope attribute 'dataschema' does not name contract '" + name + "' with a version.";
+            error = "The envelope attribute 'dataschema' does not name contract " + WireText.Quote(name) + " with a version.";
             return false;
         }
 

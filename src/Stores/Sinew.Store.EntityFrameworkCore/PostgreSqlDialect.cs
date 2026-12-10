@@ -42,7 +42,7 @@ internal sealed class PostgreSqlDialect : StoreDialect
             """;
         OutboxBacklog = $"SELECT count(*), min(due_at) FROM {S}.outbox WHERE status = 0 AND due_at <= @now";
         ListQuarantine = $"""
-            SELECT {QuarantineColumns} FROM {S}.quarantine
+            SELECT quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, CASE WHEN @content THEN envelope ELSE ''::bytea END, CASE WHEN @content THEN payload ELSE ''::bytea END, quarantined_at, status, resolved_at, resolved_by, resolution_note FROM {S}.quarantine
             WHERE (@consumer::text IS NULL OR consumer = @consumer) AND (@reason::text IS NULL OR reason = @reason) AND (@tenant::text IS NULL OR tenant = @tenant) AND (@status::smallint IS NULL OR status = @status)
             ORDER BY quarantined_at, quarantine_id LIMIT @max
             """;
