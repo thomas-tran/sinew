@@ -3,7 +3,7 @@ title: Ordering and batching
 description: How a consumer handles messages with the same key one at a time in order, and how it handles many messages in one transaction as a batch.
 type: concept
 area: messaging
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Ordering and batching

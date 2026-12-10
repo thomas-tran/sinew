@@ -3,7 +3,7 @@ title: "Concepts"
 description: The vocabulary of Sinew, from messages and handlers to the outbox, the inbox and sagas, each tied to the code that exists.
 type: concept
 area: introduction
-verified: af13b92
+verified: 5457b84
 ---
 
 # Concepts
@@ -40,7 +40,7 @@ An integration event carries `[Message("orders.order-placed", Version = 1)]`, th
 
 ### Handlers
 
-A handler implements `ICommandHandler<,>`, `IQueryHandler<,>`, `IEventHandler<>` or `IStreamQueryHandler<,>`. Methods return `ValueTask` and take a `CancellationToken`. The source generator finds handlers at build time; there is no assembly scanning. A command or query with no handler is the build error `SNW0001`, with two handlers `SNW0002`. The handler runs in the caller's DI scope. See [handlers](/guide/handlers/).
+A handler implements `ICommandHandler<,>`, `IQueryHandler<,>`, `IEventHandler<>` or `IStreamQueryHandler<,>`. Handler methods are named `HandleAsync`, take the message and a `CancellationToken`, and return a `ValueTask` (an `IAsyncEnumerable<T>` for a stream query). The source generator finds handlers at build time; there is no assembly scanning. A command or query with no handler is the build error `SNW0001`, with two handlers `SNW0002`. The handler runs in the caller's DI scope. See [handlers](/guide/handlers/).
 
 ### The dispatcher
 
@@ -61,7 +61,7 @@ A message without `[Access]` is internal: only in-process code may send it. `[Ac
 
 | Stage | What it does |
 |---|---|
-| Admission | Rejects a cancelled token; limits nesting (`SinewOptions.MaxNestingDepth`) |
+| Admission | Rejects a cancelled token, a nested dispatch that is too deep (`SinewOptions.MaxNestingDepth`) and a caller whose deadline has passed |
 | Access guard | Checks the caller kind and policy |
 | Validation | `IValidator<TMessage>`; `Sinew.Validation` adds an adapter over `Microsoft.Extensions.Validation` |
 | Resource authorizer | Optional `IResourceAuthorizer<TMessage>` for checks that need data |
@@ -87,7 +87,7 @@ See [middleware](/guide/handlers/middleware) and [validation](/guide/handlers/va
 | Consumer host | Hosted services: relay, receivers, maintenance | `UseHost` |
 | Manifest | Reviewable list of routes and access levels | `dotnet sinew manifest` |
 
-Each transport declares capabilities (ordering, deduplication, delay, dead letter, lease renewal, size). The host refuses to start when a route needs one the transport lacks.
+Each transport declares capabilities (ordering, deduplication, delay, dead letter, lease renewal, size). The host refuses to start when a subscription asks for ordered processing from a transport that cannot order.
 
 ## How it works
 

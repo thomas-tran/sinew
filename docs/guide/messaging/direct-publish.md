@@ -3,7 +3,7 @@ title: Direct publish without an outbox
 description: Publish a message straight to the broker without an outbox, and what that gives up.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Direct publish without an outbox
@@ -39,7 +39,7 @@ To make `PublishAsync` itself skip the outbox for one destination, mark the dest
 
 <<< @/../samples/DocSamples/DirectPublish.cs#direct-route{csharp}
 
-A destination that no contract uses fails at startup, so a misspelled name is found before the first message.
+A destination that no contract uses makes `AddSinewMessaging` throw, so a misspelled name is found before the first message.
 
 ## What happens when the send fails
 

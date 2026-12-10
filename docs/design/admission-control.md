@@ -3,7 +3,7 @@ title: Admission control design
 description: "Design of admission, pipeline stage 2: what is built (nesting depth and caller deadline) and the adaptive limiter, priority shedding and rate limits that are not built."
 type: design
 area: dispatch
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Admission control design
@@ -49,7 +49,7 @@ Everything under this heading, up to the end of the page, describes a design. No
 
 - Edge protection (per-IP limits, WAF, DDoS). Use the platform's edge or ASP.NET Core rate-limiting middleware before routing.
 - Outbound resilience (circuit breakers, timeouts, hedging on calls to the payment gateway). That is `Microsoft.Extensions.Resilience` inside handlers.
-- Dropping durable messages. Deadlines stop at the outbox (ADR-005).
+- Dropping durable messages. Deadlines stop at the outbox.
 
 ### Context
 
@@ -105,10 +105,10 @@ Nested dispatches (a handler calling `SendAsync`) only run step 1 with the inher
 
 #### Deadlines
 
-- Sources: the HTTP binding sets `Deadline` from the ASP.NET Core request timeout for the endpoint, or from a trusted upstream header (`Admission:DeadlineHeader`, accepted only from `Service` callers). MCP tool calls use the tool timeout. Background jobs have none unless set.
-- The handler's `CancellationToken` is linked to the deadline, so outbound calls stop when it passes.
-- Nested dispatch inherits the remaining deadline; `AsSystem` keeps it.
-- **Deadlines stop at the outbox.** Staging an integration event or remote command never copies the deadline into the envelope. A message type that genuinely expires declares `[Expires(Seconds = ...)]`, and expired messages go to quarantine.
+- Sources: the HTTP binding sets `Deadline` from the ASP.NET Core request timeout for the endpoint (built), or from a trusted upstream header (`Admission:DeadlineHeader`, accepted only from `Service` callers). MCP tool calls use the tool timeout. Background jobs have none unless set.
+- The handler's `CancellationToken` is linked to the deadline, so outbound calls stop when it passes. The built gate only compares the deadline at entry; it does not link the token.
+- Nested dispatch inherits the remaining deadline. `AsSystem`, which is not built, would keep it.
+- **Deadlines stop at the outbox.** Staging an integration event or remote command never copies the deadline into the envelope. A message that genuinely expires gets an expiry from `StageOptions.ExpiresIn` when it is staged (there is no `[Expires]` attribute), and an expired message is refused as `Expired`.
 
 #### Adaptive concurrency: gradient algorithm
 
@@ -233,8 +233,6 @@ A handler on a synchronous route that stages `OrderPlaced` and is then cancelled
 | `sinew.admission.overload` | Gauge | `u` |
 | `sinew.admission.rtt` | Gauge | `shortRtt`, `longRtt` per route |
 | `sinew.admission.queue.wait` | Histogram | Critical queue wait |
-
-
 
 Alerts to start with: any shed on `Critical` routes; `BestEffort` shed sustained over 5 minutes at normal traffic (limit too low or a slow dependency). Each rejection is logged at debug level with the reason, never with the payload.
 

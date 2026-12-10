@@ -3,20 +3,20 @@ title: Saga design
 description: "Design of lightweight sagas: correlation, state machine, timeouts, tombstones and not-found handling, with the generator, state versioning and workflow-engine parts marked as not built."
 type: design
 area: messaging
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Saga design
 
 ::: info Status
-Built and tested in memory and on PostgreSQL: `Saga<TState>` with effect buffering, `SagaDefinition` registration, tenant-scoped correlation, optimistic concurrency with inline retries (`SagaOptions.ConflictRetries`, 3), recent-message-ID duplicate check (32), timeouts with a generation check, completion tombstones with purge, and the not-found path with a `NotFound<T>` handler. Tested on .NET 10 and .NET 11. Not verified against a real broker. Not built: the `[Saga]` attribute and generator discovery, analyzers SNW0401 and SNW0402, `Reply`, preservation of unknown state members, state schema upgrades and `Supersedes`, the `sinew.saga.active` gauge, the single-writer mode, saga correlation as the ordering key, saga subscriptions through the consumer host, `Sinew.Workflows.*` packages and every `Sinew:Sagas:*` configuration key. Those sections are marked below. Where this page and the [lightweight sagas guide](/guide/messaging/lightweight-sagas) differ, the guide and the code win.
+Built and tested in memory and on PostgreSQL: `Saga<TState>` with effect buffering, `SagaDefinition` registration on a `MessageConsumer` through `SagaHost.Register`, tenant-scoped correlation, optimistic concurrency with inline retries (`SagaOptions.ConflictRetries`, 3), recent-message-ID duplicate check (32), timeouts with a generation check, completion tombstones with purge, and the not-found path with a `NotFound<T>` handler. Tested on .NET 10 and .NET 11. Not verified against a real broker. Not built: the `[Saga]` attribute and the single-argument `NotFound` form and generator discovery, analyzers SNW0401 and SNW0402, `Reply`, preservation of unknown state members, state schema upgrades and `Supersedes`, the `sinew.saga.active` gauge, the single-writer mode, saga correlation as the ordering key, saga subscriptions through the consumer host (the sample wires a `MessageConsumer` and receiver by hand), `Sinew.Workflows.*` packages and every `Sinew:Sagas:*` configuration key. Those sections are marked below. Where this page and the [lightweight sagas guide](/guide/messaging/lightweight-sagas) differ, the guide and the code win.
 :::
 
 A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Sinew sagas are deliberately lightweight. Handlers are synchronous and do no I/O; the framework loads state, runs the handler, then saves state and stages outgoing messages in one transaction. Long processes belong in a workflow engine (ADR-004).
 
 ## Responsibilities
 
-- Correlate each incoming message to one saga instance through the `CorrelateBy` property.
+- Correlate each incoming message to one saga instance through a correlation function the definition gives per message type (the design's `CorrelateBy` property is not built).
 - Start, advance, time out and complete instances, following the state machine below.
 - Save state and stage outgoing messages atomically, with optimistic concurrency.
 - Schedule and cancel timeouts through the store's scheduled messages.
@@ -31,7 +31,7 @@ A saga coordinates a short business process across services: it reacts to messag
 
 ## Context
 
-Sagas run inside the [consumer host](/design/consumer-host): a saga is a consumer handler that `SagaDefinition` registers around the user's `Saga<TState>` class (generator discovery is not built). The diagram shows the stages of the order saga in the Aspire shop. User-facing guidance is in [sagas](/guide/sagas).
+Sagas run on a [consumer](/design/consumer-host): `SagaHost.Register(consumer)` registers each `SagaDefinition` as handlers on a `MessageConsumer` around the user's `Saga<TState>` class. Generator discovery and subscription through the host builder are not built, so the application creates the consumer and its receiver (`samples/AspireShop/AspireShop.Notifications/OrderSagaService.cs` does). The diagram shows the stages of the order saga in the Aspire shop. User-facing guidance is in [sagas](/guide/sagas) and the [lightweight sagas guide](/guide/messaging/lightweight-sagas).
 
 ![State diagram of OrderSaga: no instance, then Placed when OrderPlaced arrives, then Confirmed on StockReserved or Cancelled on a failure or timeout, and Purged after the retention time.](/diagrams/06-checkout-saga-lifecycle.svg)
 
@@ -49,14 +49,25 @@ Sagas run inside the [consumer host](/design/consumer-host): a saga is a consume
 
 A `StockReserved` that arrives while the stage is `Cancelled` makes the saga send `StockReleaseRequested`. One that arrives after the record was purged goes to the `NotFound<StockReserved>` handler, which sends the same message. A timeout that arrives after the order was decided is ignored.
 
-
 ## Data structures and contracts
 
 ### Not built: Public shape
 
 ::: warning Not built
-The built shape differs. `Saga<TState>` and `SagaState` exist in `Sinew.Messaging`, and `Send`, `Publish`, `Schedule` and `Complete` buffer their effects as described. There is no `[Saga]` attribute and no `Reply`; a saga is registered with a `SagaDefinition` (name, state codec, correlation per message, handlers, timeout, retention). `SagaState.Id` and `Version` have internal setters. See the guide for the real code.
+The block below is the design. The built shape differs. `Saga<TState>` and `SagaState` exist in `Sinew.Messaging`, and `Send`, `Publish`, `Schedule` and `Complete` buffer their effects as described. Their type constraint is `notnull`, not `IMessage`. There is no `[Saga]` attribute and no `Reply`. A saga is registered with a `SagaDefinition<TSaga, TState>` (name, factory, state JSON type info) whose `StartedBy<T>`, `Handles<T>`, `OnTimeout`, `NotFound<T>`, `Timeout` and `Retention` describe it. `SagaState.Id` and `Version` have internal setters. See the guide for the real code.
 :::
+
+The built effect methods, from `Saga<TState>`:
+
+```csharp
+protected void Send<T>(T command) where T : notnull;
+protected void Publish<T>(T message) where T : notnull;
+protected void Schedule<T>(T message, TimeSpan delay) where T : notnull;
+protected void Complete();
+protected void Complete<T>(T finalEvent) where T : notnull;
+```
+
+The design:
 
 ```csharp
 public abstract class SagaState { public Guid Id { get; set; } public int Version { get; set; } }
@@ -85,7 +96,7 @@ public sealed class CheckoutSaga : Saga<CheckoutState>
 ### Not built: Store SPI
 
 ::: warning Not built
-The saga calls are part of the store transaction (`LoadSagaAsync`, `InsertSagaAsync`, `UpdateSagaAsync`), not a separate `ISagaStore`. `SagaKey` is `(Tenant, SagaType, CorrelationId)` and `SagaConflictException` signals a duplicate key or a version mismatch. Purge is `IMessageStore.PurgeSagasAsync(maxRecords)`. The signatures below are the design, not the code.
+The saga calls are part of the store transaction, not a separate `ISagaStore`: `IStoreTransaction.LoadSagaAsync(key, ct)`, `InsertSagaAsync(record, ct)` and `UpdateSagaAsync(record, expectedVersion, ct)`. `SagaConflictException` signals a duplicate key or a version mismatch, and the store writes `expectedVersion + 1`. Purge is `IMessageStore.PurgeSagasAsync(maxRecords, ct)`, which deletes completed records whose `PurgeAfter` has passed. `SagaRecord` has `RecentMessageIds` as strings and `TimeoutId` as a string. The block below is the design, not the code.
 :::
 
 ```csharp
@@ -108,7 +119,7 @@ public sealed record SagaRecord(
 public enum SagaStatus { Active, Completed }
 ```
 
-All calls join the ambient `IUnitOfWork`, so state, outbox rows, scheduled messages and the consumer's dedupe record commit together. The store keys records by `(tenant, saga type, correlation ID)`; the row layout is in [message store schema](/design/message-store-schema). On Cosmos DB the saga document, its outbox documents and the saga consumer's inbox documents share the logical partition `(tenant, correlation ID)`, so one transactional batch covers them. On DynamoDB they share a partition key and are written with `TransactWriteItems`.
+In the built code, state, outbox rows, scheduled messages and the consumer's dedupe record commit in one store transaction, and the store keys records by `(tenant, saga type, correlation ID)`; the row layout is in [message store schema](/design/message-store-schema). The Cosmos DB and DynamoDB layouts (one logical partition or partition key per `(tenant, correlation ID)`, written in one transactional batch) are design intent: those stores are not built.
 
 ### Not built: Correlation
 
@@ -142,26 +153,26 @@ Business states (Placed, Stock reserved, Compensating and so on) live in the use
 ### Not built: Handling one message
 
 ::: warning Not built
-The built order differs from steps 7 to 9: the saga record is written first (insert, or update with the loaded version), and only then are the effects staged, so a version conflict throws before anything else is in the transaction. The runtime reloads and re-runs up to `SagaOptions.ConflictRetries` times, then the exception reaches the consumer, which rolls back and retries the message later. `Reply` is not built.
+The built order differs from steps 7 to 9: the saga record is written first (insert, or update with the loaded version), and only then are the effects staged, so a version conflict throws before anything else is in the transaction. The runtime reloads and re-runs up to `SagaOptions.ConflictRetries` times, then the exception reaches the consumer, which rolls back and applies its failure policy. `Reply` is not built. The duplicate check on `RecentMessageIds` counts `sinew.duplicates` with layer `saga`. State is read with the source-generated type info; unknown members are not preserved. The default retention is on `SagaDefinition.Retention` (7 days), and a late message on a completed record still runs the handler and applies its effects, while `Complete` on it changes nothing.
 :::
 
 1. The consumer host begins the transaction and writes the dedupe record ([consumer host](/design/consumer-host)).
 2. Compute `SagaKey` from the tenant and the correlation accessor.
 3. `LoadAsync(key)`.
 4. If no record exists:
-   - If the message type is in `StartedBy`: create `TState` with `Id = Guid.CreateVersion7()`, `Version = 0`, set the correlation property, and if the saga declares `Timeout`, add a timeout schedule to the effect buffer.
+   - If the message type is declared with `StartedBy`: create `TState` with `Id = Guid.CreateVersion7()`, `Version = 0`, and if the saga declares `Timeout`, stage the timeout message. The built runtime does not set a correlation property on the state; the state holds whatever the handler writes.
    - Otherwise follow the [NotFound path](#notfound).
-5. If the message ID is in `RecentMessageIds`: duplicate at layer 6; skip the handler and commit only the dedupe record.
+5. If the message ID is in `RecentMessageIds`: duplicate at layer `saga`; skip the handler and commit only the dedupe record.
 6. Deserialize state (preserving unknown members, see [State versioning](#not-built-state-versioning)) and call the generated dispatcher: `Handle(TMessage)` or `OnTimeout()`.
 7. Apply the effect buffer:
    - `Send`, `Publish`, `Reply`: stage outbox rows. `Reply` addresses the reply-to and correlation headers of the message being handled.
    - `Schedule`: stage scheduled rows ([scheduling](/design/scheduling)).
-   - `Complete`: set `Status = Completed`, `CompletedAt = now`, `PurgeAfter = now + Retention` (`[Saga(Retention = ...)]`, default 7 days), cancel the timeout (`CancelScheduledAsync(TimeoutId)`), and stage the final event if one was given. On a record that is already `Completed`, `Complete` changes nothing.
-8. Append the message ID to `RecentMessageIds` (bounded to `Sagas:RecentMessageIds`, oldest dropped).
+   - `Complete`: set `Status = Completed`, `CompletedAt = now`, `PurgeAfter = now + Retention` (`SagaDefinition.Retention`, default 7 days), cancel the timeout (`IStoreTransaction.CancelStagedAsync(TimeoutId, tenant)`), and stage the final event if one was given. On a record that is already `Completed`, `Complete` changes nothing.
+8. Append the message ID to `RecentMessageIds` (bounded to `SagaOptions.RecentMessageIds`, oldest dropped).
 9. `InsertAsync` (new instance) or `UpdateAsync(record, expectedVersion: loaded.Version)`; the store increments `Version`.
 10. Commit, then settle.
 
-On `SagaConflictException` the whole transaction rolls back (state, outbox rows, dedupe record). The host reloads and re-runs from step 3, up to `Sagas:ConflictRetries` times inline, then hands the message to the route's `ThenSchedule` policy. Because the handler only filled a buffer, re-running it has no side effects.
+On `SagaConflictException` the whole transaction rolls back (state, outbox rows, dedupe record). The runtime reloads and re-runs from step 3, up to `SagaOptions.ConflictRetries` times inline, then the exception goes to the consumer's failure policy. Because the handler only filled a buffer, re-running it has no side effects.
 
 Invariant: a saga instance's state version and the messages it emitted for that version are committed together or not at all.
 
@@ -180,43 +191,40 @@ So "a timeout and a reply arriving together cannot both win" (architecture 7.8) 
 
 ### Timeouts
 
-1. On start, when `Timeout` is declared, the framework stages an internal scheduled message `sinew.saga-timeout` (version 1) with `(saga type, correlation ID, saga ID, timeout generation)`, due at `now + Timeout`, on the saga's own durable-local route. Its `ScheduledMessageId` is stored in `TimeoutId`.
-2. When it is delivered, the handler checks that the instance exists, is `Active`, has the same saga ID and the same `TimeoutGeneration`. Otherwise it is stale: committed as handled and counted in `saga.timeout.stale`.
-3. A valid timeout calls `OnTimeout()`. The timeout is not rescheduled unless the handler calls `Schedule`.
+1. On start, when `Timeout` is declared, the runtime stages an internal scheduled message `sinew.saga-timeout` (version 1) with `(saga type, correlation ID, saga ID, timeout generation)`, due at `now + Timeout`. The contract is registered with `AddSagaTimeouts(destination)`, and the destination must be one the saga's consumer listens on. The staged message ID is stored in `TimeoutId`.
+2. When it is delivered, the runtime checks that the instance exists, is `Active`, has the same saga ID and the same `TimeoutGeneration`. Otherwise it is stale: handled with no effect and counted in `sinew.saga.timeout.stale`.
+3. A valid timeout calls the `OnTimeout` handler and bumps the generation. The timeout is not rescheduled unless the handler calls `Schedule`. A timeout for a saga that has no `OnTimeout` handler does nothing.
 4. `Complete` cancels the timeout in the same transaction. If cancellation is too late (the row was already promoted for delivery), step 2 discards it.
 
-Custom timers use `Schedule(new CheckPaymentStatus(State.OrderId), TimeSpan.FromMinutes(5))`; they are ordinary scheduled messages correlated by their property.
+Custom timers use `Schedule(new CheckPaymentStatus(State.OrderId), TimeSpan.FromMinutes(5))`; they are ordinary scheduled messages correlated by the function the definition gives for that message type.
 
 ### Not built: Late replies and tombstones
 
 ::: warning Not built
-Built: tombstones, `PurgeAfter` from the definition retention (7 days), handling on the tombstone, and purge in the host maintenance loop (`MessagingHostOptions.SagaPurgeBatchSize`, default 500). Not built: `Sagas:DefaultRetention`, the startup warning about retention and partition drop.
+Built: tombstones, `PurgeAfter` from the definition retention (7 days), handling on the tombstone, and purge in the host maintenance loop (`MessagingHostOptions.SagaPurgeBatchSize`, default 500, every `MaintenanceInterval`, default one minute). Not built: `Sagas:DefaultRetention`, the startup warning about retention and partition drop. Where this section says `[Saga(Retention = ...)]`, the built setting is `SagaDefinition.Retention`.
 :::
 
-After `Complete`, the record stays as a tombstone until `PurgeAfter`. A late message is delivered to the handler with the tombstone's state, so the handler can react. In checkout, a `PaymentAuthorized` that arrives after a timeout or decline finds `CancelReason` set and sends `VoidPayment` instead of confirming the order.
+After `Complete`, the record stays as a tombstone until `PurgeAfter`. A late message is delivered to the handler with the tombstone's state, so the handler can react. In the Aspire shop, a `StockReserved` that arrives after a timeout or a failure finds the stage `Cancelled` and sends `StockReleaseRequested` instead of confirming the order.
 
-- `[Saga(Retention = ...)]` defaults to 7 days (overridable globally with `Sagas:DefaultRetention`), equal to the default dedupe retention, so a redelivered message never outlives both its dedupe record and its tombstone.
+- `[Saga(Retention = ...)]` defaults to 7 days (overridable globally with `Sagas:DefaultRetention`), meant to be at least the consumer's dedupe retention, so a redelivered message never outlives both its dedupe record and its tombstone. The built inbox keeps every record unless `RetentionOptions.Inbox` is set.
 - Startup warns if tombstone retention is shorter than dedupe retention or than the broker's redelivery horizon.
 - A purge job deletes tombstones in batches (`PurgeAsync`, by partition drop where the store supports time partitioning).
 
 ### NotFound
 
-A non-starter message that finds neither an instance nor a tombstone can mean two things: it overtook the starter (they travel on different routes), or it arrived after the tombstone was purged.
+A non-starter message that finds neither an instance nor a tombstone can mean two things: it overtook the starter (they can travel on different routes), or it arrived after the tombstone was purged.
 
-1. **Overtaken starter.** The message is first retried through the store with back-off for `Sagas:NotFoundRetryWindow` (default 2 minutes). These retries do **not** park the ordering key: the starter may be queued behind the message on the same key, and parking would block it until the window expires.
-2. When the window is exhausted, or immediately when `Sagas:NotFoundRetryWindow` is zero:
-   - If the saga declares `static void NotFound(TMessage m)`, it is called. Returning normally means the message is handled and settled; nothing is emitted.
-   - If the saga declares `static void NotFound(TMessage m, SagaNotFoundContext ctx)`, it is called with a context whose `ctx.Send` and `ctx.Publish` stage messages in the same transaction as the consumer's dedupe record. Checkout uses it to void a `PaymentAuthorized` that arrives after retention: `ctx.Send(new VoidPayment(m.OrderId))`. Both forms are static, so they have no state and cannot create an instance.
-   - Otherwise the message is quarantined with reason `SagaNotFound`.
+1. **Overtaken starter.** While the message is younger than `SagaOptions.NotFoundRetryWindow` (default 2 minutes, measured from the message time), the runtime throws `SagaNotFoundException`. The consumer's failure policy then decides: with the default policy the message is retried with a growing delay and is rejected as `RetriesExhausted` after `MaxDeliveryAttempts` deliveries (5), which can be sooner than the window. Use a policy whose attempts cover the window, or an ordered subscription's in-process retry, if the starter can be late. Each throw counts `sinew.saga.not_found` with result `retried`.
+2. **Window over.** If the definition declares `NotFound<TMessage>(Action<TMessage, SagaNotFoundContext>)`, it is called with a context whose `Send` and `Publish` stage messages in the same transaction as the consumer's dedupe record, and the message is handled (result `ignored`). The handler has no state and cannot start an instance. The Aspire shop's `OrderSaga` uses it to release the stock of a `StockReserved` that arrives after the tombstone was purged. Otherwise the message is rejected with reason `SagaNotFound` (result `quarantined`, and written to quarantine when the subscription has it on). The reason text carries only the length of the correlation ID, because the ID may be a business identifier.
 
-Declaring `StartedBy` is strongly recommended. Without it, every handled message type may start an instance, and a message arriving after the purge would start a new, empty instance instead of reaching `NotFound`.
+Declare the starter with `StartedBy`. A message type registered with `Handles` cannot start an instance, so a message arriving after the purge reaches `NotFound` instead of creating a new, empty instance. The design's single-argument `static void NotFound(TMessage m)` form is not built.
 
 ### Compensation is order-tolerant
 
-The framework orders messages per key within one listener only. A compensating command and the action it undoes often travel on different routes: `ReleaseStock` is a command on `inventory-commands`, while the reservation it undoes is driven by `OrderPlaced` on Kafka `orders`. A release can therefore overtake the reservation. Rules the saga guide makes mandatory, because the framework cannot enforce them across routes:
+The framework orders messages per key within one subscription only (see [consumer host](/design/consumer-host)). A compensating command and the action it undoes can travel on different routes, so a release can overtake the reservation it undoes. The saga guide makes these rules mandatory, because the framework cannot enforce them across routes:
 
-- Compensating handlers are idempotent and order-tolerant at the receiver. Inventory's `ReleaseStock` handler releases whatever the order still holds and records the order as released; a reservation that arrives afterwards is refused.
-- Saga handlers guard on their own state. The architecture's `CheckoutSaga` keeps a `Stage` field: a timeout after `Confirmed` is ignored, a `StockReserved` that arrives after `CancelReason` is set sends `ReleaseStock`, and `Compensate` returns early if compensation already started, so a timeout and a decline cannot both send `ReleaseStock`.
+- Compensating handlers are idempotent and order-tolerant at the receiver. A handler that releases stock releases whatever the order still holds and records the order as released; a reservation that arrives afterwards is refused.
+- Saga handlers guard on their own state. The `OrderSaga` of the Aspire shop keeps a `Stage` field: a timeout after `Confirmed` is ignored, and a `StockReserved` that arrives after the order was cancelled sends `StockReleaseRequested`.
 
 ### Not built: State versioning
 
@@ -261,18 +269,18 @@ Moving a flow from a saga to a workflow: route new starters to the workflow, and
 | Two starters at once | Unique key on insert | Loser retries and handles as a normal message | One instance per correlation |
 | Duplicate reply | Consumer dedupe record, then `RecentMessageIds` | Skipped | Effect applied once |
 | Reply after completion | Tombstone found | Handler runs on tombstone (for example `VoidPayment`) | Late messages not lost |
-| Message overtakes its starter | No record, not a starter | NotFound retry window without parking | Starter not blocked |
+| Message overtakes its starter | No record, not a starter | `SagaNotFoundException` until the retry window passes, retried by the failure policy | Starter not blocked |
 | Message after tombstone purge | No record after the retry window | `NotFound(m, ctx)` stages compensation, or quarantine `SagaNotFound` | Late replies never silently dropped |
-| `ReleaseStock` overtakes the reservation | Receiver records the order as released | Later reservation refused by Inventory | Compensation order-tolerant at the receiver |
+| A release overtakes the reservation | Receiver records the order as released | Later reservation refused by Inventory | Compensation order-tolerant at the receiver |
 | Stale timeout after completion | Status, saga ID or generation mismatch | Discarded and counted | Timeouts never act on the wrong instance |
 | Crash after commit | Redelivery, dedupe record found | Settled as duplicate | State and messages consistent |
-| Old binary saves new state | Unknown members in side bag | Written back unchanged | No field loss in rolling upgrades |
-| Handler throws | Exception from `Handle` | Route's error policy; effect buffer discarded | No partial effects |
+| Old binary saves new state | Not detected; unknown members are dropped | Not built (see State versioning) | Field loss is possible in rolling upgrades |
+| Handler throws | Exception from the handler | The consumer's failure policy; effect buffer discarded | No partial effects |
 
 ## Performance considerations
 
 - One read and one conditional write per message on the saga record, plus the outbox rows it emits, all in the consumer's transaction.
-- Correlation-keyed scheduling keeps conflicts rare; the conflict retry count is a health signal.
+- Correlation-keyed scheduling is not built for sagas, so conflicts are handled by the version check; `sinew.saga.conflicts` is the health signal.
 - `SagaOptions.RecentMessageIds` keeps the last 32 message IDs per instance.
 
 ## Not built: Configuration
@@ -298,16 +306,16 @@ Emitted: `sinew.saga.started`, `completed`, `timeouts`, `timeout.stale`, `confli
 
 | Metric | Type | Meaning |
 |---|---|---|
-| `sinew.saga.started` | Counter | Tag `saga` |
-| `sinew.saga.completed` | Counter | Tag `saga`, `outcome` (from final event type) |
+| `sinew.saga.started` | Counter | Tag `sinew.saga` |
+| `sinew.saga.completed` | Counter | Tag `sinew.saga` |
 | `sinew.saga.timeouts` | Counter | Valid timeouts; alert on rate |
 | `sinew.saga.timeout.stale` | Counter | |
 | `sinew.saga.conflicts` | Counter | Version conflicts |
 | `sinew.saga.late_messages` | Counter | Handled on tombstones |
-| `sinew.saga.not_found` | Counter | Tag `result`: retried, quarantined, ignored |
+| `sinew.saga.not_found` | Counter | Tags `sinew.saga`, `result`: retried, quarantined, ignored |
 | `sinew.saga.active` | Gauge | Sampled count per saga type |
 
-Each handler invocation is a span `saga {type}.{message}` with the saga ID and correlation ID as attributes (correlation is hashed when it is classified as personal data).
+Each attempt of a handler is a span `saga {name}`, a child of the message's process span, with the tags `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger` (message or timeout), `sinew.attempt` and, when it ends, `sinew.saga.outcome`. Hashing the correlation ID for personal data is not built.
 
 ## Not built: Testing
 
@@ -317,7 +325,7 @@ Generator tests for SNW0401 and SNW0402 and the test-host calls shown here (`hos
 
 - **Feature tests** use the test host: `host.DeliverAsync(new StockReserved(orderId))`, `host.Time.Advance(TimeSpan.FromMinutes(15))` fires the timeout, `host.Sent<ReleaseStock>()` asserts compensation.
 - **Generator tests** check that SNW0401 and SNW0402 fire, and snapshot the generated dispatcher.
-- **Store conformance:** concurrent update conflict, unique start, tombstone retention, unknown-member preservation (cases CK-S09 and CK-S10 in [testing strategy](/design/testing-strategy)).
+- **Store conformance:** unique start, version conflict on concurrent update (CK-S09) and tombstone retention until purge (CK-S10, built in [testing strategy](/design/testing-strategy)). Unknown-member preservation is not built.
 - **Deterministic simulation** of checkout: random delivery order across the three transports, duplicate and late replies, timeouts racing replies. Invariants: no instance in two states, every authorized payment is either confirmed or voided, stock is released exactly once per cancelled order, and no stock stays reserved for a cancelled order even when `ReleaseStock` overtakes the reservation.
 
 ## Open questions

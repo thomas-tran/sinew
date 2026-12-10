@@ -22,7 +22,7 @@ public class LifecycleHostTests
             message.Header.ContentType, CloudEventsHeaders.Write(message.Header), message.Payload);
     }
 
-    private static async Task SendAsync(HostedApp app, SharedInfrastructure shared, params OutgoingEnvelope[] envelopes)
+    private static async Task SendAsync(SharedInfrastructure shared, params OutgoingEnvelope[] envelopes)
     {
         var sender = await shared.Broker.CreateSenderAsync(new SenderDescriptor { Route = "shipping", Destination = "shipping" }, Ct);
         await sender.SendBatchAsync(envelopes, Ct);
@@ -36,7 +36,7 @@ public class LifecycleHostTests
         await storeless.StartAsync(Ct);
         var orderId = Guid.NewGuid();
 
-        await SendAsync(storeless, shared, Incoming(storeless.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(orderId, "post")));
+        await SendAsync(shared, Incoming(storeless.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(orderId, "post")));
         await shared.WithClockAsync(() => shared.Probe.Completed.Count == 1);
         await storeless.StopAsync(Ct);
 
@@ -53,7 +53,7 @@ public class LifecycleHostTests
         await app.StartAsync(Ct);
         var envelope = Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post"));
 
-        await SendAsync(app, shared, envelope, envelope);
+        await SendAsync(shared, envelope, envelope);
         await shared.WithClockAsync(() => shared.Probe.Completed.Count == 2);
         await app.StopAsync(Ct);
 
@@ -84,7 +84,7 @@ public class LifecycleHostTests
         await using var app = HostedApp.Create(shared, m => m.Subscribe("shipping", "shipping-consumer", o => o.UseMessageStore = false), subscribe: false);
         await app.StartAsync(Ct);
 
-        await SendAsync(app, shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
+        await SendAsync(shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
         await shared.WithClockAsync(() => shared.Probe.Completed.Count == 1);
         await app.StopAsync(Ct);
 
@@ -122,7 +122,7 @@ public class LifecycleHostTests
         await using var app = HostedApp.Create(shared, m => m.Subscribe("shipping", "shipping-consumer", o => o.FailurePolicy = FailurePolicies.BrokerManaged), subscribe: false);
         await app.StartAsync(Ct);
 
-        await SendAsync(app, shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
+        await SendAsync(shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
         await shared.WithClockAsync(() => shared.Probe.Completed.Count == 1);
         await app.StopAsync(Ct);
 
@@ -158,7 +158,7 @@ public class LifecycleHostTests
         }), subscribe: false);
         await app.StartAsync(Ct);
 
-        await SendAsync(app, shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
+        await SendAsync(shared, Incoming(app.Services.GetRequiredService<MessageSerializer>(), new ShipmentBooked(Guid.NewGuid(), "post")));
         await shared.WithClockAsync(() => shared.Broker.Rejected.Count == 1);
         await app.StopAsync(Ct);
 
@@ -191,7 +191,7 @@ public class LifecycleHostTests
         var poisonOrder = Guid.NewGuid();
         var goodOrder = Guid.NewGuid();
 
-        await SendAsync(app, shared, Incoming(serializer, new ShipmentBooked(poisonOrder, "poison")), Incoming(serializer, new ShipmentBooked(goodOrder, "post")));
+        await SendAsync(shared, Incoming(serializer, new ShipmentBooked(poisonOrder, "poison")), Incoming(serializer, new ShipmentBooked(goodOrder, "post")));
         await shared.WithClockAsync(() => shared.Broker.Rejected.Count == 1 && orders.Count == 1);
 
         var service = app.Services.GetRequiredService<QuarantineService>();

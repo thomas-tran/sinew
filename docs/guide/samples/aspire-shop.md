@@ -3,7 +3,7 @@ title: Aspire shop sample
 description: Run a three-service shop with Aspire, PostgreSQL and Azurite to see outbox, inbox, saga, quarantine and batching working together.
 type: guide
 area: samples
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Aspire shop sample
@@ -11,7 +11,7 @@ verified: develop af13b92
 `samples/AspireShop` is a small shop made of three services, run by a .NET Aspire AppHost. It puts the messaging features of Sinew into one system you can start with a single command: an order API, an inventory consumer, and a notification service that runs an order saga with a timeout.
 
 ::: info Status
-Built, and run on one Windows machine with Docker Desktop: the AppHost started, and an order was placed, confirmed, quarantined, replayed and cancelled by timeout through the real HTTP endpoints. The same scenarios run headless in `tests/AspireShop.Tests` against PostgreSQL and Azurite containers. Not done: a run in any cloud, a run against a real storage account or Azure Service Bus, a Linux run of the AppHost, and Key Vault (configuration only, never run). The sample is `net10.0` only. Read [what the sample does not show](#what-the-sample-does-not-show) before copying it.
+Built, and run on one Windows machine with Docker Desktop: the AppHost started, and an order was placed, confirmed, quarantined, replayed and cancelled by timeout through the real HTTP endpoints. The same scenarios run headless in `tests/AspireShop.Tests` against PostgreSQL and Azurite containers. The projects use the released `1.0.0-rc.1.3` packages from nuget.org, not the Sinew source. Not done: a run in any cloud, a run against a real storage account or Azure Service Bus, a Linux run of the AppHost, and Key Vault (configuration only, never run). The sample is `net10.0` only. Read [what the sample does not show](#what-the-sample-does-not-show) before copying it.
 :::
 
 The architecture, the data and message contracts, the failure analysis and the reasons behind the choices are on the [design page](/guide/samples/aspire-shop-design).
@@ -24,7 +24,7 @@ The architecture, the data and message contracts, the failure analysis and the r
 | `inventory` | Reserves stock for each order | A consumer with retry, rejection into quarantine, and the quarantine and replay endpoints |
 | `notifications` | Runs the order saga and writes notifications | A saga with a timeout and retention, scheduled messages, a batch handler |
 
-All three share a PostgreSQL server (one database each) and one Azurite storage account. Azurite is the Microsoft Azure Storage emulator; the queues are real Storage Queues protocol, not a fake.
+All three share a PostgreSQL server (one database each) and one Azurite storage account. Azurite is the Microsoft Azure Storage emulator; the queues speak the Storage Queues protocol.
 
 ```text
 POST /orders -> orders.outbox -> queue "orders"  -> saga -> queue "inventory" -> reserve stock
@@ -139,7 +139,7 @@ Each service exposes `/health` (and `/alive`) in development. The checks cover t
 
 <<< @/../samples/AspireShop/AspireShop.ServiceDefaults/ServiceDefaultsExtensions.cs#service-defaults{csharp}
 
-The `Sinew` meter and activity source are exported through OpenTelemetry. The services send them to the dashboard's OTLP endpoint when the AppHost sets one. The dashboard's traces, metrics and logs pages were not inspected during the manual run, so what they show is not verified here. See [telemetry](/guide/messaging/telemetry).
+The `Sinew` meter and activity source are exported through OpenTelemetry. The services send them to the dashboard's OTLP endpoint when the AppHost sets one. The traces page of the dashboard was inspected once, by hand: one order is one trace across the three services. The metrics and logs pages were not inspected, so what they show is not verified here. See [telemetry](/guide/messaging/telemetry).
 
 ## Run it
 

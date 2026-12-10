@@ -3,13 +3,13 @@ title: In-memory transport
 description: The in-process transport for tests and local runs, what it declares, what it refuses and what it records for assertions.
 type: guide
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # In-memory transport
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the transport conformance kit (CK-T01 to CK-T06) and the tests of `Sinew.Transport.InMemory.Tests`. Not verified: behaviour under load. There is no durable-local transport and no durable local queue transport in the code; the earlier version of this page described them and was wrong.
+Built. Tested on .NET 10 and .NET 11. Verified against: the transport conformance kit (CK-T01 to CK-T06) and the tests of `Sinew.Transport.InMemory.Tests`. Not verified: behaviour under load. There is no durable local transport.
 :::
 
 The in-memory transport is a broker inside one process. Each destination is a queue, receivers of one source compete for its messages, and nothing survives the process. Use it in tests, in samples and on a developer machine when no broker is running. Do not use it to move messages between processes.

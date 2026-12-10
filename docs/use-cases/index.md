@@ -3,7 +3,7 @@ title: Use cases
 description: Worked scenarios, reliable order placement, an order fulfilment saga, a migration from MediatR, refunds with an AI assistant and a four-part e-commerce series, each with the steps, the design decisions and what is not built.
 type: guide
 area: introduction
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Use cases

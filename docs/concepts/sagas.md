@@ -3,7 +3,7 @@ title: Sagas
 description: How a lightweight saga coordinates a short process across services with stored state, correlation, timeouts, compensation and tombstones.
 type: concept
 area: messaging
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Sagas

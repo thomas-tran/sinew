@@ -3,13 +3,13 @@ title: Sending and publishing
 description: Which members of IDispatcher and which messaging interfaces send, publish and schedule messages today, and what each one does.
 type: reference
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Sending and publishing
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11, in memory and on PostgreSQL. Not built: `PublishToTopicAsync`, `BroadcastToInstancesAsync`, `RequestAsync`, remote commands through `SendAsync`, `AsSystem`, `ForTenant`, `PublishOptions` and publishing with a configure callback. Verified against: `Dispatching.cs`, the messaging `PublicAPI.Shipped.txt` and the tests. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry).
+Built. Tested on .NET 10 and .NET 11, in memory and on PostgreSQL. Not built: `PublishToTopicAsync`, `BroadcastToInstancesAsync`, `RequestAsync`, remote commands through `SendAsync`, `AsSystem`, `ForTenant`, `PublishOptions` and publishing with a configure callback. Verified against: `Dispatcher.cs`, the messaging `PublicAPI.Shipped.txt` and the tests. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry).
 :::
 
 Several interfaces send messages. `IDispatcher` runs handlers in the process; messaging adds a publisher, a stager, a direct publisher and a scheduler. This page is a table of what each does.

@@ -3,7 +3,7 @@ title: Handlers
 description: "The handler interfaces, how the source generator discovers and registers them, lifetimes, cancellation, polymorphic and generic handlers, and the build-time diagnostics."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Handlers
@@ -26,7 +26,7 @@ Register Sinew and the generated module of the project, then dispatch from anywh
 
 <<< @/../samples/DocSamples/Handlers.cs#quick-start-caller{csharp}
 
-`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host and the HTTP bindings of `Sinew.AspNetCore` (see [HTTP endpoints](/guide/http)); a program can also set `CallerContext.System(reason)` itself.
+`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host, the HTTP bindings of `Sinew.AspNetCore` (see [HTTP endpoints](/guide/http)) and the consumer host, which runs a received message as a workload caller; a program can also set `CallerContext.System(reason)` itself.
 
 ## Handler interfaces
 
@@ -38,7 +38,7 @@ Register Sinew and the generated module of the project, then dispatch from anywh
 | `IEventHandler<TEvent>` | `IEvent` | `ValueTask` | Zero or more |
 | `IStreamQueryHandler<TQuery, TItem>` | `IStreamQuery<TItem>` | `IAsyncEnumerable<TItem>` | Exactly one |
 
-`IIntegrationEvent`, `IBatchHandler<TEvent>` and sagas are designed but not built. A handler class's `HandleAsync` takes the message and a `CancellationToken` last.
+Three messaging features use other handler shapes and are covered in their own guides. An `IIntegrationEvent` is an `IEvent`, so `IEventHandler<T>` handles it when the consumer host delivers it ([publishing integration events](/guide/messaging/publishing-integration-events)). `IBatchHandler<T>` is registered in DI and subscribed with `SubscribeBatch<T>`, not discovered by the generator ([batching](/guide/handlers/batching)). A saga is a `Saga<TState>` class ([lightweight sagas](/guide/messaging/lightweight-sagas)). A handler class's `HandleAsync` takes the message and a `CancellationToken` last.
 
 ### Command handlers
 
@@ -271,7 +271,7 @@ The generator reports these at build time. These are the IDs the code reports.
 | SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
 | SNW0201 | Warning | A handler, behavior or hook blocks on a task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`); reported by `Sinew.Analyzers`, with a code fix that awaits |
 
-SNW0001 does not apply to events: zero handlers is valid. It also applies to a closed generic message written in the project that no handler covers. `SNW0101` and `SNW0102` are not built; the [analyzer reference](/reference/analyzers) lists the rules.
+SNW0001 does not apply to events: zero handlers is valid. It also applies to a closed generic message written in the project that no handler covers. `SNW0101` and `SNW0102` are not built. The [analyzer reference](/reference/analyzers) lists the rules that exist.
 
 ## Failure behaviour
 

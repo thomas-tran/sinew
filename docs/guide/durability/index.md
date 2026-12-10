@@ -3,13 +3,13 @@ title: Durable messaging
 description: How the outbox, the relay and the consumer inbox make a message commit with your data and arrive at least once with effects applied once.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Durable messaging
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), Azurite, the in-memory transport. Not verified: a real broker, behaviour on a standby database, production scale, any benchmark. Not built: the `[Transactional]` unit of work stage and savepoints, CDC relay mode, signal wake-up, outbox quarantine, claim check. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering), [ADR M3](/adr/M3-consumer-host).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), Azurite, the in-memory transport. Not verified: a real broker, behaviour on a standby database, production scale, any benchmark. Not built: the `[Transactional]` unit of work stage and savepoints, CDC relay mode, signal wake-up, quarantine for outbox rows, claim check. Decision records: [ADR M1](/adr/M1-dispatcher-to-outbox), [ADR M2](/adr/M2-outbox-ordering), [ADR M3](/adr/M3-consumer-host).
 :::
 
 Durable messaging makes a message commit together with the business data that caused it, and then delivers it at least once with each effect applied once. Use it for anything another service must not miss, such as `OrderPlaced`. Use local dispatch for in-process work.
@@ -40,11 +40,11 @@ Every message has an ID, a version 7 UUID in text form unless the caller supplie
 
 ### Order is commit order
 
-The outbox `sequence` is drawn at commit, not at insert, so rows are sent in commit order within a shard. A shard is chosen by a stable hash of tenant and ordering key, so the rows of one key are sent in order by one relay at a time. The cost is that staging transactions commit one at a time ([ADR M2](/adr/M2-outbox-ordering)).
+The outbox `sequence` is drawn at commit, not at insert, so rows are sent in commit order within a shard. A shard is chosen by a stable hash of the tenant and the ordering key (the message ID when there is no key), so the rows of one key are sent in order by one relay at a time. The cost is that staging transactions commit one at a time ([ADR M2](/adr/M2-outbox-ordering)).
 
 ### Leases and fencing
 
-A relay holds one lease per shard. Each new acquisition gets a larger fencing token. Marking rows sent matches the token, so a relay that lost its lease cannot overwrite the work of the one that replaced it.
+A relay holds one lease per shard. Each new acquisition gets a larger fencing token. Marking rows sent matches the token, so a relay that lost its lease cannot overwrite the work of the one that replaced it. The relay renews the lease before each destination's batch.
 
 ## How it works
 
@@ -95,14 +95,14 @@ Only writes through the joined store transaction commit with the outbox row. A w
 
 | Option | Default | Range | Effect |
 |---|---|---|---|
-| `SinewMessagingBuilder.Shards` | 1 | 1 or more | Outbox shards. Must equal the relay's `Shards` |
+| `SinewMessagingBuilder.Shards` | 1 | 1 or more | Outbox shards, set once for the stager and the relay. Drain the outbox before changing it |
 | `RelayOptions.BatchSize` | 100 | 1 or more | Most rows sent per shard and cycle |
 | `RelayOptions.LeaseTtl` | 30 s | Positive | Lifetime of a shard lease and of row claims. A broker send that takes longer than half of it is cancelled and its rows are released |
 | `RelayOptions.BackoffInitial`, `BackoffMax` | 500 ms, 30 s | Positive | Backoff of a shard after a failed send |
 | `RelayOptions.ActivePollInterval`, `IdlePollInterval` | 50 ms, 1 s | Positive | Wait between cycles |
 | `MessagingHostOptions.RunRelay` | `true` | `true` or `false` | Whether the host runs a relay |
 
-Set the relay with `SinewMessagingBuilder.ConfigureRelay`. There is no `Sinew:Relay:*` configuration section. Retention is on [retention](/guide/messaging/retention). Complete tables: [outbox and relay](/guide/messaging/outbox-and-relay).
+Set the other relay options with `SinewMessagingBuilder.ConfigureRelay`. There is no `Sinew:Relay:*` configuration section. Deleting old rows is on [retention](/guide/messaging/retention). Complete tables: [outbox and relay](/guide/messaging/outbox-and-relay).
 
 ## Behaviour under failure
 
@@ -127,7 +127,8 @@ The outbox and inbox hold message payloads in your database. Encrypt contracts t
 
 - Polling relay only. No CDC mode, no signal wake-up after commit.
 - No `[Transactional]` stage and no savepoints: you pass the transaction to `StoreTransactionAccessor.Use` yourself (the EF Core store joins through `Join(db)`).
-- Sent rows stay until [retention](/guide/messaging/retention) deletes them; retention is off by default except for expired receipts.
+- No quarantine for outbox rows: a row the relay cannot read blocks its shard until an operator acts ([runbook](/guide/operations/outbox-runbook)).
+- Sent rows stay until [retention](/guide/messaging/retention) deletes them. Nothing is deleted unless you call `UseRetention`, and then only the kinds you give an age; expired receipts are the one kind it deletes by default.
 - Not verified on a standby, at production scale, or with a real broker.
 - Delivery is never at most once on this path.
 

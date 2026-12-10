@@ -3,31 +3,34 @@ title: Source generator design
 description: "Design of the Sinew source generator: what the built generator emits and reports, and the endpoint, serializer, interceptor and manifest-fragment parts of the design that do not exist."
 type: design
 area: dispatch
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Source generator design
 
 ::: info Status
-Built: an incremental generator that discovers handlers, behaviors, hooks, validators and resource authorizers, emits one route per message (`Routes/{name}.g.cs`), one route per integration or local event, a module registration file with the lifetime from `[HandlerLifetime]`, closes generic handlers over the closed generic messages in the project, applies `[Use]` and `[assembly: ApplyBehavior]`, and emits the route attributes the `sinew` tool reads. It reports SNW0001 to SNW0009, SNW0011 and SNW0012, and the analyzer SNW0201 and its code fixes exist. Tested on .NET 10 and .NET 11. Verified against: snapshot, incremental-cache and compile-and-run tests, and the Native AOT publish of the samples. Not built: the host `AddSinew()` that registers every module, endpoint request delegates and OpenAPI metadata, System.Text.Json metadata for wire contracts, MCP descriptors, interceptors, the manifest fragment with contracts and bindings, saga and batch discovery, and every other SNW rule named below. Those sections are marked and were not verified. Decision records: [ADR S1](/adr/S1-route-lookup-and-interceptors), [ADR S4](/adr/S4-generator-on-the-dotnet-10-sdk).
+Built: an incremental generator that discovers handlers, behaviors, hooks, validators and resource authorizers, emits one route per message (`Routes/{name}.g.cs`), one route per integration or local event, a module registration file with the lifetime from `[HandlerLifetime]` and the `[assembly: SinewModule]` attribute, closes generic handlers over the closed generic messages in the project, applies `[Use]` and `[assembly: ApplyBehavior]`, and emits the route attributes the `sinew` tool reads. It reports SNW0001 to SNW0009, SNW0011 and SNW0012, and the analyzer SNW0201 and its code fixes exist. Tested on .NET 10 and .NET 11. Verified against: snapshot, incremental-cache and compile-and-run tests, and the Native AOT publish of the samples. Not built: the host `AddSinew()` that registers every module, endpoint request delegates and OpenAPI metadata, System.Text.Json metadata for wire contracts, MCP descriptors, interceptors, the manifest fragment with contracts and bindings, saga and batch discovery, and every other SNW rule named below. Those sections are marked and were not verified. Decision records: [ADR S1](/adr/S1-route-lookup-and-interceptors), [ADR S4](/adr/S4-generator-on-the-dotnet-10-sdk).
 :::
 
 The generator is the part of Sinew that runs at build time. It turns message records, handlers, middleware and bindings into straight-line code, DI registration, serializer metadata and a manifest, so that nothing is discovered by reflection at runtime. The analyzers that ship beside it turn design rules into build errors. [ADR-001](/design/#architecture-decision-records) records the decision to generate at compile time.
 
 ## Responsibilities
 
-- Discover handlers, behaviors, hooks, validators and resource authorizers in the current compilation (exception handlers and sagas are not discovered).
-- Discover Sinew modules in referenced assemblies without loading them.
-- Resolve each route: message, result, handler, access, delivery mode, ordering key accessor, topic template, admission and error attributes.
-- Expand polymorphic and open-generic handlers over the message types the compilation knows about.
-- Weave each route's pipeline at build time, filtering behaviors by generic constraint, attribute, namespace and global registration.
-- Emit invokers, generic static slots, the `Send(object)` lookup table, DI registration with constructor factories, endpoint request delegates with OpenAPI metadata, System.Text.Json metadata for every wire contract, and the embedded manifest.
+Built:
+
+- Discover handlers, behaviors, hooks, validators and resource authorizers in the current compilation. Exception handlers and sagas are not discovered.
+- Resolve each route: the message, its result, its handler, its `[Access]` facts and the validators, authorizers, behaviors and hooks that apply.
+- Close generic handlers over the closed generic messages written in the project.
+- Weave each route's pipeline at build time, applying `[Use]` and `[assembly: ApplyBehavior]` behaviors filtered by generic constraint (and namespace for the assembly attribute).
+- Emit one route class per message and per event, the module registration, and one `SinewRoute` attribute per route for the `sinew` tool.
 - Stay incremental: a keystroke in a handler body must not regenerate unrelated output.
+
+Design only, not built: discover Sinew modules in referenced assemblies, expand polymorphic handlers, resolve delivery mode, ordering key accessor, topic template and admission attributes, and emit the `Send(object)` lookup table, DI constructor factories, endpoint request delegates with OpenAPI metadata, System.Text.Json metadata for every wire contract and a manifest fragment with contracts.
 
 ## Non-goals
 
 - **Runtime extensibility.** Routes and pipelines are fixed at build time. Behaviors can check feature flags at runtime, but the set of behaviors a route has cannot change.
-- **Reflection fallback.** There is no "slow path" that scans assemblies when generation is incomplete. A missing route is a build error (SNW0001) or, for `Send(object)` with an unknown type, a `NotFound` failure.
+- **Reflection fallback.** There is no "slow path" that scans assemblies when generation is incomplete. A missing handler is a build error (SNW0001). A message whose module was not registered fails at run time with `NotFound` and code `route-not-found`.
 - **Replacing other generators.** The generator does not chain into the System.Text.Json, Request Delegate or logging generators. Roslyn runs all generators against the same input compilation, so output from one generator is invisible to the others. Where Sinew needs what those generators produce, it emits equivalent code itself (see [Serializer metadata](#serializer-metadata)).
 
 ## Context
@@ -44,16 +47,16 @@ In the [component architecture](/design/#component-map) the generator feeds the 
 
 1. **Message and handler.** You write the message record and its handler.
 2. **Code fixes.** In the editor, the analyzer `SNW0201` reports blocking on async inside a handler, and its code fixes convert the call to `await` or generate a handler stub.
-3. **Generator and analyzers.** `dotnet build` runs the source generator, which reports the `SNW0001` to `SNW0012` diagnostics. A message with no handler or a command with two handlers is an error and the build fails.
+3. **Generator and analyzers.** `dotnet build` runs the source generator, which reports the diagnostics `SNW0001` to `SNW0009`, `SNW0011` and `SNW0012`. A message with no handler or a command with two handlers is an error and the build fails.
 4. **Generated code.** The generator emits one route per message, the `Add{Name}Module()` registration and one `SinewRoute` attribute per route.
-5. **sinew manifest check.** In CI, `sinew manifest check` reads the attributes from the built assembly without running it and compares the routes with the committed `sinew-manifest.json`. Refresh the baseline with `sinew manifest --out`.
+5. **sinew manifest check.** In CI, `sinew manifest check` reads the attributes from the built assembly without running it and compares the routes with the committed `sinew-manifest.json`. Refresh the baseline with `sinew manifest <target> --out <file>`.
 6. **Tests.** CI runs the unit and integration tests, which use `TestHost` and `FakeDispatcher` for handlers and the conformance kits for stores and transports.
 7. **Merge.** The pull request is ready to merge when both CI jobs pass.
 
 | Stage | Who runs it | Input | Output | Stops the change when |
 |---|---|---|---|---|
 | Generator and analyzers | `dotnet build` | Your source | Routes, module, route attributes, diagnostics | An error diagnostic is reported |
-| Manifest gate | CI | Built assembly and committed manifest | Exit code 0 or 1 | The built routes differ from the baseline in a class named in `--fail-on` |
+| Manifest gate | CI | Built assembly and committed manifest | Exit code 0, 1 (violations) or 2 (the tool could not run) | The built routes differ from the baseline in a class named in `--fail-on` (default: any difference) |
 | Tests | CI | Test projects | Pass or fail | A test fails |
 
 
@@ -65,7 +68,7 @@ The generator is `src/Sinew.Generators/SinewGenerator.cs`, an `IIncrementalGener
 |---|---|
 | `Routes/{name}.g.cs` | One route per message: the pipeline stages for the handler, behaviors, hooks, validators and authorizers the message has, in the fixed order of [dispatcher and pipeline](/design/dispatcher-and-pipeline) |
 | `Routes/{name}.g.cs` (events) | One route per event, with its handlers and the publish strategy |
-| `Sinew.Module.g.cs` | The `Add{Name}Module()` extension that registers handlers with the lifetime chosen by `[HandlerLifetime]` and adds each route to the route table |
+| `Sinew.Module.g.cs` | The `Add{Name}Module()` extension that registers handlers with the lifetime chosen by `[HandlerLifetime]` and adds each route to the route table, and `[assembly: SinewModule("{Name}")]` |
 | `Sinew.Manifest.g.cs` | `[assembly: SinewRoute]` attributes that `sinew manifest` reads without loading the host |
 
 - The module name defaults to the last assembly name segment. Set `<SinewModuleName>` to avoid a clash; it is the only MSBuild property the generator reads (`buildTransitive/Sinew.props`).
@@ -77,7 +80,7 @@ The generator is `src/Sinew.Generators/SinewGenerator.cs`, an `IIncrementalGener
 ## Design: data structures, algorithms and analyzers
 
 ::: warning Not built
-The sections below are the original design. Where they differ from the section "What is built" above, the built section and the code are right. Endpoint delegates, JSON metadata, MCP descriptors, interceptors, the host entry point, manifest fragments with contracts and bindings, saga and batch discovery, SNW0010, SNW0013 to SNW0015, SNW0101 to SNW0104, SNW0401, SNW0402, SNW0501, SNW0601 and SNW9000 do not exist in `src/`.
+The sections below are the original design. Where they differ from the section "What is built" above, the built section and the code are right. Endpoint delegates, JSON metadata, MCP descriptors, interceptors, the host entry point, manifest fragments with contracts and bindings, saga and batch discovery, SNW0010, SNW0013 to SNW0015, SNW0101 to SNW0104, SNW0401, SNW0402, SNW0501, SNW0601 and SNW9000 do not exist in `src/`. The design also gives SNW0003, SNW0011 and SNW0012 meanings that differ from the built rules of the same number (the [analyzers reference](/reference/analyzers) lists the built ones). A rule number in the design sections below is the design's, not the built rule's.
 :::
 
 ### Data structures
@@ -183,7 +186,7 @@ Design assumption: semantic transforms may re-run on any compilation change, so 
 
 #### Pipeline weaving
 
-The fixed stages are always present in the same order (telemetry, admission, access guard, rate limit, validation, resource authorization, behaviors, unit of work, handler). Stages that do nothing for a route are omitted from its generated code, not skipped at runtime: an internal query with no validator, no authorizer and no behaviors compiles to telemetry, admission, a caller-present check and the handler call.
+The fixed stages are always present in the same order (telemetry, admission, access guard, rate limit, validation, resource authorization, behaviors, unit of work, handler). The rate limit and the unit of work are not built; the built order is in [dispatcher and pipeline](/design/dispatcher-and-pipeline#stage-order). Stages that do nothing for a route are omitted from its generated code, not skipped at runtime: an internal query with no validator, no authorizer and no behaviors compiles to telemetry, admission, a caller-present check and the handler call.
 
 Behaviors are collected from four sources and filtered by generic constraint:
 
@@ -194,9 +197,11 @@ Behaviors are collected from four sources and filtered by generic constraint:
 | Global registration | `o.Behaviors.Add(typeof(Timing<,>), Order = 100)` | Routes compiled in the host project, and module routes whose message type the host can reference |
 | Hooks and exception handlers | `IBeforeHandler<CancelOrder>` | Discovered; no registration |
 
-Ordering is deterministic: by `Order` ascending, then by source (attribute, assembly, global), then by fully qualified type name. The woven list is written to the manifest as the route's `pipeline`, so removing a behavior from a route shows up in review.
+Ordering is deterministic: by `Order` ascending, then by source (attribute, assembly, global), then by fully qualified type name. The woven list is written to the route manifest as the route's `pipeline` (built), so removing a behavior from a route shows up in review. Built ordering: by `Order` ascending, then by type name; the host-wide registration is not built.
 
 #### Generic static slots and the type table
+
+Not built. The dispatcher finds a route through a `RouteTable`, a frozen dictionary from message type to route that is built from the registered modules the first time a dispatcher is resolved ([ADR S1](/adr/S1-route-lookup-and-interceptors)). The design below is the earlier plan.
 
 Each route gets a stateless invoker singleton. The dispatcher finds it without hashing on the common paths:
 
@@ -223,11 +228,10 @@ Invariant: static slots hold only stateless generated code. Per-host state (enab
 
 #### DI registration
 
-The generator emits factory registrations, so the container never uses `ActivatorUtilities` or reflection to construct handlers:
+As built, the module registers each handler, validator, authorizer, hook and behavior type with `TryAdd{Lifetime}<T>(services)` and the container constructs it. The lifetime follows `[HandlerLifetime]` on a handler; validators, hooks and behaviors stay scoped. A singleton whose largest constructor takes a service known to be scoped is SNW0005. Routes resolve every handler from the dispatch scope whatever its lifetime. This is the `Sinew.Module.g.cs` of the generator snapshot test (`tests/Sinew.Generators.Tests/Snapshots/Module.verified.txt`), without the `global::` prefixes:
 
 ```csharp
-// <auto-generated/> Sinew.Module.g.cs in Shop.Orders (illustrative)
-[assembly: global::Sinew.Infrastructure.SinewModule(typeof(global::Sinew.Generated.OrdersModule))]
+[assembly: SinewModule("Orders")]
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -235,23 +239,18 @@ public static class OrdersModuleServiceCollectionExtensions
 {
     public static IServiceCollection AddOrdersModule(this IServiceCollection services)
     {
-        services.TryAddScoped(static sp => new global::Shop.Orders.PlaceOrderHandler(
-            sp.GetRequiredService<global::Shop.Orders.OrdersDb>(),
-            sp.GetRequiredService<global::Shop.Orders.ICartReader>(),
-            sp.GetRequiredService<global::Sinew.ICallerContext>(),
-            sp.GetRequiredService<global::Sinew.IDispatcher>()));
-        services.TryAddScoped(static sp => new global::Shop.Orders.OnlyCancelUnshippedOrders(
-            sp.GetRequiredService<global::Shop.Orders.OrdersDb>()));
-
-        global::Sinew.Infrastructure.RouteRegistry.Add(services,
-            global::Sinew.Generated.Routes.PlaceOrder_Route.Instance,
-            global::Sinew.Generated.Routes.CancelOrder_Route.Instance);
+        ServiceCollectionDescriptorExtensions.TryAddScoped<Shop.Orders.PlaceOrderHandler>(services);
+        ServiceCollectionDescriptorExtensions.TryAddScoped<Shop.Orders.PlaceOrderValidator>(services);
+        ServiceCollectionDescriptorExtensions.TryAddScoped<Shop.Orders.ReserveStock>(services);
+        ServiceCollectionDescriptorExtensions.TryAddScoped<Shop.Orders.SendConfirmation>(services);
+        Sinew.ServiceCollectionExtensions.AddSinewRoute(services, Sinew.Generated.Shop_Orders_PlaceOrder_Route.Instance);
+        Sinew.ServiceCollectionExtensions.AddSinewEventRoute(services, Sinew.Generated.Shop_Orders_OrderPlaced_EventRoute.Instance);
         return services;
     }
 }
 ```
 
-Constructor selection: the single public constructor, or the one marked `[ActivatorUtilitiesConstructor]`; otherwise SNW0012. `[FromKeyedServices]` parameters become `GetRequiredKeyedService`. Handlers are scoped by default and resolved from the caller's scope. As built, the module registers `TryAddScoped<T>`, `TryAddSingleton<T>` or `TryAddTransient<T>` according to `[HandlerLifetime]` on the handler class (validators, hooks and behaviors stay scoped), and a singleton whose largest constructor takes a service known to be scoped is SNW0005. Routes resolve every handler from the dispatch scope whatever its lifetime.
+Not built: constructor factories (`new Handler(sp.GetRequiredService<...>())`), `[ActivatorUtilitiesConstructor]` selection and `[FromKeyedServices]` handling. The container does those today.
 
 #### Cross-project module discovery
 
@@ -315,7 +314,7 @@ The generator serializes the module's manifest fragment (routes, access, contrac
 | Concern | Design |
 |---|---|
 | Where rules run | Separate `DiagnosticAnalyzer` classes, not generator-reported diagnostics, for everything the IDE should show while typing. The generator reports only resolution failures it alone can detect |
-| Global rules | SNW0001, SNW0002, SNW0003 (broadcast message type with no handler) and SNW0501 need the whole compilation: `RegisterCompilationStartAction` collects symbols, `RegisterCompilationEndAction` reports. These run on full builds and in the IDE's background analysis |
+| Global rules | The design's SNW0003 (broadcast message type with no handler) and SNW0501, like the built SNW0001 and SNW0002, need the whole compilation: `RegisterCompilationStartAction` collects symbols, `RegisterCompilationEndAction` reports. These run on full builds and in the IDE's background analysis |
 | Manifest rules | SNW0103 and SNW0104 read the committed `sinew.manifest.json` from `AdditionalFiles` and compare it with the current compilation's model, so access widening and breaking schema changes show in the IDE before CI |
 | Shared logic | Analyzers and generator share the model-building code (one assembly), so a rule and the code it guards cannot disagree |
 | Generated code | Analyzers run with `GeneratedCodeAnalysisFlags.None`; generated files are excluded from user-facing rules |
@@ -332,22 +331,22 @@ The complete rule list is in [analyzers](/reference/analyzers).
 | Two routes claim one wire name and version | Resolver | SNW0015 error naming both types | A (name, version) pair maps to one contract |
 | Compact-envelope type key collision (32-bit) | Resolver, across the known set | Error; rename or version the contract | No two allowlisted contracts share a type key ([envelope and codecs](/design/envelope-and-codecs)) |
 | Module referenced twice under different names | Host generator | SNW0013 | One registration per module |
-| Consumer uses a language version older than C# 12 | Options stage | SNW0011 error | Generated code always compiles |
+| Consumer uses a language version older than C# 12 | Options stage | Design: an error. Not built; the built SNW0011 is a different rule | Generated code always compiles |
 | Stale interceptor location after an edit | Roslyn reports a location mismatch | Next generator run re-emits locations; the IDE may show a transient error | Builds from a clean state are always consistent |
 | Contract shape not supported by emitted metadata | Resolver | SNW0014 with code fix | Every wire contract is AOT-serializable |
 
 ### Performance considerations
 
-- **Build-time targets (to validate):** generator time per keystroke in a 1,000-route project ≤ 50 ms in the IDE when the edit does not change any model; full generation ≤ 2 s for 1,000 routes.
+- **Build-time targets:** an edit that changes no model must not regenerate routes, and generation must stay fast for a large project. No generator timings are recorded.
 - Models are small records with structural equality; `EquatableArray<T>` avoids reference-equality cache misses on `ImmutableArray<T>`.
 - No `Compilation` or symbols are captured in models, so old compilations can be collected.
 - Emission uses one pooled `StringBuilder` per output file with an indentation helper; no Roslyn syntax factory, which is several times slower for large outputs.
 - Per-route files mean the compiler re-binds only changed files in the IDE.
-- Runtime effect of generated code: no reflection, no `MakeGenericType`, no `Activator`, no runtime code generation; trimming and Native AOT warnings are errors in CI.
+- Runtime effect of generated code: no reflection, no `MakeGenericType`, no `Activator`, no runtime code generation; the samples are published with Native AOT in CI.
 
 ### Configuration
 
-MSBuild properties, exposed to the generator through `CompilerVisibleProperty` in the package's build props.
+MSBuild properties, exposed to the generator through `CompilerVisibleProperty` in the package's build props. Only `SinewModuleName` is built. The other properties are design.
 
 | Property | Default | Meaning |
 |---|---|---|
@@ -371,17 +370,17 @@ MSBuild properties, exposed to the generator through `CompilerVisibleProperty` i
 |---|---|
 | Snapshot tests | Run the generator through `CSharpGeneratorDriver` on small input projects (the e-commerce messages) and compare every output file with approved snapshots. A snapshot change is reviewed like code |
 | Incremental caching | Name each stage with `WithTrackingName`, run the driver, apply an edit (handler body, unrelated file, attribute change) and assert each stage's `IncrementalStepRunReason` (`Cached` or `Unchanged` where expected) |
-| Analyzer tests | `Microsoft.CodeAnalysis.Testing` verifiers for every SNW rule and code fix, including the fix-all provider |
-| Compile and run | Generated code is compiled and executed against the real dispatcher under the supported SDKs |
-| AOT | A sample app with every route shape is published with Native AOT on both targets; any trimming or AOT warning fails the build |
-| Serializer parity | Every contract is serialized on `net10.0` and `net11.0` and the bytes compared |
+| Analyzer tests | `Microsoft.CodeAnalysis.Testing` verifiers for the SNW0201 analyzer and its two code fixes (`tests/Sinew.Analyzers.Tests`). The generator's diagnostics are tested in `tests/Sinew.Generators.Tests` |
+| Compile and run | The emitted code is compiled in the generator tests, and the unit tests in `tests/Sinew.Tests` run generated routes through the real dispatcher on every target framework |
+| AOT | CI publishes the samples (`GettingStarted`, `GenericHandlers`, `ShopApi`, `MessagingAot`) with Native AOT |
+| Serializer parity | Not built: the generator emits no serializer metadata |
 | Determinism | Two clean builds produce byte-identical generated files and manifests |
 
 #### Roslyn version policy
 
 - The generator is built against the `Microsoft.CodeAnalysis.CSharp` version that ships with the .NET 10 SDK. It therefore loads in .NET 10 and later SDKs and in Visual Studio 2026.
 - APIs newer than that Roslyn version are not used, even when building with the .NET 11 SDK.
-- Generated code uses only language features available in C# 14, so it compiles for both targets regardless of SDK; consumer projects need C# 12 or later (SNW0011).
+- The generator tests compile the emitted code and fail on any compile error or warning in generated files. A language-version check on the consumer project is not built.
 - When .NET 12 ships, the generator moves to the .NET 12 SDK's Roslyn only in a release that drops .NET 10 SDK support ([versioning and compatibility](/design/versioning-and-compatibility)).
 
 ### Open questions

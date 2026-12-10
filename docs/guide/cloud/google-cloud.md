@@ -3,7 +3,7 @@ title: Google Cloud
 description: Sinew has no Google Cloud transport, store or hosting support; this page says what exists.
 type: concept
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Google Cloud

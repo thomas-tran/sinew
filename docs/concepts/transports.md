@@ -3,7 +3,7 @@ title: Transports
 description: What a transport is, how it reports what its broker does natively, and which guarantees Sinew supplies when the broker does not.
 type: concept
 area: transports
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Transports

@@ -3,7 +3,7 @@ title: Azure Functions Service Bus trigger
 description: Run the Sinew consumer pipeline for a message an Azure Functions Service Bus trigger delivers.
 type: guide
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Azure Functions trigger

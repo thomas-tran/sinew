@@ -3,7 +3,7 @@ title: "Supported .NET versions"
 description: Which .NET versions Sinew supports, which are tested, what is verified on each, and how to set up and move projects between them.
 type: concept
 area: introduction
-verified: af13b92
+verified: 5457b84
 ---
 
 # Supported .NET versions
@@ -32,7 +32,7 @@ Sinew supports .NET 10 and later. Builds on later versions are supported as they
 | Every other runtime package | `net10.0`, `net11.0` |
 | `Sinew.Tool` | `net10.0` |
 
-Handler, behavior and dispatcher types need `net10.0` or later. A `netstandard2.0` contracts library gets the message interfaces and attributes only.
+Handler, behavior and dispatcher types need `net10.0` or later. A `netstandard2.0` contracts library gets the message interfaces, attributes, handler interfaces and `IDispatcher`.
 
 ### Dependencies
 
@@ -93,7 +93,7 @@ A contracts library for older services references only `Sinew.Abstractions` and 
 | Failure | What you see | What you do |
 |---|---|---|
 | Locked restore with only the .NET 10 SDK | `NU1004` | Install the .NET 11 SDK, or restore unlocked locally |
-| AOT publish warning from Sinew code | A trim or AOT warning | Report it as a defect; not verified on `net11.0` |
+| AOT publish warning from a package marked as AOT compatible | A trim or AOT warning | Report it as a defect. A warning from a package marked "Not claimed" is expected |
 
 ## Security considerations
 
@@ -103,7 +103,7 @@ None specific to the target framework. Keep the SDK and runtime patched; Sinew d
 
 - `netstandard2.0` covers contracts only.
 - `net8.0`, `net9.0` and .NET Framework are not targeted.
-- No claim of Native AOT on `net11.0`.
+- Native AOT was not tried on macOS. The runs listed above were on Windows and Linux.
 
 ## Operations
 

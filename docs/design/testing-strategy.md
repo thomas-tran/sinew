@@ -3,7 +3,7 @@ title: Testing strategy design
 description: "How Sinew is tested: the built unit, property, conformance and sample tests, and the simulation, scale, chaos and certification parts of the plan that are not built."
 type: design
 area: operations
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Testing strategy design
@@ -12,14 +12,14 @@ verified: 0e051d9
 Built: unit and component tests on `net10.0` and `net11.0`, generator and analyzer tests, CsCheck property tests with fixed seeds, allocation gates, the `Sinew.Testing.Conformance` kit (transport cases CK-T01 to CK-T06 and store cases, with opt-in receipt, recurring, quarantine and retention kits), Docker-based PostgreSQL, SQL Server, Azurite and Service Bus emulator runs, Native AOT publish of the samples, and benchmarks in `benchmarks/Sinew.Benchmarks`. Tested on .NET 10 and .NET 11. Not built: deterministic simulation, the scale suite, chaos tests, certification reports, mutation testing, the `ITransportFixture` and `IStoreFixture` interfaces, and conformance cases for Kafka, RabbitMQ, MQTT, Cosmos DB and DynamoDB. The transport kit is a skeleton: ordering under failure, lease renewal, scale-out, outage and hostile ingress cases are not covered by it. Those sections are marked below. The current results are in [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
-Sinew makes strong claims: no committed message is lost, no effect is applied twice, per-key order holds across retries and rebalances, and behaviour is the same on every transport and store. This page specifies how the framework itself is tested to back those claims: the test pyramid, the conformance kit, deterministic simulation, property-based tests, the scale and chaos suites, the .NET 10 and .NET 11 matrix, and Native AOT checks. Testing for feature developers (`Sinew.Testing`) is in [testing](/guide/testing).
+Sinew makes strong claims: no committed message is lost, no effect is applied twice, per-key order holds across retries, and behaviour is the same on every transport and store. Rebalances belong to a design that is not built (see [consumer host](/design/consumer-host)). This page records how the framework is tested to back those claims, and the plan for the parts that are not yet built: the test pyramid, the conformance kit, deterministic simulation, property-based tests, the scale and chaos suites, the .NET 10 and .NET 11 matrix, and Native AOT checks. Testing for feature developers (`Sinew.Testing`) is in [testing](/guide/testing).
 
 ## Responsibilities
 
 - Prove the framework's invariants under faults, not only on the happy path.
 - Define the conformance kit that every transport and store adapter must pass to be called pluggable.
-- Reproduce any concurrency failure exactly from a seed.
-- Validate the performance and scale targets (architecture section 8.8) with published, reproducible results.
+- Reproduce any concurrency failure exactly from a seed (not built; the property tests use fixed seeds).
+- Validate the performance and scale targets with published, reproducible results (the scale suite is not built; benchmarks are in `benchmarks/Sinew.Benchmarks`).
 - Keep both target frameworks and Native AOT green on every pull request.
 
 ## Non-goals
@@ -37,15 +37,32 @@ The suites map to delivery stages: unit, generator and benchmark gates from stag
 |---|---|---|
 | Unit and component | Pipeline, messaging core, hosting, lifecycle, ordering, batching, scheduling, idempotency, encryption and wire-profile tests; test host with the in-memory transport and store | `tests/Sinew.Tests`, `tests/Sinew.Messaging.Tests`, `tests/Sinew.Testing.Tests` |
 | Generator and analyzer | Snapshot and incremental-cache tests, analyzer and code-fix tests | `tests/Sinew.Generators.Tests`, `tests/Sinew.Analyzers.Tests` |
-| Property-based | CsCheck with fixed seeds: batch atomicity, ordering per key under random failure, relay first-delivery order under send faults, key-to-shard mapping, cron against a brute-force oracle | `tests/Sinew.Messaging.Tests`, `tests/Sinew.Tests` |
+| Property-based | CsCheck with fixed seeds: access and validation gating the handler, batch atomicity, ordering per key under random failure, relay first-delivery order and one shard per key under send faults, payload encryption, cron against a brute-force oracle | `tests/Sinew.Messaging.Tests`, `tests/Sinew.Tests` |
 | Allocation gates | Fail when the local dispatch path allocates | `tests/Sinew.Tests` |
 | Conformance kit | `TransportConformanceTests` (CK-T01 to CK-T06) and `StoreConformanceTests`, plus opt-in `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`. An adapter derives a test class and supplies a factory | `src/Sinew.Testing.Conformance` |
-| Adapter tests | In-memory, Azure Storage Queues (Azurite), Azure Service Bus (fake client, and the emulator in the opt-in nightly workflow), Azure Functions, PostgreSQL and EF Core (PostgreSQL and SQL Server) | `tests/Sinew.Transport.*.Tests`, `tests/Sinew.Store.*.Tests` |
+| Adapter tests | In-memory, Azure Storage Queues (Azurite), Azure Service Bus (fake client, and the emulator in the scheduled and on-demand `emulator.yml` workflow), Azure Functions, PostgreSQL and EF Core (PostgreSQL and SQL Server) | `tests/Sinew.Transport.*.Tests`, `tests/Sinew.Store.*.Tests` |
 | Samples and docs | Sample end-to-end tests, compiled documentation samples | `tests/DocSamples.Tests`, `tests/AspireShop.Tests`, `docs/scripts/check-samples.mjs` |
 | Native AOT | The core samples are published with Native AOT in CI | `.github/workflows/ci.yml` |
 | Benchmarks | BenchmarkDotNet suite with a MediatR comparison | `benchmarks/Sinew.Benchmarks` |
 
-Both `net10.0` and `net11.0` run the same tests. CI runs on Linux and Windows. Several opt-in suites need Docker and, for SQL Server and the Service Bus emulator, an explicit licence acceptance variable. Not verified: any real cloud service.
+Both `net10.0` and `net11.0` run the same tests. CI runs on Linux and Windows. Several opt-in suites need Docker and, for SQL Server and the Service Bus emulator, an explicit licence acceptance variable (`SINEW_ACCEPT_MSSQL_EULA`, `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA`). Not verified: any real cloud service.
+
+### Built transport cases
+
+`TransportConformanceTests` has these cases. The IDs reuse the first numbers of the plan below with the meanings given here, and the kit is a skeleton: ordering under failure, lease renewal, scale-out, outage and hostile ingress are not covered.
+
+| ID | Case |
+|---|---|
+| CK-T01 | Envelope round trip keeps attributes and payload bytes |
+| CK-T02 | A batch is accepted whole and delivered in order |
+| CK-T03 | A message at the declared size limit, less a header reserve, is delivered |
+| CK-T04 | Complete, retry later (not before the delay), reject and deferred settle as asked; settlement details do not change the outcome |
+| CK-T05 | A failure before settlement redelivers with a higher delivery count |
+| CK-T06 | An ordered subscription is refused with `NotSupportedException` or delivers in send order |
+
+### Built store cases
+
+`StoreConformanceTests` covers: outbox atomicity (CK-S01), claims by shard, due time and concurrent claimers, and stale fences (CK-S02), claim expiry and resend (CK-S03), adopting rows under a newer fence (CK-S04), the inbox (CK-S05, CK-S06, CK-S22, CK-S23), saga insert, update and concurrent update conflicts (CK-S09), saga tombstones until purge (CK-S10), cancelling a staged message (CK-S11), lease lifecycle and fencing tokens (CK-S18), commit-order claims (CK-S19), string message IDs (CK-S20), ID uniqueness within a tenant (CK-S21), and settling a claimed row touching only that row, across tenants and shards (CK-S24, CK-S25). Offset checkpoints, tenant isolation (CK-S13), retention (CK-S14), CDC, transaction limits and bulk dedupe (CK-S17) are not covered. The receipt, recurring, quarantine and retention kits are separate opt-in classes.
 
 ## Design: the full test plan
 
@@ -73,7 +90,7 @@ The sections below are the target plan. Case numbers, fixture interfaces, seed c
 
 #### Conformance kit packaging
 
-The kit ships as a test library (`Sinew.Testing.Conformance`, added by this design). An adapter author supplies a fixture:
+The kit ships as a test library, `Sinew.Testing.Conformance`. The built kit is a set of abstract test classes: an adapter derives one and implements a factory method. The fixture interfaces below are the design, not the code, and there is no fault injection, no "not applicable" reporting and no certification report:
 
 ```csharp
 public interface ITransportFixture : IAsyncDisposable
@@ -92,6 +109,8 @@ public interface IStoreFixture : IAsyncDisposable
 Each case declares the capabilities it needs; cases whose capability the adapter does not declare are reported as "not applicable", never as passed. The kit publishes a certification report per adapter and target framework.
 
 #### Conformance kit: transport cases
+
+The plan's case numbers differ from the built cases listed above for CK-T03, CK-T04 and CK-T06.
 
 | ID | Case | Applies when |
 |---|---|---|
@@ -120,6 +139,8 @@ Each case declares the capabilities it needs; cases whose capability the adapter
 | CK-T23 | Provisioning matches the plan; export matches; verification fails on mismatch | Always |
 
 #### Conformance kit: store cases
+
+The plan's CK-S10 (unknown state members preserved), CK-S02 and CK-S19 differ from the built cases of the same number.
 
 | ID | Case | Applies when |
 |---|---|---|

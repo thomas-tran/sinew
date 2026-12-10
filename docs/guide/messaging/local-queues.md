@@ -3,7 +3,7 @@ title: Local queues
 description: Local (in-process, durable) queues are not built; what to use instead for background work inside one service.
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Local queues
@@ -12,7 +12,7 @@ verified: af13b92
 Not built. There is no `[LocalQueue]` attribute, no local queue API and no durable-local transport in the code. The roadmap lists durable local queues as item 1.1 ([roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md)). Verified against: a search of `src/` for the names.
 :::
 
-A local queue would run an event handler in the background inside the same service, with its own parallelism limit, and survive a restart. None of that exists. Local `IEvent` handlers run inline, in the caller's scope; see [handlers](/guide/handlers/events).
+Local queues are not built. A local queue would run an event handler in the background inside the same service, with its own parallelism limit, and survive a restart. Local `IEvent` handlers run inline, in the caller's scope; see [handlers](/guide/handlers/events).
 
 ## What to use instead
 

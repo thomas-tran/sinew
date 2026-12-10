@@ -3,7 +3,7 @@ title: "Build from source"
 description: For contributors. Clone the repository, build and test it, run the samples against the source projects and build the documentation.
 type: guide
 area: introduction
-verified: d7b8d31
+verified: 5457b84
 ---
 
 # Build from source
@@ -57,7 +57,11 @@ Other samples in `samples/`:
 
 | Sample | Shows |
 |---|---|
-| `OutboxShop` | An order and its event saved in one transaction |
+| `GenericHandlers` | Open-generic handlers closed at build time, published with Native AOT |
+| `OutboxShop` | An order and its event saved in one PostgreSQL transaction |
+| `EfCoreShop` | The same flow through an EF Core `DbContext`, on SQL Server or PostgreSQL |
+| `StorageQueuesShop` | The same flow over Azure Storage Queues, run on Azurite |
+| `MessagingAot` | Native AOT checks of the messaging packages, including the consumer host with PostgreSQL and Storage Queues |
 | `ShopApi` | ASP.NET Core endpoints, published with Native AOT in CI |
 | `Migration.FromMediatR` | A MediatR program running on `Sinew.Compat.MediatR`; see its `README.md` |
 | `AspireShop` | Several services and a saga under .NET Aspire. It uses the released packages from nuget.org, not the source; see the [Aspire shop guide](/guide/samples/aspire-shop) |

@@ -3,18 +3,18 @@ title: Technical design
 description: "Overview of the Sinew technical design: goals, component map, request and message paths, invariants, and which parts are built."
 type: design
 area: introduction
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Technical design
 
 ::: info Status
-Built: the dispatcher and pipeline, the source generator, the access guard, the messaging core (envelope, outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, quarantine, retention), the in-memory, Azure Storage Queues and Azure Service Bus transports, the PostgreSQL and EF Core stores (SQL Server and PostgreSQL), message-body encryption and `Sinew.Testing`. Tested on .NET 10 and .NET 11. Not built: adaptive admission and rate limits, the manifest bindings, contracts and startup check, a change-data-capture relay, Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, Cosmos DB, the MCP and IoT adapters, the tenant catalog and every cloud outside Azure. Each design page has its own banner that says which of its sections are built. The authority on what exists is [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) and the code.
+Built: the dispatcher and pipeline, the source generator, the access guard, the messaging core (envelope, outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, quarantine, retention), the in-memory, Azure Storage Queues and Azure Service Bus transports, the PostgreSQL and EF Core stores (SQL Server and PostgreSQL), message-body encryption with the Azure Key Vault key provider, the Azure Functions trigger adapter and `Sinew.Testing`. Tested on .NET 10 and .NET 11. Verified against fakes, the Service Bus emulator, Azurite, PostgreSQL and SQL Server in containers or LocalDB. Not verified: any real Azure service, Key Vault or broker. Not built: adaptive admission and rate limits, the manifest bindings, contracts and startup check, a change-data-capture relay, Kafka, RabbitMQ, SQS, Pub/Sub and Event Hubs transports, Cosmos DB, the MCP and IoT adapters, the tenant catalog and every cloud outside Azure. Each design page has its own banner that says which of its sections are built. The authority on what exists is [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) and the code.
 :::
 
 This section is for framework contributors and for architects reviewing Sinew. The guide explains how to use each feature. These pages explain how it works: the data structures, algorithms, invariants, failure analysis and performance budget behind it.
 
-These pages state the design. Part of it is built and part is not, and each page says which. Every number on these pages is a design target, not a measured result. Measurements are on the benchmarks pages and name their machine.
+These pages state the design. Part of it is built and part is not, and each page says which. The numbers in the targets table below are design targets, not measured results. Defaults and limits on the other pages come from the code. Measurements are in [stages](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance) and name their machine.
 
 ## Purpose
 
@@ -33,11 +33,11 @@ The design follows one rule throughout: **the framework owns delivery guarantees
 | G1 | Replace MediatR with the same mental model and a package-swap migration path | [Dispatcher and pipeline](/design/dispatcher-and-pipeline) |
 | G2 | Two files per use case, no registration code, mistakes fail the build | [Source generator](/design/source-generator) |
 | G3 | Near-zero cost per local dispatch; Native AOT and trimming | [Source generator](/design/source-generator), [dispatcher and pipeline](/design/dispatcher-and-pipeline) |
-| G4 | Explicit caller identity for users, services, workloads, devices and AI agents; default-internal routes | [Caller identity and access](/design/caller-identity-and-access), [security](/design/security) |
-| G5 | Reviewable exposure: a manifest of routes, access, bindings and schemas, gated in CI | [Manifest](/design/manifest) |
+| G4 | Explicit caller identity with six caller kinds (user, service, workload, system, agent, device); default-internal routes. The HTTP adapter creates user and service callers; the others have no adapter | [Caller identity and access](/design/caller-identity-and-access), [security](/design/security) |
+| G5 | Reviewable exposure: a manifest of routes and their access, gated in CI. Bindings and schemas are not built | [Manifest](/design/manifest) |
 | G6 | Same delivery guarantees on every adapter. Built: in-memory, Azure Storage Queues and Azure Service Bus. Not built: Event Hubs, RabbitMQ, Kafka, SQS/SNS, Pub/Sub, Dapr, database queues | [Transport SPI](/design/transport-spi), [relay](/design/relay), [consumer host](/design/consumer-host) |
 | G7 | Effectively-once processing: at-least-once delivery, every effect applied once | [Message store schema](/design/message-store-schema), [consumer host](/design/consumer-host) |
-| G8 | Scale by configuration from T1 to T4 without changing feature code | [Relay](/design/relay), [admission control](/design/admission-control) |
+| G8 | Scale by configuration from T1 to T4 without changing feature code (design goal, not measured) | [Relay](/design/relay), [admission control](/design/admission-control) |
 | G9 | `net10.0` and `net11.0` with one public API | [Versioning and compatibility](/design/versioning-and-compatibility) |
 
 ## Non-goals
@@ -45,23 +45,23 @@ The design follows one rule throughout: **the framework owns delivery guarantees
 - **Exactly-once delivery.** No network system delivers exactly once. The design promises at-least-once delivery with deduplicated effects, and uses broker "exactly once" features only to save work.
 - **Stream processing.** Windowed joins and aggregations belong in Flink or Kafka Streams.
 - **Event sourcing.** The store holds outbox, inbox, receipts, saga state and quarantine, not an event stream. Integrate Marten or another event store.
-- **Long-running workflows.** Sagas are short, synchronous state machines. Processes that run for days or need human steps use the Temporal, Durable Task or Dapr Workflow integrations ([ADR-004](#architecture-decision-records)).
+- **Long-running workflows.** Sagas are short, synchronous state machines. Processes that run for days or need human steps are meant for a workflow engine such as Temporal or Durable Task. No such integration is built ([ADR-004](#architecture-decision-records)).
 - **Runtime plugins.** Handlers, behaviors, transports and stores are compile-time references. There is no assembly loading at runtime, which keeps Native AOT working.
-- **Polyglot SDKs.** Non-.NET services interoperate through CloudEvents headers, raw JSON and the Dapr adapter, not through Sinew libraries in other languages.
-- **A broker.** Sinew never stores messages for other services. The database-queue transport is a table in the producing or consuming service's own database.
+- **Polyglot SDKs.** Non-.NET services interoperate through CloudEvents headers and JSON payloads, not through Sinew libraries in other languages.
+- **A broker.** Sinew never stores messages for other services. The outbox and inbox are tables in a service's own database.
 
 ## Non-functional requirements
 
-| Quality | Target | Design lever |
+| Quality | Target (not measured) | Design lever |
 |---|---|---|
 | Availability | The local path adds no network dependency. Messaging depends only on the service's own store and broker; relay or consumer outages delay messages but never lose committed ones | Outbox in the business database; relay and consumers are restartable from durable state |
-| Latency | Local dispatch ≤ 50 ns added. Durable p99, producer commit to consumer commit, healthy: ≤ 250 ms at T2; ≤ 1 s at T3 with CDC on PostgreSQL or Cosmos DB. SQL Server CDC adds 5–20 s | Straight-line generated pipelines; signal-driven relay; CDC at T3 |
+| Latency | Local dispatch adds at most 50 ns over a direct call (measured: met with no behaviors, not met with behaviors; see stages). Durable p99, producer commit to consumer commit, healthy: ≤ 250 ms at T2; ≤ 1 s at T3 with CDC | Straight-line generated pipelines; a polling relay (signal wake-up and CDC are not built) |
 | Throughput | Per scale tier; linear with partitions and instances | Sharded outbox, one lease per shard, key-parallel consumers, no global lock |
-| Recovery | Single region: recovery point 0 for committed messages; relay and consumers resume within 1 minute. Multi-region: recovery point equals replication lag | Leases with fencing tokens; offset checkpoints and inbox rows in the handler's transaction |
-| Compatibility | Every release reads the previous major version's messages; rolling upgrades without draining queues | Versioned envelope and store schema, independent of package versions |
+| Recovery | Single region: recovery point 0 for committed messages; relay and consumers resume within 1 minute. Multi-region: recovery point equals replication lag | Leases with fencing tokens; inbox rows in the handler's transaction (offset checkpoints are not built) |
+| Compatibility | Every release reads the previous major version's messages; rolling upgrades without draining queues | Versioned envelope and store schema, independent of package versions. No release has shipped past the 1.0 candidates, so this is untested across a major version |
 | Security | No bound route without a declared access level; every access widening reviewed | Internal-by-default routes (built); SNW0101, the manifest diff gate and the startup manifest check (not built) |
 | Operability | Every failure mode has a metric and a runbook entry | Failure analysis tables on each design page |
-| Cost | No licence fee; infrastructure cost dominated by brokers and databases | CDC relay and offset checkpoints remove per-message writes at T3 |
+| Cost | No licence fee; infrastructure cost dominated by brokers and databases | The CDC relay and offset checkpoints are meant to remove per-message writes at T3; neither is built |
 
 Constraints: .NET 10 or later (contracts also on .NET Standard 2.0), a platform team of 3–4 engineers, and coexistence with MediatR during migration.
 
@@ -92,14 +92,14 @@ The diagram shows the run-time building blocks that exist in the code. The table
 
 | Component | Runs | Responsibility | Design page |
 |---|---|---|---|
-| Source generator and analyzers | Build | Discover handlers; emit invokers, pipelines, DI registration, serializer metadata and the manifest; report SNW diagnostics | [Source generator](/design/source-generator) |
-| Manifest tool and CI gate | CI | Read the route attributes from the built assembly and compare them with the committed baseline (`sinew manifest check`). Host bindings and the startup check are not built | [Manifest](/design/manifest) |
+| Source generator and analyzers | Build | Discover handlers; emit one route per message, DI registration and the route attributes the manifest tool reads; report SNW diagnostics. Serializer metadata and a manifest fragment are not built | [Source generator](/design/source-generator) |
+| Manifest tool and CI gate | CI | Read the route attributes from the built assembly, write the manifest (`sinew manifest`) and compare it with the committed baseline (`sinew manifest check`). Host bindings and the startup check are not built | [Manifest](/design/manifest) |
 | Entry adapters | Runtime | Turn HTTP input and MediatR-style calls into a dispatch with a `CallerContext`; broker input enters through the consumer host. Job and MCP adapters are not built | [Caller identity and access](/design/caller-identity-and-access) |
 | Dispatcher core | Runtime | Run the fixed pipeline: telemetry, admission, access, validation, resource authorization, behaviors, hooks, handler. The rate limit stage and the unit of work are not built | [Dispatcher and pipeline](/design/dispatcher-and-pipeline), [admission control](/design/admission-control) |
 | Message store | Service database | Outbox, inbox, idempotency receipts, saga state, scheduled messages, quarantine, leases. Offset checkpoints, parked messages and the tenant catalog are not built | [Message store schema](/design/message-store-schema) |
 | Relay | Runtime (background) | Move committed outbox rows to the transport by polling under shard leases. Signal and CDC modes are not built | [Relay](/design/relay) |
 | Transport SPI and adapters | Runtime | Send, receive and settle; declare capabilities | [Transport SPI](/design/transport-spi), [envelope and codecs](/design/envelope-and-codecs) |
-| Consumer host | Runtime (background) | Receive, validate envelope, dedupe, schedule by key, run the handler in a transaction, settle | [Consumer host](/design/consumer-host) |
+| Consumer host | Runtime (background) | Receive, validate envelope, dedupe, order by key when asked, run the handler in a transaction, settle | [Consumer host](/design/consumer-host) |
 | Sagas and scheduling | Runtime | Saga state machines; scheduled and recurring messages | [Sagas](/design/sagas), [scheduling](/design/scheduling) |
 
 ## Request path
@@ -112,8 +112,8 @@ A synchronous request, for example `POST /orders` with `PlaceOrder` in the Aspir
 
 **Reading the diagram.** Read it top to bottom. Each column is a participant; each arrow is one call or message, numbered to match the list below. Thick arrows are the main steps; the arrows that point back to the caller are results. The one thing to take away: the receipt, the order row and the outbox row (steps 2, 5, 6 and 8) are one store transaction, so a request that fails before step 8 leaves nothing behind, and the relay never sees the outbox row early.
 
-1. **Client to Endpoint.** `POST /orders` with an `Idempotency-Key` header. Nothing is committed. A missing key, or a body that does not bind, returns a problem response.
-2. **Endpoint to message store.** The idempotent executor begins a store transaction and claims the receipt for the key. Not committed yet. A repeat of a committed key and body returns the stored response and the remaining steps do not run; the same key with another body, or a key still running, returns 409.
+1. **Client to Endpoint.** `POST /orders` with an `Idempotency-Key` header. Nothing is committed. A body that does not bind returns a problem response, and so does a missing key on a route that requires one.
+2. **Endpoint to message store.** The idempotent executor begins a store transaction and claims the receipt for the key. Receipts exist in the in-memory and PostgreSQL stores; the EF Core stores have none. Not committed yet. A repeat of a committed key and body runs the route's access check (`IAccessCheck`) and then returns the stored response with the header `Idempotent-Replayed: true`, so a caller whose access was withdrawn gets the denial; the remaining steps do not run; the same key with another body, or a key still running, returns 409.
 3. **Endpoint to Dispatcher.** `SendAsync(PlaceOrder)` with the caller context. The transaction is current for the scope.
 4. **Dispatcher to Handler.** Admission, access (policy `Orders.Place`, `User` callers) and validation run, then the handler. A denied, shed or invalid dispatch returns a problem: the executor declines, nothing commits and the key stays free.
 5. **Handler to message store.** The handler inserts the order row on the transaction's connection.
@@ -132,10 +132,10 @@ A synchronous request, for example `POST /orders` with `PlaceOrder` in the Aspir
 
 The steps in more general terms:
 
-1. **Entry adapter.** The generated endpoint for `MapCommand<PlaceOrder>` binds the body, builds a `CallerContext` (`User`, verified claims, tenant from the configured resolver, deadline from the request) and stores it on the scoped `ICallerContextAccessor`.
+1. **Entry adapter.** The generated endpoint for `MapCommand<PlaceOrder>` binds the body, builds a `CallerContext` (`User` or `Service`, verified claims, deadline from the request; the adapter sets no tenant) and stores it on the scoped `ICallerContextAccessor`.
 2. **Dispatcher.** The generated route for `PlaceOrder` runs the pipeline in fixed order: telemetry (skipped without listeners), admission (nesting depth and deadline), access guard (`Orders.Place`, callers `User`), validation, resource authorization, behaviors, before hooks, handler, after hooks and finally hooks. The adaptive limit, priority shedding and rate limit of the design are not built.
 3. **Unit of work (partly built).** The application opens the store transaction and makes it current with `StoreTransactionAccessor.Use`, or uses the EF Core store, which joins `SaveChanges`. The `[Transactional]` unit of work that does this for you is not built. `PublishAsync` stages outbox rows in that transaction, and `.WithIdempotency()` on an HTTP route reserves the key.
-4. **After commit.** The relay polls for committed rows. A signal wake-up and after-commit hooks are not built.
+4. **After commit.** The relay polls for committed rows. A signal wake-up is not built.
 5. **Response.** The endpoint calls `TrySendAsync`, so shed, denied, invalid and conflict outcomes map to ProblemDetails without exceptions.
 
 ## Message path
@@ -225,7 +225,7 @@ The steps in more general terms:
 2. **Ready.** The business transaction commits; the row becomes visible.
 3. **Relayed.** A shard worker holding the shard's lease claims rows in commit order, sends them and marks them sent under its fencing token. The relay polls; signal mode and CDC mode are not built.
 4. **Delivered.** The transport adapter maps the envelope to broker headers and sends the stored payload bytes unchanged.
-5. **Processed.** The consumer host resolves the contract from the allowlist before deserializing, checks the tenant, runs the keyed scheduler, opens a transaction, writes the inbox row, runs the handler and commits, then settles with the broker. Offset checkpoints are not built.
+5. **Processed.** The consumer host resolves the contract from the allowlist before deserializing, opens a transaction, writes the inbox row, runs the handler and commits, then settles with the broker. A subscription with `OrderedByKey` first queues the message in a lane per tenant and key. The tenant is read from the envelope; no tenant catalog check is built. Offset checkpoints are not built.
 6. **Retried or quarantined.** Transient failures are retried under the failure policy; an ordered subscription holds the key in memory so later messages wait (a store-backed parked-key table is not built). Exhausted or invalid messages go to quarantine with a reason code.
 
 ## Cross-cutting invariants
@@ -234,11 +234,11 @@ These hold across every component. Each design page states the invariants it is 
 
 - A message ID is assigned once at staging and never regenerated. A message ID never carries two different payloads.
 - The outbox row, the business rows, the idempotency receipt and saga state commit in one transaction, or none of them do.
-- A consumer's dedupe record commits in the same transaction as the handler's effects. When a store cannot do that, the route must declare its handler idempotent, and startup reports it.
-- Durable messages never inherit a request deadline ([ADR-005](#architecture-decision-records)).
+- A consumer's dedupe record commits in the same transaction as the handler's effects. A consumer can instead use `MessageConsumer.HandlerIsIdempotent`, which keeps no record and runs the handler on every delivery; startup does not check that the handler is safe to repeat.
+- Durable messages never inherit a request deadline ([ADR-005](#architecture-decision-records)). A message that should expire sets `StageOptions.ExpiresIn`.
 - Identity comes only from an entry adapter. Message content and headers never establish a caller.
 - A stale worker (relay, consumer, scheduler) cannot apply work after losing its lease, because every write it makes is conditioned on its fencing token or generation.
-- Nothing in the framework uses reflection, runtime code generation or `AsyncLocal`.
+- The dispatch path uses no reflection, runtime code generation or `AsyncLocal`. Messaging reads `[Message]` and `[BusinessKey]` by reflection once at registration, and reads a business key property with `PropertyInfo.GetValue` for each staged message that has one.
 
 ## Which parts are built
 
@@ -272,10 +272,10 @@ Terms such as route, binding, caller context, relay, lease, fencing token, claim
 | ADR-002 | Build the governed core (generator, policy, outbox, dedupe, relay, sagas, Service Bus and Kafka adapters); integrate breadth through Dapr, Debezium, Temporal or Durable Task, and Orleans | Lower build cost; dependency on those projects' release cycles; exit ramp to adopting existing frameworks behind the transport SPI |
 | ADR-003 | Duplicate handling is pluggable per consumer: inbox table, offset checkpoint with completed-offset set, or handler is idempotent; default set by scale tier | Kafka throughput without per-message rows; each strategy needs its own conformance and simulation tests |
 | ADR-004 | Lightweight sagas in the framework; workflow engines for long processes | Saga handlers stay synchronous and testable; a clear rule decides when to move to a workflow engine |
-| ADR-005 | Durable messages never inherit request deadlines; expiring messages declare `[Expires]` and go to quarantine when expired | No silent loss of business events |
+| ADR-005 | Durable messages never inherit request deadlines; an expired message is rejected as `Expired` and quarantined when quarantine is on (the ADR names an `[Expires]` attribute; the built option is `StageOptions.ExpiresIn`) | No silent loss of business events |
 | ADR-006 | Per-key lanes with order-preserving retries; native broker ordering when available, otherwise sharded publishing with leased shards | A slow or failing key never delays other keys; a poison message can block its key until an operator acts |
 
-ADR-001 to ADR-006 are the early design decisions, kept in the historical architecture document. The decisions taken while building are the accepted records in the [ADR index](/adr/). Open questions are listed on each page.
+ADR-001 to ADR-006 are the early design decisions, kept in the historical architecture document. Parts of them are not built: the Kafka adapter, the Dapr, Debezium, Temporal and Durable Task integrations, offset-checkpoint duplicate handling and the `[Expires]` attribute. The decisions taken while building are the accepted records in the [ADR index](/adr/). Open questions are listed on each page.
 
 ## Related
 

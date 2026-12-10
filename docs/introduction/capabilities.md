@@ -3,13 +3,13 @@ title: Key capabilities
 description: What Sinew does today, marked built or not built, with the page that explains each capability.
 type: concept
 area: introduction
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Key capabilities
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. Nothing is on NuGet yet. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
+Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.1.3, a pre-release on NuGet; 1.0.0 is not released. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
 :::
 
 This page lists what Sinew can do, so you can decide whether to read on. It marks each capability Built or Not built. A capability that is not built is not documented as a feature anywhere on this site.
@@ -30,7 +30,7 @@ A capability is something you can use today with the packages in this repository
 | Handler lifetimes and generic handlers | Built | [Handlers](/guide/handlers/) |
 | MediatR compatibility package | Built | [From MediatR](/introduction/from-mediatr) |
 | ASP.NET Core endpoints and idempotent POST | Built | [HTTP endpoints](/guide/http) |
-| Testing kit with a fake clock and caller | Built | [Testing](/guide/testing) |
+| Testing kit: test host, fake dispatcher, test callers, message log | Built | [Testing](/guide/testing) |
 
 ### Policy (layer 2)
 
@@ -46,13 +46,14 @@ A capability is something you can use today with the packages in this repository
 | Capability | Status | Read |
 |---|---|---|
 | Outbox, relay with leases and fencing, consumer host, inbox | Built | [Durability](/guide/durability/) |
-| Quarantine and replay | Built | [Quarantine](/guide/durability/quarantine) |
+| Quarantine and replay, with operator endpoints and the `sinew quarantine` commands | Built | [Quarantine](/guide/durability/quarantine) |
 | Sagas with timeouts, scheduling, recurring messages | Built | [Sagas](/guide/sagas) |
 | Batch and ordered consumption, retention | Built | [Messaging](/guide/messaging/) |
 | Idempotency receipts | Built | [Idempotency receipts](/guide/durability/idempotency-receipts) |
+| Plain-properties wire profile for partner systems (`Sinew.Interop`) | Built | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | Stores: in-memory, PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built | [Stores](/guide/stores/) |
 | Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built | [Transports](/guide/transports/) |
-| Kafka, RabbitMQ, AWS and Google Cloud adapters | Not built | [Roadmap](/guide/transports/) |
+| Kafka, RabbitMQ, AWS and Google Cloud adapters | Not built | [Transports](/guide/transports/) |
 | Cosmos DB and DynamoDB stores | Not built | [Stores](/guide/stores/) |
 | Claim check, request/reply, `PublishToTopicAsync` | Not built | |
 | Aspire package, `Sinew.AI` | Not built | |
@@ -65,7 +66,7 @@ The comparison with other .NET libraries is in [choosing Sinew](/introduction/ch
 
 - Delivery is at least once, never exactly once.
 - Sinew is not a stream processor, event store or long-running workflow engine.
-- One outside security review has been done; it was not a dedicated cryptography review.
+- One outside security review was done in December 2026; it was not a dedicated cryptography review.
 
 ## Related
 

@@ -3,13 +3,13 @@ title: Observability
 description: The traces, metrics, health checks and alerts Sinew provides today, with names checked against the code, and a runbook per failure.
 type: operations
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # Observability
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: one `ActivitySource` and one `Meter`, both named `Sinew`, the spans and metrics below, and three health check classes. Verified against: unit and host tests, and the [Aspire shop sample](/guide/samples/aspire-shop) run locally. Not verified: any exporter backend, the Aspire dashboard pages, a real broker. Not built: `AddSinewInstrumentation()`, `AddHealthChecks().AddSinew()`, trace sampling settings (`Telemetry:*`), `[Audited]` properties, `IAuditSink`, admission and CDC metrics, `sinew.consumer.lag`, `sinew.ordering.*`, `sinew.listener.state`. The earlier version of this page described them.
+Built. Tested on .NET 10 and .NET 11: one `ActivitySource` and one `Meter`, both named `Sinew`, the spans and metrics below, and three health check classes. Verified against: unit and host tests, and the [Aspire shop sample](/guide/samples/aspire-shop) run locally. Not verified: any exporter backend, the Aspire dashboard pages, a real broker. Not built: `AddSinewInstrumentation()`, `AddHealthChecks().AddSinew()`, trace sampling settings (`Telemetry:*`), `[Audited]` properties, `IAuditSink`, admission and CDC metrics, `sinew.consumer.lag`, `sinew.ordering.*`, `sinew.listener.state`.
 :::
 
 Sinew emits OpenTelemetry traces and metrics for every dispatch, outbox message and consumed message, and has health check classes for the relay, the store and the receivers. You subscribe to the source and meter yourself. This page lists what exists, what to alert on, and what to do when an alert fires.
@@ -79,6 +79,7 @@ Trace context travels in the message headers; see [Messaging telemetry](/guide/m
 | `sinew.direct.publish` | Counter | `{message}` | `messaging.destination.name`, `sinew.outcome` | Direct publishes |
 | `sinew.retention.deleted`, `sinew.retention.failures` | Counter | | `sinew.kind` | Retention loop |
 | `sinew.keyvault.calls`, `sinew.keyvault.cache.hits` | Counter | | | Key Vault provider |
+| `sinew.entra.app_only.denied` | Counter | `{request}` | `sinew.mode`, `sinew.reason` | App-only tokens denied, or that would be in report-only mode ([Entra app-only callers](/guide/security/entra-app-only)) |
 
 Units not shown above are in the instrument description. A reference page with generated checks is the metrics reference's job: [Metrics reference](/reference/metrics).
 
@@ -88,7 +89,7 @@ Register each with `AddCheck<T>`; no single call registers them all.
 
 | Class | Unhealthy when | Degraded when |
 |---|---|---|
-| `OutboxRelayHealthCheck` | No cycle has completed yet, the last cycles failed, or none completed within the lease lifetime | A shard backs off after a failed send |
+| `OutboxRelayHealthCheck` | No cycle has completed yet, the last cycles failed, a shard is blocked by a row it cannot prepare, or none completed within the lease lifetime | A shard backs off after a failed send |
 | `MessageStoreHealthCheck` | A transaction cannot be opened | Never |
 | `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | Never |
 

@@ -3,7 +3,7 @@ title: Concepts
 description: The ideas behind Sinew in the order you need them, from the message to the security model, each linked to its concept page.
 type: concept
 area: introduction
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Concepts
@@ -12,7 +12,7 @@ verified: 0e051d9
 Built. Tested on .NET 10 and .NET 11, except where a row says otherwise. Each concept page carries its own status banner with what was verified and what was not. This page is an ordered map. Read the pages in order; each ends with a Next steps section. It does not repeat the concept pages. The glossary decides the names: [glossary](/reference/glossary).
 :::
 
-Read the concepts top to bottom the first time. Each one builds on the ones above it; the outbox and relay refer forward to stores and transports, which have their own pages after them. Concepts 1 to 3 are all you need for in-process use. Concepts 4 to 9 are the messaging layer and are opt-in.
+Read the concepts top to bottom the first time. Each one builds on the ones above it; the outbox and relay refer forward to stores and transports, which have their own pages after them. Concepts 1 to 3 are all you need for in-process use. Concepts 4 to 11 are the messaging layer and are opt-in. Concepts 12 and 13 apply to both.
 
 ## Definition
 
@@ -50,11 +50,11 @@ See the [architecture overview](/architecture) for a picture of the parts.
 
 ## Using it
 
-Read the concept first, then do the matching [tutorial](/tutorials/): tutorial 1 covers concepts 1 to 3, tutorial 2 adds the pipeline, tutorial 3 covers 4 and 5, tutorial 4 covers 6 and 7, tutorial 5 covers 8, and tutorial 6 covers 10 and 11.
+Read the concept first, then do the matching [tutorial](/tutorials/): tutorial 1 covers concepts 1 to 3, tutorial 2 adds the pipeline, tutorial 3 covers 4 and 5, tutorial 4 covers 6 and 7, tutorial 5 covers 8, and tutorial 6 covers 10. Tutorial 3 also uses a store (11).
 
 ## Limits and non-goals
 
-Not built, and therefore not concepts you can use yet: rate limiting, an after-commit hook, `PublishToTopicAsync`, request/reply, claim check, cells and regions. They are on the [roadmap](/guide/hyperscale/scale-tiers) pages and marked "not built" in the sidebar.
+Not built, and therefore not concepts you can use yet: rate limiting, an after-commit hook, `PublishToTopicAsync`, request/reply, claim check, cells and regions. Pages that describe them, such as [scale tiers](/guide/hyperscale/scale-tiers), are marked "not built" in the sidebar.
 
 ## Related
 

@@ -3,7 +3,7 @@ title: Ordered processing
 description: Handle messages of one ordering key one at a time, in order, on the consumer and the relay.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Ordered processing
@@ -11,7 +11,7 @@ verified: af13b92
 Messages that share an ordering key are handled one at a time, in order. Messages with different keys run in parallel. This page covers the consumer side and the relay side, and says where the guarantee stops.
 
 ::: info Status
-Built and tested in memory (unit, host and property tests). Not run against a real broker, and the Service Bus transport has run only against a fake client. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: ordering across several consumer processes, parking a key behind a poison message under a policy that never gives up, and ordered batches.
+Built and tested in memory (unit, host and property tests). Not run against a real broker. The Service Bus transport has run against a fake client and the emulator, not a real namespace. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: ordering across several consumer processes, parking a key behind a poison message under a policy that never gives up, and ordered batches.
 :::
 
 ## Declare the key
@@ -33,7 +33,7 @@ Built and tested in memory (unit, host and property tests). Not run against a re
 
 ## Fails at startup when the transport cannot order
 
-`OrderedByKey` makes the host check `TransportCapabilities.Ordering`. A transport that declares `None` stops the host from starting, naming the subscription and the transport. Azure Storage Queues is such a transport: it also refuses an ordered route or subscription itself. Use a broker with sessions or partitions.
+`OrderedByKey` makes the host check `TransportCapabilities.Ordering`. A transport that declares `None` stops the host from starting, naming the subscription and the transport. Azure Storage Queues is such a transport: it also refuses an ordered route or subscription itself. Use a broker with sessions or partitions. Azure Service Bus orders per key only for a destination mapped with `requiresSession: true`: the ordering key is the session ID ([Azure Service Bus](/guide/transports/azure-service-bus)).
 
 Also refused at configuration: `OrderedByKey` with `SubscribeBatch`, and with `FailurePolicies.BrokerManaged`. The second would let the broker redeliver a failed message late, which is the overtaking this feature prevents. A custom policy that returns a retry for ever parks its key for ever; there is no cap, because skipping the message would break the order the subscription promises.
 

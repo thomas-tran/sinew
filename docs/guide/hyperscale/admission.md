@@ -3,7 +3,7 @@ title: Admission and deadlines
 description: The two admission checks that are built, the nesting limit and the caller deadline, and the load-shedding features that are not.
 type: concept
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # Admission and deadlines
@@ -20,7 +20,7 @@ Admission is the gate stage that rejects a dispatch before it counts as in fligh
 
 ## Context
 
-The gate (`Gate.Evaluate`) runs for every dispatch. It runs the admission checks, then the access checks. Rejections come back as a failure, not an exception on the hot path. Messages from a transport are not dispatches and are not shed here.
+The gate (`Gate.Evaluate`) runs for every dispatch. It runs the admission checks, then the access checks. A rejection comes back as a failure (a stream route throws it as an exception). Messages from a transport are not dispatches and are not shed here.
 
 ## Concepts
 

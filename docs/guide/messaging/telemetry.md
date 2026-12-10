@@ -3,7 +3,7 @@ title: Messaging telemetry and trace context
 description: Spans, metrics, trace context headers and log scopes of messaging.
 type: reference
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Messaging telemetry and trace context
@@ -65,7 +65,7 @@ Limits: the business key is not in the scope, because a log is kept longer and r
 | `settle {queue}` | Client | The transport, around the broker call that completes, retries or rejects a message | `messaging.operation.type = settle`, `messaging.destination.name`, `sinew.settlement` (`complete`, `retrylater`, `reject`) |
 | `saga {saga}` | Internal | The saga runtime, one per attempt, under the `process` span | `sinew.saga`, `sinew.saga.correlation_id`, `sinew.saga.trigger` (`message`, `timeout`), `sinew.attempt`, `sinew.saga.outcome` |
 
-The consumer decides how to settle and returns; the transport makes the broker call after the `process` span has ended. The `settle` span therefore is not a child of `process`: it joins the trace of the publisher through the `traceparent` the message carries, so it appears next to `create`, `send` and `process` in one trace. A transport that renames the trace property (`ConfigureTraceContext`) still works for the consumer and the saga, but its `settle` span starts a new trace unless the transport reads the renamed property, and the in-memory and Storage Queues transports read only `traceparent`. Transports opt in by calling `TransportActivities.StartSettle`; a transport that does not, has no `settle` span. The Service Bus transport is not covered here.
+The consumer decides how to settle and returns; the transport makes the broker call after the `process` span has ended. The `settle` span therefore is not a child of `process`: it joins the trace of the publisher through the `traceparent` the message carries, so it appears next to `create`, `send` and `process` in one trace. A transport that renames the trace property (`ConfigureTraceContext`) still works for the consumer and the saga, but its `settle` span starts a new trace unless the transport reads the renamed property, and the in-memory and Storage Queues transports read only `traceparent`. Transports opt in by calling `TransportActivities.StartSettle`; a transport that does not, has no `settle` span. The in-memory and Storage Queues transports call it; the Service Bus transport and the Functions adapter do not, so they have none.
 
 `sinew.saga.outcome` is one of `started`, `continued`, `completed`, `timeout`, `late` (handled on a completed saga), `duplicate`, `stale-timeout`, `not-found` and `conflict`. A conflict ends that span and the retry starts another, so a conflicted step shows as two spans with `sinew.attempt` 1 and 2. The correlation ID is a business identifier; if it is personal data, use an opaque ID.
 
@@ -83,7 +83,7 @@ The relay reports its own state as observable gauges on the `Sinew` meter. The [
 
 ## Limits
 
-- Not built: the producer name a wire profile writes on the producing span. The span shows the envelope source, `/services/{ServiceName}`; showing the profile's own producer would need an additive member on `IWireProfile`, and the value depends on the profile and the message, so it was left out. Consumer backlog for Service Bus and in-memory transports.
+- Not built: the producer name a wire profile writes on the producing span. The span shows the envelope source, `/services/{ServiceName}`; showing the profile's own producer would need an additive member on `IWireProfile`, and the value depends on the profile and the message, so it was left out. Consumer backlog for the Service Bus and in-memory transports.
 - Whether a partner reads the configured property, and whether a broker-side tool such as Application Insights follows it, was not tested. The tests read what the in-memory transport delivers.
 - Tracing across a real broker, sampling decisions made by a partner, and the cost of the extra tags were not measured.
 

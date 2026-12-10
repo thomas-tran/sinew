@@ -3,7 +3,7 @@ title: Batching
 description: "How batch handling relates to ordinary handlers, and where the built batch subscription is documented."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Batching
@@ -46,12 +46,13 @@ Per-message overhead matters when the work is a bulk write: a search-index updat
 
 ## Security considerations
 
-A batch holds one tenant's messages and runs as that tenant's workload caller. A local bulk command goes through the same access check as any command: put `[Access]` on it.
+A batch holds one tenant's messages and runs as that tenant's workload caller. `[Access]` on the contract is not checked for a batch handler: the consumer host calls `IBatchHandler<T>` directly, so a single delivery of the same event is checked and a batch is not (open finding F19 in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md)). A local bulk command goes through the same access check as any command: put `[Access]` on it.
 
 ## Limits and non-goals
 
 - No local batch handler and no timed collection of local messages.
-- Batch subscriptions do not combine with [ordered processing](/guide/messaging/ordered-processing) (see the status of that page).
+- A subscription cannot be both a batch subscription and ordered: the host refuses it at start. See [ordered processing](/guide/messaging/ordered-processing).
+- The generator does not discover `IBatchHandler<T>`; you register it in DI.
 - Not verified against a real broker.
 
 ## Compare and choose

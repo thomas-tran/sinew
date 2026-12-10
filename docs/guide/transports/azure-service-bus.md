@@ -88,11 +88,11 @@ Rules:
 | Option | Default | Meaning |
 |---|---|---|
 | `Topology` | `Existing` | `Existing`, `CreateMissing` or `ExistingUnchecked` |
-| `LockDuration` | 1 minute | The lock the adapter expects (checked) or creates with |
+| `LockDuration` | 1 minute | The lock duration of entities created in `CreateMissing` mode, 5 seconds to 5 minutes, and at least twice `LockRenewInterval`. An existing entity's lock is checked against `LockRenewInterval`, not against this option |
 | `LockRenewInterval` | 20 seconds | How often the lock is renewed while a handler runs. The lock must last at least twice this |
 | `MaxLockRenewal` | 30 minutes | The longest a message is held. After that the handler is cancelled and the message returns. Also the longest retry delay held on a subscription or session |
-| `MaxDeliveryCount` | 10 | Used when creating entities |
-| `DuplicateDetectionWindow` | none | When set, entities must have duplicate detection on with at least this window, and the transport declares native deduplication |
+| `MaxDeliveryCount` | 10 | The delivery count after which Service Bus dead-letters a message, for entities created in `CreateMissing` mode; at least 1 |
+| `DuplicateDetectionWindow` | none | 20 seconds to 7 days. When set, entities must have duplicate detection on with at least this window, and the transport declares native deduplication |
 | `MaxMessageBytes` | 256 KiB | The size the transport declares; the SDK enforces the real limit when batching |
 | `PrefetchCount` | 0 | Passed to the receiver. Prefetched messages hold their lock, so keep it low |
 | `ReceiveWait` | 5 seconds | How long one receive call waits |

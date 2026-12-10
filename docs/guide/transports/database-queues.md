@@ -3,13 +3,13 @@ title: Database queues
 description: Database queues is not built; this page says what to use today and where it sits on the roadmap.
 type: concept
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Database queues
 
 ::: info Status
-Not built. Not built: there is no database-queue transport. The PostgreSQL and SQL Server stores hold the outbox and inbox, not a queue that consumers read. Nothing on this page is a feature. Built transports: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues) and [in-memory](/guide/transports/in-memory).
+Not built. There is no database-queue transport. The PostgreSQL and SQL Server stores hold the outbox and inbox, not a queue that consumers read. Nothing on this page is a feature. Built transports: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues) and [in-memory](/guide/transports/in-memory).
 :::
 
 ## Definition

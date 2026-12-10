@@ -3,7 +3,7 @@ title: Hosting
 description: How to host Sinew in a .NET generic host, run the messaging host, start a system with an Aspire AppHost and run consumers under Azure Functions.
 type: guide
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # Hosting
@@ -39,7 +39,7 @@ A host with several modules is a modular monolith: each project registers its ow
 | `ShutdownTimeout` | 25 s | How long a stop waits before it aborts work in progress |
 | `MaintenanceInterval` | 1 minute | Time between maintenance runs |
 
-The full list, including receiver restart delays and the backlog sampling interval, is in the [consumer host guide](/guide/messaging/consumer-host). The default `ShutdownTimeout` is shorter than the 30 seconds the .NET host allows by default, so a stop finishes inside the host's limit. If you raise it, raise `HostOptions.ShutdownTimeout` as well.
+The full list, including receiver restart delays and the backlog sampling interval, is in the [consumer host guide](/guide/messaging/consumer-host). Retention runs as a separate hosted service that `UseRetention()` adds; it needs `UseHost()` ([retention](/guide/messaging/retention)). The default `ShutdownTimeout` is shorter than the 30 seconds the .NET host allows by default, so a stop finishes inside the host's limit. If you raise it, raise `HostOptions.ShutdownTimeout` as well.
 
 ### 3. Export telemetry and map health checks
 

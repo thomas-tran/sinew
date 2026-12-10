@@ -3,7 +3,7 @@ title: Messaging
 description: How Sinew sends events and commands between services with an outbox, a relay, a transport and a consumer, and which messaging features exist today.
 type: concept
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Messaging
@@ -34,7 +34,7 @@ Each contract names a destination when you register it. The service has one tran
 
 ### What is not built
 
-There is no best-effort delivery mode, no remote command through `SendAsync`, no topics, and no local queue. The [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md) lists them.
+There is no best-effort delivery mode, no remote command through `SendAsync`, no topics, no local queue and no request/reply. The [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md) lists them.
 
 ## How it works
 
@@ -94,11 +94,11 @@ Registration is `AddSinewMessaging(m => ...)`; the options are on the pages abov
 
 ## Security considerations
 
-The envelope carries the tenant and an audit-only user subject. Payloads can be encrypted per contract ([encryption](/guide/security/encryption)). A consumer runs as a workload caller, never as the original user.
+The envelope carries the tenant. `PublishAsync` does not copy the user identity into it. Payloads can be encrypted per contract ([encryption](/guide/security/encryption)). A consumer runs as a workload caller, never as the original user.
 
 ## Limits and non-goals
 
-Not verified against a real broker. Ordering holds inside one consumer process. See each page for its limits.
+Not verified against a real broker. Ordering per key depends on the transport; see [ordered processing](/guide/messaging/ordered-processing). See each page for its limits.
 
 ## Operations
 
@@ -111,7 +111,7 @@ Use messaging when work must cross a process boundary and survive failure. Use a
 ## Troubleshooting
 
 - `PublishAsync` throws `InvalidOperationException` for an integration event: messaging is not configured, call `AddSinewMessaging`.
-- A type with `[Message]` fails at publish: register it with `AddContract`.
+- A type with `[Message]` fails at publish: register it with `AddContract<T>`; the attribute alone does not register it.
 - The event arrives but no handler runs: the consumer rejects it as `NoHandler`; subscribe the destination and provide an `IEventHandler<T>`.
 
 ## Related

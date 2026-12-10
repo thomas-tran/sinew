@@ -3,7 +3,7 @@ title: Aspire shop design
 description: Architecture, data ownership, message contracts, failure analysis and trade-offs of the Aspire shop sample.
 type: concept
 area: samples
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Aspire shop: design
@@ -11,7 +11,7 @@ verified: develop af13b92
 This page explains how the [Aspire shop sample](/guide/samples/aspire-shop) is built and why. The guide page walks through the code. This page gives the architecture, the data and message contracts, what happens to one order (including when something fails), the Sinew concepts the sample uses, and the choices made along the way. Read it before you copy the sample into a real system.
 
 ::: info Status
-Every statement here was checked against the code in `samples/AspireShop`, `tests/AspireShop.Tests` and the Sinew sources they use. The sample was run on one Windows machine with Docker Desktop. The six end-to-end tests run in one process against PostgreSQL and Azurite containers. Not done: a cloud run, a real storage account, Azure Service Bus, Key Vault, a Linux run of the AppHost, `net11.0`. The last section lists every limit.
+Every statement here was checked against the code in `samples/AspireShop`, `tests/AspireShop.Tests` and the Sinew sources they use. The sample was run on one Windows machine with Docker Desktop. The end-to-end tests in `tests/AspireShop.Tests` run in one process against PostgreSQL and Azurite containers; they were not rerun for this page. Not done: a cloud run, a real storage account, Azure Service Bus, Key Vault, a Linux run of the AppHost, `net11.0`. The last section lists every limit.
 :::
 
 ## Goals and non-goals
@@ -214,7 +214,7 @@ An operator then lists the records, fixes the cause, and replays. In the sample 
 | `POST /admin/quarantine/{id}/replay` | Replays and returns the outcome: `Handled`, `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer` or `Unreadable` |
 | `POST /admin/quarantine/{id}/discard` | Gives the message up, with a note. The record is kept as `Discarded` |
 
-The endpoints require the policy, and the `sub` claim of the caller is recorded as the actor; a caller without one cannot replay or discard. Replay restarts the delivery count at 1. Read `Inventory/InventoryApp.cs` (`quarantine-admin`, one line) and the `unknown-sku` branch in `Inventory/Stock.cs`. Background: [quarantine](/guide/durability/quarantine) (read its status note: only part of that page is built).
+The endpoints require the policy, and the `sub` claim of the caller is recorded as the actor; a caller without one cannot replay or discard. Replay restarts the delivery count at 1. Read `Inventory/InventoryApp.cs` (`quarantine-admin`, one line) and the `unknown-sku` branch in `Inventory/Stock.cs`. Background: [quarantine](/guide/durability/quarantine) (the endpoints and the `sinew` tool are built).
 
 ### Saga with a timeout
 
@@ -387,7 +387,7 @@ Two operational facts. The saga receiver is not restarted if it dies, so treat a
 What was done:
 
 - The AppHost was started on one Windows 11 machine with Docker Desktop, and an order was placed, confirmed, quarantined, replayed and cancelled by timeout through the real HTTP endpoints. This is the manual run recorded on the guide page and in the stage notes; it was not repeated for this page.
-- The six end-to-end tests in `tests/AspireShop.Tests` pass on that machine (6 passed, 0 skipped, in one minute, rerun for this page): a confirmed order with one reservation and a notification, an idempotent retry, refusal of a missing key and of anonymous calls, quarantine then replay, a saga timeout, and retention of sent outbox rows. The quarantine and timeout scenarios run with a 20-second timeout.
+- The end-to-end tests in `tests/AspireShop.Tests` cover a confirmed order with one reservation and a notification, an idempotent retry, refusal of a missing key and of anonymous calls, quarantine then replay, a saga timeout, retention of sent outbox rows, and the `sinew quarantine` tool against the running inventory service. They were not rerun for this page. The quarantine and timeout scenarios run with a 20-second timeout.
 - Every statement on this page was read against the code. The behaviour of the Sinew components comes from their own tests, not from this sample.
 
 What was not done:
@@ -397,7 +397,7 @@ What was not done:
 - The AppHost has no automated test. A Linux run and a locked restore of the AppHost were not done.
 - The dashboard's metrics and logs pages were not inspected, and no alert listed above was set up. The traces page was inspected once, by hand, on 2026-12-10.
 - The skip path of the tests without Docker was not run.
-- `net10.0` only. The sample was not built for `net11.0`, and it is not trimmed or published with Native AOT.
+- `net10.0` only. The sample references the released `1.0.0-rc.1.3` Sinew packages, not the source projects. It was not built for `net11.0`, and it is not trimmed or published with Native AOT.
 - Sample limits that are by design: the saga receiver is not supervised, `QuarantineService` cannot replay saga messages, and the saga tombstone and the inbox window share one setting (`Shop:Retention:Inbox`, 14 days), because Sinew advises a tombstone at least as long as the dedupe window. `OrderSagaSettings.From` reads it for the saga. Once both are purged, the not-found handler covers a late `StockReserved`, not every message.
 - No performance data of any kind.
 

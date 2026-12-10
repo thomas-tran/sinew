@@ -3,7 +3,7 @@ title: Partitioned sequential processing
 description: Per-key ordering on the send side (outbox shards) and the receive side (OrderedByKey), and the partitioning features that are not built.
 type: concept
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Partitioned sequential processing

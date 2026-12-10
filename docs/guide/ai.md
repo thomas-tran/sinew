@@ -3,7 +3,7 @@ title: "AI agents and MCP tools"
 description: What Sinew offers for AI agent callers today (the Agent caller kind and access policy) and which AI features do not exist.
 type: concept
 area: security
-verified: af13b92
+verified: 5457b84
 ---
 
 # AI agents and MCP tools

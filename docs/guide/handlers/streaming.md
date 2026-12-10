@@ -3,7 +3,7 @@ title: Streaming
 description: "Stream queries return IAsyncEnumerable items through the dispatcher, with stream behaviors and the stages that apply."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Streaming
@@ -38,7 +38,7 @@ Each item flows back through the stream behaviors to the caller. The stream ends
 
 <<< @/../tests/DocSamples.Tests/StreamingTests.cs#test-lazy{csharp}
 
-A stream query needs exactly one handler (SNW0001 and SNW0002). Streams are not transactional; there is no transaction in Sinew yet, and a stream that runs for minutes should not hold one open when there is.
+A stream query needs exactly one handler (SNW0001 and SNW0002). Streams are not transactional, and a stream that runs for minutes should not hold a database transaction open.
 
 ## Writing stream handlers
 
@@ -106,15 +106,11 @@ Points to notice:
 - `yield break` in the behavior disposes the handler's enumerator, which ends the handler and the model call. The model stops generating.
 - `[Access]` is checked once, before the first item. A caller kind that is not allowed gets `caller-kind-not-allowed`, and a policy with no evaluator registered fails closed with `no-policy-evaluator`.
 
-## Limits
-
-- Stream queries are in-process only.
-- Streams are not transactional.
-- A stream throws `DispatchFailedException` for expected failures at the first `MoveNextAsync`. A failure after the first item is an ordinary exception from the enumerator.
-- Exceptions thrown inside a stream are not mapped to results; there is no `TrySendAsync` for streams.
-
 ## Limits and non-goals
 
+- Stream queries are in-process only, and streams are not transactional.
+- A stream throws `DispatchFailedException` for expected failures at the first `MoveNextAsync`. A failure after the first item is an ordinary exception from the enumerator.
+- Exceptions thrown inside a stream are not mapped to results; there is no `TrySendAsync` for streams.
 - No HTTP binding for streams. `Sinew.AspNetCore` has `MapCommand` and `MapQuery` only. To serve a stream over Server-Sent Events, write a minimal API endpoint that calls `StreamAsync` and returns `TypedResults.ServerSentEvents`.
 - `[Admission]`, `[RateLimit]` and `[Timeout]` attributes on a stream query do not exist.
 - No global behavior registration (`o.Behaviors.Add`); use `[Use]` or `[assembly: ApplyBehavior]`.

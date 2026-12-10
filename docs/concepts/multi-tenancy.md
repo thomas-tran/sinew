@@ -3,7 +3,7 @@ title: Multi-tenancy
 description: How Sinew carries a tenant on the caller and the envelope and uses it as the first part of every stored key, and what it does not do to isolate tenants.
 type: concept
 area: security
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Multi-tenancy

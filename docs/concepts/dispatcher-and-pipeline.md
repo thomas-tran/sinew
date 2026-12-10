@@ -3,7 +3,7 @@ title: Dispatcher and pipeline
 description: How the dispatcher routes a message to its handler through a fixed pipeline of telemetry, admission, access, validation, behaviors and hooks.
 type: concept
 area: dispatch
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Dispatcher and pipeline
@@ -56,7 +56,7 @@ A behavior receives a small struct `Next` instead of a delegate, so continuing t
 
 1. The caller asks the scoped dispatcher to send a message. A scope with no caller is denied (`no-caller-context`).
 2. The dispatcher looks up the route by the message's runtime type in a frozen dictionary.
-3. The route runs the stages in order. Stages 2 to 5 run in a gate that is synchronous and allocates nothing when it allows the call.
+3. The route runs the stages in order. Stages 2 and 3 (up to the caller kind check) are a synchronous gate that allocates nothing when it allows the call. A policy evaluator, validators and a resource authorizer run asynchronously, and only on routes that have them.
 4. The handler's result, or the first failure, comes back to the caller as a value or an exception.
 
 Guarantees: the gate fails closed (a missing caller, kind or policy evaluator rejects the call); a rejected call never reaches your code; nothing is committed or rolled back by the dispatcher itself. No diagram is shown because the stage table above is the whole flow and the stage order is the diagram.

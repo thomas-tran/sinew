@@ -3,7 +3,7 @@ title: Reference
 description: The tables that list every option, metric, package, analyzer diagnostic and term in Sinew.
 type: reference
 area: operations
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Reference

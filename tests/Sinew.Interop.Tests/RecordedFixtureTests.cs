@@ -239,7 +239,7 @@ internal static class FixtureFolders
 /// <summary>Runs one fixture through the Service Bus transport (fake client) and the plain-properties profile, and checks the result against <c>expect</c>.</summary>
 internal static class FixtureRunner
 {
-    public static async Task RunAsync(InteropFixture fixture, CancellationToken ct)
+    public static async Task RunAsync(InteropFixture fixture)
     {
         await using var world = new ServiceBusWorld();
         var capture = new CaptureSink();
@@ -331,7 +331,7 @@ public sealed class SyntheticFixtureTests
         Assert.NotEmpty(root);
         var fixture = FixtureFolders.Discover(root).Single(f => f.Path == path);
 
-        await FixtureRunner.RunAsync(fixture, TestContext.Current.CancellationToken);
+        await FixtureRunner.RunAsync(fixture);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public sealed class RecordedFixtureTests
         Assert.NotEqual("SYNTHETIC", fixture.Origin);
         Assert.Equal("RECORDED", fixture.Origin);
 
-        await FixtureRunner.RunAsync(fixture, TestContext.Current.CancellationToken);
+        await FixtureRunner.RunAsync(fixture);
     }
 }
 
@@ -411,7 +411,7 @@ public sealed class FixtureLoaderTests : IDisposable
         Assert.Equal(["one.json", "two.json"], fixtures.Select(f => System.IO.Path.GetFileName(f.Path)).Order(StringComparer.Ordinal));
         foreach (var fixture in fixtures)
         {
-            await FixtureRunner.RunAsync(fixture, TestContext.Current.CancellationToken);
+            await FixtureRunner.RunAsync(fixture);
         }
     }
 
@@ -430,7 +430,7 @@ public sealed class FixtureLoaderTests : IDisposable
         File.WriteAllText(System.IO.Path.Combine(_root, "profile.json"), """{ "messageTypeProperty": "Operation", "timeProperty": "SentAt" }""");
         File.WriteAllText(System.IO.Path.Combine(_root, "renamed.json"), Sample().Replace("\"MessageType\"", "\"Operation\"", StringComparison.Ordinal).Replace("\"Timestamp\"", "\"SentAt\"", StringComparison.Ordinal));
 
-        await FixtureRunner.RunAsync(Assert.Single(FixtureFolders.Discover(_root)), TestContext.Current.CancellationToken);
+        await FixtureRunner.RunAsync(Assert.Single(FixtureFolders.Discover(_root)));
     }
 
     [Fact]
@@ -439,7 +439,7 @@ public sealed class FixtureLoaderTests : IDisposable
         File.WriteAllText(System.IO.Path.Combine(_root, "wrong.json"), Sample().Replace("\"messageId\": \"id-1\" }", "\"messageId\": \"other\" }", StringComparison.Ordinal));
 
         await Assert.ThrowsAsync<Xunit.Sdk.EqualException>(async () =>
-            await FixtureRunner.RunAsync(Assert.Single(FixtureFolders.Discover(_root)), TestContext.Current.CancellationToken));
+            await FixtureRunner.RunAsync(Assert.Single(FixtureFolders.Discover(_root))));
     }
 
     [Fact]

@@ -3,12 +3,12 @@ title: Error handling
 description: "How expected and unexpected failures reach the caller of a local dispatch, and where consumer failure policies and quarantine are documented."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Error handling
 
-Sinew separates failures into two groups. The local dispatcher has no error policy engine; consumers of transport messages have failure policies (see below). An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry. 
+Sinew separates failures into two groups. The local dispatcher has no error policy engine; consumers of transport messages have failure policies (see below). An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry.
 
 ::: info Status
 Built. Tested on .NET 10 and .NET 11: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). Not built: retry actions on the local dispatcher, circuit breakers, fault events.
@@ -61,7 +61,7 @@ Retry only what is safe to repeat. A local dispatch has no idempotency key, so a
 
 ## Cancellation
 
-Cancellation is never turned into a failure value. Both `SendAsync` and `TrySendAsync` throw `OperationCanceledException` when the caller's token is cancelled, so a caller that cancels is not told that the request "failed".
+Both `SendAsync` and `TrySendAsync` throw `OperationCanceledException` when the caller's token is cancelled, so a caller that cancels is not told that the request "failed".
 
 ## Failure behaviour
 

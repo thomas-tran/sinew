@@ -3,13 +3,13 @@ title: Topics and broadcast
 description: What exists for topics and broadcast delivery (the SPI fields only, no transport uses them) and what is not built.
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Topics and broadcast
 
 ::: info Status
-Not built as a feature. The transport contracts carry fields for topics and for a broadcast consumer mode, and the topic field is written on the wire envelope type, but no API stages a message with a topic and no transport accepts a broadcast subscription. Verified against: the source of `TransportContracts.cs` and the three transports.
+Not built as a feature. The transport contracts carry fields for topics and for a broadcast consumer mode, and the topic field is written on the wire envelope type, but no transport routes by a topic and none accepts a broadcast subscription. Verified against: the source of `TransportContracts.cs` and the three transports.
 :::
 
 A topic would let a subscriber receive part of a stream, and broadcast would let every running instance of a service receive a control message. Neither works today. This page records what is in the code so you can tell it from a feature.
@@ -18,9 +18,9 @@ A topic would let a subscriber receive part of a stream, and broadcast would let
 
 | Item | Where | State |
 |---|---|---|
-| `OutgoingEnvelope.Topic` | transport SPI | A field. Nothing in the stager or the relay sets it. |
-| `SenderDescriptor.TopicTemplate`, `SubscriptionDescriptor.TopicPatterns` | transport SPI | Fields. The host does not fill them. |
-| `ConsumerMode` (`Competing`, `ConsumerGroup`, `ShareGroup`, `Broadcast`) | transport SPI | `SubscriptionDescriptor.Mode` defaults to `Competing`. The in-memory, Service Bus and Storage Queues transports throw when a subscription asks for any other mode. The error names the subscription and the mode. |
+| `OutgoingEnvelope.Topic` | transport SPI | Carries `StageOptions.Subject` (the envelope `subject`), which is null unless the caller sets it. No transport routes by it. |
+| `SenderDescriptor.TopicTemplate`, `SubscriptionDescriptor.TopicPatterns` | transport SPI | Fields. Nothing fills them. The in-memory transport throws when `TopicPatterns` is not empty. |
+| `ConsumerMode` (`Competing`, `ConsumerGroup`, `ShareGroup`, `Broadcast`) | transport SPI | `SubscriptionDescriptor.Mode` defaults to `Competing`. The in-memory, Service Bus and Storage Queues transports throw `NotSupportedException` when a subscription asks for any other mode. |
 | `SubscriptionOptions` | [consumer host](/guide/messaging/consumer-host) | Has no setting for a mode or a topic pattern, so the host never asks for one. |
 
 ## Not built
@@ -29,7 +29,7 @@ A topic would let a subscriber receive part of a stream, and broadcast would let
 - Subscribing to topic patterns, and broker-side filtering through topics.
 - `BroadcastToInstancesAsync` and per-instance subscriptions.
 
-See the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md). To fan an event out to several services today, register one subscription per consuming service on the destination of the contract; each uses its own consumer name and its own queue on the broker.
+See the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md). To fan an event out to several services today, use the Service Bus transport and map the destination to a topic with `Topic(...)`: each consumer name then reads its own subscription of that topic. On the in-memory and Storage Queues transports, every consumer of a destination reads the same queue and the consumers compete for its messages.
 
 ## Related
 

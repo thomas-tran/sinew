@@ -3,13 +3,13 @@ title: Quarantine
 description: How a consumer parks messages it rejects in the message store, and how an operator lists, replays or discards them with QuarantineService.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Quarantine
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: fingerprints and grouping, replay rate limits, an audit trail separate from the record, quarantine for outbox rows. The operator endpoints (`MapSinewQuarantine`) and the `sinew quarantine` commands are built and tested in memory against each other; they are not yet run against a deployed service. A Native AOT publish of a sample that maps them runs without warnings on Windows. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine conformance kit. Not verified: any real broker, deletion at large table sizes. Not built: fingerprints and grouping, replay rate limits, an audit trail separate from the record, quarantine for outbox rows. The operator endpoints (`MapSinewQuarantine`) and the `sinew quarantine` commands are built. The built tool is tested against the real endpoints in memory and against the Aspire shop's inventory service on PostgreSQL and Azurite; neither has run against a deployed service behind a real identity provider. A Native AOT publish of a sample that maps the endpoints runs without warnings on Windows and in CI on Linux. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 Quarantine keeps a message that a consumer rejected, in the service's own message store, so an operator can fix the cause and replay it or give it up. It is off by default and is switched on per subscription.

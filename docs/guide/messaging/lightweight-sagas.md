@@ -3,7 +3,7 @@ title: Lightweight sagas
 description: Write and wire a lightweight saga with the messaging runtime.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Lightweight sagas
@@ -12,9 +12,9 @@ verified: af13b92
 Built and tested in memory and on PostgreSQL. Tested on .NET 10 and .NET 11. Not built: saga subscriptions through the consumer host. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
 :::
 
-A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Handlers are plain synchronous methods with no I/O. The runtime loads the state, runs the handler, then saves the state and stages the outgoing messages in one transaction. Long, branching or human-in-the-loop processes belong in a workflow engine (ADR-004).
+A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Handlers are plain synchronous methods with no I/O. The runtime loads the state, runs the handler, then saves the state and stages the outgoing messages in one transaction. Long, branching or human-in-the-loop processes belong in a workflow engine; see [workflows](/guide/workflows).
 
-Design background is in [saga design](/design/sagas). The checkout flow used here is architecture section 7.8.
+Design background is in [saga design](/design/sagas). The examples use a checkout flow with payment, stock and shipping steps.
 
 ## Write a saga
 
@@ -26,7 +26,7 @@ Handlers guard on their own state. Replies from different services arrive in any
 
 ## Register it
 
-There is no scanning and no generator in this stage. A `SagaDefinition` lists the saga name, its source-generated state codec, the correlation of each message and the handlers:
+There is no scanning and no generator. A `SagaDefinition` lists the saga name, its source-generated state codec, the correlation of each message and the handlers:
 
 <<< @/../tests/Sinew.Messaging.Tests/Checkout/CheckoutSaga.cs#checkout-definition{csharp}
 
@@ -56,7 +56,7 @@ Completing the saga cancels the staged timeout with `CancelStagedAsync`. If the 
 
 ## Completion and tombstones
 
-`Complete()` marks the instance completed and sets `PurgeAfter` to now plus `SagaDefinition.Retention` (7 days). The record stays loadable. A late message runs the handler against the tombstone's state (`sinew.saga.late_messages`), so a payment authorized after the order was cancelled can be voided. `Complete` on a completed instance changes nothing. `IMessageStore.PurgeSagasAsync` deletes tombstones past their purge time; nothing calls it on a schedule yet, so call it from a hosted service. Keep retention at least as long as the consumer's dedupe retention.
+`Complete()` marks the instance completed and sets `PurgeAfter` to now plus `SagaDefinition.Retention` (7 days). The record stays loadable. A late message runs the handler against the tombstone's state (`sinew.saga.late_messages`), so a payment authorized after the order was cancelled can be voided. `Complete` on a completed instance changes nothing. `IMessageStore.PurgeSagasAsync` deletes tombstones past their purge time. The consumer host's maintenance loop calls it (see [consumer host](/guide/messaging/consumer-host)); without `UseHost()` you call it yourself. Keep retention at least as long as the consumer's dedupe retention.
 
 ## Not found
 
@@ -75,5 +75,5 @@ A non-starter message that finds no instance may have overtaken its starter, whi
 - The source generator and analyzers SNW0401 (no I/O in saga handlers) and SNW0402 (correlation property on every message). Handlers are checked by convention only.
 - `Reply`, which addresses the reply-to header of the handled message.
 - Preservation of unknown state members across versions (put `[JsonExtensionData]` on your state if you need it), state schema upgrades and `Supersedes`.
-- The `sinew.saga.active` gauge and the single-writer mode. The purge of completed sagas runs in the consumer host's maintenance loop (`MessagingHostOptions.SagaPurgeBatchSize`, default 500).
+- The `sinew.saga.active` gauge and the single-writer mode.
 - Saga correlation as the ordering key of subscriptions. Concurrency is handled by the version check alone.

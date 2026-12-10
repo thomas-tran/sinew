@@ -3,7 +3,7 @@ title: Outbox
 description: How the transactional outbox saves a message in your own database in the same transaction as your data, so a message is never lost and never sent for a change that rolled back.
 type: concept
 area: durability
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Outbox

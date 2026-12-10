@@ -3,7 +3,7 @@ title: Local events
 description: "How local events (IEvent) are published, how their handlers run, the publish strategies and what happens when a handler fails."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Events
@@ -55,18 +55,14 @@ A handler may publish further events or send commands. They run in the same scop
 
 ## Publish strategies
 
-The publish strategy decides how a local event's handlers run. Set it per event with `[PublishStrategy]`, or for every event without the attribute with `SinewOptions.DefaultPublishStrategy`:
-
-```text
-services.AddSinew(o => o.DefaultPublishStrategy = PublishStrategy.Parallel);   // default: Sequential
-```
+The publish strategy decides how a local event's handlers run. Set it per event with `[PublishStrategy]`, or for every event without the attribute with `SinewOptions.DefaultPublishStrategy` in the `AddSinew` callback. The default is `Sequential`.
 
 | Strategy | Runs handlers | On failure | DI scope | MediatR equivalent |
 |---|---|---|---|---|
 | `Sequential` (default) | One at a time, in full type name order | Stops at the first exception and rethrows it as it is | The publisher's scope | `ForeachAwaitPublisher` |
 | `Parallel` | All at once | Waits for all, then throws an `AggregateException` of every failure | A child scope per handler, with the caller copied | `TaskWhenAllPublisher` |
 
-A custom publisher (`IEventPublisher`) is designed and not built.
+A custom publisher (`IEventPublisher`) is not built.
 
 ### Sequential
 
@@ -116,7 +112,7 @@ The test host runs the real pipeline and records every published event in `host.
 
 - A local event is not durable. If the process stops mid-publish, handlers that did not run are not retried. Use an integration event when delivery must survive a crash.
 - `IEventPublisher`, `[Order(n)]` and `[LocalQueue]` do not exist. The only strategies are sequential and parallel.
-- `dispatcher.ScheduleAsync` and publish options belong to `Sinew.Messaging`: see [scheduling](/guide/messaging/scheduling).
+- `PublishAsync` takes no options. Delayed delivery is `IMessageScheduler` in `Sinew.Messaging`: see [scheduling](/guide/messaging/scheduling).
 
 ## Compare and choose
 

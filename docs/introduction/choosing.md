@@ -15,7 +15,7 @@ Built. Tested on .NET 10 and .NET 11 (see [what is Sinew](/introduction/what-is-
 This page helps you decide whether Sinew fits, and says plainly when it does not.
 
 ::: warning The main risk
-Sinew has no production history and no stable release. Every alternative named here has years of production use. If you need something in production this quarter, or a vendor support contract, choose an existing tool.
+Sinew has no production history, and its latest version is a release candidate (1.0.0-rc.1.3); 1.0.0 is not released. The alternatives named here have been used in production for years, according to their own pages. If you need something in production this quarter, or a vendor support contract, choose an existing tool.
 :::
 
 ## Definition
@@ -38,7 +38,9 @@ Sinew combines in-process dispatch with a MediatR-like API, an access policy on 
 
 ### Choose something else when
 
-| If you need | Consider |
+The right-hand column names tools to evaluate. Check each project's current documentation and licence terms before you decide.
+
+| If you need | Tools to evaluate |
 |---|---|
 | A commercially supported product with an SLA today | NServiceBus or MassTransit (commercial editions) |
 | Kafka, RabbitMQ, Amazon SQS/SNS or Google Pub/Sub adapters now | Wolverine, MassTransit or NServiceBus; Sinew has no such adapter |
@@ -51,7 +53,7 @@ Sinew combines in-process dispatch with a MediatR-like API, an access policy on 
 
 ## How it works
 
-Work through the table above in order; the first row that matches your need points to the tool to evaluate. If none match and the Sinew list fits, run a pilot with `Sinew.Testing` and the [Aspire shop sample](/guide/samples/aspire-shop) before committing.
+Read the "Choose something else when" table first. If a row matches a need you cannot drop, evaluate the tool it names. If none match and the Sinew list fits, run a pilot with `Sinew.Testing` and the [Aspire shop sample](/guide/samples/aspire-shop) before committing.
 
 ## Using it
 
@@ -71,7 +73,7 @@ If the pilot fails, the exit is the transport and store boundary: the governed d
 
 ## Security considerations
 
-Sinew has had one outside security review, not a dedicated cryptography review. See the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md).
+One outside security review of Sinew was done in December 2026. It was not a dedicated cryptography review. See the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md).
 
 ## Limits and non-goals
 

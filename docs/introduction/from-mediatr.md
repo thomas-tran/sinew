@@ -39,8 +39,10 @@ In each project that references MediatR:
 <!-- Before -->
 <PackageReference Include="MediatR" Version="12.5.0" />
 <!-- After -->
-<PackageReference Include="Sinew.Compat.MediatR" Version="..." />
+<PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0-rc.1.3" />
 ```
+
+The latest published version is a pre-release, so `dotnet add package` needs the version or `--prerelease`.
 
 `Sinew.Compat.MediatR` does not reference MediatR, so it cannot sit next to the real package in one project. It brings the generator and the pipeline attribute. In a netstandard2.0 contracts project, use `Sinew.Abstractions` in place of `MediatR.Contracts`.
 

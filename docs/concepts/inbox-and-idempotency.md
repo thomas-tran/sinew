@@ -3,13 +3,13 @@ title: Inbox and idempotency
 description: How the inbox records handled messages in the handler's own transaction and how idempotency receipts make a repeated request have the effect of one.
 type: concept
 area: durability
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Inbox and idempotency
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the consumer inbox, the settlement rules, failure policies, quarantine with replay, idempotency receipts and `.WithIdempotency()` on HTTP routes. Verified against: the in-memory transport and store and PostgreSQL 17.6, with 8 concurrent callers in memory and 6 across two processes on PostgreSQL. Not verified: a real broker, clock skew between instances. Not built: `[Idempotent]`, the `[Transactional]` unit of work, an access re-check on a replay, receipts on the EF Core store. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+Built. Tested on .NET 10 and .NET 11: the consumer inbox, the settlement rules, failure policies, quarantine with replay, idempotency receipts and `.WithIdempotency()` on HTTP routes. Verified against: the in-memory transport and store and PostgreSQL 17.6, with 8 concurrent callers in memory and 6 across two processes on PostgreSQL. Not verified: a real broker, clock skew between instances. Not built: `[Idempotent]`, the `[Transactional]` unit of work, receipts on the EF Core store. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
 :::
 
 Delivery is at least once, so a message can arrive twice. The inbox and idempotency receipts are how Sinew makes every effect happen once. You need them in every consumer and on every HTTP command a client may retry.
@@ -48,7 +48,7 @@ For a request, a receipt scopes the client's `Idempotency-Key` to the route, cal
 4. The transaction commits, then the message completes. If the process dies between commit and completion, the broker redelivers and the inbox row turns it into a duplicate. At least once delivery, effectively once effects.
 5. If the handler or the commit throws, everything rolls back and the message is retried.
 
-For an HTTP command the executor claims the receipt, runs the work and stores the response; a second call with the same key and the same body gets the stored response with `Idempotent-Replayed`. No diagram applies; the consumer path is the last three steps of the diagram on the [outbox page](/concepts/outbox).
+For an HTTP command the executor claims the receipt, runs the work and stores the response; a second call with the same key and the same body gets the stored response with `Idempotent-Replayed`, after the route's access steps run again. No diagram applies; the consumer path is the last three steps of the diagram on the [outbox page](/concepts/outbox).
 
 ## Using it
 
@@ -86,12 +86,13 @@ See the [configuration reference](/reference/configuration).
 | Handler throws | Rolls back, retries with backoff | Inbox row not kept | Outcome `retry` on `sinew.consumer.handled` | Fix the handler |
 | Attempts exhausted | Rejects `RetriesExhausted` | Message kept by the transport or quarantine | Outcome `rejected` | List and replay from quarantine |
 | Same HTTP key, different body | Returns 409 | First success stays stored | `sinew.idempotency.requests` `mismatch` | Use a new key |
+| Same HTTP key from a caller who lost access since the first request | Answers with the denial, not the stored response | Stored response not leaked | The denial response | Nothing |
 | Concurrent same-key request waits too long | Returns 409 with `Retry-After: 1` | One execution | `in-progress` | Retry |
 | Lock lost while handling | Counts the loss; broker redelivers | Inbox removes the duplicate | `sinew.consumer.lease.lost` | Shorten the handler or renew the lease |
 
 ## Security considerations
 
-A receipt belongs to one route, caller and tenant, so another caller cannot read it. A receipt replay does not re-check access: a caller who lost access can replay its own stored success inside the window. The inbox key includes the tenant. Quarantine holds raw payloads, so restrict who can list and replay; `QuarantineService` checks no caller. See the [security model](/concepts/security-model).
+A receipt belongs to one route, caller and tenant, so another caller cannot read it. Before the endpoint sends a stored response it runs the route's access steps again (caller, caller kind, `[Access]` policy and any resource authorizer), so a caller who lost access gets the denial. Validation is not repeated. The inbox key includes the tenant. Quarantine holds raw payloads, so restrict who can list and replay: `QuarantineService` checks no caller, and the endpoints from `MapSinewQuarantine` need an authorization policy that you name. See the [security model](/concepts/security-model).
 
 ## Limits and non-goals
 

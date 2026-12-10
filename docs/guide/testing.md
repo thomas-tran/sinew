@@ -1,21 +1,20 @@
 ---
 title: "Testing"
-description: "Testing handlers and pipelines with Sinew.Testing."
+description: "Testing handlers and pipelines with Sinew.Testing, and testing your own store or transport with the conformance kit."
 type: guide
 area: testing
-verified: af13b92
+verified: 5457b84
 ---
 
 # Testing
 
-::: warning Status: not yet verified
-This page has not yet been verified against `src/Sinew.Testing`. `TestHost`, `FakeDispatcher`, `TestCaller` and `MessageLog` exist; members such as `DeliverAsync`, `Quarantined()` and `Scheduled<T>()` are not built. Examples that were not compiled were removed, and the steps without an example say so.
+::: info Status
+Built. Tested on .NET 10 and .NET 11: `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` in `Sinew.Testing`, and the conformance kit in `Sinew.Testing.Conformance`. Not built: any test host support for messaging (no clock control, no in-memory transport or store wiring, no `ExecuteAndWaitAsync`, `DeliverAsync`, `Scheduled<T>()`, `Quarantined()` or `Saga<T>()`), a tenant catalog in the host, and deterministic simulation.
 :::
 
+`Sinew.Testing` gives you three things. `TestHost` runs the real dispatch pipeline (admission, access, validation, behaviors, hooks) in memory and records every message dispatched through it. `FakeDispatcher` replaces the dispatcher when you test one handler on its own. `Sinew.Testing.Conformance` is a set of abstract test classes that a store or transport adapter derives from.
 
-`Sinew.Testing` gives you a test host that runs the real pipeline (admission, access, validation, behaviors, unit of work, sagas) on an in-memory transport and store, records every message it publishes, sends and schedules, and lets you control time. For handlers tested in isolation there is `FakeDispatcher`. Adapter authors get a conformance kit. This page covers all three, plus how the framework itself is tested with deterministic simulation.
-
-The examples use xUnit; the library does not depend on a test framework or an assertion library.
+The examples use xUnit. `Sinew.Testing` depends on no test framework or assertion library.
 
 ## Quick start
 
@@ -23,71 +22,43 @@ The examples use xUnit; the library does not depend on a test framework or an as
 
 <<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-place-order{csharp}
 
-`AddOrdersModule()` is generated for each module, so the test registers exactly what production registers. Replace individual services (a payment gateway client, a clock) with normal DI overrides inside the lambda.
+`AddOrdersModule()` is generated for each module, so the test registers what production registers. Replace individual services (a payment gateway client, a clock) with normal registrations in the `services` argument.
 
 ## The test host
 
+`TestHost.StartAsync(modules, configure?, services?)` builds a service provider with `AddSinew()`, the modules you register and your `services`, and returns the host. The host registers nothing else: it does not register messaging, a store or a transport.
+
 | Member | What it does |
 |---|---|
-| `TestHost.StartAsync(services, configure?)` | Builds the host with the in-memory store and transport. `configure` receives the same options as `AddSinew` |
-| `SendAsync(message, caller:)` | Dispatches like `IDispatcher.SendAsync`, as the given caller. Default caller: `TestCaller.System("test")` |
-| `ExecuteAndWaitAsync(action)` | Runs `action` and returns once every message it caused, local or in-memory, has been handled |
-| `DeliverAsync(message)` | Delivers a message as if it arrived from a transport (caller kind `Workload`) |
-| `Published<T>()`, `Sent<T>()`, `Scheduled<T>()` | Messages the host recorded, in order |
-| `Quarantined()` | Quarantined messages with their reason code |
-| `Time` | A fake `TimeProvider` (`Microsoft.Extensions.Time.Testing.FakeTimeProvider`) |
-| `StubTransport(name)` | Replaces one named transport with a recording stub |
-| `Services` | The host's `IServiceProvider`, for arranging data |
+| `SendAsync(command or query, caller?, ct)` | Dispatches in a new scope as the given caller. The default caller is `TestCaller.System("test")`. An expected failure throws `DispatchFailedException` |
+| `TrySendAsync(command or query, caller?, ct)` | The same, but returns a `DispatchResult` instead of throwing |
+| `StreamAsync(streamQuery, caller?, ct)` | Dispatches a stream query. Failures surface from the first `MoveNextAsync` |
+| `PublishAsync(event, caller?, ct)` | Publishes an event to its handlers |
+| `Messages` | A `MessageLog` of what was dispatched, including by handlers |
+| `Services` | The root `IServiceProvider`, for resolving the fakes you registered |
 
-The host is cheap to start (no network), so use one per test. It runs the generated pipeline, which means a missing `[Access]`, a failing validator or a misordered behavior fails your test the same way it would fail production.
+`MessageLog` has `Sent` (commands and queries), `Published` (events), and `SentOf<T>()` and `PublishedOf<T>()` to filter by type, in dispatch order.
 
-## Tracked activity
+Each call gets its own scope and caller, like a request. The host runs the generated pipeline, so a missing `[Access]`, a failing validator or a misordered behavior fails your test the way it would fail in production. Dispatch with `TrySendAsync` to assert on a failure:
 
-Most business flows cascade: `PlaceOrder` publishes `OrderPlaced`, a local handler awards loyalty points, a saga sends `AuthorizePayment`. `ExecuteAndWaitAsync` waits for the whole cascade inside the host:
-
-> No compiled example is available for this step yet, so none is shown.
-
-It times out after 30 seconds by default (`timeout:` parameter) and fails with the list of messages still in flight, which is usually enough to see where a flow stalls. Messages routed to a stubbed transport count as handled when they are sent.
-
-## Controlled time
-
-Scheduled messages, recurring messages, saga timeouts, idempotency windows, rate-limit buckets and deadlines all use `TimeProvider`. Advance it instead of sleeping:
-
-> No compiled example is available for this step yet, so none is shown.
-
-## Stub transports
-
-Keep the in-memory transport for your own routes and stub the ones that leave the service:
-
-> No compiled example is available for this step yet, so none is shown.
-
-`payments.FailWith(new TransportUnavailableException())` makes the next send fail, so you can test that rows stay in the outbox and are retried.
-
-## Testing sagas
-
-Drive a saga by delivering the messages it handles, in the order you want to test, and assert on what it sends and publishes. Delivery uses the real saga store and optimistic concurrency.
-
-> No compiled example is available for this step yet, so none is shown.
-
-`host.Saga<CheckoutState>(orderId)` returns the current state (or `null` once the tombstone has expired) when you want to assert on it directly. Because saga handlers are synchronous and do no I/O, you can also unit test them without a host; see [sagas](/guide/sagas).
+<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-invalid{csharp}
 
 ## Testing access and tenants
 
-Every protected route deserves an allow test and a deny test. `TestCaller` builds callers of each kind:
+Every protected route deserves an allow test and a deny test. `TestCaller` builds a caller of each kind:
 
-> No compiled example is available for this step yet, so none is shown.
+| Method | Caller |
+|---|---|
+| `User(userId, tenant?)` | A user, optionally in a tenant |
+| `Tenant(tenant, userId = "tenant-user")` | A user in the given tenant |
+| `Service(serviceId)` | A service |
+| `Workload(workloadId)` | A workload |
+| `System(reason)` | The system |
+| `Agent(agentId, actingFor)` | An agent acting for a user |
+| `Device(deviceId)` | A device |
+| `WithDeadline(caller, deadline)` | The same caller with a deadline |
 
-Cross-tenant leakage is the test to never skip in a multi-tenant service:
-
-> No compiled example is available for this step yet, so none is shown.
-
-The test host's in-memory tenant catalog accepts any tenant you use. Register specific tenant models or suspended tenants with `configure: o => o.Tenancy(...)` when you test tenant resolution.
-
-## Quarantine and failure paths
-
-> Not built: no compiled example exists, so none is shown.
-
-To test retries, make a dependency throw and advance time past each backoff; `host.Quarantined()` shows the message once retries are exhausted.
+The host does not model a tenant catalog: a tenant is a string on the caller. Test that one tenant cannot reach another's data by sending the same request as two `TestCaller.Tenant(...)` callers and asserting on what each sees.
 
 ## Unit tests with FakeDispatcher
 
@@ -95,39 +66,30 @@ For a handler tested on its own, inject `FakeDispatcher`. It records instead of 
 
 <<< @/../tests/DocSamples.Tests/HandlersTests.cs#test-fake-dispatcher{csharp}
 
-Configure results for sends with `dispatcher.Returns<GetProduct, ProductDto>(q => new ProductDto(q.Sku, "Kettle", 49m))`. Handlers written as [pure handlers](/guide/handlers/) that return `Handled<TResult>` need no fake at all: assert on the returned value.
+| Member | What it does |
+|---|---|
+| `Sent`, `Published` | What the handler dispatched, in order |
+| `Returns<TMessage, TResult>(func)` | Sets the result for a command or query type |
+| `ReturnsStream<TQuery, TItem>(func)` | Sets the items for a stream query type |
+| `Strict()` | Makes a command or query that returns a result and has none set up throw. Without it the result is `default` |
 
-## Running against real infrastructure
+## Testing messaging
 
-The test host can use a real store or transport, which is useful with Testcontainers for one or two integration tests per service:
-
-> No compiled example is available for this step yet, so none is shown.
-
-Keep most tests in memory; they run in milliseconds and cover the same pipeline.
+The test host does not wire messaging. To test code that uses the outbox, the inbox or sagas, build the service provider yourself with `AddSinewMessaging` and the in-memory pieces: `UseInMemoryStore()` ([store contract and in-memory store](/guide/stores/message-store)) and `UseInMemoryTransport()` ([in-memory transport](/guide/transports/in-memory)). The in-memory transport records settlements and rejected messages for assertions, and takes its time from the `TimeProvider` you pass it, so a test that advances a fake clock controls redelivery.
 
 ## Conformance kit for adapter authors
 
-A transport or store adapter is "pluggable" only if it passes the conformance kit in `Sinew.Testing.Conformance`. Derive from the suite and supply the adapter:
+A store or transport adapter is only as pluggable as the cases it passes. Derive a test class from the abstract class, implement the factory method and run it.
 
-> Not built: no compiled example exists, so none is shown.
+| Abstract class | You implement | What it covers |
+|---|---|---|
+| `StoreConformanceTests` | `CreateStoreAsync(FakeTimeProvider, ct)`, returning an empty store that reads the given clock | Outbox, inbox, saga and lease cases (CK-S01 to CK-S25). See [store contract](/guide/stores/message-store#conformance-kit) |
+| `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests`, `RetentionStoreConformanceTests` | `CreateStoreAsync(FakeTimeProvider, ct)` | The optional store capabilities. Derive the ones your store implements |
+| `TransportConformanceTests` | `CreateTransportAsync(ct)`; optionally `RetryDelay` and `WaitAsync` for a fake-clock adapter | CK-T01 to CK-T06: envelope round trip, batch order, a message at the size limit, settlement, redelivery with a higher delivery count, and ordered subscriptions refused or delivered in send order |
 
-Cases run only when the adapter's `TransportCapabilities` advertise the feature (ordering cases need per-key ordering, lease cases need lease renewal). The suite covers:
+The classes use xUnit's `IAsyncLifetime` with `ValueTask`, so the test project needs xUnit v3. The ordered-subscription case adapts to `TransportCapabilities.Ordering`: an adapter that declares `OrderingModel.None` must refuse the subscription.
 
-- happy path, batch send and batch consume;
-- kill the relay after send; kill the consumer after commit; expire leases;
-- duplicate messages and concurrent duplicate API commands;
-- ordering per key under key-parallel consumption;
-- lock renewal on long handlers;
-- hostile ingress: oversized, deeply nested, unknown type, forged tenant;
-- replay and redrive authorization.
-
-`StoreConformanceSuite` does the same for stores, including cross-tenant leakage tests for every store interface. See the [transport SPI](/design/transport-spi).
-
-## Deterministic simulation
-
-The framework's core state machines (relay lease and fence, offset watermark with completed-offset sets, saga transitions, keyed lanes and parking) are tested with a seeded simulator. It runs many virtual nodes in one process, injects crashes, delays, duplicate deliveries and reordering, and checks invariants after every step: no committed message lost, no effect applied twice, no saga in two states.
-
-A failing run prints its seed, and replaying that seed reproduces the exact interleaving. Adapter authors can run the conformance kit under the simulator's fault injection by setting `SINEW_SIMULATION_SEED`. Details are in the [testing strategy](/design/testing-strategy).
+Not covered by the transport kit: ordering under failure, lease renewal, scale-out, outage and hostile ingress. See [testing strategy](/design/testing-strategy) for what is and is not built, and [transport SPI](/design/transport-spi).
 
 ## Related
 

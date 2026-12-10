@@ -3,82 +3,83 @@ title: Scheduling design
 description: "Design of scheduled and recurring messages: storage, claiming, cancellation and clocks."
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Scheduling design
 
 ::: info Status
-`ScheduleAsync`, cancel before the claim, and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`) are built, with differences from this design: the entry point is `IMessageScheduler`, not `IDispatcher`; recurring rows are advanced by a version compare-and-set in the staging transaction, not a lease; the cron dialect is the one on the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation marker, expiry, `Overlap`, pause, resume, trigger, time zones, and the `sinew schedule` commands. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built and tested on .NET 10 and .NET 11, in memory and on PostgreSQL (recurring schedules need a store whose transaction implements `IRecurringTransaction`: the in-memory and the PostgreSQL store; the EF Core store has none): `IMessageScheduler` with `ScheduleAsync` (a time or a delay) and `CancelScheduledAsync` (before the relay claims the row), expiry counted from the due time (`StageOptions.ExpiresIn`, refused by the receiver as `Expired`), and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`), advanced by a version compare-and-set in the staging transaction. Verified against: unit tests, the store conformance kit and PostgreSQL 17.6. Differences from the earlier design: the entry point is `IMessageScheduler`, not `IDispatcher`; scheduled rows live in the outbox, not in a separate table; the cron dialect is the one in the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation tombstone, the `[Expires]` attribute, `Overlap`, pause, resume, trigger, time zones, `RunAll`, the clock skew guard, delivery-time retries (`ThenSchedule`), the `sinew schedule` commands and every `Sinew:Scheduling:*` key. Nothing starts the recurring scheduler for you: run `RecurringScheduler.RunAsync` yourself. Sections that describe unbuilt parts are marked "Not built". Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
-Scheduled messages are outbox rows with a due time, so scheduling and cancelling commit atomically with business data. Recurring messages fire once per due time across the cluster. Native broker scheduling is used for the final hop when the transport supports it. This page covers storage, promotion, cancellation, native hand-off, recurring schedules, clocks and testing.
+A scheduled message is an outbox row with a due time, so scheduling and cancelling commit atomically with business data. A recurring message is staged once per due time across the cluster. This page covers storage, cancellation, recurring schedules and clocks, and records the parts of the design that are not built.
 
 ## Responsibilities
 
+Built:
+
 - Store scheduled messages durably in the service's database, in the caller's unit of work.
-- Promote due messages into the relay's send stream, efficiently and without thundering herds.
-- Cancel scheduled messages with clear, documented guarantees.
-- Hand the final hop to native broker scheduling when it helps.
-- Fire recurring messages exactly once per occurrence cluster-wide, with overlap and missed-run policies.
-- Behave deterministically under test with a controllable clock.
+- Cancel a scheduled message with documented guarantees.
+- Stage recurring messages once per occurrence across the cluster, with a missed-run policy.
+- Behave deterministically under test with a controllable clock (`TimeProvider`).
+
+Not built: promoting due rows in bursts without thundering herds, handing the final hop to native broker scheduling, overlap policy for recurring messages.
 
 ## Non-goals
 
 - A general job scheduler (no job graphs, dependencies or UI). Use a workflow engine for that.
-- Sub-second timing precision. The design target is "not before the due time, typically within about 1 s after it".
+- Sub-second timing precision. A message is not sent before its due time and is sent at the relay's next cycle after it (50 ms to 1 s with the default poll intervals when the relay is running).
 - Calendars and business-day rules. Handlers can skip occurrences on holidays.
 
 ## Context
 
-Scheduling lives in the message store and the [relay](/design/relay); delivery-time retries (`ThenSchedule`) reuse it from the [consumer host](/design/consumer-host); saga timeouts are scheduled messages ([sagas](/design/sagas)). User-facing usage is in [scheduling](/guide/messaging/scheduling). Physical tables are in [message store schema](/design/message-store-schema).
+Scheduling lives in the message store and the [relay](/design/relay). Saga timeouts are scheduled messages ([sagas](/design/sagas)). Delivery-time retries through the broker (`ThenSchedule`) are not built. User-facing usage is in [scheduling](/guide/messaging/scheduling). Physical tables are in [message store schema](/design/message-store-schema).
 
 ## Data structures and contracts
 
-```csharp
-ScheduledMessageId reminder = await dispatcher.ScheduleAsync(new SendCartReminder(cartId), TimeSpan.FromHours(1), ct);
-await dispatcher.CancelScheduledAsync(reminderId, ct);   // atomic only with the store that holds the scheduled row
-o.Recurring<RebuildBestSellers>("0 */15 * * * *", overlap: Overlap.Skip, missed: Missed.RunOnce);
-```
+Built, in `Sinew.Messaging`:
 
-`ScheduledMessageId` wraps the message's UUIDv7 `MessageId`, assigned when the message is scheduled, plus the identity of the message store that holds the row (an opaque store ID; added by this design). Added enum members for review: `Overlap { Skip, Allow }` and `Missed { Skip, RunOnce, RunAll }`.
+- `IMessageScheduler.ScheduleAsync<T>(message, delay | at, ct)` returns a `ScheduledMessageId`. `CancelScheduledAsync(id, ct)` returns whether the row was removed. The scheduler is resolved from the scope, not from `IDispatcher`, because adding a member to `IDispatcher` would break its implementers.
+- `ScheduledMessageId` wraps the message ID as text. It carries no store identity.
+- `RecurringSchedule.Every(interval)` and `RecurringSchedule.Cron(expression)`; `Missed { RunOnce, Skip }`; `SinewMessagingBuilder.Recurring<T>(name, schedule, message, missed)`; `RecurringOptions` and `RecurringScheduler` (`SyncAsync`, `TickAsync`, `RunAsync`, `OccurrenceId`).
 
-### Scheduled rows (logical)
+Not built: `Overlap { Skip, Allow }`, `Missed.RunAll`, and a store identity inside `ScheduledMessageId`.
 
-Logically every scheduled message is an outbox row with `due_at`. Rows that are not yet due are kept apart from the hot outbox so that a message scheduled 30 days ahead does not pin an outbox partition and block partition-drop cleanup.
+### Scheduled rows
 
-| Column | Meaning |
-|---|---|
-| `message_id` | UUIDv7; also the `ScheduledMessageId` |
-| `tenant_id`, `shard` | As for outbox rows; the shard comes from the ordering key |
-| `due_at` | UTC due time |
-| `due_bucket` | `floor(due_at / Scheduling:BucketWidth)`; indexed with `(shard, due_bucket, due_at)` |
-| `destination`, `topic`, `ordering_key`, `envelope`, `payload` | As staged |
-| `kind` | `User`, `Retry`, `SagaTimeout`, `Recurring` |
+A scheduled message is an ordinary outbox row whose `due_at` is in the future. The relay claims only rows with `due_at <= now`, so no promotion step exists. The shard comes from the ordering key, as for any row. The columns are the outbox columns ([relay](/design/relay#outbox-row)).
 
-### Recurring schedules (logical)
+Not built: keeping not-yet-due rows in a separate `scheduled` table with a `due_bucket` and a `kind` (`User`, `Retry`, `SagaTimeout`, `Recurring`), so that a message scheduled 30 days ahead would not pin an outbox partition. The outbox is not partitioned, so the problem does not arise yet.
+
+### Recurring schedules
+
+The `recurring` table exists in the PostgreSQL store only (the in-memory store keeps the same record in memory):
 
 | Column | Meaning |
 |---|---|
-| `name` | Schedule name (message type name by default) |
-| `cron`, `time_zone` | Expression and IANA time zone (default UTC) |
+| `name` | Primary key. The schedule name, unique per service |
+| `schedule` | The `RecurringSchedule.Text`, for example `cron 0 */15 * * * *` or `every 900s` |
 | `next_due` | Next occurrence |
-| `last_fired_due` | Last occurrence staged |
-| `in_flight_due`, `in_flight_since` | Occurrence staged but not yet handled (for overlap) |
-| `paused` | Operator pause |
+| `last_fired_due` | Due time of the last occurrence staged |
 | `version` | Compare-and-set guard |
+
+Not built: `time_zone`, `in_flight_due`, `in_flight_since` and `paused`.
 
 ## Algorithms
 
 ### Scheduling
 
-1. `ScheduleAsync(message, delay | at)` resolves the route, ordering key and topic exactly as `PublishAsync` does, serializes once, and inserts a scheduled row in the current unit of work. Outside a unit of work it commits its own transaction.
-2. `due_at = at`, or `now + delay` using the host's `TimeProvider`.
-3. If `due_at ≤ now + Scheduling:InlineThreshold` (1 s), the row goes straight into the outbox with `due_at` set; the relay sends it when due.
+Built:
+
+1. `ScheduleAsync(message, delay | at)` resolves the route, ordering key and topic as `PublishAsync` does, serializes once, and stages an outbox row with `due_at = at`, or `now + delay` from the `TimeProvider`. A negative delay throws. The caller's tenant is stored; the user identity is not.
+2. The row is staged in the current store transaction. With no current transaction, the call commits its own.
+3. The relay sends the row when `due_at` has passed.
+
+Not built: an inline threshold that treats short delays differently. Every row takes the same path.
 
 ### Promotion
 
-The relay shard owner promotes its own shard's due rows, so keyed scheduled messages enter the key's order under the same lease:
+Not built. The design promoted due rows from a `scheduled` table into the outbox in batches, per shard, under the relay's shard lease, so that keyed scheduled messages entered the key's order at promotion time:
 
 ```text
 every Scheduling:PromotionInterval (1 s), per owned shard:
@@ -92,34 +93,30 @@ every Scheduling:PromotionInterval (1 s), per owned shard:
   signal the shard worker
 ```
 
-- A keyed scheduled message takes its place in the key's order at promotion time: it is ordered after messages for the same key staged before promotion.
-- Promotion keeps the `message_id`, so a crash between promotion and send cannot produce two different IDs.
-- Bursts (a million cart reminders due in the same minute) are promoted in batches of `Relay:BatchSize`; with native hand-off they are spread over the horizon instead of being sent at the same instant.
+What is built differs in one way that matters for ordering: a scheduled row gets its `sequence` when its staging transaction commits, as any row does, not when it becomes due. The relay claims only due rows, in `sequence` order. A row of the same key that was staged later but is already due is therefore sent while the scheduled row waits for its time. The per-key order that the [relay](/design/relay#ordering-guarantees) guarantees holds among rows that are due together, not between a scheduled message and a later message for the same key.
 
 ### Cancellation semantics
 
-`CancelScheduledAsync(id)` runs in the caller's unit of work and is idempotent. It is atomic with business data only when the current unit of work uses the store that holds the scheduled row: in a single service, or in a modular monolith whose modules share a message store. If `id` names a different store, the call fails with an error naming both stores instead of silently doing nothing. Across services the owner cancels: in the e-commerce scenario Cart schedules `SendCartReminder`, and Cart (not Orders) cancels it when it consumes `OrderPlaced`; the reminder handler also checks the cart's state before sending.
+Built. `CancelScheduledAsync(id)` runs in the caller's current store transaction (or its own) and matches only the caller's tenant. In the store it is `CancelStagedAsync`, which on PostgreSQL is:
 
-In the holding store:
+```sql
+DELETE FROM outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL
+```
 
-1. `DELETE FROM scheduled WHERE tenant_id = @t AND message_id = @id`.
-2. If nothing was deleted: `DELETE FROM outbox WHERE tenant_id = @t AND message_id = @id AND status = 'ready' AND claim_fence IS NULL` (promoted but not yet claimed).
-3. Always: insert a cancellation tombstone `(tenant_id, message_id, cancelled_at)` with the dedupe retention.
-
-Guarantees:
-
-| When the cancellation commits | Outcome |
+| Situation | Result |
 |---|---|
-| Before promotion | Guaranteed: the message is never sent |
-| After promotion, before the relay claims it | Guaranteed: the outbox row is deleted |
-| After it is sent, handler in the **same service** (same store) | Guaranteed: the consumer host checks the tombstone inside the handler transaction for envelopes marked `scheduled_message`, and skips the handler |
-| After it is sent, handler in **another service** | Best effort: not guaranteed. The handler should check business state (for example, the reminder handler checks that the cart is still open) |
+| Not yet claimed by a relay | `true`; the row is deleted and the message is never sent |
+| Already claimed, sent, or cancelled; unknown ID; another tenant's ID | `false`; nothing changes. A claimed message is delivered |
 
-Cancelling an unknown or already-handled ID does nothing. The `sinew.schedule.cancelled` metric is tagged with which row above applied.
+The cancel commits or rolls back with the current transaction, so it is atomic with business data only when that transaction uses the store that holds the row. A cancel that loses a race with the relay's claim returns `false` and the message is sent, so the receiving handler must check the state it acts on: in the e-commerce scenario, a reminder handler checks that the order is still unpaid. Across services, the owner of the schedule cancels it.
+
+The counter `sinew.schedule.cancelled` carries the tag `sinew.result` with the value `cancelled` or `not-cancellable`.
+
+Not built: the cancellation tombstone `(tenant, message_id, cancelled_at)`, the check of it in the consumer host for envelopes marked `scheduled_message`, and the error that names two stores when an ID belongs to another store. The design guaranteed cancellation after the send for handlers in the same service; the built behaviour does not.
 
 ### Native broker hand-off
 
-The final hop can use broker scheduling, so the store promotes early and the broker delivers at the exact time.
+Not built. The design promoted rows early and let the broker hold them until the exact time:
 
 | Transport | Native mechanism | Hand-off horizon |
 |---|---|---|
@@ -129,129 +126,119 @@ The final hop can use broker scheduling, so the store promotes early and the bro
 | RabbitMQ 4.4+ quorum queues | Native delayed messages | `HandoffHorizon` |
 | Kafka, Event Hubs, Pub/Sub | None | None; store holds until due |
 
-The horizon is `min(Scheduling:HandoffHorizon, Capabilities.MaxDelay)` when `NativeDelayedDelivery` is true, otherwise 0. A longer horizon reduces database polling and smooths bursts, but widens the window where cancellation is only best effort for cross-service messages. The 1-minute default keeps that window small.
+The horizon would be `min(Scheduling:HandoffHorizon, Capabilities.MaxDelay)` when `NativeDelayedDelivery` is true, otherwise 0. Parts exist: the capability flags `NativeDelayedDelivery` and `MaxDelay` are in the transport contract, `OutgoingEnvelope.DeliverAt` is read by the Service Bus and Storage Queues senders, and the Storage Queues sender refuses a delay above 7 days. The relay always sends with `DeliverAt` unset, because it claims only due rows, so no native scheduling is used. Only the Azure Service Bus and Azure Storage Queues transports are built; the SQS, RabbitMQ, Kafka, Event Hubs and Pub/Sub rows are design only.
 
 ### Retries and timeouts
 
-- `ThenSchedule(n, backoff)` writes a `Retry` row to the consumer's own store with the original envelope, the subscription, the partition or shard, and an incremented `attempt` extension. Retry rows are never promoted to the outbox. The consumer host instance that owns the subscription's partition or shard polls its own due retry rows and runs them, so ordered keys stay parked behind them and nothing goes back through the broker ([consumer host](/design/consumer-host)). Unordered subscriptions claim due retry rows with `SKIP LOCKED` from any instance.
-- Saga timeouts are `SagaTimeout` rows on the saga's durable-local route.
-- Backoff jitter is applied when the row is written: full jitter between `0.5 × delay` and `delay` by default (`Backoff.WithJitter()`).
+- Saga timeouts are built as scheduled messages: the saga stages a `SagaTimeout` message with `DeliverAt = now + timeout` and the saga's timeout generation, and cancels the previous one with `CancelStagedAsync`. When the cancel comes too late, the generation check discards the stale timeout ([sagas](/design/sagas)). They are ordinary outbox rows, not a `SagaTimeout` kind.
+- Not built: `ThenSchedule(n, backoff)` with `Retry` rows in the consumer's own store, polled by the consumer host instance that owns the partition. Retries of a failed delivery do not use stored rows ([consumer host](/design/consumer-host)).
 
 ### Expiry and scheduling
 
-For a message type with `[Expires(Seconds = n)]`, expiry counts from the due time, not from the scheduling time. Otherwise every message scheduled further ahead than `n` seconds would expire on arrival.
+Built: `StageOptions.ExpiresIn` sets the envelope's `expiresat` to the due time plus `ExpiresIn`, so expiry counts from the due time, not from the scheduling time. Otherwise every message scheduled further ahead than the expiry would expire on arrival. The receiver refuses a message whose `expiresat` has passed, with the reject reason `Expired` (the time comes from the receiver's clock). Not built: the `[Expires]` attribute.
 
 ### Recurring messages
 
-**Definition sync.** At startup, definitions from code are upserted into the recurring table. A changed cron expression or time zone recomputes `next_due`. A definition removed from code is marked orphaned and stops firing; its row stays for audit.
+Built.
 
-**Cron parsing.**
-- Six fields with seconds first (`0 */15 * * * *`) or five fields without seconds.
-- `*`, lists (`,`), ranges (`-`), steps (`/`), and month and weekday names.
-- Expressions are validated at startup; an invalid expression fails startup with the field and position.
-- Time zone: UTC by default, or an IANA zone. A local time that does not exist (spring forward) runs at the first valid instant after it; an ambiguous local time (fall back) runs once, at its first occurrence.
+**Definition sync.** `SyncAsync` runs once at start. For each definition it checks that the message has a registered contract and that the schedule can come due (a schedule that names no date, such as 30 February, is refused), then upserts the row. A new row gets `next_due` from the first occurrence after now. A row whose `schedule` text changed is replaced and gets a new `next_due`. An unchanged row keeps its state, so a restart does not move or repeat an occurrence. A schedule no longer in code stays stored and is not fired; a tick lists only the names the service defines, so removed schedules cannot fill the page of `MaxSchedulesPerTick`.
 
-**Firing.** One instance per database holds the lease `recurring:{database}`:
+**Cron.** Five fields (minute first) or six (second first), in UTC; `*`, lists, ranges, steps, month and weekday names; Sunday is 0 or 7; when both day fields are restricted, either matching is enough. An invalid expression throws `FormatException` naming the field. Not built: time zones, and the `L`, `W` and `#` modifiers. An interval is a whole number of seconds, at least one, anchored to the Unix epoch.
+
+**Firing.** There is no lease. Every instance may run a scheduler:
 
 ```text
-every Scheduling:RecurringTick (1 s):
-  for each schedule where next_due <= now and not paused:
-    due = occurrences in (last_fired_due, now] per cron
-    apply missed policy:
-      Skip:    fire nothing for past occurrences; advance next_due past now
-      RunOnce: fire one occurrence (the latest due) and advance
-      RunAll:  fire each, up to Scheduling:MaxCatchUp (100)
-    apply overlap policy (when in_flight_due is set and younger than OverlapStaleAfter):
-      Skip:  do not fire; count recurring.skipped{reason=overlap}
-      Allow: fire anyway
+every TickInterval (1 s):
+  rows = due schedules of this service (next_due <= now), at most MaxSchedulesPerTick
+  for each row:
+    fireDue = the latest due time not after now, walking forward from next_due
+    nextDue = first due time after now
+    late    = now - row.next_due > MissedThreshold (1 min)
+    skip    = late and Missed.Skip
     in one transaction:
-      UPDATE recurring SET next_due = @next, last_fired_due = @due, in_flight_due = @due,
-             in_flight_since = @now, version = version + 1
-      WHERE name = @name AND version = @version
-      INSERT outbox row, message_id = OccurrenceId(tenant, name, due)
+       UPDATE recurring SET next_due = @next, last_fired_due = @fired, version = version + 1
+       WHERE name = @name AND version = @expected        -- 0 rows: another instance won, stage nothing
+       unless skip: INSERT outbox row, message_id = OccurrenceId(name, fireDue)
 ```
 
-- The compare-and-set on `version` means an occurrence is staged once even if two instances briefly both think they hold the lease.
-- `OccurrenceId` is a UUIDv7 whose timestamp is the due time and whose remaining bits come from a hash of tenant and schedule name. It is deterministic, so even a duplicate staging would be dropped by consumer dedupe, and it keeps index locality.
-- "Missed" means the scheduler was not running at the due time (deployment, outage) by more than `Scheduling:MissedThreshold` (1 min).
+- The compare-and-set on `version` means an occurrence is staged once even if several instances tick at once.
+- `OccurrenceId` is the text of a version 7 GUID whose timestamp is the due time and whose remaining bits come from a SHA-256 hash of the schedule name. It is deterministic, so even a duplicate staging would be dropped by consumer dedupe. It does not include the tenant.
+- A schedule whose staging throws stays due, is counted as `failed` and logged (event 307), and the next tick retries it. A failed tick is logged (event 300).
+- With `Missed.RunOnce` (the default), one catch-up occurrence is staged for the latest missed due time, however many were missed. With `Missed.Skip`, nothing is staged for a late occurrence.
+- A schedule that never comes due again is parked at 9999-01-01 instead of being deleted.
 
-**Overlap tracking.** The handler's transaction clears `in_flight_due` (`UPDATE ... SET in_flight_due = NULL WHERE name = @name AND in_flight_due = @due`). Quarantine and `Discard` clear it too. An `in_flight_due` older than `Scheduling:OverlapStaleAfter` (1 h) is treated as abandoned: an alert fires and the next occurrence is allowed.
+Recurring schedules are per service, not per tenant, and the occurrence is staged without a tenant.
 
-**Operations.** Pause, resume and trigger-now go through an audited, access-controlled API. `dotnet sinew schedule list|cancel` lists and cancels scheduled and recurring items. Trigger-now stages an extra occurrence with `OccurrenceId(tenant, name, now)` and respects the overlap policy unless forced.
-
-Recurring schedules are per service, not per tenant. A job that must run for every tenant fans out in its handler with `dispatcher.ForTenant(id)` as a `System` caller.
+Not built: `Missed.RunAll` and its `MaxCatchUp`, the overlap policy and its `in_flight_due` tracking, pause, resume and trigger-now, orphan marking and the `dotnet sinew schedule list|cancel` commands, fan-out to every tenant with `dispatcher.ForTenant(id)`, and a lease `recurring:{database}`.
 
 ### Clocks and skew
 
-- Every due-time decision uses the host's `TimeProvider`. Store queries receive `@now` as a parameter instead of calling the database clock, which keeps one time source per decision and makes tests deterministic.
-- All stored times are UTC.
-- Skew guard: every 60 s the host measures its offset to the database clock (round-trip midpoint). Above `Clock:MaxSkew` (2 s) it logs an error, stops acquiring relay and recurring leases, and releases those it holds after finishing in-flight work. Leases have a 30 s TTL, far above the tolerated skew.
-- Precision guarantee: a message is not delivered before `due_at − MaxSkew` and is normally delivered within `PromotionInterval` plus relay latency after it. Native hand-off uses the broker's clock for the last hop.
+Built: every due-time decision uses the `TimeProvider` the store and scheduler were given. The stores receive the current time as a parameter and do not call the database clock, so there is one time source per decision and tests are deterministic. All stored times are UTC.
+
+Not built: the skew guard. The design measured the offset to the database clock every 60 seconds and, above `Clock:MaxSkew` (2 s), logged an error and stopped taking relay and recurring leases. Without it, a host whose clock differs from other hosts' sends a message early or late by that difference.
 
 ### Time in tests
 
-- The test host injects a fake `TimeProvider`. `host.Time.Advance(TimeSpan.FromHours(1))` moves time and runs the promotion and recurring ticks synchronously, so the cart reminder fires deterministically.
-- `host.Scheduled<SendCartReminder>()` lists pending scheduled messages; `FakeDispatcher.Scheduled` records them in unit tests.
-- The deterministic simulator uses the same virtual clock and can inject skew between simulated instances.
+Built: register a `FakeTimeProvider`, call `SyncAsync`, advance the clock, and call `TickAsync` or run the relay. Nothing waits for real time. The tests under `tests/Sinew.Messaging.Tests/Scheduling` do this, including a restart and two schedulers ticking at once.
+
+Not built: `host.Time.Advance` on the test host, `host.Scheduled<T>()` and `FakeDispatcher.Scheduled`.
 
 ## Concurrency and failure analysis
 
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
-| Crash between promotion and send | Relay lease expiry | Row resent with the same ID | No loss; one ID per message |
-| Cancel races with promotion | Both run in transactions on the same rows | Whichever commits first wins; cancel then deletes the outbox row if unclaimed | Cancel before send always wins |
-| Cancel after cross-service send | None possible | Handler checks business state | Documented best effort |
-| Two recurring schedulers | Version compare-and-set | Second update affects 0 rows; no staging | One staging per occurrence |
+| Relay crashes after claiming a scheduled row | Claim and lease expire | Another relay resends with the same ID | No loss; one ID per message |
+| Cancel races with the relay's claim | Both change the same row in transactions | Whichever commits first wins; a cancel that loses returns `false` | A cancel committed before the claim always wins |
+| Cancel after a cross-service send | None possible | The handler checks business state | Documented best effort |
+| Two recurring schedulers | Version compare-and-set | The second update affects 0 rows; nothing is staged | One staging per occurrence |
 | Scheduler down during due times | `next_due` in the past | Missed policy | Predictable catch-up |
-| Long-running recurring handler | `in_flight_due` set | Overlap policy; stale after 1 h | No unbounded pile-up |
-| Clock skew between instances | Skew guard | Instance stops owning time-based leases | No early firing beyond `MaxSkew` |
-| Burst of due messages | Backlog of due rows | Batched promotion; native spreading | Bounded load on the database |
-| Saga completes after its timeout was promoted | Stale-timeout check | Timeout discarded | No action on finished sagas |
+| Store fails while staging an occurrence | Exception in the tick | The schedule is not advanced; the next tick retries | No lost occurrence |
+| Saga completes after its timeout was claimed | Generation check | Timeout discarded | No action on finished sagas |
+
+Not built: the rows for a long-running recurring handler (overlap policy), clock skew between instances (skew guard), a burst of due messages (batched promotion and native spreading) and a crash between promotion and send.
 
 ## Performance considerations
 
-- Promotion is an index range scan on `(shard, due_bucket, due_at)`; buckets keep the scanned range small even with millions of future rows.
-- One insert plus one delete per scheduled message at promotion, batched.
-- Far-future rows do not live in the outbox, so outbox partitions can be dropped on schedule.
-- Recurring evaluation is O(schedules) per tick; schedules are few (tens to hundreds per service).
+- Scheduling is one outbox insert. A due row is claimed through the same partial index as any outbox row (`outbox_ready`).
+- A tick reads at most `MaxSchedulesPerTick` rows and runs one transaction per due schedule.
+- Recurring evaluation is O(due schedules) per tick. No measurements are recorded for scheduling.
+- Not built: promotion range scans on `(shard, due_bucket, due_at)`.
 
 ## Configuration
 
-| Key (`Sinew:Scheduling:*`) | Default | Notes |
+Built: `RecurringOptions`, set with `SinewMessagingBuilder.ConfigureRecurring`. Scheduled messages have no options.
+
+| Option | Default | Notes |
 |---|---|---|
-| `BucketWidth` | 1 min | |
-| `PromotionInterval` | 1 s | |
-| `InlineThreshold` | 1 s | Shorter delays go straight to the outbox |
-| `HandoffHorizon` | 1 min | Capped by the transport's `MaxDelay` |
-| `RecurringTick` | 1 s | |
-| `MissedThreshold` | 1 min | |
-| `MaxCatchUp` | 100 | For `Missed.RunAll` |
-| `OverlapStaleAfter` | 1 h | |
-| `Clock:MaxSkew` (under `Sinew:`) | 2 s | |
+| `TickInterval` | 1 s | Wait between ticks in `RunAsync` |
+| `MissedThreshold` | 1 min | A tick later than this after the due time finds a missed occurrence |
+| `MaxSchedulesPerTick` | 100 | Due schedules handled per tick |
+
+Not built: the keys `Sinew:Scheduling:BucketWidth`, `PromotionInterval`, `InlineThreshold`, `HandoffHorizon`, `RecurringTick`, `MissedThreshold`, `MaxCatchUp`, `OverlapStaleAfter` and `Sinew:Clock:MaxSkew`. No scheduling setting is read from configuration keys.
 
 ## Observability
 
+Built:
+
 | Metric | Type | Meaning |
 |---|---|---|
-| `sinew.schedule.pending` | Gauge | Scheduled rows not yet due |
-| `sinew.schedule.lateness` | Histogram | Delivery time minus `due_at` |
-| `sinew.schedule.promoted` | Counter | |
-| `sinew.schedule.cancelled` | Counter | Tag `stage`: scheduled, outbox, tombstone, unknown |
-| `sinew.recurring.fired` | Counter | Tag `name` |
-| `sinew.recurring.skipped` | Counter | Tag `name`, `reason`: overlap, missed, paused |
-| `sinew.clock.skew` | Gauge | Offset to the database clock |
+| `sinew.schedule.scheduled` | Counter | Messages scheduled, tag `sinew.staging`: `transaction` (joined the current one) or `own-transaction`. Counted at staging, so a rolled-back transaction still counted |
+| `sinew.schedule.cancelled` | Counter | Cancel calls, tag `sinew.result`: `cancelled` or `not-cancellable` |
+| `sinew.recurring.runs` | Counter | Occurrences handled, tags `sinew.recurring` (the name) and `outcome`: `run`, `missed`, `skipped` or `failed` |
 
-Recurring pause, resume, trigger and orphaning are audited.
+Logs: event 300 (a tick failed) and 307 (one schedule could not stage its occurrence).
+
+Not built: `sinew.schedule.pending`, `sinew.schedule.lateness`, `sinew.schedule.promoted`, `sinew.recurring.fired`, `sinew.recurring.skipped`, `sinew.clock.skew`, and audit records of pause, resume, trigger and orphaning.
 
 ## Testing
 
-- **Unit and property-based:** cron parser against a reference table of expressions and DST transitions; for random expressions, every computed occurrence matches the expression and occurrences are strictly increasing.
-- **Store conformance** case CK-S11: due and cancel atomic with business data; cancel racing promotion ([testing strategy](/design/testing-strategy)).
-- **Transport conformance** case CK-T12: native delay accuracy and fallback above `MaxDelay`.
-- **Simulation:** two schedulers with skewed clocks and lease handover at occurrence boundaries; invariant: each occurrence staged once, none earlier than `due − MaxSkew`.
+Built, in `tests/Sinew.Messaging.Tests/Scheduling` (`MessageSchedulerTests`, `RecurringScheduleTests`, `RecurringSchedulerTests`): scheduling and cancel, the cron and interval parser and next-due search, restart, two schedulers at once, missed runs and failed staging. The store conformance kit has cancel-before-claim cases (CK-S11) and recurring-store cases (`RecurringStoreConformanceTests`); see [testing strategy](/design/testing-strategy).
+
+Not built: the property-based cron test against random expressions and DST transitions, transport conformance for native delay accuracy (CK-T12), and the simulation of two schedulers with skewed clocks.
 
 ## Open questions
 
 - Support for `L`, `W` and `#` cron modifiers.
 - Whether the hand-off horizon should be set per route rather than per transport.
 - Whether cross-service cancellation should use broker-side cancellation where it exists (Service Bus sequence numbers), which would need the sender to return broker identifiers.
+- Whether the recurring scheduler should start with `UseHost()`.

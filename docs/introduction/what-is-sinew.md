@@ -3,13 +3,13 @@ title: "What is Sinew?"
 description: What Sinew is, the problem it addresses, its three layers, what is built today and what it is not.
 type: concept
 area: introduction
-verified: af13b92
+verified: 5457b84
 ---
 
 # What is Sinew?
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Storage Queues and Azure Service Bus transports. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. Nothing is released to NuGet yet. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Storage Queues and Azure Service Bus transports. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.1.3, a pre-release on NuGet; 1.0.0 is not released. Not built: Kafka, RabbitMQ, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
 Sinew is a .NET 10 or later library for sending commands, queries and events inside one process, and for sending integration events between services through a transactional outbox. It keeps the MediatR programming model (`SendAsync`, `PublishAsync`, handlers, behaviors), wires handlers at build time with a source generator, and adds access control on every route.
@@ -50,7 +50,7 @@ Delivery is at least once. A message that is redelivered is handled once for wor
 ## How it works
 
 1. You write a message record and a handler.
-2. At build time the generator finds the handler and emits a route; you register each project with `AddSinew()` and the generated `Add<Name>Module()`.
+2. At build time the generator finds the handler and emits a route; you call `AddSinew()` once and the generated `Add<Name>Module()` for each project.
 3. At run time `IDispatcher` runs the pipeline and calls the handler.
 4. For an integration event, `PublishAsync` stages a row in the outbox in the caller's store transaction; the relay sends it after commit; a subscription's consumer handles it with an inbox check.
 
@@ -82,7 +82,7 @@ Dispatcher options are on `SinewOptions`; messaging is configured with `AddSinew
 
 ## Security considerations
 
-A route is reachable only by the caller kinds listed in `[Access]`; the default is internal. Message bodies can be encrypted with AES-256-GCM ([encryption](/guide/security/encryption)). Sinew does not hold keys and does not certify compliance. One outside security review has been done; see the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md).
+A route is reachable only by the caller kinds listed in `[Access]`; the default is internal. Message bodies can be encrypted with AES-256-GCM ([encryption](/guide/security/encryption)). Sinew does not hold keys and does not certify compliance. One outside security review was done in December 2026; it was not a dedicated cryptography review. See the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md).
 
 ## Limits and non-goals
 

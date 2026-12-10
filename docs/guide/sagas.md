@@ -9,7 +9,7 @@ verified: af13b92
 # Sagas
 
 ::: info Status
-Built today: lightweight sagas with explicit registration, optimistic concurrency, timeouts, tombstones and a not-found handler, described on [lightweight sagas](/guide/messaging/lightweight-sagas). The attribute-and-generator model on this page (`[Saga]`, `Handle(...)` methods found by the generator, analyzers SNW0401 and SNW0402) is the planned design and is not available yet.
+Built: lightweight sagas derived from `Saga<TState>` and registered explicitly with `SagaDefinition`, with optimistic concurrency, timeouts, tombstones and a not-found handler, described on [lightweight sagas](/guide/messaging/lightweight-sagas). Not built: the `[Saga]` attribute and generator discovery, analyzers SNW0401 and SNW0402, `Reply`, the one-argument `NotFound` form, and the ordering key from the saga correlation. Sections below that use those are the planned design and say so. Where this page and the lightweight sagas guide differ, the guide and the code win.
 :::
 
 
@@ -76,7 +76,7 @@ A `PaymentAuthorized` that arrives in Compensating or Cancelled triggers `VoidPa
 - `Version` is the optimistic-concurrency token. Do not set it.
 - Everything else is yours. Keep it small: the identifiers and amounts the saga needs to decide and to build its commands. State is serialized with the same source-generated codec as messages.
 
-State is stored by the configured message store (`ISagaStore`) in the same database and transaction as the outbox. On Cosmos DB the saga document must share the logical partition of the outbox documents it writes; the partition key is the correlation value.
+The store keeps saga state through the saga methods of `IStoreTransaction`, in the same transaction as the outbox rows (see the [store contract](/guide/stores/message-store)). There is no separate saga store interface.
 
 ## Correlation
 
@@ -183,10 +183,10 @@ Choose a retention longer than the latest a reply can realistically arrive, incl
 
 ## NotFound
 
-A message that is not the `StartedBy` type, for a correlation value with no instance and no tombstone, may simply have overtaken the starting message: `StockReserved` can arrive before the saga has consumed `OrderPlaced`, because they travel on different listeners. The consumer host therefore retries it through the store for `Sagas:NotFoundRetryWindow` (default 2 minutes) without parking its ordering key. If the instance still does not exist after that:
+A message that is not the `StartedBy` type, for a correlation value with no instance and no tombstone, may simply have overtaken the starting message: `StockReserved` can arrive before the saga has consumed `OrderPlaced`, because they travel on different listeners. The runtime therefore retries it, measured from the message time, for `SagaOptions.NotFoundRetryWindow` (default 2 minutes). If the instance still does not exist after that:
 
 - **Without a `NotFound` method**, it is quarantined with reason `SagaNotFound`. An operator sees it with its correlation ID and decides.
-- **With a `NotFound` method**, the method runs and the message is settled as handled. Use the one-argument form for messages that are safe to drop, and log why. Use the two-argument form when the late message needs a compensating action: `ctx.Send` and `ctx.Publish` stage messages in the outbox in the same transaction as the dedupe record.
+- **With a `NotFound` method**, the method runs and the message is settled as handled. The handler takes the message and a `SagaNotFoundContext` (the one-argument form is not built). Use it to drop a message that is safe to drop, or when the late message needs a compensating action: `ctx.Send` and `ctx.Publish` stage messages in the outbox in the same transaction as the dedupe record.
 
 > No compiled example is available for this step yet, so none is shown.
 
@@ -196,23 +196,24 @@ A message that is not the `StartedBy` type, for a correlation value with no inst
 
 Two messages for the same saga could arrive at once: a `PaymentAuthorized` and the timeout, for example. Two mechanisms stop both from winning:
 
-1. **Ordering by correlation ID.** Every message a saga handles gets the correlation ID as its ordering key (the last rule in [ordering key resolution](/guide/messaging/partitioning#the-key)). Within a consumer, one saga instance never processes two messages at once, so conflicts do not happen in normal operation.
-2. **Optimistic concurrency.** Saving the state checks `Version`. If two messages for the same saga are processed on different instances (they arrived on different transports, or during a rebalance), the second commit fails, its transaction rolls back and the message is retried against the new state.
+1. **Ordering by correlation ID.** Planned, not built: the saga correlation is not yet used as the ordering key, so give the saga's messages an ordering key yourself (see [partitioning](/guide/messaging/partitioning#the-key)) if you need one saga instance to see them one at a time.
+2. **Optimistic concurrency.** Saving the state checks `Version`. If two messages for the same saga run at once, the second commit fails and its transaction rolls back. The runtime re-runs the handler against the new state up to `SagaOptions.ConflictRetries` times (default 3) before the message is retried through the broker.
 
-A concurrency conflict is a transient failure: the message is retried under its error policy, against the newly saved state.
+A concurrency conflict that outlasts the inline retries is a transient failure: the message is retried under its error policy, against the newly saved state.
 
 ## Configuration
 
+In the built model the settings are properties, not attributes. Correlation and the starting message are given when you register the saga ([lightweight sagas](/guide/messaging/lightweight-sagas)).
+
 | Setting | Where | Default |
 |---|---|---|
-| `CorrelateBy` | `[Saga]` | Required |
-| `StartedBy` | `[Saga]` | Required |
-| `Timeout` | `[Saga]` | None |
-| `Retention` | `[Saga]` | 7 days |
-| Error policy | `o.Errors.For<TMessage>()` | Global defaults |
-| Poison policy | Route `OnPoison` | `OnPoison.ParkKey` (saga messages are ordered) |
+| `Timeout` | `SagaDefinition` | None |
+| `Retention` | `SagaDefinition` | 7 days |
+| `ConflictRetries` | `SagaOptions` | 3 |
+| `NotFoundRetryWindow` | `SagaOptions` | 2 minutes |
+| `RecentMessageIds` | `SagaOptions` | 32 |
 
-Because saga messages are ordered by correlation ID, a poison message parks that saga instance until an operator replays or discards it.
+The `[Saga]` attribute with `CorrelateBy`, `StartedBy`, `Timeout` and `Retention` is the planned design. There is no per-message error policy or `OnPoison` setting.
 
 ## Failure behaviour
 
@@ -222,18 +223,18 @@ Because saga messages are ordered by correlation ID, a poison message parks that
 | Crash after commit, before settle | Redelivered; dedupe record found; settled as duplicate |
 | Concurrent messages for one instance | Concurrency check; loser retried |
 | Payment gateway down | Payments retries with backoff; after 15 minutes the saga compensates and releases the stock |
-| Handler throws | Error policy; on exhaustion quarantined and the instance's key parked |
+| Handler throws | The message is retried by the consumer; when retries are exhausted it is rejected |
 | Message for unknown instance | `NotFound` if declared, else quarantined as `SagaNotFound` |
 | Late reply after completion | Handled against the tombstone |
 | Late reply after tombstone expiry | `NotFound` or quarantine |
 
 ## Testing
 
-Use the test host. It runs the real saga store, outbox and timeouts on the in-memory transport and a fake clock.
+`TestHost` does not wire messaging, so it does not run sagas. Build the provider with `AddSinewMessaging`, the in-memory store and the in-memory transport and a fake `TimeProvider`, as the saga tests in `tests/Sinew.Messaging.Tests/Checkout` do. See [testing](/guide/testing#testing-messaging).
 
 > No compiled example is available for this step yet, so none is shown.
 
-Test each late-reply row in the table above; they are where saga bugs live. The framework's deterministic simulator covers saga transitions under crashes, delays and reordering, so you do not need to test the store or the concurrency check yourself.
+Test each late-reply row in the table above; they are where saga bugs live. The concurrency check and the store are covered by the store conformance cases and the framework's own tests; deterministic simulation is not built.
 
 ## When to move to a workflow engine
 

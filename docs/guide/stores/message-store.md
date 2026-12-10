@@ -3,7 +3,7 @@ title: Store contract and in-memory store
 description: The IMessageStore contract, its optional capabilities, the in-memory store and the conformance kit every store must pass.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Message store contract and in-memory store
@@ -31,7 +31,7 @@ This page describes the store contract in `Sinew.Messaging` and the in-memory st
 
 A store takes every time decision (due rows, claim expiry, lease expiry, purge) from the `TimeProvider` it was created with, so tests control it.
 
-Saga records are keyed by tenant, saga type and correlation ID, and keep completed instances as tombstones. The design's `ISagaStore` is folded into `IStoreTransaction` here, so saga writes join the same transaction as the outbox and inbox without an ambient unit of work. See the assumptions page for the decision.
+Saga records are keyed by tenant, saga type and correlation ID, and keep completed instances as tombstones. The design's `ISagaStore` is folded into `IStoreTransaction` here, so saga writes join the same transaction as the outbox and inbox without an ambient unit of work.
 
 ## The SPI and how it may change
 

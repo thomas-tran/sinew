@@ -3,7 +3,7 @@ title: "Use case: Order fulfilment saga"
 description: Decide the outcome of an order across Orders and Inventory with a saga that confirms on a reservation, cancels on failure or timeout, and gives late stock back.
 type: guide
 area: messaging
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Use case: Order fulfilment saga

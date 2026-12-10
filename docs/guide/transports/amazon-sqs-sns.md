@@ -3,13 +3,13 @@ title: Amazon SQS and SNS
 description: Amazon SQS and SNS is not built; this page says what to use today and where it sits on the roadmap.
 type: concept
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Amazon SQS and SNS
 
 ::: info Status
-Not built. Not built: there is no Amazon SQS or SNS transport package. Nothing on this page is a feature. Built transports: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues) and [in-memory](/guide/transports/in-memory).
+Not built. There is no Amazon SQS or SNS transport package. Nothing on this page is a feature. Built transports: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues) and [in-memory](/guide/transports/in-memory).
 :::
 
 ## Definition

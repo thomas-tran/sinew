@@ -3,20 +3,16 @@ title: Idempotency receipts
 description: Use IdempotentExecutor or the Idempotency-Key header so a repeated keyed request returns the stored result and does not run the work again.
 type: guide
 area: durability
-verified: 7e4c371
+verified: 5457b84
 ---
 
 # Idempotency receipts
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: a hosted purge job, `[Idempotent]`, the EF Core store capability. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: `[Idempotent]`, receipts on the EF Core store, OpenAPI metadata for the header. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
-A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points that exist: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).
-
-::: info Status
-Built and tested, on PostgreSQL and in memory. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. A hosted job that deletes expired receipts is not built; call `PurgeExpiredAsync` yourself. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
-:::
+A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).
 
 ## Prerequisites
 
@@ -105,7 +101,7 @@ The key comes from the client: one key per attempt, reused on every retry of tha
 
 On the HTTP binding the executor owns the transaction, so only what Sinew stages (events published or scheduled by the handler) joins the receipt. A handler that writes to its own database is not atomic with the receipt. If it crashes between its own commit and the receipt commit, the retry runs the handler again. Make that handler idempotent on its own, or follow the sample above: open the transaction, join the store, and call the executor from the handler.
 
-A route that asks for idempotency with no `AddSinewMessaging()` answers 500, and logs the cause (event 101). `Sinew.AspNetCore` now references `Sinew.Messaging`.
+A route that asks for idempotency with no `AddSinewMessaging()` answers 500, and logs the cause (event 101).
 
 ## Window, expiry and cleanup
 
@@ -117,7 +113,7 @@ A route that asks for idempotency with no `AddSinewMessaging()` answers 500, and
 | `IdempotencyOptions.ConcurrentWait` | 10 seconds | How long a duplicate waits for the first request in an owned transaction |
 | `window` on `ExecuteAsync` or `WithIdempotency` | The default | Per call or per route |
 
-An expired receipt is ignored at claim time and replaced, so a key can run again after its window even if nothing deleted the row. `PurgeExpiredAsync(maxRecords)` deletes expired rows to bound storage. It is correct to never call it, and the table grows. A hosted job for it belongs to the consumer host.
+An expired receipt is ignored at claim time and replaced, so a key can run again after its window even if nothing deleted the row. Deleting expired rows only bounds storage. The retention loop does it when you call `UseRetention` on the messaging builder (see [retention](/guide/messaging/retention)): expired receipts are the one kind it deletes without an age setting. Without `UseRetention`, call `PurgeExpiredAsync(maxRecords)` yourself or the table grows.
 
 Choose a window longer than the longest retry a client can make. A shopper app that retries for an hour needs more than an hour. The cost of a long window is storage: one row with the result per keyed request.
 
@@ -139,7 +135,7 @@ The first call returns `Executed` (HTTP 200) and the second returns `Replayed` w
 
 - Opt-in per route or call. No attribute, no unit-of-work stage and no configuration section (`Sinew:Idempotency:*`).
 - No OpenAPI metadata for the `Idempotency-Key` header.
-- No hosted purge job. Receipts are deleted by range, not dropped by time partition.
+- Receipts are deleted by range, by the retention loop or `PurgeExpiredAsync`, not dropped by time partition.
 - The result of a handler is stored as bytes; there is no versioning of the stored type.
 - The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store does not implement it yet.
 - Clock skew between instances shifts expiry by the skew, because the expiry time is computed by the instance that claimed the receipt. Keep hosts on NTP.

@@ -3,7 +3,7 @@ title: "Use case: Reliable order placement"
 description: Save an order and tell Inventory about it so that a crash loses nothing and a resend reserves stock once, using the outbox and the inbox.
 type: guide
 area: messaging
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Use case: Reliable order placement

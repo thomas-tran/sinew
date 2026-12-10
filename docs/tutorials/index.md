@@ -3,7 +3,7 @@ title: Tutorials
 description: A six-part track that builds the running e-commerce scenario (Orders, Inventory, Payments, Shipping) from one handler to a saga on a queue transport.
 type: tutorial
 area: introduction
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorials

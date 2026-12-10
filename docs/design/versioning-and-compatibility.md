@@ -3,13 +3,13 @@ title: Versioning and compatibility design
 description: "Design of versioning in Sinew: the built target frameworks, public API files, envelope format version and store schema version, and the upcasters, schema migration and deprecation parts that are not built."
 type: design
 area: operations
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Versioning and compatibility design
 
 ::: info Status
-Built: the target frameworks `net10.0` and `net11.0` with one public API and `netstandard2.0` for `Sinew.Abstractions`, `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` files with the analyzer, package validation with a baseline version, the envelope format version (`EnvelopeFormat.Version` 1 for plaintext, `EncryptedVersion` 2, a build reads versions 1 to 2 and refuses others), and an integer store schema version (PostgreSQL 3, EF Core 1) that a build refuses to start against when the database version is newer than it supports. Tested on .NET 10 and .NET 11. Not built: upcasters (`IUpcaster`), `Envelope:WriteVersion`, the per-component schema version window, `Store:AutoMigrate` and `Store:SchemaCheck`, expand-migrate-contract tooling and `store script`, `SNW91xx` deprecation IDs, per-target public API folders, the version and contract metrics, and the wire and schema compatibility suites against a previous release. Those parts are design intent. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR P1](/adr/P1-public-api-shape-rules-for-1-0).
+Built: the target frameworks `net10.0` and `net11.0` with one public API and `netstandard2.0` for `Sinew.Abstractions`, `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` files with the analyzer, package validation with a baseline version, the envelope format version (`EnvelopeFormat.Version` 1 for plaintext, `EncryptedVersion` 2, a build reads versions 1 to 2 and refuses others), the encryption scheme version (`PayloadEncryption.CurrentVersion` 2, a build reads 1 and 2), and an integer store schema version (PostgreSQL 3, EF Core 1) that a build refuses to start against when the database version is newer than it supports. Tested on .NET 10 and .NET 11. Verified against: unit tests and PostgreSQL 17.6. Not built: upcasters (`IUpcaster`), `Envelope:WriteVersion`, the per-component schema version window, `Store:AutoMigrate` and `Store:SchemaCheck`, expand-migrate-contract tooling and `store script`, `SNW91xx` deprecation IDs, per-target public API folders and the cross-target API comparison, the mixed-package-version warning, the version and contract metrics, and the wire and schema compatibility suites against a previous release. Those parts are design intent. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR P1](/adr/P1-public-api-shape-rules-for-1-0).
 :::
 
 Sinew versions several things independently: packages, target frameworks, the public API per framework, the wire envelope, the store schema and each message contract. Each has its own rules, so a service can upgrade packages without draining queues, move from .NET 10 to .NET 11 without code changes, and evolve a message contract while producers and consumers deploy on their own schedules. This page defines those rules and the mechanisms that enforce them. The user-facing summary is in [target frameworks](/introduction/target-frameworks).
@@ -35,11 +35,12 @@ The NFR "every release reads the previous major version's messages; rolling upgr
 
 | Axis | What exists | Where |
 |---|---|---|
-| Packages | One version for the `Sinew.*` packages, package validation against a baseline version | `build/Packaging.props` |
-| Target frameworks | `net10.0` and `net11.0` for runtime packages, plus `netstandard2.0` for `Sinew.Abstractions` | the `.csproj` files; [supported .NET versions](/introduction/target-frameworks) |
-| Public API | `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` per package, checked by the analyzer | each `src` project; [ADR P1](/adr/P1-public-api-shape-rules-for-1-0) |
+| Packages | One version for the `Sinew.*` packages, taken from the git tag (MinVer). Package validation against a baseline version (`SinewApiBaselineVersion`) | `build/Packaging.props` |
+| Target frameworks | `net10.0` and `net11.0` for runtime packages, plus `netstandard2.0` for `Sinew.Abstractions`. `net11.0` is built only when the .NET 11 SDK is installed. `Sinew.Tool` targets `net10.0` only | the `.csproj` files and `Directory.Build.props`; [supported .NET versions](/introduction/target-frameworks) |
+| Public API | One pair of `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` files per package, checked by the analyzer on every target of the package | each `src` project; [ADR P1](/adr/P1-public-api-shape-rules-for-1-0) |
 | Envelope | An integer format version in the envelope: 1 for plaintext, 2 for an encrypted payload. A build writes version 1 or 2 and reads 1 to 2; an encrypted message is refused by a reader that predates encryption | `EnvelopeFormat` |
-| Store schema | An integer schema version stamped in the database (PostgreSQL 3, EF Core 1). A build that finds a newer version than it supports fails to start with a message | `PostgreSqlSchema`, `EfCoreSchema` |
+| Encryption scheme | An integer scheme version in the envelope's encryption block (`PayloadEncryption.Version`). A build writes 2 and reads 1 and 2. Version 1 binds the key ID, algorithm, scheme version, message ID, contract name and version, and tenant into the AES-GCM associated data. Version 2 also binds the expiry (`expiresat`), so a writer to the broker cannot change or remove it. A reader that only knows version 1 refuses a version 2 message, so upgrade receivers before senders | `PayloadEncryption`, `PayloadAad` |
+| Store schema | An integer schema version stamped in the `messaging` row of `schema_version` (PostgreSQL store 3, EF Core stores 1). A build that finds a newer version than it supports fails to start with a message. The PostgreSQL store also refuses a version below 3, which no release used | `PostgreSqlSchema`, `EfCoreSchema`; [message store schema](/design/message-store-schema#versions-and-upgrades) |
 | Message contracts | `[Message(name, Version = n)]`; a contract version is part of the registered wire name and version | [Messages](/guide/messages) |
 
 A message contract change that is not compatible is made by registering a new version next to the old one. A reader that has not registered a version rejects the message as `UnknownContract`. Upcasting an old version to a new one is not built.
@@ -57,13 +58,13 @@ The sections below are the design. Where they differ from "What is built" above,
 | Packages | SemVer `MAJOR.MINOR.PATCH`, one version for every `Sinew.*` package | NuGet | Every release |
 | Target frameworks | `net10.0`, `net11.0`; `netstandard2.0` for Abstractions | Package | A .NET version ships or leaves support |
 | Public API | `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` per target | Source repository | Any public surface change |
-| Envelope | `sinewenvversion` extension; version byte in the compact header | Every message | A change to envelope semantics |
+| Envelope | `sinewenvversion` extension (an integer in the built format); version byte in the compact header (not built) | Every message | A change to envelope semantics |
 | Store schema | Integer version per component (`core`, `outbox`, `inbox`, `receipts`, `sagas`, `scheduling`, `quarantine`) | `sinew.schema_version` | A DDL change |
 | Message contracts | `[Message("name", Version = n)]` | Envelope `dataschema`; manifest | A breaking contract change |
 | Manifest format | `manifestVersion` | Manifest | A format change |
 | Generator | Generator version; Roslyn baseline | Manifest; `[GeneratedCode]` | Every release; Roslyn baseline only in a major |
 
-All packages ship in lockstep with one version number. A host that references `Sinew.Messaging` 1.4.0 and `Sinew.Transport.Kafka` 1.3.0 gets a build warning; mixing versions is not tested.
+All packages ship in lockstep with one version number. Mixing versions in one host is not tested. A build warning for a mixed set is design and is not built.
 
 ### Algorithms
 
@@ -91,16 +92,18 @@ A new analyzer that reports an **error** for code that used to compile is treate
 Rules:
 1. **One public API.** The public surface is identical on `net10.0` and `net11.0` (and later `net12.0`). Target-specific code (`#if NET11_0_OR_GREATER`) is allowed only in internal code paths.
 2. **Dependencies per target.** `Microsoft.Extensions.*` 10.x on `net10.0`, 11.x on `net11.0`, chosen per target in the package.
-3. **`netstandard2.0` is a contracts subset.** `Sinew.Abstractions` on `netstandard2.0` contains the message marker interfaces (`IMessage`, `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, `IIntegrationEvent`, `IStreamQuery<T>`) and the message attributes, with no package dependencies. Handler and middleware interfaces need `ValueTask` and `IAsyncEnumerable<T>`, which `netstandard2.0` does not have without extra packages, so they are available on `net10.0` and later only.
+3. **`netstandard2.0` is the contracts package only.** `Sinew.Abstractions` builds for `netstandard2.0` with the same source and the same public API as the other targets: the message interfaces, the message attributes, the handler interfaces, `IDispatcher` and the caller types. It references `Microsoft.Bcl.AsyncInterfaces` and `System.Threading.Tasks.Extensions` on that target for `IAsyncEnumerable<T>` and `ValueTask`. The `Sinew` package, which holds the dispatcher, behaviors and generator, has no `netstandard2.0` target.
 4. **.NET 11 improvements stay internal.** Examples: runtime-async benefits to `ExecutionContext` capture, System.Text.Json closed-hierarchy support. Neither changes the public API or the wire format.
 5. **Wire format is target-independent.** A `net10.0` producer and a `net11.0` consumer exchange every contract; a cross-target serialization test enforces it ([source generator](/design/source-generator)).
 6. **SDK and Roslyn.** The generator is built against the Roslyn shipped with the .NET 10 SDK, so it loads in the .NET 10, 11 and 12 SDKs. The Roslyn baseline moves only in a major release that drops .NET 10 SDK support.
 
 #### Public API enforcement per target
 
+Built: one pair of API files per package, which the analyzer checks on every target of the package. Not built: the per-target folders and the CI comparison below.
+
 - `Microsoft.CodeAnalysis.PublicApiAnalyzers` runs with separate files per target (`PublicAPI/net10.0/`, `PublicAPI/net11.0/`, `PublicAPI/netstandard2.0/` for Abstractions). Any unrecorded public change fails the build.
 - A CI step compares the `net10.0` and `net11.0` files and fails if they differ. For Abstractions it checks that the `netstandard2.0` file is a subset of the `net10.0` file.
-- SDK package validation (`EnablePackageValidation`, with `PackageValidationBaselineVersion` set to the last released version) checks binary compatibility against the previous release and between targets inside the package. In a minor or patch release, any reported break fails the build.
+- SDK package validation (`EnablePackageValidation`, with `PackageValidationBaselineVersion` set to the last released version) checks binary compatibility against the previous release and between targets inside the package. In a minor or patch release, any reported break fails the build. Built: the baseline is `1.0.0-rc.1.3` today.
 - Generated-code support types (`Sinew.Infrastructure`, `[EditorBrowsable(Never)]`) are public because generated code in consumer assemblies calls them. They follow the same rules, with one addition: code generated by version N must keep compiling and running against core version N and later within the same major, because packages restore independently of a rebuild.
 
 #### Wire envelope versioning
@@ -213,8 +216,11 @@ Invariants:
 
 ### Testing
 
-- **CI matrix:** every pull request builds and tests `net10.0` and `net11.0` under the matching SDKs: unit tests, the conformance kit, Native AOT publish and trimming with warnings as errors.
-- **API compatibility:** public API files per target, the cross-target comparison, and package validation against the previous release.
+- **CI matrix (built):** pull requests build and test `net10.0` and `net11.0`, publish the samples with Native AOT and run a trimmed publish of the messaging sample (`.github/workflows/ci.yml`).
+- **API compatibility (partly built):** the public API files and package validation against the baseline version are built. The per-target files and the cross-target comparison are not.
+
+Not built, design only:
+
 - **Wire compatibility suite:** producers and consumers from the previous release (pinned packages, run as containers) exchange messages with the current release in both directions, for every transport in the conformance kit.
 - **Schema compatibility suite:** code from the previous release runs against the current schema; current code runs against the previous schema plus the current expand step.
 - **Upgrade under load:** a rolling upgrade from N−1 to N with traffic running, asserting no lost or duplicated effects.
@@ -222,7 +228,6 @@ Invariants:
 
 ### Open questions
 
-- Whether `netstandard2.0` should also carry handler interfaces, at the cost of depending on `Microsoft.Bcl.AsyncInterfaces` and `System.Threading.Tasks.Extensions`.
 - The support period for the previous major (12 months proposed) depends on the platform team's capacity.
 - Whether contract retirement should be checked automatically by querying brokers' retention settings.
 

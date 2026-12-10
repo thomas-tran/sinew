@@ -3,7 +3,7 @@ title: "Tutorial 3: Reliable messaging with the outbox"
 description: Save an order and its OrderPlaced event in one PostgreSQL transaction, then let a relay send it to Inventory.
 type: tutorial
 area: messaging
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorial 3: Reliable messaging with the outbox

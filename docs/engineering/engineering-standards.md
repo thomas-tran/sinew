@@ -1,17 +1,17 @@
 # Sinew: engineering and QA standards
 
-Sinew is a .NET 10 and .NET 11 library for dispatch and durable, governed messaging. It replaces MediatR-style in-process dispatch, adds a transactional outbox, sagas and pluggable transports, and is built for Native AOT. The design is complete; code is delivered in stages (see `docs/engineering/stages.md`). Read the design before changing behaviour.
+Sinew is a .NET 10 and .NET 11 library for dispatch and durable, governed messaging. It replaces MediatR-style in-process dispatch, adds a transactional outbox, sagas and pluggable transports, and is built for Native AOT. Every 1.0 feature is built; what is built and how it was verified is in `docs/engineering/stages.md`. Read the design and the ADR before changing behaviour.
 
 ## Where things are
 
 | Need | Location |
 |---|---|
-| Design decisions, NFRs, ADRs | `docs/architecture/Sinew-Architecture.md` (source of truth) |
+| Design decisions and ADRs | `docs/adr/*.md`; the early design record `docs/architecture/Sinew-Architecture.md` is history, not the source of truth |
 | Canonical public API names | `docs/_authoring/API.md` |
 | Per-component design (algorithms, invariants, failure analysis) | `docs/design/*.md` |
-| Roadmap, repo layout, pipeline, NuGet plan | `docs/architecture/Sinew-Implementation-Plan.md` |
+| Roadmap, 1.0 plan and gates, release steps | `docs/engineering/roadmap.md`, `docs/engineering/v1-plan.md`, `docs/engineering/release-mechanics.md` |
 | What is built vs deferred | `docs/engineering/stages.md` |
-| Test strategy and plan | `docs/design/testing-strategy.md`, `docs/engineering/test-plan-stage-1.md` |
+| Test strategy and plan | `docs/design/testing-strategy.md`, `docs/engineering/test-plan-dispatch.md` |
 | Writer decisions awaiting review | `docs/_authoring/ASSUMPTIONS.md` (proposals, not decisions) |
 
 If code and design disagree, stop and say so. Fix the design document or the code deliberately; never let them drift silently.
@@ -164,7 +164,7 @@ A feature is not done until its failure modes are tested, not only its happy pat
 - Do not add `Thread.Sleep`, `Task.Delay` in tests for synchronization, or `GC.Collect` to make a test pass.
 - Do not use FluentAssertions 8 or later (commercial licence) or MediatR 13 or later (RPL/commercial; benchmarks baseline MediatR 12.5.0, Apache-2.0).
 - Do not suppress warnings to get a green build. Fix the cause or document the exception next to the suppression.
-- Do not implement deferred features (messaging, outbox, transports, stores) in stage 1 code paths, and do not leave public stubs for them.
+- Do not leave public stubs for features that are not built. A feature that is not built has no type, and its docs page says so.
 
 ## Acknowledgements and further guidance
 

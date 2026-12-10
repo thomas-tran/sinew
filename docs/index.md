@@ -4,15 +4,15 @@ title: Sinew
 description: A .NET 10 or later library for dispatching commands, queries and events with access control on every route, and a transactional outbox for messaging.
 type: concept
 area: introduction
-verified: af13b92
+verified: 5457b84
 
 hero:
   image:
     src: /sinew-mark.png
     alt: Sinew logo
   name: Sinew
-  text: Build event-driven .NET services that are secure by default
-  tagline: Commands, queries and events with access control on every route, events that survive a crash, and a reviewable record of who can call what. Wired at build time, with no assembly scanning.
+  text: Commands, queries and events for .NET services, with access control on every route
+  tagline: Events that survive a crash, and a reviewable record of who can call what. Handlers are wired at build time, with no assembly scanning.
   actions:
     - theme: brand
       text: Get started
@@ -26,17 +26,17 @@ hero:
 
 features:
   - title: Locked unless you open it
-    details: Every message states who may send it, and users, services and AI agents are separate kinds of caller. A message nobody opened cannot be reached from outside your process.
+    details: Every message states who may send it. Users, services, workloads, jobs, AI agents and devices are separate kinds of caller. A message nobody opened cannot be reached from outside your process.
   - title: Access changes show up in review
     details: Sinew writes every route and its access rule to a file. CI compares it with the committed copy, so a change that lets more callers in is flagged in the pull request.
   - title: Events that survive a crash
     details: Events are saved in the same database transaction as your data, then sent. A crash between the two loses nothing, and duplicates are caught on the receiving side.
   - title: Mistakes fail the build
-    details: A message with no handler, or with two, is a compile error. Wiring is generated code, so there is no scanning at startup. Native AOT is verified on .NET 10 for the core and the listed adapters.
+    details: A command or query with no handler, or with two, is a compile error. Wiring is generated code, so there is no scanning at startup. Native AOT was published and run on .NET 10 and .NET 11 for seven packages ([list](/introduction/target-frameworks#native-aot-and-trimming)).
   - title: Pipelines generated per message
-    details: Each message type gets its own generated route, so a message pays only for the steps it uses. Measured results, with the machine named, are in the stage status page.
+    details: Each message type gets its own generated route, so a message pays only for the steps it uses. The one recorded benchmark, with the machine named, is in the stage status page.
   - title: Tests in a few lines
-    details: Run a handler as any kind of caller, with a fake clock, and no server. Test kits let you prove that your own stores and transports behave like the built-in ones.
+    details: Run a handler as any kind of caller, with no server. A conformance kit holds your own stores and transports to the same tests as the built-in ones.
 ---
 
 <div class="home-section">
@@ -56,7 +56,7 @@ features:
 
 ### "Who is allowed to call this?"
 
-In most services the answer is spread across controllers, filters and memory. With Sinew each message declares its callers and policy, the rule is enforced wherever the message arrives from, and the full list lives in one file that CI checks. That includes AI agents, a kind of caller most frameworks do not model.
+In most services the answer is spread across controllers, filters and memory. With Sinew each message declares its callers and policy, the rule is enforced wherever the message arrives from, and the full list lives in one file that CI checks. `Agent` is one of the caller kinds, for AI assistants; your own code sets it, because no built-in adapter does.
 
 </div>
 <div class="problem">
@@ -70,7 +70,7 @@ Saving an order and then publishing `OrderPlaced` is two steps, and a crash betw
 
 ### "Why did this only break in production?"
 
-Wiring found by reflection at startup fails late. Sinew's source generator writes the wiring when you build, so a missing or duplicate handler is a compile error, startup does no scanning, and the verified packages publish with Native AOT on .NET 10 (see [Native AOT and trimming](/introduction/target-frameworks#native-aot-and-trimming)).
+Wiring found by reflection at startup fails late. Sinew's source generator writes the wiring when you build, so a command or query with no handler, or with two, is a compile error, startup does no scanning, and seven packages were published and run with Native AOT (see [Native AOT and trimming](/introduction/target-frameworks#native-aot-and-trimming)).
 
 </div>
 </div>
@@ -107,16 +107,16 @@ Wiring found by reflection at startup fails late. Sinew's source generator write
 
 <div class="home-section">
 
-## Advantages you get only with Sinew
+## What Sinew adds
 
-We compared Sinew with the documentation of the most used .NET dispatch and messaging libraries ([comparison](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)). None of them documents these, and each one exists in Sinew's code today.
+Each of these exists in Sinew's code today. The [feature parity notes](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md) compare Sinew with other libraries from their public documentation.
 
 <div class="adv">
-<div class="adv-card"><h3>Access rule on every route</h3><p>Caller kinds for users, services and AI agents, plus checks such as "does this customer own this order", enforced wherever the call comes from.</p></div>
+<div class="adv-card"><h3>Access rule on every route</h3><p>Caller kinds, plus checks such as "does this customer own this order", enforced wherever the call comes from.</p></div>
 <div class="adv-card"><h3>Route manifest checked in CI</h3><p>Nobody widens access to a sensitive operation without it showing up in the pull request.</p></div>
 <div class="adv-card"><h3>Fenced outbox relay</h3><p>If a relay pauses and another takes over, the old one can no longer mark messages as sent.</p></div>
 <div class="adv-card"><h3>Content check on received messages</h3><p>A reused message ID with different content is rejected, not silently dropped as a duplicate.</p></div>
-<div class="adv-card"><h3>Conformance test kits</h3><p>Stores and transports you write for your own database or broker are held to the same tests as the built-in ones.</p></div>
+<div class="adv-card"><h3>Conformance test kits</h3><p>A store or transport you write for your own database or broker can be held to the same tests as the built-in ones.</p></div>
 <div class="adv-card"><h3>Failures as values</h3><p>Validation errors and access denials come back as normal results that map straight to HTTP problem responses.</p></div>
 </div>
 
@@ -129,9 +129,9 @@ We compared Sinew with the documentation of the most used .NET dispatch and mess
 <div class="problems">
 <div class="problem">
 
-### Low adoption risk
+### Adoption
 
-Apache-2.0 with no commercial dependencies. Runtime dependencies are Microsoft packages, plus Npgsql for PostgreSQL. Adopt it one service at a time; nothing requires a platform rewrite.
+Apache-2.0. The runtime packages depend on Microsoft packages, plus Npgsql for the PostgreSQL store; the conformance kit depends on xUnit. You can adopt it one service at a time. It has no production history yet: read [choosing Sinew](/introduction/choosing) before you commit.
 
 </div>
 <div class="problem">
@@ -156,12 +156,12 @@ Start with in-process commands and queries. Add the outbox and sagas when a serv
 
 ## Where it stands
 
-Sinew 1.0.0-rc.1 is the first release candidate, published to NuGet as a pre-release. The public API surface is recorded in the `PublicAPI.Shipped.txt` files and is frozen for the 1.0 line; only fixes found during the candidate period can still change it. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
+The latest published version is 1.0.0-rc.1.3, a release candidate on NuGet as a pre-release. 1.0.0 is not released. The public API surface is recorded in the `PublicAPI.Shipped.txt` files, and package validation compares each build with 1.0.0-rc.1.3. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
 
 | Area | Status |
 |---|---|
 | Commands, queries, events, streams, behaviors, hooks, handler lifetimes, generic handlers | Built and tested |
-| Access control, validation, route manifest and CLI, MediatR compatibility package | Built and tested |
+| Access control, validation, route manifest and CLI, quarantine endpoints and CLI, MediatR compatibility package | Built and tested |
 | ASP.NET Core endpoints, idempotent POST | Built and tested |
 | Outbox, relay, consumer host, inbox, sagas, scheduling, batching, ordered consumption, encryption, quarantine, retention | Built and tested against in-memory, PostgreSQL and SQL Server |
 | Stores: PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built and tested |

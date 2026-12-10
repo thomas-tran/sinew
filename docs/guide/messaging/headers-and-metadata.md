@@ -3,7 +3,7 @@ title: Headers and metadata
 description: The per-message metadata you can set when you stage a message, the propagated headers, their limits, and what a handler can read.
 type: reference
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Headers and metadata
@@ -50,7 +50,7 @@ Any header on the broker message that is not a `ce_` attribute, not `content-typ
 | `EnvelopeLimits.MaxHeaderValueLength` | 8192 | Characters in one value |
 | `EnvelopeFormat.MaxIdLength` | 128 | Message, correlation, causation ID and business key |
 
-All must be 1 or more. A receiver quarantines an over-limit message as `InvalidEnvelope`; there is no separate metric. To change the limits, pass `CloudEventsWireProfile.Create(new EnvelopeLimits { ... })` to `UseWireProfile`.
+All must be 1 or more. A receiver rejects an over-limit message as `InvalidEnvelope`; there is no separate metric. To change the limits, pass `CloudEventsWireProfile.Create(new EnvelopeLimits { ... })` to `UseWireProfile`.
 
 ## What a handler can read
 

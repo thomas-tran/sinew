@@ -3,7 +3,7 @@ title: Azure Storage Queues transport
 description: Send and receive Sinew messages through Azure Storage Queues, with its limits stated.
 type: guide
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Azure Storage Queues
@@ -23,8 +23,8 @@ Use it for background work where cost and simplicity matter and the limits above
 | Topics and fan-out | No. Configuration that asks for topics fails at startup | Yes |
 | Ordering | No guarantee. Ordered routes and subscriptions fail at startup | Per session |
 | Duplicate detection | None. The consumer's inbox removes duplicates | Native window, plus the inbox |
-| Dead-letter queue | None. A rejected message is deleted | Native, mirrored into quarantine |
-| Message size | 48 KiB of headers and payload (64 KiB after Base64) | 256 KB to 100 MB by tier |
+| Dead-letter queue | None. A rejected message is deleted | Native |
+| Message size | 48 KiB of headers and payload (64 KiB after Base64) | 256 KiB by default option; more on Premium |
 | Delayed delivery | Up to 7 days (initial invisibility) | Native scheduling |
 | Lease renewal | Yes, `UpdateMessage` every half visibility timeout | Yes, lock renewal |
 | Delivery count | The service's dequeue count | The service's delivery count |
@@ -75,14 +75,15 @@ The queue names follow the Storage rules: 3 to 63 characters, lower-case letters
 ## What the adapter does
 
 - **Send.** One message per request, in order. A failure at message `i` leaves the earlier ones sent and fails `i` and all later ones, which is what the relay expects. Messages never expire in the queue; the service default of 7 days is switched off.
-- **Message size.** The envelope headers and the payload travel in one binary frame, Base64-encoded by the client. A frame of at most 49152 bytes fits the 64 KiB limit. A larger message fails with its size and a pointer to claim check, which is planned and not yet available. **An outbox row that can never fit blocks its shard until claim check exists.**
+- **Message size.** The envelope headers and the payload travel in one binary frame, Base64-encoded by the client. A frame of at most 49152 bytes fits the 64 KiB limit. A larger message fails with its size. Claim check is not built, so **an outbox row that can never fit blocks its shard.**
 - **Delayed delivery.** A delivery time within 7 days becomes the initial invisibility, rounded up to whole seconds so a message never arrives early. A time beyond 7 days fails: keep long schedules in the Sinew store, which sends them when they are within reach.
 - **Receive.** The adapter polls for at most as many messages as there are free `MaxInFlight` slots, so a leased message never waits for a handler. While a handler runs, the lease is renewed. If renewal is impossible (the message was deleted or cleared, or the lease ran out), the handler's token is cancelled and `sinew.consumer.lease.lost` is counted.
 - **Delivery count.** The dequeue count of the service. `MessageConsumer` uses it for its retry delay and `MaxDeliveryAttempts`, so retries work as on any other transport.
 - **Retry.** A retry sets the message invisible for the delay, rounded up to whole seconds.
 - **Crash.** A message whose handler never settled becomes visible when its lease lapses, with a higher delivery count.
-- **Reject.** The service has no dead-letter queue, so a rejected message is deleted and a warning is logged. **Until the quarantine store exists, the content of a rejected message is gone from the broker.**
+- **Reject.** The service has no dead-letter queue, so a rejected message is deleted and a warning is logged. The content is gone from the broker. A consumer with `QuarantineRejected` on keeps a copy in the message store's [quarantine](/guide/durability/quarantine) first.
 - **A message that is not a Sinew message** is not delivered and not deleted. It is hidden for `UndecodableMessageDelay` and an error is logged every time it is seen.
+- **Backlog.** The receiver reports the queue's approximate message count, which feeds `sinew.consumer.backlog`. The service's count includes leased messages and lags.
 - **Stop.** Fetching stops, handlers get the drain time, and unfinished messages are made visible at once or left until their lease lapses, as `DrainOptions` says.
 
 ## What fails at startup
@@ -96,7 +97,7 @@ The queue names follow the Storage rules: 3 to 63 characters, lower-case letters
 | A visibility timeout outside 1 second to 7 days, or a renewal limit shorter than it | `ArgumentException` when the transport is created |
 | A handler timeout longer than `MaxLeaseRenewal` | `InvalidOperationException` |
 
-Two things are **not** refused. A message carries its ordering key in the headers, but the key is not enforced: the host that builds subscriptions must mark a route ordered for the adapter to refuse it, and until it does a contract with an ordering key has no order on this transport. And a delivery time beyond 7 days is data, not configuration, so it fails when the message is sent; a host can check `Capabilities.MaxDelay` at startup.
+Two things are **not** refused at startup. The host never marks a sender route ordered, so a contract with an ordering key is sent with no order on this transport; only a subscription with `OrderedByKey` is refused, by the host at start and by the adapter. And a delivery time beyond 7 days is data, not configuration, so it fails when the message is sent; a host can check `Capabilities.MaxDelay` at startup.
 
 ## Testing
 

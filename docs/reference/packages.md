@@ -3,13 +3,13 @@ title: Package reference
 description: The Sinew packages that exist in this repository, their target frameworks and the dependencies each one declares.
 type: reference
 area: operations
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Package reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. No package has been published to nuget.org yet. Packages that are designed but have no project are not listed here; they are on the roadmap.
+Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. The latest version on nuget.org is the pre-release 1.0.0-rc.1.3; 1.0.0 is not released. Packages that are designed but have no project are not listed here; they are on the roadmap.
 :::
 
 ## Target frameworks
@@ -46,7 +46,7 @@ See [target frameworks](/introduction/target-frameworks).
 | `Sinew` | `net10.0`, `net11.0` | Dispatcher, pipeline, access guard, `CallerContext`, route manifest, source generator, analyzers and code fixes | `Sinew.Abstractions`; `Microsoft.Extensions.DependencyInjection.Abstractions`; `Microsoft.Extensions.Logging.Abstractions` |
 | `Sinew.Validation` | `net10.0`, `net11.0` | Validation of messages with DataAnnotations through `Microsoft.Extensions.Validation` | `Sinew`; `Microsoft.Extensions.Validation`; `Microsoft.Extensions.Options` |
 | `Sinew.Messaging` | `net10.0`, `net11.0` | Envelope, serializer, transport and store contracts, outbox and relay, consumer, inbox, sagas, scheduling, quarantine service, retention, encryption core, health checks, in-memory store, hosted services | `Sinew.Abstractions`; `Sinew`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Configuration.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions`, `.Diagnostics.HealthChecks.Abstractions`; `System.IO.Hashing` |
-| `Sinew.AspNetCore` | `net10.0`, `net11.0` | `MapCommand`, `MapQuery`, `WithIdempotency`, caller from the authenticated user, ProblemDetails mapping, Entra app-only caller check | `Sinew`; `Sinew.Messaging`; framework reference `Microsoft.AspNetCore.App` |
+| `Sinew.AspNetCore` | `net10.0`, `net11.0` | `MapCommand`, `MapQuery`, `WithIdempotency`, `MapSinewQuarantine`, caller from the authenticated user, ProblemDetails mapping, Entra app-only caller check | `Sinew`; `Sinew.Messaging`; framework reference `Microsoft.AspNetCore.App` |
 | `Sinew.Interop` | `net10.0`, `net11.0` | The plain-properties wire profile for systems that do not use CloudEvents | `Sinew.Messaging` |
 | `Sinew.Compat.MediatR` | `net10.0`, `net11.0` | MediatR-shaped interfaces in the `MediatR` namespace, mapped onto Sinew. It does not reference MediatR: remove the `MediatR` package when you add this one | `Sinew`; `Microsoft.Extensions.DependencyInjection.Abstractions` |
 
@@ -59,7 +59,7 @@ See [target frameworks](/introduction/target-frameworks).
 | `Sinew.Transport.AzureServiceBus` | `net10.0`, `net11.0` | Azure Service Bus transport | `Sinew.Messaging`; `Azure.Messaging.ServiceBus`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
 | `Sinew.Transport.AzureFunctions` | `net10.0`, `net11.0` | Azure Functions isolated-worker adapter for a Service Bus trigger | `Sinew.Messaging`; `Sinew.Transport.AzureServiceBus`; `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions` |
 
-The durable-local transport is part of `Sinew.Messaging` and has no package of its own. See [Transports](/guide/transports/).
+See [Transports](/guide/transports/). There is no durable local transport.
 
 ## Stores
 
@@ -82,7 +82,7 @@ The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 |---|---|---|---|
 | `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` | `Sinew`; `Microsoft.Extensions.DependencyInjection` |
 | `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Abstract conformance test classes for transport and store adapters | `Sinew.Messaging`; `xunit.v3.extensibility.core`; `xunit.v3.assert`; `Microsoft.Extensions.TimeProvider.Testing` |
-| `Sinew.Tool` | `net10.0` | The `sinew` command: `manifest`, `manifest check`, `explain` | `Sinew`; reads assemblies with `System.Reflection.Metadata` and never loads your code |
+| `Sinew.Tool` | `net10.0` | The `sinew` command: `manifest`, `manifest check`, `explain`, `quarantine list|show|replay|discard` | `Sinew`; reads assemblies with `System.Reflection.Metadata` and does not load them. A project target is built first |
 
 `Sinew.Testing` does not depend on a test framework. `Sinew.Testing.Conformance` depends on xUnit v3 because its base classes are xUnit test classes.
 

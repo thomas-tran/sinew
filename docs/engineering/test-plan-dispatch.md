@@ -1,6 +1,6 @@
-# Test plan: stage 1 (local core)
+# Test plan: local dispatch
 
-This plan covers what is built in stage 1: the dispatcher and pipeline, the source generator, `Sinew.Testing`, and the sample. Strategy for the whole framework is in [testing strategy](/design/testing-strategy); this page says what is tested now, how, and what is not.
+This plan covers the dispatcher and pipeline, the source generator, `Sinew.Testing` and the samples (the first stage built). The messaging, store and transport tests are described in the [testing strategy](/design/testing-strategy) and in [stage status](stages.md). Strategy for the whole framework is in [testing strategy](/design/testing-strategy); this page says what is tested now, how, and what is not.
 
 ## What can go wrong, and how it is tested
 
@@ -42,11 +42,11 @@ This plan covers what is built in stage 1: the dispatcher and pipeline, the sour
 
 ## Not covered yet
 
-- **`net11.0`.** The project builds it when the .NET 11 SDK is installed. It has never been run here; CI installs both SDKs, which is where it will first run.
+- **`net11.0` coverage figures.** The tests run on `net10.0` and `net11.0` in CI, on Linux and Windows. The coverage figures above were taken on `net10.0` when this plan was written.
 - **Concurrency stress.** Parallel event handlers are tested for correctness, not under load or with a deterministic scheduler.
 - **Performance regression gate.** The benchmark exists and is run by hand; CI does not compare results.
 - **Mutation testing.** Not run. Coverage shows lines executed, not that assertions would catch a change.
-- **Everything in later stages:** durability, sagas, transports, stores, multi-tenancy, HTTP. Their conformance kits and simulation tests are specified in the testing strategy.
+- **Messaging, stores and transports.** Their conformance kits and failure tests are listed in the testing strategy and in [stage status](stages.md); this plan covers only local dispatch.
 
 ## How to run
 

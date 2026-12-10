@@ -3,7 +3,7 @@ title: EF Core message store
 description: Use Sinew.Store.EntityFrameworkCore to commit outbox rows with your DbContext changes on SQL Server or PostgreSQL.
 type: guide
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # EF Core message store
@@ -36,7 +36,7 @@ The schema name must start with a letter or underscore, contain only letters, di
 
 <<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#options{csharp}
 
-`UseSinewMessaging()` is required on SQL Server and accepted on PostgreSQL. Call it for both, so changing database is one line. On SQL Server it lets the context's transactions number staged messages just before COMMIT (see [ordering](#ordering)). `Join` throws if it is missing, before any row is staged.
+`UseSinewMessaging()` is required on SQL Server and accepted on PostgreSQL. Call it for both, so changing database is one line. On SQL Server it lets the context's transactions number staged messages just before COMMIT (see [ordering](#ordering)). `Join` throws if it is missing, before any row is staged. On SQL Server `Join` also sets the context's `Database.AutoTransactionBehavior` to `Always`, so every `SaveChanges` runs in a transaction and the numbering step has a commit to attach to.
 
 ## Register the store
 
@@ -75,7 +75,7 @@ The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, 
 
 Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: neither produces the trigger, sequence or indexes the store depends on. The tests read every mapped column of every table, so the model and the script cannot drift apart unnoticed.
 
-The schema version is 1. There is no upgrade path yet, because no release exists. The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
+The schema version is 1 (`EfCoreSchema.CurrentVersion`). There is no upgrade path yet, because no release exists. The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
 
 ## Ordering
 
@@ -103,7 +103,7 @@ Limits that follow:
 | `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. `sent_at` is set when the relay marks a row sent. Rows stay after sending unless [retention](/guide/messaging/retention) is on. |
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
-| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; used only with `QuarantineRejected`. |
+| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 
@@ -116,6 +116,7 @@ The login that creates the tables (with `EnsureAsync` or a migration) needs the 
 ## Behaviour to know about
 
 - **Execution strategies.** The store's own writes use raw SQL on a connection from a context of its own, outside your retry strategy. A transient failure in a claim or a mark-sent fails that call, and the relay retries on its next cycle. Your `SaveChangesAsync` keeps your strategy.
+- **Settling claimed rows.** The relay marks and releases the rows it claimed by `sequence` and fence, so a row of another tenant with the same message ID is never touched. The message-ID overloads of `MarkSentAsync` and `ReleaseOutboxAsync` on this store match on message ID and fence alone.
 - **Time.** All decisions use the `TimeProvider` you registered, sent as a parameter. Timestamps are stored in UTC.
 - **Providers.** Only Npgsql and SQL Server are accepted. Another provider throws with a message that lists the supported ones.
 
@@ -139,7 +140,7 @@ With neither of the first two set, the SQL Server tests are skipped and the skip
 dotnet test --solution Sinew.slnx -c Release --filter-not-trait "Category=Integration"
 ```
 
-Verified so far: PostgreSQL 17.6 in a container and SQL Server on LocalDB (the SQL Server 2022 engine), on net10.0 and net11.0, and on net10.0 with `READ_COMMITTED_SNAPSHOT` on. The SQL Server container image path was not run.
+Verified so far: PostgreSQL 17.6 in a container and SQL Server on LocalDB (the SQL Server 2022 engine), on net10.0 and net11.0, and on net10.0 with `READ_COMMITTED_SNAPSHOT` on. The CI workflow runs the SQL Server tests in the container image on Ubuntu runners; no result of that run is recorded here.
 
 ## Run the sample
 
@@ -149,7 +150,7 @@ Verified so far: PostgreSQL 17.6 in a container and SQL Server on LocalDB (the S
 dotnet run --project samples/EfCoreShop -- postgres "Host=localhost;Username=postgres;Password=<your password>;Database=postgres"
 ```
 
-Use `sqlserver` and a SQL Server connection string for the other provider. The relay runs in the same process and the broker is in memory; a real broker transport is not built yet.
+Use `sqlserver` and a SQL Server connection string for the other provider. The relay runs in the same process and the transport is the in-memory one.
 
 ## Troubleshooting
 

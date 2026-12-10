@@ -3,13 +3,13 @@ title: Security model
 description: The Sinew security model, covering caller kinds, internal-by-default routes, the access guard and resource authorizers, rejection of unknown contracts, and message-body encryption.
 type: concept
 area: security
-verified: 7e4c371
+verified: 5457b84
 ---
 
 # Security model
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: caller kinds, the access guard, `[Access]`, the ASP.NET Core policy evaluator, resource authorizers, Entra app-only callers, rejection of unknown contracts, AES-256-GCM message-body encryption, the Azure Key Vault key provider, and the route manifest check. Verified against: unit tests with a test authentication handler and simulated claims, PostgreSQL 17.6 (searching stored bytes for plaintext) and a fake key client. Not verified: a real identity provider, a real Entra token, any real Key Vault, an independent cryptography review. Not built: signed envelopes, the audit sink, `AsSystem` and `ForTenant`, the access decision cache, the MCP and IoT adapters, `[PersonalData]` and redaction, AWS and Google Cloud key providers, the manifest startup check. Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry).
+Built. Tested on .NET 10 and .NET 11: caller kinds, the access guard, `[Access]`, the ASP.NET Core policy evaluator, resource authorizers, Entra app-only callers, rejection of unknown contracts, AES-256-GCM message-body encryption, the Azure Key Vault key provider, and the route manifest check. Verified against: unit tests with a test authentication handler and simulated claims, PostgreSQL 17.6 (searching stored bytes for plaintext) and a fake key client. Not verified: a real identity provider, a real Entra token, any real Key Vault, a dedicated cryptography review. One outside security review was done in December 2026; it was not a dedicated cryptography review. Not built: signed envelopes, the audit sink, `AsSystem` and `ForTenant`, the access decision cache, the MCP and IoT adapters, `[PersonalData]` and redaction, AWS and Google Cloud key providers, the manifest startup check. Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M11](/adr/M11-direct-publish-and-messaging-telemetry).
 :::
 
 The security model is the set of rules about who may call what, what a receiver trusts, and what is encrypted. You need it before you expose a route or send a message that holds personal data.
@@ -45,7 +45,7 @@ A receiver resolves a type from the registered contracts by name and version. A 
 
 ### Encryption
 
-A contract registered with `encrypt: true` has its payload encrypted with AES-256-GCM. The key ID, algorithm and scheme version are in the envelope. The associated data binds the key ID, algorithm, message ID, contract name and version and tenant, so a ciphertext cannot be moved to another message or tenant. Message ID, contract, tenant, ordering key and correlation IDs stay readable.
+A contract registered with `encrypt: true` has its payload encrypted with AES-256-GCM. The key ID, algorithm and scheme version are in the envelope. The associated data binds the key ID, algorithm, message ID, contract name and version, tenant and, from scheme version 2, the message expiry, so a ciphertext cannot be moved to another message or tenant and its expiry cannot be changed. Senders write version 2 and receivers read versions 1 and 2; a version 1 message keeps its expiry unbound, and a build from before the change refuses version 2 as `InvalidEnvelope`, so upgrade receivers first. Message ID, contract, tenant, ordering key and correlation IDs stay readable.
 
 ## How it works
 
@@ -114,7 +114,7 @@ Read identity from `ICallerContext`, never from a message body or header. Do not
 
 ## Limits and non-goals
 
-Not built: audited elevation (`AsSystem`, `ForTenant`), the audit sink, signed envelopes, the access decision cache, MCP and IoT callers, `[PersonalData]` classification and redaction, AWS and Google Cloud key providers, per-tenant key catalogs and crypto-shredding workflows, and analyzers SNW0101, SNW0103 and SNW0601. A replay of an idempotent HTTP request does not re-check access. Internal routes trust any in-process caller with an established context, which is an open sign-off item in the design. Not verified: an independent cryptography review, FIPS mode.
+Not built: audited elevation (`AsSystem`, `ForTenant`), the audit sink, signed envelopes, the access decision cache, MCP and IoT callers, `[PersonalData]` classification and redaction, AWS and Google Cloud key providers, per-tenant key catalogs and crypto-shredding workflows, and analyzers SNW0101, SNW0103 and SNW0601. A replay of an idempotent HTTP request runs the route's access steps again before it returns the stored response. Internal routes trust any in-process caller with an established context, which is an open sign-off item in the design. Not verified: a dedicated cryptography review, FIPS mode.
 
 ## Operations
 

@@ -15,8 +15,6 @@ namespace Sinew.Transport.AzureStorageQueues.Tests;
 [Trait("Category", "Integration")]
 public sealed class SettlementFailureTests(AzuriteFixture azurite)
 {
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
     // Per-call position: the client's own retry policy runs after it, so the failure reaches the receiver at once instead of being retried away.
     private sealed class FailDeletesPolicy : HttpPipelinePolicy
     {

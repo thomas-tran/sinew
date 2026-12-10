@@ -3,7 +3,7 @@ title: Glossary
 description: One-sentence definitions of the terms Sinew documentation uses, each linked to the page that explains it.
 type: reference
 area: messaging
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Glossary
@@ -16,7 +16,7 @@ The glossary decides the name for each concept. Use the term in the first column
 
 | Term | Definition | Read more |
 |---|---|---|
-| Admission | The pipeline stage that drops expired work, limits concurrency and sheds low-priority work under overload. | [Admission and overload](/guide/hyperscale/admission) |
+| Admission | The pipeline stage that refuses a dispatch past the nesting depth limit or after the caller's deadline. Concurrency limits and priority shedding are not built. | [Admission and overload](/guide/hyperscale/admission) |
 | At least once | The delivery guarantee of the durable path: a message is not lost once its transaction commits, but it can arrive more than once, so consumers remove duplicates. | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | Behavior | Code that runs around many handlers, for example timing or caching, as one step of the dispatch pipeline. | [Middleware](/guide/handlers/middleware) |
 | Binding | A way a route is reached from outside the process: an HTTP endpoint, a transport destination or an MCP tool. | [Access and caller identity](/guide/security/access) |
@@ -45,7 +45,7 @@ The glossary decides the name for each concept. Use the term in the first column
 | Quarantine | The place in the message store for a message that cannot be processed and will not succeed on retry, kept with a reason code until an operator replays or discards it. | [Quarantine](/guide/durability/quarantine) |
 | Receipt | A stored record that a keyed operation ran and what it returned, so a repeat with the same key and request gets the stored result and does not run the work again. | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 | Relay | The worker that claims committed outbox rows, shard by shard under a lease, and sends them to the transport at least once. | [Outbox and relay](/guide/messaging/outbox-and-relay) |
-| Remote command | A command with a stable wire name and no handler in the current service; sending it stages it in the outbox for the one service that owns it. | [Messages](/guide/messages) |
+| Remote command | A command with a stable wire name and no handler in the current service, staged in the outbox for the service that owns it. Not built; publish an event the other service handles instead. | [Messages](/guide/messages) |
 | Replay | Running a quarantined message again through the consumer that rejected it, with its dedupe record kept. | [Quarantine](/guide/durability/quarantine) |
 | Route | One message type and its handler, with an ID, an access level and bindings. It is not an ASP.NET Core route. | [Access and caller identity](/guide/security/access) |
 | Saga | A process across services that reacts to events, sends commands and compensates when a step fails, with its state stored under a version. | [Sagas](/guide/sagas) |

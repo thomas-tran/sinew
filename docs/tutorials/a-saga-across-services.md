@@ -3,7 +3,7 @@ title: "Tutorial 5: A saga across services"
 description: Coordinate Orders and Inventory with a saga that confirms an order when stock is reserved and cancels it on failure or timeout.
 type: tutorial
 area: messaging
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorial 5: A saga across services

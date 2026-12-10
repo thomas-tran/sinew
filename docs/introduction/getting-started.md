@@ -3,7 +3,7 @@ title: "Getting started"
 description: Create a console project, add the Sinew package from NuGet, write a query, a validated command and a local event, and run it.
 type: tutorial
 area: introduction
-verified: d7b8d31
+verified: 5457b84
 ---
 
 # Getting started

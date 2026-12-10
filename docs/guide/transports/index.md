@@ -3,7 +3,7 @@ title: Transports
 description: What a Sinew transport is, which three are built, what each declares, and how the framework covers what a broker lacks.
 type: concept
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Transports
@@ -43,7 +43,7 @@ A host has one `ITransport`. Routing messages to several brokers from one host i
 | `PerKeyOrderingAcrossConsumers` | Per-key order holds with competing consumers |
 | `MaxBatchSize` | The most messages one receiver can hold unsettled; `null` when unknown |
 
-A transport must declare only what the conformance kit can verify.
+A transport should declare only what the conformance kit can verify.
 
 ### What the built transports declare
 

@@ -3,18 +3,20 @@ title: Manifest design
 description: "Design of the route manifest and the sinew tool: the built route subset and manifest check, and the bindings, contracts, schema diff and startup check that are not built."
 type: design
 area: security
-verified: 01245cb
+verified: 5457b84
 ---
 
 # Manifest design
 
 ::: info Status
-Built: the route subset of the design (route ID, kind, access level, caller kinds, policy, validation and resource-authorizer flags, pipeline stage names), canonical JSON with `manifestVersion` 1, and the `sinew manifest`, `sinew manifest check` and `sinew explain` commands. The tool reads `[assembly: SinewRoute]` attributes with `System.Reflection.Metadata` instead of loading the host, from each target and from the assemblies it references in its output folder. `manifest check` fails on any difference by default, with its own rule set (A1, A2, A4, A5, A10, A11 and R1) for the route subset. Tested on .NET 10 and .NET 11. Not built: bindings, contracts and schemas, topics, system elevations, configuration merge, the startup check and `Manifest:Enforce`, SNW0103 and SNW0104, a `diff` command, `topology`, `--format`, and JSON Schema publication. Sections for those parts are marked below.
+Built: the route subset of the design (route ID, kind, access level, caller kinds, policy, validation and resource-authorizer flags, pipeline stage names), canonical JSON with `manifestVersion` 1, the `sinew manifest`, `sinew manifest check` and `sinew explain` commands, and `IRouteManifest`, which a running host resolves from DI to list its routes or write the same JSON with `ToJson()`. The tool reads `[assembly: SinewRoute]` attributes with `System.Reflection.Metadata` instead of loading the host, from each target and from the assemblies it references in its output folder. `manifest check` fails on any difference by default (`--fail-on` takes `widening`, `narrowing`, `changed` or `any`), with its own rule set (A1, A2, A4, A5, A10, A11 and R1) for the route subset. Tested on .NET 10 and .NET 11. Verified against: the tool and generator tests. Not built: bindings, contracts and schemas, topics, system elevations, configuration merge, the startup check and `Manifest:Enforce`, SNW0103 and SNW0104, a `diff` command, `topology`, `--format`, and JSON Schema publication. Sections for those parts are marked below and are the design record, not verified against the code.
 :::
 
-The manifest is the reviewable record of what a service exposes: every route with its access level, caller kinds, bindings and pipeline, every wire contract with its schema, ordering and delivery settings, every topic pattern and every elevation to `System`. The generator embeds fragments of it at build time, the CLI merges them with the host's configuration, CI diffs the result against a baseline, and the host checks it at startup. This page defines the format, the merge, the diff algorithm with its classification rules, and the CI integration. The user-facing view is in [manifest and CI gate](/guide/security/manifest).
+The manifest is the reviewable record of what a service exposes. The design covers every route with its access level, caller kinds, bindings and pipeline, every wire contract with its schema, ordering and delivery settings, every topic pattern and every elevation to `System`. Only the routes are built: the generator embeds one `SinewRoute` attribute per route, the CLI reads them and CI diffs them against a committed baseline. Merging configuration, contracts and bindings, and the startup check, are design. This page defines the format, the merge, the diff algorithm with its classification rules, and the CI integration. The user-facing view is in [manifest and CI gate](/guide/security/manifest).
 
 ## Responsibilities
+
+Built: the canonical format (without a published JSON Schema) and the route diff. The rest is design.
 
 - Define a canonical, deterministic JSON format with a published JSON Schema.
 - Merge module fragments, compile-time bindings and configuration-based transport routes into one manifest per host.
@@ -37,7 +39,7 @@ The developer workflow diagram on the [source generator](/design/source-generato
 ### Not built: Top level
 
 ::: warning Not built
-The built manifest has only `$schema`, `manifestVersion` and `routes`. A route has `id`, `kind`, `access` (`level`, `policy`, `callers`) and the validation, resource-authorizer and pipeline fields. `service`, `assemblyVersion`, `generator`, `serializer`, `contracts`, `topics` and `systemElevations` below are design intent. The rest of this section applies to the route subset only.
+The built manifest has only `$schema`, `manifestVersion` and `routes`. A route has `id`, `kind` (`command`, `query`, `event` or `stream`), `access` (`level` is `internal` or `protected`; `policy` only when set; `callers` sorted by name), the booleans `validation` and `resourceAuthorizer`, and `pipeline`. In the design below `resourceAuthorizer` is a type name and `level` can also be `workload`; the built fields are the simpler ones. `service`, `assemblyVersion`, `generator`, `serializer`, `contracts`, `topics` and `systemElevations` below are design intent. The rest of this section applies to the route subset only.
 :::
 
 ```json
@@ -176,7 +178,7 @@ The published JSON Schema is design intent. It is not built and was not verified
 ```
 
 Field notes:
-- `access.callers` is the caller-kind list for each route. The diff tool derives a per-caller-kind exposure index from it (for example, every route an `Agent` can reach) for review reports; the index is not stored.
+- `access.callers` is the caller-kind list for each route. Design, not built: the diff tool derives a per-caller-kind exposure index from it (for example, every route an `Agent` can reach) for review reports; the index is not stored.
 - `pipeline` entries are strings. Built: `Telemetry`, `Admission` and `Access`, then `Validator:{Type}`, `ResourceAuthorizer:{Type}`, `Behavior:{Type}`, `Before:{Type}`, `Handler:{Type}`, `After:{Type}` and `Finally:{Type}`, with generic types named by their open name. Design intent: fixed stages by name (`Telemetry`, `Admission`, `Access`, `RateLimit`, `Validation`, `ResourceAuthorization`, `UnitOfWork`), `Behavior:{Type}({Order})`, `Before:{Type}`, `After:{Type}`, `AfterCommit:{Type}`, `Finally:{Type}`, `ExceptionHandler:{Type}`, `ExceptionAction:{Type}` and `Handler:{Type}`.
 - `notes` records generator decisions a reviewer should see, such as a `Parallel` publish strategy downgraded inside a unit of work, or a global behavior that could not be woven into a module route.
 - `bindings[].dynamic` is `true` when the generator could not read a constant pattern, tool name or destination; `source` then gives the file and line.
@@ -384,8 +386,8 @@ The built tool takes `--configuration` and `--framework` (which build to read), 
 | MSBuild `SinewManifestBaseline` | Not set (falls back to the committed manifest) | Released manifest used by SNW0104 |
 | MSBuild `SinewEmitManifest` | `true` | Embed fragments |
 | CLI `--environment` | `Production` | Which `appsettings.{environment}.json` supplies transport routes |
-| CLI `--fail-on` | `widening,breaking` | Classes that produce exit code 1 |
-| CLI `--format` | `text` | `text`, `markdown`, `json` |
+| CLI `--fail-on` (built) | `any` (every class: `widening`, `narrowing`, `changed`) | Classes that produce exit code 1. The design's default was `widening,breaking`; the built tool fails on any difference so a committed manifest never goes stale |
+| CLI `--format` | `text` | `text`, `markdown`, `json`. Not built: the tool prints text only |
 
 ## Not built: Observability
 

@@ -1,8 +1,8 @@
 # Version 1.0 plan
 
-This page defines what "production ready" means for Sinew 1.0, what is built first and why, and the gates that must pass before a 1.0 tag. It refines the [roadmap](roadmap.md) and uses the [feature-parity matrix](feature-parity.md) for the adoption argument.
+This page defines what "production ready" means for Sinew 1.0, what it contains, and the gates that must pass before a 1.0 tag. It refines the [roadmap](roadmap.md) and uses the [feature-parity matrix](feature-parity.md) for the adoption argument.
 
-Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. The quarantine commands are built ([ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md)). Left for 1.0: milestone M5 and the release gates below that are not marked done.
+Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. Every gate below is done or deferred by owner decision except the migration-guide try in gate 8.
 
 ## What 1.0 promises
 
@@ -27,62 +27,26 @@ Why one broker and the stores above: "production ready" needs a real broker and 
 
 ## Adoption beside an existing messaging system
 
-Requirements brief SG-01 to SG-16, decided 2026-12-06: see [interop-adoption.md](interop-adoption.md) for the per-gap verdicts. Summary of what it adds to 1.0, in build order, placed before batching and partitioning because it changes public types that freeze at 1.0:
-
-1. String message ID, opaque correlation ID, business key, wire profiles (CloudEvents default, configurable plain-properties profile in a new `Sinew.Interop` package), contract key from properties, body rules (SG-01 to SG-05).
-2. Consumer lifecycle: store-less consumer, `OnSucceeded` and `OnFailed` hooks before settlement, pluggable failure policy (exponential, broker-managed, custom), settlement with description and properties (SG-08 to SG-11, merged with roadmap 0.2 and 0.3).
-3. Service Bus existing-topology mode and the Azure Functions isolated-worker trigger adapter (SG-06, SG-07), then direct publish, telemetry tags and the Entra app-only option (SG-12 to SG-14).
-
-All three are built and shipped in rc.1, so nothing was cut. After 1.0: blob claim-check store and `[PersonalData]` marking.
+The interop brief SG-01 to SG-16 was decided on 2026-12-06 ([interop-adoption.md](interop-adoption.md) has the per-gap verdicts). Its public-type changes (string IDs, wire profiles, the settlement decision) went in before the API freeze, and all of it is built. After 1.0: a blob claim-check store and `[PersonalData]` marking.
 
 ## Why Azure Storage Queues is in 1.0
 
-Decision requested by the product owner on 2026-12-06; this is the reasoning.
+The product owner asked for it on 2026-12-06 ([ADR M7](../adr/M7-azure-storage-queues.md) has the design). It is the cheap Azure queue that Functions and Container Apps scale on, competitors list it, and Azurite lets CI verify it with no Azure account; it also proved that the transport interface is broker-neutral before Service Bus was built on it.
 
-**For.**
-- **It is the cheap, simple Azure queue.** Many Azure teams use it for background work because it costs a fraction of Service Bus and has no namespace to size. A lightweight Sinew profile on Azure needs a transport that matches that.
-- **Azure Functions and Container Apps scale on it** out of the box, so it is the usual first queue for those hosts.
-- **Competitors have it.** Wolverine, NServiceBus and Rebus list a Storage Queues transport, so its absence would show up in the comparison table.
-- **It is verifiable in CI with no Azure account.** Azurite, the Microsoft storage emulator (MIT), starts in a container in seconds. The Service Bus emulator needs more setup. A second transport that passes the same conformance kit also tests whether the transport interface is really broker-neutral, before Service Bus is built on it.
-- **Low cost.** The client library `Azure.Storage.Queues` is Microsoft first-party and MIT, and the work is one adapter against an interface that already exists.
-
-**Against, and how it is handled.**
-- **Limited features.** There are no topics, no ordering guarantee, no native duplicate detection, and no dead-letter queue; messages are limited to 64 KB (about 48 KB after Base64 encoding). Sinew will not hide that. The transport declares what it lacks, the docs say so, and the consumer uses Sinew's own inbox for duplicates and quarantine (roadmap 0.3) once the dequeue count passes the retry limit. Large payloads use the claim-check design (planned).
-- **Ordered processing per key is not supported on this transport** unless each partition has its own queue. The docs state this next to the partitioning feature, and configuration that asks for it fails at startup instead of silently losing order.
-- **Scheduled delivery is capped by the 7-day visibility timeout.** Longer schedules stay in the Sinew store and are released later.
-- **Scope growth.** It adds one transport and one test project. It did not replace another item; it was the smallest item in M4 and would have been cut first if M4 had slipped.
-
-**Not claimed.** Throughput and cost figures for Storage Queues are not stated. Service Bus remains the recommended transport when topics, ordering or dead-lettering matter.
-
-## What is built first, and why
-
-This was the order for milestones M1 to M4. All of it is built.
-
-Three work streams start immediately because they do not wait for each other.
-
-**A. Dispatcher to outbox (roadmap 0.1). First, and on the critical path.**
-Every later messaging item (consumer host, quarantine, scheduling, idempotency, batching, partitioning, encryption) needs events to flow from `PublishAsync` through the outbox to a consumer. Today they do not. It also decides the public shape of `[Message]`, `AddSinew()` and `UsePostgreSql()`, and public API mistakes are the only kind that cannot be fixed after 1.0. Starting here retires the largest design risk soonest.
-
-**B. Independent core items, in parallel with A (roadmap 1.2, 1.4).**
-Handler lifetimes and open-generic handlers touch the generator and the dispatcher, not messaging. They are cheap, they block migration claims, and they change the generated code that A will build on, so landing them early avoids rebasing the generator twice.
-
-**C. Outbox ordering fix (roadmap 0.6).**
-A known defect: two transactions staging one ordering key can invert. It is small, it sits in the store layer, and the partitioning guarantee in 2.2 is false without it. Doing it before more code depends on the current behaviour is cheaper than after.
-
-The EF Core store is built right after A, because its design question (join the application's `DbContext` transaction, or own the connection) shapes the same public API as A. After A, B and C: consumer host (0.2), then error policies and quarantine (0.3), then scheduling and idempotency (0.4, 0.5), then observability (0.7). Then batching, partitioning, encryption in that order, as the roadmap explains. Azure Service Bus comes once the transport and store interfaces have survived the Tier 0 work, so the conformance kits are written against interfaces that have stopped moving.
+It has no topics, no ordering guarantee, no native dead-letter and a 64 KB message limit (about 48 KB after Base64). The transport declares those limits, configuration that needs ordering fails at startup, and the consumer uses Sinew's inbox and quarantine instead. Schedules longer than the 7-day visibility timeout stay in the Sinew store. Service Bus remains the recommended transport when topics, ordering or dead-lettering matter. No throughput or cost figure is stated.
 
 ## Milestones
 
-Each milestone was planned to end in a tagged preview and a verification record in `stages.md`. No preview tag was made; the first tag is `v1.0.0-rc.1`.
+The work was planned as milestones M1 to M5. Each was to end in a tagged preview and a verification record in `stages.md`; no preview tag was made, and the first tag is `v1.0.0-rc.1`.
 
-| Milestone | Contents | Exit check | Status (2026-12-09) |
+| Milestone | Contents | Exit check | Status (2026-12-10) |
 |---|---|---|---|
 | M1 preview.1 | A, B, C | Sample publishes in a PostgreSQL transaction, relay sends, consumer handles; crash between commit and send loses nothing and duplicates nothing observable; ordering test passes | **Done** |
 | M2 preview.2 | Consumer host, quarantine and replay, scheduling, idempotency, traces, health checks | Kill-and-restart test: a host dies mid-batch, another takes over, no message is lost; operator replays a quarantined message from the CLI | **Done.** Replay works through `QuarantineService`, and `sinew quarantine replay` calls the `MapSinewQuarantine` endpoints; the two halves are tested against each other in one process, not against a deployed service. Takeover is tested in memory, not with a real process kill ([stages](stages.md)) |
 | M3 preview.3 | Batching, partitioning, encryption | Property tests for ordering per key and for batch atomicity; encryption tests for tamper, wrong key, rotation, nonce uniqueness | **Done.** The encryption design had no dedicated review; the outside security review of 2026-12-10 covered it and found F17 (fixed), and the owner accepted that review for gate 3 |
 | M2 adds | EF Core store (SQL Server and PostgreSQL providers) | Passes the store conformance kit on both providers, joins the application's `DbContext` transaction, rolls back with it | **Done** ([ADR M4](../adr/M4-efcore-store.md)). SQL Server verified on LocalDB and on the SQL Server 2022 Linux container in CI; Azure SQL not verified |
 | M4 rc.1 | Azure Service Bus transport, Azure Storage Queues transport, Key Vault provider ([ADR M9](../adr/M9-azure-key-vault-key-provider.md); no emulator exists, so the real service stays unverified) | Transports and key provider pass their kits (Storage Queues against Azurite in CI); soak run against the Service Bus emulator and, if the owner supplies a subscription, against the real service | **Released** as `1.0.0-rc.1` on 2026-12-09, and `1.0.0-rc.1.1` the same day. The kits pass: Service Bus against a fake client and the emulator, Storage Queues against Azurite, Key Vault against a fake. Not met: no soak run, and nothing ran against real Azure |
-| M5 1.0 | Docs rewrite and cleanup (run once the feature set is stable, so they are not redone), migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed | **Not done.** The docs rewrite and the Aspire sample are merged; the gates below say what is open |
+| M5 1.0 | Docs rewrite and cleanup (run once the feature set is stable, so they are not redone), migration guides, **Aspire e-commerce sample**, release gates below | Every gate below is recorded as passed | **Not done.** The docs rewrite, the Aspire sample and the gates are done or decided except the migration-guide try in gate 8 |
 
 ## Release gates for 1.0
 
@@ -105,11 +69,10 @@ A 1.0 tag requires every line below. The Aspire sample is part of gate 8: it bui
 |---|---|---|
 | A public API shape is wrong | Breaking change after 1.0 | Ship three previews; sample and docs written against each before freeze |
 | Service Bus behaviour differs from the emulator | A bug found only in production | Run the soak against the real service if a subscription is available; otherwise say in the 1.0 notes that only the emulator was used |
-| Encryption design flaw | Data exposure | Use `AesGcm` from the platform, no custom primitives; independent review of the design before M3 closes |
+| Encryption design flaw | Data exposure | Use `AesGcm` from the platform, no custom primitives. The outside security review of 2026-12-10 found one flaw (F17, expiry not authenticated), fixed with scheme version 2; no dedicated cryptography review has been done |
 | Storage Queues has fewer broker features than Service Bus | Users expect ordering or topics that it cannot give | The transport declares its capabilities; unsupported settings fail at startup; docs include a feature table |
 | Scope growth | 1.0 never ships | Anything not in the table above waits for 1.x; items are added only by replacing another |
-| Parallel work conflicts in the generator and the store interface | Rework | One writer per file set; merge before the next stream starts; interfaces frozen at the M2 exit |
 
-## What I cannot verify here
+## What cannot be verified here
 
 The Aspire sample runs PostgreSQL and Azurite in containers, so its tests need Docker: CI runs them on Linux, and the Windows runners skip them. Three gates need what this environment does not have and are deferred past 1.0 by owner decision (2026-12-09): a run against real Azure Service Bus, Storage and Key Vault needs an Azure subscription (gate 2), a 24-hour soak needs a machine that stays on (gate 6), and benchmarks need a quiet pinned machine (gate 4). One open item needs a person: a real try of the MassTransit and Mediator.Net migration guides (gate 8). Gate 3's independent review and gate 8's read by someone who has not seen the design are the outside reviews of 2026-12-10 (owner decisions). The 1.0 notes report each of these as not done unless it has been done by the time of the tag.

@@ -3,7 +3,7 @@ title: PostgreSQL store overview
 description: What the PostgreSQL message store provides today, and the PostgreSQL features that are not built.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # PostgreSQL store overview

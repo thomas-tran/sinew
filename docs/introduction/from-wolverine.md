@@ -9,7 +9,7 @@ verified: af13b92
 # Migrating from Wolverine, MassTransit or NServiceBus
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the pieces this page relies on, namely the outbox and inbox, the consumer host, `Saga<TState>`, scheduling, the Azure Service Bus and Azure Storage Queues transports, the PostgreSQL and Entity Framework Core stores, and the `Sinew.Interop` plain-properties wire profile. Verified against: in-memory and container-based tests, the Service Bus emulator and Azurite, and a fake Service Bus client. Not verified: any real broker namespace, and any recorded message from a real Wolverine, MassTransit or NServiceBus system. Not built: a bridge adapter for another framework, envelope mappers for MassTransit, NServiceBus or Wolverine, Kafka, RabbitMQ and AWS transports, and the features listed under [Not built](#not-built). Everything this page says about Wolverine, MassTransit and NServiceBus comes from their public documentation and was not re-checked here; check their documentation for the version you run.
+Built. Tested on .NET 10 and .NET 11: the pieces this page relies on, namely the outbox and inbox, the consumer host, `Saga<TState>`, scheduling, the Azure Service Bus and Azure Storage Queues transports, the PostgreSQL and Entity Framework Core stores, and the `Sinew.Interop` plain-properties wire profile. Verified against: in-memory and container-based tests, the Service Bus emulator and Azurite, and a fake Service Bus client. Not verified: any real broker namespace, and any recorded message from a real Wolverine, MassTransit or NServiceBus system. Not built: a bridge adapter for another framework, envelope mappers for MassTransit, NServiceBus or Wolverine, Kafka, RabbitMQ and AWS transports, and the features listed under [Not built](#not-built). Everything this page says about Wolverine, MassTransit and NServiceBus comes from their public documentation and was not re-checked here; check their documentation for the version you run. This guide has not been tried on a real solution.
 :::
 
 This page is for teams that already run a .NET messaging framework. It maps their concepts to Sinew, says which of them Sinew has not built, and describes the one coexistence approach that exists: services on both frameworks exchange messages through a shared broker, with Sinew reading and writing the other side's message shape through a wire profile. There is no in-process bridge.
@@ -61,7 +61,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 | Concept | Sinew |
 |---|---|
 | Wolverine `describe`, `codegen` | `sinew manifest` and `sinew explain` (`Sinew.Tool`). No code generation step: the source generator runs in the build. |
-| Resource setup by the framework | Service Bus topology mode: `Existing` (default), `CreateMissing` (explicit) |
+| Resource setup by the framework | Service Bus topology mode: `Existing` (default, creates nothing and checks at start), `CreateMissing` (explicit), `ExistingUnchecked` |
 | Test harness | `Sinew.Testing` (`TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog`); `Sinew.Testing.Conformance` for transports and stores |
 
 ## Not built
@@ -101,7 +101,7 @@ Limits of this approach, from the [wire profiles guide](/guide/messaging/wire-pr
 The steps are the same whichever framework the consumer comes from.
 
 1. Define the message as a record with `[Message("name", Version = n)]` and register it with `AddContract<T>(...)`.
-2. Implement `IEventHandler<T>` (or `ICommandHandler<,>`) and move the body across. Where you need the message ID, correlation ID or business key, read them from `ConsumeContext`.
+2. Implement `IEventHandler<T>` (or `ICommandHandler<,>`) and move the body across. An `IEventHandler<T>` receives only the message. Code that needs the message ID, correlation ID, causation ID or business key wires its own consumer with `MessageConsumer.Handle<T>`, which passes a `ConsumeContext` (see [headers and metadata](/guide/messaging/headers-and-metadata#what-a-handler-can-read)).
 3. Subscribe with `Subscribe(destination, consumer, configure)`. Pick a failure policy from `FailurePolicies` to match the old retry settings. There is no exact mapping for every policy rule; compare delay and attempt count.
 4. Decide dedupe. The consumer host records inbox entries in the store transaction; the handler's own writes join that transaction when it uses the same store.
 5. Run the flow against the in-memory transport and `Sinew.Testing`, then against the broker in a test environment.

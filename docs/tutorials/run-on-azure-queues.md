@@ -3,7 +3,7 @@ title: "Tutorial 6: Run on Azure Storage Queues"
 description: Replace the in-process transport with Azure Storage Queues on Azurite, then see the Azure Service Bus registration that replaces it in a real deployment.
 type: tutorial
 area: transports
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorial 6: Run on Azure Storage Queues

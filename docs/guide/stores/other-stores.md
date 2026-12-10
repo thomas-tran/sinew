@@ -3,7 +3,7 @@ title: Stores that are not built
 description: Message stores and store features that do not exist in version 1, and what to use instead.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Stores that are not built

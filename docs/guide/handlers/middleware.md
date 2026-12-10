@@ -3,7 +3,7 @@ title: Middleware
 description: "Behaviors and before, after and finally hooks, how the source generator weaves them into each route, and how to apply them."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Middleware
@@ -52,7 +52,7 @@ Every route runs the same fixed stages:
 Telemetry → Admission → Access → Validation → Resource authorization → Behaviors → Before hooks → Handler → After hooks → Finally hooks
 ```
 
-Behaviors wrap the before hooks, the handler and the after hooks. A behavior that does not call `next` stops everything inside it. Today there is no transaction, so there is nothing to roll back when a stage throws.
+Behaviors wrap the before hooks, the handler and the after hooks. A behavior that does not call `next` stops everything inside it. The local pipeline has no transaction, so nothing is rolled back when a stage throws.
 
 ## Behaviors
 
@@ -111,7 +111,7 @@ How a hook result reaches the caller:
 
 ### After hooks
 
-After hooks run after the handler returns and receive its result. There is no transaction yet, so a write an after hook makes is not atomic with the handler's writes.
+After hooks run after the handler returns and receive its result. There is no transaction, so a write an after hook makes is not atomic with the handler's writes.
 
 <<< @/../samples/DocSamples/Middleware.cs#after-hook{csharp}
 

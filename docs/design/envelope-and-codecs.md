@@ -3,35 +3,35 @@ title: Envelope and codecs design
 description: Design of the envelope, its header mappings, payload hashing, the contract allowlist and message IDs.
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Envelope and codecs design
 
 ::: info Status
-Built and tested in memory: the CloudEvents envelope and its stored JSON form, `ce_*` header mapping, string message IDs, XxHash128 payload hashing, the contract allowlist, receiver checks, header limits, payload encryption and the wire profile abstraction. Not built: the compact binary envelope, codecs other than System.Text.Json, automatic claim check, upcasting. Sections about those are design intent and were not verified against the code. Where this page and [envelope and contracts](/guide/messaging/envelope-and-contracts) differ, the guide and the code win. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M6](/adr/M6-message-encryption).
+Built and tested in memory: the CloudEvents envelope and its stored JSON form, `ce_*` header mapping, string message IDs, XxHash128 payload hashing, the contract allowlist, receiver checks, header limits, payload encryption (scheme version 2 binds the expiry) and the wire profile abstraction. The Service Bus and Storage Queues adapters carry the envelope as application properties and as a framed message. Not built: the compact binary envelope, codecs other than System.Text.Json, a claim-check blob store (the `claimcheck` attribute is carried and never resolved), upcasting, signatures, the `originregion`, `cell` and `replyto` attributes, the `Envelope:*`, `Codecs:*` and `ClaimCheck:*` keys, the envelope metrics, and the header mappings for Kafka, Event Hubs, RabbitMQ, SQS, SNS, Pub/Sub, MQTT, Dapr and database queues. Sections about those are design intent, were not verified against the code, and are marked. Nothing here ran against a real broker. Where this page and [envelope and contracts](/guide/messaging/envelope-and-contracts) differ, the guide and the code win. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M6](/adr/M6-message-encryption).
 :::
 
-Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Sinew extensions) and a payload (bytes produced once by a codec at staging and never re-serialized). This page defines the envelope fields, their mapping to each transport's headers, the compact binary envelope, payload hashing, the contract allowlist, size limits with claim-check thresholds, and message IDs. The user-facing view is in [headers and metadata](/guide/messaging/headers-and-metadata).
+Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Sinew extensions) and a payload (bytes produced once by a codec at staging and never re-serialized). This page defines the envelope fields, their mapping to transport headers, payload encryption and hashing, the contract allowlist and message IDs. It also keeps the design of the compact binary envelope and of claim check, which are not built. The user-facing view is in [headers and metadata](/guide/messaging/headers-and-metadata) and [envelope and contracts](/guide/messaging/envelope-and-contracts).
 
 ## Responsibilities
 
 - Define the logical envelope and its versioning.
 - Map the envelope to broker headers using the CloudEvents protocol bindings where they exist, so non-.NET services can read it.
-- Provide a compact binary envelope for high-volume telemetry routes.
-- Encode payloads once with pooled buffers; hash the stored bytes for ID-conflict detection.
-- Resolve the wire type from an allowlist before any deserialization; enforce size and depth limits.
-- Decide claim check at staging from transport and store limits.
+- Provide a compact binary envelope for high-volume telemetry routes (not built).
+- Encode payloads once; hash the stored bytes for ID-conflict detection.
+- Resolve the wire type from an allowlist before any deserialization; enforce the payload size limit. Depth limits are not built.
+- Decide claim check at staging from transport and store limits (not built).
 
 ## Non-goals
 
 - Schema registry management. Avro and Protobuf codecs integrate with a registry; they do not run one.
 - Broker-specific features beyond mapping (sessions, filters, topology): those are adapter concerns in [transport SPI](/design/transport-spi).
-- Encryption key management. `[Encrypted]` uses the KMS integration described in [encryption](/guide/security/encryption); this page only fixes where the encryption fields travel.
+- Encryption key management. A key provider supplies the keys ([encryption](/guide/security/encryption)); this page only fixes where the encryption fields travel.
 
 ## Context
 
-The envelope is built by the dispatcher when a message is staged ([dispatcher and pipeline](/design/dispatcher-and-pipeline)), stored in the outbox row's `envelope` column ([message store schema](/design/message-store-schema)), mapped to headers by the transport adapter when the [relay](/design/relay) sends it, and parsed and validated by the [consumer host](/design/consumer-host) before anything else happens.
+The envelope is built by the message serializer when a message is staged, stored in the outbox row's `envelope` column as JSON ([message store schema](/design/message-store-schema)), mapped to headers by the route's wire profile when the [relay](/design/relay) sends it, and parsed and validated by the [consumer host](/design/consumer-host) before anything else happens.
 
 ## Data structures
 
@@ -39,31 +39,32 @@ The envelope is built by the dispatcher when a message is staged ([dispatcher an
 
 | Field | CloudEvents | Example | Rules |
 |---|---|---|---|
-| `id` | Required | `0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d` | Text of up to 128 characters. A UUIDv7 string by default, assigned at staging, never regenerated (built: IDs are strings, see [ADR M8](/adr/M8-string-identity-and-wire-profiles)) |
-| `source` | Required | `/services/orders` | `/services/{ServiceName}`; `ServiceName` defaults to the entry assembly name |
+| `id` | Required | `0192f3c1-7d2e-7a10-9c4b-5e8f0a1b2c3d` | Text of 1 to 128 characters, no control characters. A UUIDv7 string by default, assigned at staging unless `StageOptions.MessageId` supplies one, never regenerated ([ADR M8](/adr/M8-string-identity-and-wire-profiles)) |
+| `source` | Required | `/services/orders` | `/services/{ServiceName}`; `MessageSerializerOptions.ServiceName` defaults to the entry assembly name |
 | `specversion` | Required | `1.0` | Always `1.0` |
 | `type` | Required | `orders.order-placed` | The `[Message]` wire name. Never a CLR type name |
-| `time` | Optional (always set) | `2026-12-05T10:15:30.123Z` | Staging time, UTC, millisecond precision |
-| `dataschema` | Optional (always set) | `urn:sinew:contract:orders.order-placed:1` | Wire name and contract version; selects the reader |
-| `datacontenttype` | Optional (always set) | `application/json` | Codec: `application/json`, `application/x-protobuf`, `application/msgpack`, `avro/binary` |
+| `time` | Required by Sinew | `2026-12-05T10:15:30.123Z` | Staging time, UTC, millisecond precision |
+| `dataschema` | Optional (always written) | `urn:sinew:contract:orders.order-placed:1` | Wire name and contract version; selects the reader |
+| `datacontenttype` | Required by Sinew | `application/json` | The contract codec's media type. Only `application/json` is built; `application/x-protobuf`, `application/msgpack` and `avro/binary` are design |
 | `subject` | Optional | `pricing.au.electronics` | Resolved topic, when the message has one |
-| `correlationid` | Extension | UUIDv7 | Business flow; copied from the incoming message or request |
-| `causationid` | Extension | UUIDv7 | ID of the message (or request) that caused this one |
-| `tenant` | Extension | `seller-42` | From the caller context; validated by the receiver |
-| `orderingkey` | Extension | `0192f3c1...` | Resolved ordering key, tenant-prefixed internally for sharding but sent as the plain key |
-| `expiresat` | Extension | `2026-12-05T10:20:30Z` | Absolute expiry from `[Expires]` or `PublishOptions.ExpiresIn` |
-| `originregion` | Extension | `australiaeast` | Producing region; replication loop guard |
-| `cell` | Extension | `cell-3` | Producing cell |
-| `replyto` | Extension | Reply address | Only on `RequestAsync` requests |
-| `originsub` | Extension | `c-8a1f` | Originating user subject, for consumer audit only (`Envelope:PropagateOriginSubject`) |
-| `claimcheck` | Extension | `https://.../seller-42/2026/12/05/0192f3c1...;sha256=...;len=4194304` | Blob reference, SHA-256 of the stored bytes and length |
+| `correlationid` | Extension | Opaque text, 1 to 128 characters | Business flow; defaults to the message's own ID; copied from the handled message when a handler stages one |
+| `causationid` | Extension | Opaque text, 1 to 128 characters | ID of the message that caused this one; set by a consumer's staging call |
+| `businesskeyname`, `businesskey` | Extension | `order-id`; `A-1001` | Name and value people search by, from `[BusinessKey]` or `StageOptions.BusinessKey` |
+| `tenant` | Extension | `seller-42` | From the caller context. The consumer host takes it as it arrives and does not check it against an allowed scope |
+| `orderingkey` | Extension | `0192f3c1...` | Ordering key from the contract's key function or `StageOptions.OrderingKey` |
+| `expiresat` | Extension | `2026-12-05T10:20:30.000Z` | Absolute expiry from `StageOptions.ExpiresIn`, counted from the delivery time. There is no `[Expires]` attribute. Bound into the encryption associated data from scheme version 2 |
+| `originregion` | Extension | `australiaeast` | Not built. Producing region; replication loop guard |
+| `cell` | Extension | `cell-3` | Not built. Producing cell |
+| `replyto` | Extension | Reply address | Not built. Only on `RequestAsync` requests |
+| `originsub` | Extension | `c-8a1f` | Originating user subject, for consumer audit only; set with `StageOptions.OriginSubject` and copied by a consumer when it stages. There is no `Envelope:PropagateOriginSubject` key |
+| `claimcheck` | Extension | An opaque pointer | Carried and never resolved: Sinew has no blob store. The design adds the blob reference, the SHA-256 of the stored bytes and the length |
 | `sinewencalg`, `sinewenckeyid`, `sinewencver` | Extension | `A256GCM`; `orders-2026-12`; `2` | Built (ADR [M6](/adr/M6-message-encryption)). Present together, only on encrypted messages: algorithm, key ID, scheme version (written as 2; 1 is still read). The wrapped-data-key attributes `encdek` and `enckek` of the earlier design are not built |
-| `signature` | Extension | Detached JWS | Optional producer signature |
+| `signature` | Extension | Detached JWS | Not built. Optional producer signature |
 | `sinewenvversion` | Extension | `1`, or `2` when the payload is encrypted | Envelope format version ([versioning](/design/versioning-and-compatibility)). A reader that predates encryption refuses `2` |
 
 Not in the envelope: the deadline (never propagated, [ADR-005](/design/#architecture-decision-records)), the attempt count (a property of the delivery, not the message), credentials of any kind.
 
-Trace context (`traceparent`, `tracestate`) and W3C `baggage` travel in each transport's native headers, not as CloudEvents extensions. Allowlisted propagated headers (`o.Propagate.Headers("x-channel")`) travel as plain headers next to the envelope.
+Trace context (`traceparent`, `tracestate`) and W3C `baggage` travel in the transport's native headers, not as CloudEvents extensions. Propagated headers (`StageOptions.Headers`) travel as plain headers next to the envelope. An allowlist of propagated headers is not built.
 
 **Invariants**
 - Unknown extensions are ignored by readers, as CloudEvents requires. Adding an optional extension is never a breaking change.
@@ -72,29 +73,47 @@ Trace context (`traceparent`, `tracestate`) and W3C `baggage` travel in each tra
 
 ### Logical model
 
+The envelope is the public record `EnvelopeHeader`. The listing shows its members; the XML docs in `src/Sinew.Messaging/Envelope/EnvelopeHeader.cs` are the reference.
+
 ```csharp
-public readonly struct EnvelopeHeader
+public sealed record EnvelopeHeader
 {
-    public Guid Id { get; init; }
-    public string Source { get; init; }
-    public ContractKey Contract { get; init; }          // (wire name, version), from type + dataschema
-    public DateTimeOffset Time { get; init; }
-    public ContentTypeCode ContentType { get; init; }
+    public required string Id { get; init; }
+    public required string Source { get; init; }
+    public required ContractKey Contract { get; init; }      // (wire name, version), from type + dataschema
+    public required DateTimeOffset Time { get; init; }
+    public required string ContentType { get; init; }
     public string? Subject { get; init; }
-    public Guid? CorrelationId { get; init; }
-    public Guid? CausationId { get; init; }
+    public string? CorrelationId { get; init; }
+    public string? CausationId { get; init; }
+    public BusinessKey? BusinessKey { get; init; }
+    public string? ClaimCheck { get; init; }
     public string? Tenant { get; init; }
     public string? OrderingKey { get; init; }
     public DateTimeOffset? ExpiresAt { get; init; }
-    public ExtensionSet Extensions { get; init; }      // remaining extensions, lazily decoded
+    public string? OriginSubject { get; init; }
+    public PayloadEncryption? Encryption { get; init; }
+    public IReadOnlyDictionary<string, string> Headers { get; init; }   // propagated headers
 }
 ```
 
-The outbox `envelope` column stores the header in the compact binary encoding below (regardless of the wire format used later), so the relay maps it to headers without parsing JSON.
+The outbox `envelope` column stores the header as one UTF-8 JSON object that uses the CloudEvents attribute names (`EnvelopeFormat`), whatever wire profile a route uses later. The relay maps that header to broker headers with the route's wire profile.
 
 ## Algorithms
 
 ### Header mapping per transport
+
+Built. The default wire profile, `CloudEventsWireProfile`, writes every attribute as a `ce_*` header (the CloudEvents Kafka binary-mode names), the media type as `content-type`, and propagated headers as plain headers (`CloudEventsHeaders`). `traceparent`, `tracestate` and `baggage` are reserved. On read, a message with more than 256 headers, a name over 256 characters or a value over 8,192 characters is refused as `InvalidEnvelope` (`EnvelopeLimits`). Unknown `ce_` attributes are ignored. Another profile can replace the mapping per destination ([wire profiles and interop](/guide/messaging/wire-profiles-and-interop)).
+
+| Transport | What the adapter does |
+|---|---|
+| Azure Service Bus | The profile's headers become application properties under the same names (`ce_id`, `ce_type` and so on, not a `cloudEvents_` prefix). `MessageId`, `ContentType`, `Subject` and `CorrelationId` are also set natively. On an entity that requires sessions the ordering key is the `SessionId`. A delivery time in the future sets `ScheduledEnqueueTime`. `TimeToLive` is not set from `expiresat`: the consumer checks expiry, so an expired message reaches quarantine instead of being dropped by the broker. Property names that start with the transport's reserved prefix are refused |
+| Azure Storage Queues | One frame per message: a format byte, the length of the header JSON, the headers as a JSON object of strings, then the payload bytes unchanged. The frame is at most 48 KiB, so its Base64 form fits the 64 KiB service limit |
+| In memory | The headers and payload are held as sent |
+
+::: warning Not built
+The rest of this section is the design for transports that have no adapter. Do not rely on any name or number in it, and note that it assumes prefixes (`cloudEvents_`, `ce-`) that the built adapters do not use.
+:::
 
 | Transport | CloudEvents attributes and extensions | Native properties used | Notes |
 |---|---|---|---|
@@ -120,7 +139,11 @@ The outbox `envelope` column stores the header in the compact binary encoding be
 
 That leaves two attributes for allowlisted propagated headers that subscribers filter on; any further propagated headers go into `ce_envelope`. Readers on other platforms parse `ce_envelope` as the CloudEvents JSON format without `data`.
 
-### Compact binary envelope
+### Not built: Compact binary envelope
+
+::: warning Not built
+There is no compact envelope, no `Envelope:CompactRoutes` key and no `sinew-env` header. The stored and sent envelope is the JSON and `ce_*` form above. The layout below is design intent.
+:::
 
 Telemetry routes at T4 (clickstream, IoT telemetry) can use a compact envelope to save bytes: `Envelope:CompactRoutes` lists route patterns. The compact header travels in one binary header (`sinew-env` on Kafka, an application property of type binary on Event Hubs and Service Bus); the payload stays in the message body unchanged, so payload hashing is identical in both formats. `traceparent` stays in its native header.
 
@@ -144,17 +167,18 @@ A typical telemetry event with tenant and ordering key carries about 60 bytes of
 
 ### Payload encoding
 
-1. The codec writes into a pooled `IBufferWriter<byte>` (`ArrayPool<byte>` segments). JSON uses the generated `JsonTypeInfo<T>`; other codecs come from `Sinew.Codecs.*`.
-2. Encrypted contracts (built, ADR [M6](/adr/M6-message-encryption)): the encoded bytes are encrypted with AES-256-GCM under the key the key provider names as current, with a random 96-bit nonce; the payload becomes `nonce || ciphertext || tag`. The associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, tenant and, from scheme version 2, the expiry, length-prefixed, so a ciphertext cannot be moved to another envelope and its expiry cannot be changed or removed. The key ID, algorithm and scheme version go into `sinewenckeyid`, `sinewencalg` and `sinewencver`. The `[Encrypted]` attribute and a wrapped data key in every message (`encdek`, `enckek`) are planned, not built.
-3. Claim check (below) replaces the body with a reference if the result is too large.
-4. The bytes are hashed, written to the outbox, and never touched again. The relay sends exactly these bytes.
+1. The codec encodes the message once. The default is System.Text.Json with a source-generated `JsonTypeInfo<T>`; a custom `IContractCodec<T>` can replace it for one contract. Codecs for other formats are not built.
+2. For a contract registered with `encrypt: true` the encoded bytes are encrypted with AES-256-GCM under the key the key provider names as current, with a random 96-bit nonce. The payload becomes `nonce || ciphertext || tag`. The associated data binds the key ID, algorithm, scheme version, message ID, contract name and version, the tenant and, from scheme version 2, the expiry, each text field length-prefixed. A ciphertext therefore cannot be moved to another envelope, and its expiry cannot be changed or removed. The key ID, algorithm and scheme version travel in `sinewenckeyid`, `sinewencalg` and `sinewencver`. The full layout is in [security](/design/security#payload-encryption). The `[Encrypted]` attribute and a wrapped data key in every message (`encdek`, `enckek`) are not built.
+3. Claim check, which would replace an oversized body with a reference, is not built.
+4. The bytes are hashed, written to the outbox and never touched again. The relay sends exactly these bytes.
 
 ```csharp
 public interface IContractCodec<T>
+    where T : notnull
 {
-    ContentTypeCode ContentType { get; }
+    string ContentType { get; }
     void Encode(T message, IBufferWriter<byte> output);
-    T Decode(ReadOnlySequence<byte> payload, in DecodeLimits limits);
+    T Decode(ReadOnlySequence<byte> payload);   // throws JsonException or InvalidDataException on bad bytes
 }
 ```
 
@@ -162,30 +186,38 @@ public interface IContractCodec<T>
 
 | Hash | Over | Algorithm | Used for |
 |---|---|---|---|
-| Payload hash | The stored payload bytes (after encoding and encryption; for claim-checked messages, the blob bytes) | `XxHash128` (16 bytes) | Outbox `payload_hash`, inbox `payload_hash`, `IdConflict` detection |
-| Claim-check hash | The blob bytes | SHA-256 | Integrity of the blob, which crosses a separate trust boundary |
-| Request hash | Canonical serialized command | SHA-256 | Idempotency receipts ([dispatcher and pipeline](/design/dispatcher-and-pipeline)) |
+| Payload hash | The stored payload bytes (after encoding and encryption) | `XxHash128` (16 bytes), `PayloadHash.Compute` | Outbox and inbox `payload_hash`, `IdConflict` detection |
+| Request hash | The serialized request of an idempotent HTTP route | SHA-256 | Idempotency receipts ([idempotency receipts](/guide/durability/idempotency-receipts)) |
 
-The payload hash is non-cryptographic on purpose. It detects a producer that reuses an ID with different content, which is a bug, not an attack: a producer able to forge a collision can already publish to the destination. It is 16 bytes per inbox row and runs at memory bandwidth. Where content crosses a trust boundary (blob storage), SHA-256 is used.
+The design adds a SHA-256 claim-check hash over blob bytes, because a blob crosses a separate trust boundary. Claim check is not built.
 
-Invariant: a message ID never carries two different payloads. The consumer compares the hash of the received bytes with the inbox row's hash for that ID; a mismatch quarantines the message as `IdConflict`. The offset-checkpoint and idempotent-handler strategies record no per-message hash, so they cannot detect ID reuse; this is a documented limit of those strategies.
+The payload hash is non-cryptographic on purpose. It detects a producer that reuses an ID with different content, which is a bug, not an attack: a producer able to forge a collision can already publish to the destination. It is 16 bytes per inbox row.
+
+Invariant: a message ID never carries two different payloads. With the default inbox strategy the consumer compares the hash of the received bytes with the inbox row's hash for that ID; a mismatch quarantines the message as `IdConflict`. `InboxAcceptingChangedPayload` is the alternative strategy for consumers that accept a changed payload under one ID.
 
 ### Receiving: allowlist and limits
 
-The receive-side codec steps run in this order, before the handler and before any type is instantiated:
+The receive-side steps run in this order, before the handler and before any type is instantiated. The first failure is returned as a reason code from `RejectReason`.
 
-1. **Size.** Reject if the message exceeds `Codecs:MaxPayloadBytes` (default: the transport's `MaxMessageBytes`) or, for claim-checked messages, if the declared length exceeds `ClaimCheck:MaxBytes`. Reason `Oversize`.
-2. **Envelope.** Parse headers; required attributes present and well-formed; envelope version supported. Reason `InvalidEnvelope`.
-3. **Contract.** Look up (`type`, version from `dataschema`) in the host's generated allowlist, a `FrozenDictionary<ContractKey, ContractEntry>`. Miss: reason `UnknownContract`, payload never parsed. When `dataschema` is missing (some non-.NET producers) and exactly one version of the type is allowlisted, that version is used; otherwise `UnknownContract`.
-4. **Content type.** The contract must have a codec for `datacontenttype`. Reason `UnsupportedContentType`.
-5. **Expiry.** `expiresat` in the past: reason `Expired`.
-6. **Claim check.** Download, check length and SHA-256. Reasons `ClaimCheckMissing`, `ClaimCheckMismatch`.
-7. **Decrypt.** Unwrap the data key (cached per tenant), decrypt, verify the tag. Reason `DecryptFailed`.
-8. **Decode** with `DecodeLimits`: maximum depth `Codecs:MaxDepth` (32), maximum string and collection lengths. Reason `DecodeFailed`.
+1. **Envelope.** Parse the headers; required attributes present and well-formed; header counts and lengths within `EnvelopeLimits`; envelope format version supported. Reason `InvalidEnvelope`.
+2. **Size.** Reject a payload larger than `MessageSerializerOptions.MaxPayloadBytes` (1 MiB). Reason `Oversize`.
+3. **Contract.** Look up (`type`, version from `dataschema`) in the registry's allowlist. A miss is `UnknownContract` and the payload is never parsed. A version of zero (no `dataschema`, from a foreign producer) resolves only when exactly one version of the name is registered.
+4. **Content type.** The contract's codec must match `datacontenttype`. Reason `UnsupportedContentType`.
+5. **Expiry.** `expiresat` at or before now: `Expired`.
+6. **Decrypt.** A plaintext message for a contract that requires encryption is `EncryptionRequired`. An unknown key is `UnknownKey`. A failed authentication, including a changed expiry or tenant, is `DecryptFailed`.
+7. **Decode.** A payload the codec cannot read is `DecodeFailed`.
 
-The consumer host interleaves its own steps (tenant check, dedupe, which can run on raw bytes before decoding) as described in [consumer host](/design/consumer-host). Every rejection is a quarantine with the reason code, never a silent drop.
+The consumer adds its own reasons (`IdConflict`, `NoHandler`, `RetriesExhausted`) as described in [consumer host](/design/consumer-host). Every rejection is a quarantine with the reason code, never a silent drop.
 
-### Size limits and claim-check thresholds
+::: warning Not built
+A tenant check against an allowed scope, claim-check download and verification (`ClaimCheckMissing`, `ClaimCheckMismatch`), the `Codecs:MaxPayloadBytes`, `Codecs:MaxDepth` and `ClaimCheck:MaxBytes` keys, a decode depth limit and a size limit taken from the transport are design intent only.
+:::
+
+### Not built: Size limits and claim-check thresholds
+
+::: warning Not built
+Claim check is not built: Sinew has no blob store and no threshold logic. The only built size limits are `MessageSerializerOptions.MaxPayloadBytes` on receive and the 48 KiB frame of the Storage Queues adapter. The broker and store limits below are design inputs and were not checked.
+:::
 
 The claim-check threshold is the transport's limit minus `ClaimCheck:HeaderReserveBytes` (16 KiB), so headers and encryption overhead fit. For stores with item size limits, the store limit also applies, because the outbox row must fit in one item.
 
@@ -211,12 +243,10 @@ Claim check is decided **at staging**: the body is uploaded before the outbox ro
 
 ### Message IDs
 
-- Generated with `Guid.CreateVersion7(timeProvider.GetUtcNow())` at staging, so tests control the timestamp.
-- Written as the canonical 36-character string in CloudEvents headers and as RFC 9562 big-endian bytes in binary encodings (`Guid.TryWriteBytes(span, bigEndian: true, out _)`).
-- **Index locality.** PostgreSQL compares `uuid` values bytewise, so UUIDv7 values sort by time. SQL Server orders `uniqueidentifier` by its last six bytes first, which destroys the time ordering, so SQL Server tables store IDs as `binary(16)` in big-endian order ([message store schema](/design/message-store-schema)).
-- **Not an ordering primitive.** `Guid.CreateVersion7` does not guarantee monotonic values within one millisecond. Correct ordering always comes from the outbox `seq`, broker offsets or the change log, never from comparing IDs.
-- **Timestamp use.** The inbox derives its time partition from the ID's embedded timestamp, so redeliveries of one message always land in the same partition.
-- **Foreign IDs.** CloudEvents allows any string ID. A non-UUID ID from a non-.NET producer is mapped to a deterministic name-based UUID over (`source`, `id`), so `IMessageContext.MessageId` stays a `Guid`, and the inbox keys it in the business-key table.
+- A message ID is an opaque string of 1 to 128 characters ([ADR M8](/adr/M8-string-identity-and-wire-profiles)). Staging generates the canonical text of `Guid.CreateVersion7(timeProvider.GetUtcNow())` unless `StageOptions.MessageId` supplies one, so tests control the timestamp.
+- A foreign ID from another producer is kept as the string it arrived as. There is no mapping to a name-based UUID.
+- **Not an ordering primitive.** `Guid.CreateVersion7` does not guarantee monotonic values within one millisecond. Ordering comes from the outbox `sequence`, broker offsets or the ordering key, never from comparing IDs.
+- Stores keep IDs as text with a binary collation, not as `uuid`, so `Order-1` and `order-1` are different IDs ([message store schema](/design/message-store-schema)).
 
 ## Concurrency and failure analysis
 
@@ -224,55 +254,54 @@ Claim check is decided **at staging**: the body is uploaded before the outbox ro
 |---|---|---|---|
 | Producer reuses an ID with different content | Inbox hash mismatch | Quarantine `IdConflict` | An ID never carries two payloads |
 | Unknown type or version | Allowlist miss | Quarantine `UnknownContract`; payload not parsed | No type is resolved from the wire |
-| Oversized or deeply nested payload | Size check; decode limits | Quarantine `Oversize` or `DecodeFailed` | Limits enforced before deserialization |
-| Claim-check blob deleted early or tampered | Download fails; SHA-256 mismatch | Quarantine `ClaimCheckMissing` or `ClaimCheckMismatch` | Handlers never see unverified blob content |
+| Oversized payload | Size check | Quarantine `Oversize` | Limit enforced before deserialization |
+| Invalid JSON for the contract | The codec throws | Quarantine `DecodeFailed` | A bad payload never reaches the handler |
+| Expiry or tenant changed on an encrypted message | Authentication fails | Quarantine `DecryptFailed` | The bound fields cannot be rewritten |
 | Broker or proxy rewrites the body | Hash differs on redelivery | `IdConflict` on the duplicate | Bytes are compared, not parsed values |
-| Type key collision | Build or startup check | Error; rename or version | Compact keys are unambiguous |
 | Readers older than a new envelope extension | Unknown extension | Ignored | Optional extensions are non-breaking |
 
 ## Performance considerations
 
-- One serialization per message, into pooled buffers; the relay never re-serializes.
-- Header mapping reads the compact stored header; no JSON parsing on the relay path.
-- `XxHash128` hashing is negligible next to serialization.
-- The compact envelope cuts per-message header bytes by roughly 5x on telemetry routes, which matters for Event Hubs throughput units and Kafka storage at T4.
-- Allowlist lookup is a frozen-dictionary probe on a struct key.
+These are design statements, not measurements.
+
+- One serialization per message; the relay sends the stored bytes and never re-serializes.
+- `XxHash128` hashing is small next to serialization.
+- Allowlist lookup is a dictionary probe on a struct key.
 
 ## Configuration
 
-| Key (`Sinew:`) | Default | Meaning |
+| Option | Default | Meaning |
 |---|---|---|
-| `ServiceName` | Entry assembly name | Used in `source` (`/services/{ServiceName}`) |
-| `Envelope:CompactRoutes` | `[]` | Route patterns that use the compact envelope |
-| `Envelope:WriteVersion` | Current major's baseline | Envelope version written; see [versioning](/design/versioning-and-compatibility) |
-| `Envelope:PropagateOriginSubject` | `true` | Include `originsub` |
-| `Codecs:MaxPayloadBytes` | Transport `MaxMessageBytes` | Receive-side size limit |
-| `Codecs:MaxDepth` | `32` | Maximum nesting depth when decoding |
-| `ClaimCheck:HeaderReserveBytes` | `16384` | Reserve subtracted from the transport limit |
-| `ClaimCheck:MaxBytes` | `104857600` | Largest claim-checked payload a consumer downloads |
+| `MessageSerializerOptions.ServiceName` (`SinewMessagingBuilder.ServiceName`) | Entry assembly name | Used in `source` (`/services/{ServiceName}`) |
+| `MessageSerializerOptions.MaxPayloadBytes` | `1048576` | Receive-side payload size limit |
+| `EnvelopeLimits.MaxHeaderCount` / `MaxHeaderNameLength` / `MaxHeaderValueLength` | `256` / `256` / `8192` | Header limits applied when a message is read; pass `CloudEventsWireProfile.Create(limits)` to change them |
+| `MessageSerializerOptions.KeyProvider` | none | Key provider for encrypted contracts |
+
+::: warning Not built
+`Envelope:CompactRoutes`, `Envelope:WriteVersion`, `Envelope:PropagateOriginSubject`, `Codecs:MaxPayloadBytes`, `Codecs:MaxDepth`, `ClaimCheck:HeaderReserveBytes` and `ClaimCheck:MaxBytes` are design intent. No code reads them. The built options are properties, not configuration keys.
+:::
 
 ## Observability
 
-| Signal | Type | Tags |
-|---|---|---|
-| `sinew.envelope.rejected` | Counter | `reason`, `transport` |
-| `sinew.payload.size` | Histogram (bytes) | `route`, `codec` |
-| `sinew.claim_check.uploads` | Counter | `route` |
-| `sinew.claim_check.download.duration` | Histogram (s) | `store` |
-| `sinew.duplicates` | Counter | `layer`, `result` (`duplicate`, `id_conflict`) |
+Built: `sinew.duplicates` (counter, tags `sinew.layer` and `sinew.consumer`) and `sinew.quarantine.added` (tag `sinew.reason`), which counts every refusal reason above. See the [metrics reference](/reference/metrics).
+
+::: warning Not built
+`sinew.envelope.rejected`, `sinew.payload.size`, `sinew.claim_check.uploads` and `sinew.claim_check.download.duration` are design intent and are not emitted.
+:::
 
 ## Testing
+
+The items below are the design targets. The built tests cover the envelope format, the `ce_*` mapping, header limits, the serializer checks and the encryption cases; the others were not verified.
 
 - **Binding conformance:** for every transport, round-trip every envelope field and extension, and assert that a reference CloudEvents SDK in another language reads the same attributes.
 - **Byte identity:** the payload received equals the payload staged, byte for byte, on every adapter (including Dapr and SNS raw delivery).
 - **Hostile ingress** (conformance kit): oversized, deep, unknown type, missing attributes, forged tenant, wrong content type, tampered claim check.
-- **Compact envelope:** fuzz the parser with random bytes; unknown tags skipped; truncated input rejected without exceptions escaping as crashes.
 - **Cross-target:** a .NET 10 producer and a .NET 11 consumer exchange every contract.
 
 ## Open questions
 
 - Whether payload compression belongs in the envelope (a `contentencoding` extension) or stays a broker feature (Kafka batch compression).
-- Whether `originsub` should be hashed by default.
+- Whether `originsub` should be hashed by default, or left to the caller as today.
 - Whether to support the CloudEvents structured mode on Kafka for consumers that cannot read headers.
 
 ## Related

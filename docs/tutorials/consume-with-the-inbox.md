@@ -3,7 +3,7 @@ title: "Tutorial 4: Consume with the inbox and handle failures"
 description: Write Inventory's consumer so a redelivered OrderPlaced is handled once, then set a retry policy, quarantine a message that cannot succeed, and replay it.
 type: tutorial
 area: messaging
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorial 4: Consume with the inbox and handle failures

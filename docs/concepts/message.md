@@ -3,7 +3,7 @@ title: Message, contract and envelope
 description: What a Sinew message is, how a contract gives it a stable wire identity, and what the envelope carries when a message leaves the process.
 type: concept
 area: dispatch
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Message, contract and envelope
@@ -99,7 +99,7 @@ The full list is in the [configuration reference](/reference/configuration).
 |---|---|---|---|---|
 | Two contracts claim one name and version | Throws at startup | None sent | `InvalidOperationException` naming the contract | Rename or bump the version |
 | Message ID longer than 128 characters | Refuses at staging | Nothing staged | An exception at `StageAsync` | Shorten the supplied ID |
-| Unknown contract arrives | Rejects before deserialization | Handler never runs | `sinew.quarantine.added` with reason `UnknownContract` | Deploy readers first, then replay |
+| Unknown contract arrives | Rejects before deserialization | Handler never runs | `sinew.quarantine.added` with reason `UnknownContract`, when quarantine is on | Deploy readers first, then replay |
 | Payload over the limit | Rejects | Handler never runs | Reason `Oversize` | Send a smaller payload; claim check is not built |
 | Payload cannot be decoded | Rejects | Handler never runs | Reason `DecodeFailed` | Fix the producer or add a version |
 

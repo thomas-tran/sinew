@@ -3,7 +3,7 @@ title: Operations
 description: Where to find the runbooks, the failure behaviour, the metrics and the observability setup for running Sinew services.
 type: operations
 area: operations
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Operations
@@ -21,7 +21,7 @@ This section is for the person who runs a Sinew service. Read it when the servic
 | [Observability](/guide/observability) | How to export traces and metrics, and which health checks exist |
 | [Metrics reference](/reference/metrics) | Every instrument, its unit and tags |
 | [Messaging telemetry](/guide/messaging/telemetry) | Trace propagation and the messaging instruments |
-| [Diagnostics and CLI](/guide/diagnostics) | The `sinew` tool for the manifest and explain |
+| [Diagnostics and CLI](/guide/diagnostics) | The `sinew` tool: manifest, manifest check, explain and quarantine |
 
 ## Failure and recovery
 
@@ -32,7 +32,7 @@ This section is for the person who runs a Sinew service. Read it when the servic
 | [Quarantine](/guide/durability/quarantine) | Listing, replaying and discarding rejected messages |
 | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) | Failure policies and what each does to a message |
 | [Retention](/guide/messaging/retention) | How long inbox and sent outbox rows are kept, and why the inbox window matters |
-| [Admission and overload](/guide/hyperscale/admission) | How the dispatcher sheds work under load |
+| [Admission and overload](/guide/hyperscale/admission) | What the dispatcher refuses today: nesting depth and expired deadlines. Load shedding is not built |
 
 ## Before go-live
 

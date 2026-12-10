@@ -3,7 +3,7 @@ title: Stores
 description: What a message store is, why it must be your own business database, and how the in-memory, PostgreSQL and EF Core stores commit outbox, inbox and saga state with your data.
 type: concept
 area: durability
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Stores

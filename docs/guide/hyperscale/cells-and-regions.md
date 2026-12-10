@@ -3,7 +3,7 @@ title: Cells and regions
 description: Sinew has no cell routing or multi-region support; this page says what exists.
 type: concept
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # Cells and regions

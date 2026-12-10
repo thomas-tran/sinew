@@ -3,13 +3,13 @@ title: Configuration reference
 description: Every option class Sinew reads today, with property name, type, default and valid range.
 type: reference
 area: operations
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Configuration reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the options classes in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
+Built. Tested on .NET 10 and .NET 11. Checked against the options classes in `src/` at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
 :::
 
 Durations are `TimeSpan`. "Enforced" in the range column means the code throws for a value outside it.
@@ -42,9 +42,9 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
 | `Instance` | `string` | `relay-` plus a GUID | any | Name of this relay process | [Outbox and relay](/guide/messaging/outbox-and-relay) |
-| `Shards` | `int` | `1` | must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `Shards` | `int` | `1` | at least 1; must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the stager | Wire profile per route | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
-| `BatchSize` | `int` | `100` | any | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `BatchSize` | `int` | `100` | at least 1 | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `LeaseTtl` | `TimeSpan` | `00:00:30` | any | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `BackoffInitial` | `TimeSpan` | `00:00:00.500` | any | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `BackoffMax` | `TimeSpan` | `00:00:30` | any | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |
@@ -56,7 +56,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `Shards` | `int` | `1` | must equal the relay `Shards` | Number of outbox shards | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `Shards` | `int` | `1` | at least 1; must equal the relay `Shards` | Number of outbox shards | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the relay | Refuses at staging a message a route profile cannot write | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
 ## MessagingHostOptions (UseHost)
@@ -66,30 +66,30 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `RunRelay` | `bool` | `true` | any | Runs the relay in this host | [Consumer host](/guide/messaging/consumer-host) |
 | `RunReceivers` | `bool` | `true` | any | Runs a receiver per subscription | [Consumer host](/guide/messaging/consumer-host) |
 | `RunMaintenance` | `bool` | `true` | any | Runs the maintenance loop (saga purge, retention) | [Retention](/guide/messaging/retention) |
-| `ShutdownTimeout` | `TimeSpan` | `00:00:25` | below `HostOptions.ShutdownTimeout`; zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `ShutdownTimeout` | `TimeSpan` | `00:00:25` | zero or more; keep it below `HostOptions.ShutdownTimeout` (30 s); zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `BacklogSampleInterval` | `TimeSpan` | `00:00:15` | zero turns sampling off | How often backlog gauges query the store and broker | [Metrics reference](/reference/metrics) |
-| `MaintenanceInterval` | `TimeSpan` | `00:01:00` | any | Time between maintenance runs | [Retention](/guide/messaging/retention) |
-| `SagaPurgeBatchSize` | `int` | `500` | any | Saga tombstones deleted per run | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
-| `ReceiverRestartMinDelay` | `TimeSpan` | `00:00:01` | any | First wait before replacing a dead receiver | [Consumer host](/guide/messaging/consumer-host) |
-| `ReceiverRestartMaxDelay` | `TimeSpan` | `00:01:00` | any | Longest restart wait | [Consumer host](/guide/messaging/consumer-host) |
-| `ReceiverHealthyAfter` | `TimeSpan` | `00:01:00` | any | Run time after which the restart wait resets | [Consumer host](/guide/messaging/consumer-host) |
+| `MaintenanceInterval` | `TimeSpan` | `00:01:00` | above zero | Time between maintenance runs | [Retention](/guide/messaging/retention) |
+| `SagaPurgeBatchSize` | `int` | `500` | at least 1 | Saga tombstones deleted per run | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `ReceiverRestartMinDelay` | `TimeSpan` | `00:00:01` | above zero | First wait before replacing a dead receiver | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiverRestartMaxDelay` | `TimeSpan` | `00:01:00` | at least `ReceiverRestartMinDelay` | Longest restart wait | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiverHealthyAfter` | `TimeSpan` | `00:01:00` | zero or more | Run time after which the restart wait resets | [Consumer host](/guide/messaging/consumer-host) |
 
 ## SubscriptionOptions (Subscribe)
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `MaxInFlight` | `int` | `1` | any | Messages handled at once | [Consumer host](/guide/messaging/consumer-host) |
+| `MaxInFlight` | `int` | `1` | at least 1 | Messages handled at once | [Consumer host](/guide/messaging/consumer-host) |
 | `OrderedByKey` | `bool` | `false` | needs a transport that can order | One message per ordering key at a time | [Ordered processing](/guide/messaging/ordered-processing) |
 | `UseMessageStore` | `bool` | `true` | any | `false` for a consumer without a database | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `Dedupe` | `IDedupeStrategy` | `DedupeStrategies.Inbox` | any | How duplicates are detected | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `FailurePolicy` | `IFailurePolicy?` | `null` (exponential retry) | any | Decides retry or reject; when set, the three retry settings are ignored | [Error handling](/guide/handlers/error-handling) |
-| `MaxDeliveryAttempts` | `int` | `5` | any | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `MaxDeliveryAttempts` | `int` | `5` | at least 1 | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryBaseDelay` | `TimeSpan` | `00:00:01` | any | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryMaxDelay` | `TimeSpan` | `00:00:30` | any | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnSucceeded` | delegate | `null` | any | Hook after commit, before settlement | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnFailed` | delegate | `null` | any | Hook before a failed message is abandoned or rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `QuarantineRejected` | `bool` | `false` | needs a store with quarantine support | Parks every rejected message in the quarantine | [Quarantine](/guide/durability/quarantine) |
-| `HookLeaseRenewInterval` | `TimeSpan` | `00:00:10` | well below the broker lock duration | Lease extension while a hook runs | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `HookLeaseRenewInterval` | `TimeSpan` | `00:00:10` | above zero; well below the broker lock duration | Lease extension while a hook runs | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 
 `MessageConsumerOptions` (used when you build a consumer by hand) has the same `UseMessageStore`, `Dedupe`, `FailurePolicy`, `MaxDeliveryAttempts`, `RetryBaseDelay`, `RetryMaxDelay`, `OnSucceeded`, `OnFailed`, `QuarantineRejected` and `HookLeaseRenewInterval` properties, plus `Name` (required), `WireProfile` (default CloudEvents) and `IsolateBatchFailures` (default `true`).
 
@@ -158,6 +158,9 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `DefaultContentType` | `string` | `application/json` | any | Media type when the broker gave none | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | `WriteNativeProperties` | `bool` | `true` | any | Also writes the broker native fields | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | `EmptyBodyAsObject` | `bool` | `false` | any | Treats a zero-byte body as `{}` | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `TypeSources` | `IList<TypeSource>` | type property, then native subject | any order | Where a received message's type is read from; a source with a different value is an error | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `BusinessKeyProperties` | `IList<string>` | empty | any | Property names that carry a business key on a received message; the first one present is used | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
+| `Limits` | `EnvelopeLimits` | `EnvelopeLimits.Default` | any | Most headers a received message may carry and the longest name and value; a message over a limit is refused | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
 ## PostgreSqlStoreOptions
 
@@ -198,6 +201,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `MaxPollInterval` | `TimeSpan` | `00:00:02` | any | Longest wait after empty polls | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `CreateQueuesIfMissing` | `bool` | `true` | any | Creates missing queues; `false` fails at startup with the queue name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `QueueNamePrefix` | `string` | empty | valid queue name part | Prefix put before every destination name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `QueueNames` | `IDictionary<string, string>` | empty | valid queue names | Queue name per destination that cannot be a queue name as written; ignores `QueueNamePrefix` | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `UndecodableMessageDelay` | `TimeSpan` | `01:00:00` | any | Delay of a message the adapter cannot decode | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 
 ## KeyVaultKeyProviderOptions

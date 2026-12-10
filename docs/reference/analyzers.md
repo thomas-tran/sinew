@@ -3,13 +3,13 @@ title: Analyzer reference
 description: Every Sinew diagnostic ID that the generator and analyzers report today, with severity, meaning and code fix.
 type: reference
 area: operations
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Analyzer reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. The generator and analyzers ship inside the `Sinew` package. Checked against `src/Sinew.Generators/Diagnostics.cs` and `src/Sinew.Analyzers` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when an ID named here is not defined in code. Rules that were designed and are not built are not listed.
+Built. Tested on .NET 10 and .NET 11. The generator and analyzers ship inside the `Sinew` package. Checked against `src/Sinew.Generators/Diagnostics.cs` and `src/Sinew.Analyzers` at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when an ID named here is not defined in code. Rules that were designed and are not built are not listed.
 :::
 
 ## Diagnostics

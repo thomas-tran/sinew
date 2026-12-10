@@ -53,7 +53,7 @@ For a project target, `--configuration` (default `Release`) and `--framework` ch
 
 ### quarantine
 
-Built. The quarantine commands call the endpoints a service maps with `MapSinewQuarantine`, which enforce the access policy you name and record the caller's `sub` as the actor. The tool never opens the service's database or runs its code. Mapping the endpoints, the token, the filters and the exit codes are on the [quarantine page](/guide/durability/quarantine#command-line-and-endpoints).
+Built. The quarantine commands call the endpoints a service maps with `MapSinewQuarantine`, which enforce the access policy you name and record the caller's `sub` as the actor. The tool never opens the service's database or runs its code. It reads the bearer token from the environment variable `SINEW_TOKEN`, or from the variable named by `--token-env`; there is no `--token` option. Mapping the endpoints, the token, the filters and the exit codes are on the [quarantine page](/guide/durability/quarantine#command-line-and-endpoints).
 
 ```bash
 export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
@@ -74,7 +74,7 @@ Not built, and not accepted by the tool: `--since`, `--group-by`, `--rate`, `--f
 ## Startup reports
 
 ::: warning Planned, not yet available
-The host writes no startup report and reads no `Diagnostics:*` key. This section is the design.
+The host writes no startup report and reads no `Diagnostics:*` key. This section is the design. A few single checks do exist and stop the start with their own message, for example the consumer host refuses an ordered subscription on a transport that cannot order, and the Service Bus transport checks that its entities exist ([transports overview](/guide/transports/#startup-checks)).
 :::
 
 At startup the host validates its configuration against the manifest and the transports, and writes a report to the `Sinew.Startup` log category. Errors stop the host; warnings do not.

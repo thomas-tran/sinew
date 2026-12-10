@@ -3,13 +3,13 @@ title: Interop acceptance suite
 description: The interop acceptance test suite, what it proves and how to add your own recordings.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Interop acceptance suite
 
 ::: info Status
-Built and tested with synthetic messages and a fake Service Bus client. Not verified: any recording from a real system.
+Built and tested with synthetic messages and a fake Service Bus client; the subscription-filter scenarios also run, opt in, against the Service Bus emulator. Not verified: any recording from a real system, and a real Service Bus namespace.
 :::
 
 The interop acceptance suite is the set of tests that shows Sinew can read what an existing publisher writes and write what an existing consumer reads, on the Service Bus transport and under the Azure Functions trigger. It lives in `tests/Sinew.Interop.Tests`.
@@ -17,7 +17,7 @@ The interop acceptance suite is the set of tests that shows Sinew can read what 
 ::: warning No real recording has been tested
 Every message in the suite is **SYNTHETIC**: invented for these tests from the example contract in the adoption brief (an order platform that publishes `orders.order-placed` and receives a partner's mixed-case `Fulfilment.ShipmentDispatched`). **None was recorded from an existing system.** A passing run shows that Sinew does what its profile options say. It does not show that your system's messages read or write correctly. Only recordings from your system can show that, and the suite has a place to put them (see [Drop in your own recordings](#drop-in-your-own-recordings)).
 
-The broker in these tests is a fake Service Bus client written from the service documentation, not Service Bus and not the emulator.
+The broker in these tests is a fake Service Bus client written from the service documentation, not Service Bus. Only the filter-routing scenarios also run against the Service Bus emulator, and only when you accept the emulator's licence terms.
 :::
 
 ## What is checked
@@ -27,7 +27,7 @@ The broker in these tests is a fake Service Bus client written from the service 
 | Sinew reads a message an existing publisher wrote | `BrokerGoldenMessageTests`, `SyntheticFixtureTests` | Plain properties (text, numbers, timestamps) become the envelope: ID, correlation ID, producer, time, business key, contract by name | Characterises tiers 1.6 and 1.8; the typed timestamp case found a defect (below) |
 | A non-Sinew consumer reads a message Sinew wrote | `BrokerGoldenMessageTests` | Through the Service Bus SDK types the message has plain string properties, subject, correlation ID, a JSON body, no `ce_*` or `sinew.*` properties | Characterisation |
 | Empty body as `{}` | `BrokerGoldenMessageTests` | With `EmptyBodyAsObject` on, the broker holds `{}`; off (the default), it holds zero bytes | Characterisation |
-| Subscription filter on the message-type property | `SubscriptionFilterRoutingTests`, `SqlFilterPredicateTests` | The property a filter needs is present under the configured name with the exact value. The predicate is evaluated by **a small evaluator in the test, not the broker's** | Characterisation |
+| Subscription filter on the message-type property | `SubscriptionFilterRoutingTests`, `SqlFilterPredicateTests`, `EmulatorFilterRoutingTests` | The property a filter needs is present under the configured name with the exact value. In the default run the predicate is evaluated by **a small evaluator in the test, not the broker's**. `EmulatorFilterRoutingTests` runs the same scenarios against real subscription rules on the emulator (opt in with `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA=Y`) | Characterisation |
 | Dead-letter contract | `BrokerSettlementTests`, `FunctionsAdapterAcceptanceTests` | Reason, description and properties reach the dead-letter record, through the receiver and through the trigger actions. In the cases tested, the description and properties carry neither the payload nor an exception message; the properties carry the exception type | Characterisation |
 | Complete last | `BrokerSettlementTests`, `FunctionsAdapterAcceptanceTests` | The handler and `OnSucceeded` run while the message is still locked; the broker is told afterwards; no hook runs after settlement. A failing hook leaves the message unsettled | Characterisation |
 | One receiver under Functions | `FunctionsAdapterAcceptanceTests` | With `RunReceivers = false` the worker opens no receiver (a control test shows the probe would see one), and the message is settled only through the actions | Characterisation |
@@ -42,7 +42,7 @@ A publisher that writes an AMQP timestamp as a typed property (the SDK returns a
 
 ## The fake client seam
 
-The transport's own tests use a fake namespace made of subclasses of the Service Bus SDK client types. The interop project compiles the same files (linked, not copied). The fake models peek-lock, delivery count, scheduled enqueue, duplicate detection, dead-lettering with reason, description and properties, and topics with subscriptions. It has **no subscription filters**, no throttling and no real lock clock, and a difference from the service is possible. The tests that need the broker (settlement, ordering, routing) read the state of the fake after Sinew has acted.
+The transport's own tests use a fake namespace made of subclasses of the Service Bus SDK client types. The interop project compiles the same files (linked, not copied). The fake models peek-lock, delivery count, scheduled enqueue, duplicate detection, dead-lettering with reason, description and properties, and topics with subscriptions. It has **no subscription filters**, no throttling and no real lock clock, and a difference from the service is possible. The emulator run exists to cover the filters. The tests that need the broker (settlement, ordering, routing) read the state of the fake after Sinew has acted.
 
 ## Drop in your own recordings
 
@@ -103,8 +103,8 @@ Fixture files are copied to the test output folder at build time. A fixture you 
 
 ## Limits
 
-- No message from a real system, no real Service Bus namespace and no emulator were involved. The fake is not the broker.
-- The subscription-filter evaluator is test code written from the documented syntax. It has not been compared with the broker's results. Whether the broker matches property names case-insensitively was not checked, and the tests use the exact configured name.
+- No message from a real system and no real Service Bus namespace were involved. The fake is not the broker, and the emulator is not the service.
+- The subscription-filter evaluator is test code written from the documented syntax. The emulator test compares it with the emulator's rule engine, not with a real namespace. Whether the broker matches property names case-insensitively was not checked, and the tests use the exact configured name.
 - The Functions tests run the adapter against a fake settlement object, not in a Functions host. The host's own receiver, lock renewal and trigger binding were not exercised.
 - In the Functions worker test the worker has no handler for the order, so the pipeline refuses it with `NoHandler`; the test is about who settled, not what the handler did. Handler discovery needs the source generator, which the interop project does not reference.
 - The `SINEW_INTEROP_RECORDED_DIR` folder is read by the same discovery code the tests cover, but setting the variable itself is not covered by a test.

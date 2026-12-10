@@ -9,7 +9,7 @@ verified: 29dc43b
 # Migrating from Mediator.Net
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, through the compiled samples in `samples/DocSamples`. Not built: a compatibility package for Mediator.Net (there is one for MediatR only), a tool that rewrites handlers, and Native AOT for anything that still references Mediator.Net. Not verified: a real Mediator.Net solution moved end to end. Everything this page says about Mediator.Net comes from its public documentation and was not re-checked against your version.
+Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, through the compiled samples in `samples/DocSamples`. Not built: a compatibility package for Mediator.Net (there is one for MediatR only), a tool that rewrites handlers, and Native AOT for anything that still references Mediator.Net. Not verified: a real Mediator.Net solution moved end to end. This guide has not been tried on a real solution. Everything this page says about Mediator.Net comes from its public documentation and was not re-checked against your version.
 :::
 
 Mediator.Net and Sinew both put an in-process mediator in front of handlers. Sinew adds an access check on every route, build-time handler discovery and, if you want it, a durable outbox. There is no `Sinew.Compat` package for Mediator.Net, so you move handler by handler to the native interfaces. This page shows the mapping and the order. If you also use MediatR, see [Migrating from MediatR](/introduction/from-mediatr), which does have a compatibility package.
@@ -27,10 +27,10 @@ Mediator.Net and Sinew both put an in-process mediator in front of handlers. Sin
 | `IMediator.SendAsync(command)` | `IDispatcher.SendAsync` of an `ICommand<T>`, or `TrySendAsync` to get expected failures back as a value |
 | `IMediator.RequestAsync<TRequest, TResponse>(request)` | `IDispatcher.SendAsync` of an `IQuery<T>`. A query changes nothing; a command may |
 | `IMediator.PublishAsync(event)` | `IDispatcher.PublishAsync` of an `IEvent` (in process) or an `IIntegrationEvent` (staged in the outbox) |
-| `ICommand`, `IEvent`, `IRequest`, `IResponse` marker interfaces | `ICommand<T>`, `IQuery<T>`, `IEvent`, `IIntegrationEvent`. A message that returns nothing returns `Unit` |
+| `ICommand`, `IEvent`, `IRequest`, `IResponse` marker interfaces | `ICommand<T>`, `IQuery<T>`, `IEvent`, `IIntegrationEvent`. A command that returns nothing is a plain `ICommand` |
 | `ICommandHandler<TCommand>`, `IRequestHandler<TRequest, TResponse>` with `Handle(IReceiveContext<T>, CancellationToken)` | `ICommandHandler<,>`, `IQueryHandler<,>` with `HandleAsync(message, ct)` returning `ValueTask` |
 | `IEventHandler<TEvent>` | `IEventHandler<T>`. Handlers run in type-name order |
-| `IReceiveContext<T>.Message` | The message argument. Read the caller and message identity from the context services Sinew provides |
+| `IReceiveContext<T>.Message` | The message argument. The caller is the injectable `ICallerContext`. An in-process handler has no message ID or other envelope data |
 | `context.PublishAsync(...)` inside a handler | Inject `IDispatcher`, or stage an integration event through the outbox |
 | Pipes (`ConfigureCommandReceivePipe`, `ConfigureEventReceivePipe`, global pipe) | Behaviors (`IBehavior<,>`, `[Use]`, `[assembly: ApplyBehavior]`) and hooks (`IBeforeHandler<T>`, `IAfterHandler<,>`, `IFinallyHandler<T>`). See [middleware](/guide/handlers/middleware) |
 | `MediatorBuilder` and `RegisterHandlers(assembly)` | `AddSinew()` and the generated `Add{Project}Module()`, which the source generator writes from the handlers it finds at build time |

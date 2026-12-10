@@ -3,7 +3,7 @@ title: Retention
 description: Delete old outbox, inbox, receipt and quarantine rows in small batches.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Retention
@@ -47,7 +47,7 @@ Set it longer than the longest time the same message can arrive again:
 - plus the longest outage of the relay you accept, because a relay that crashed after sending resends the row when it recovers;
 - plus a margin.
 
-The shortest window accepted is one hour, and the host refuses a shorter one at start. One hour is not a recommendation. A lock timeout redelivers within minutes, so anything under an hour would delete records that are still protecting you. In practice use days.
+The shortest window accepted is one hour, and `AddSinewMessaging` refuses a shorter one. One hour is not a recommendation. A lock timeout redelivers within minutes, so anything under an hour would delete records that are still protecting you. In practice use days.
 
 Deletion counts from when the record was **created**, not from the last delivery. A message redelivered every day for a week still loses its record at the window.
 
@@ -72,7 +72,7 @@ The schema version stays at 3. The schema script adds what retention needs with 
 
 An outbox row sent before `sent_at` existed has no send time. Retention counts such a row from its `due_at`, which is earlier than the send, so it is deleted slightly early rather than never. No other column changes meaning.
 
-EF Core stores own their tables. Add `outbox.sent_at` and the `quarantine` table through your own migration; the owned DDL scripts the same columns. Sent rows without `sent_at` are counted from `due_at` there too.
+The EF Core store's schema script adds the same columns with guarded statements. Run it with `EfCoreSchema.EnsureAsync`, or put `EfCoreSchema.Script` in a migration ([EF Core store](/guide/stores/entity-framework-core)). Sent rows without `sent_at` are counted from `due_at` there too.
 
 ## Limits
 
@@ -80,4 +80,4 @@ EF Core stores own their tables. Add `outbox.sent_at` and the `quarantine` table
 - The new indexes cost writes on `sent_at`, the inbox creation time and the quarantine resolution time. The indexes the relay uses are not changed.
 - Deleting sent outbox rows lets the same message ID be staged again. An application that relies on the unique ID to refuse a late duplicate stage should keep the rows longer than that window.
 - One cycle is bounded by rows, not by time. A statement that is slow stays slow.
-- Cosmos DB and DynamoDB stores do not exist yet; retention for them is not designed.
+- Retention needs a store that implements `IRetentionStore`. The in-memory, PostgreSQL and EF Core stores do; the host fails at start with any other.

@@ -3,7 +3,7 @@ title: Batch processing
 description: "Batch subscriptions: one handler call for many messages of one contract, committed together."
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Batch processing
@@ -51,7 +51,7 @@ Messages are written to the inbox in message-ID order, so two batches that share
 
 The sink asks the transport to extend the lease of every held message, from when it arrives until its batch is settled, every `LeaseRenewInterval`. Keep it well below the broker's lock duration. Renewals are sent one after another, so a very large batch with a slow broker may renew slowly.
 
-The receiver holds `MaxSize` times `MaxConcurrentBatches` messages unsettled at once. A transport that has a limit declares it as `TransportCapabilities.MaxBatchSize`, and the host fails at start, naming both numbers, if the subscription needs more. The in-memory transport declares none. Azure Storage Queues does not declare one yet: it fetches 32 messages per poll, but that is a choice of the adapter, not a hard limit, so none is enforced.
+The receiver holds `MaxSize` times `MaxConcurrentBatches` messages unsettled at once. A transport that has a limit declares it as `TransportCapabilities.MaxBatchSize`, and the host fails at start, naming both numbers, if the subscription needs more. No built-in transport declares one, so the check never fires today. Azure Storage Queues fetches 32 messages per poll, but that is a choice of the adapter, not a hard limit.
 
 ## Telemetry
 
@@ -59,9 +59,9 @@ A batch is one `process` span, a new root with a link to the producer context of
 
 | Metric | Meaning |
 |---|---|
-| `sinew.batch.size` | Messages per batch, tagged `trigger` (`size` or `time`) |
+| `sinew.batch.size` | Messages per batch, tagged `sinew.trigger` (`size` or `time`) |
 | `sinew.batch.wait` | Time from a batch's first message to hand-over, the latency batching adds |
-| `sinew.batch.duration` | Handler and commit time, tagged `outcome` (`committed` or `failed`) |
+| `sinew.batch.duration` | Handler and commit time, tagged `sinew.outcome` (`committed` or `failed`) |
 | `sinew.batch.isolations` | Batches rolled back and rerun message by message |
 
 ## Limits

@@ -3,13 +3,13 @@ title: Metrics reference
 description: Every metric, activity and health check Sinew emits today, with unit, instrument type, tags and where it comes from.
 type: reference
 area: operations
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Metrics reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the instrument registrations in `src/` at develop af13b92 by `docs/scripts/check-reference.mjs`, which fails when a metric named here is not registered in code or a registered `sinew.*` metric is missing here. Verified against: in-process listeners in tests. Not verified: any metrics backend or exporter, and cardinality in a production system. Metrics that were designed but are not emitted are not listed here.
+Built. Tested on .NET 10 and .NET 11. Checked against the instrument registrations in `src/` at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a metric named here is not registered in code or a registered `sinew.*` metric is missing here. Verified against: in-process listeners in tests. Not verified: any metrics backend or exporter, and cardinality in a production system. Metrics that were designed but are not emitted are not listed here.
 :::
 
 ## Instrumentation
@@ -98,7 +98,7 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.saga.not_found` | Counter | `{message}` | `sinew.saga`, `result` (`retried`, `ignored`, `quarantined`) | Messages that found no saga instance | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
 | `sinew.schedule.scheduled` | Counter | `{message}` | `sinew.staging` (`transaction`, `own-transaction`) | Messages scheduled. Counted at staging | [Scheduling](/guide/messaging/scheduling) |
 | `sinew.schedule.cancelled` | Counter | `{message}` | `sinew.result` (`cancelled`, `not-cancellable`) | Cancel calls by result | [Scheduling](/guide/messaging/scheduling) |
-| `sinew.recurring.runs` | Counter | `{run}` | `sinew.recurring`, `outcome` (`run`, `missed`, `skipped`) | Recurring occurrences handled | [Scheduling](/guide/messaging/scheduling) |
+| `sinew.recurring.runs` | Counter | `{run}` | `sinew.recurring`, `outcome` (`run`, `missed`, `skipped`, `failed`) | Recurring occurrences handled | [Scheduling](/guide/messaging/scheduling) |
 
 ## Security
 

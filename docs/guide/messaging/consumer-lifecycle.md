@@ -3,16 +3,16 @@ title: Consumer lifecycle
 description: The fixed order of consumer processing, hooks, failure policies, store-less consumers and quarantine.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Consumer lifecycle
 
-A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
-
 ::: info Status
-Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a command-line replay and a circuit breaker. Nothing here ran against a real broker other than Azure Storage Queues' in-process behaviour tests. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), accepted on 2026-12-07.
+Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a circuit breaker and parking an ordering key behind a retried message. Nothing here ran against a real broker; the Azure Storage Queues behaviour tests ran against Azurite and the Service Bus ones against a fake client. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), accepted on 2026-12-07.
 :::
+
+A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
 
 ## The order
 
@@ -54,9 +54,10 @@ A settlement decision can carry a description and a dictionary of properties:
 | Where | What happens to them |
 |---|---|
 | In-memory transport | Recorded on `Settlements` and, for a reject, on `Rejected` |
+| Azure Service Bus | A reject dead-letters the message with the reason and description, and the properties are added to it |
 | Azure Storage Queues | Dropped. The transport has no dead-letter queue and a rejected message is deleted, so this is a reason to turn quarantine on |
 
-A transport that can record them (a Service Bus adapter, when it exists) overrides `IReceivedMessage.SettleAsync`. The default implementation calls the existing complete, retry and reject methods, so an existing transport keeps working.
+A transport that can record them overrides `IReceivedMessage.SettleAsync`. The default implementation calls the existing complete, retry and reject methods, so an existing transport keeps working.
 
 If the lock is already lost when the transport settles, that is counted (`sinew.consumer.lease.lost`) and logged, not thrown. The broker has redelivered the message or will.
 
@@ -109,7 +110,7 @@ A rejected message is deleted by some brokers and dead-lettered by others. Eithe
 
 <<< @/../samples/DocSamples/Lifecycle.cs#quarantine-subscription{csharp}
 
-What is kept: the consumer name, tenant, message ID (empty if the envelope could not be read), reason code, description, delivery count, the payload exactly as received, and the headers and broker properties. An encrypted payload stays encrypted in the table; a payload that is plaintext on the wire is plaintext in it. Give the table the access control you give the outbox.
+What is kept: the consumer name, tenant, message ID (empty if the envelope could not be read), reason code, description, delivery count, the payload exactly as received (a message refused as `Oversize` keeps no payload), and the headers and broker properties. An encrypted payload stays encrypted in the table; a payload that is plaintext on the wire is plaintext in it. Give the table the access control you give the outbox.
 
 How it behaves:
 
@@ -118,7 +119,8 @@ How it behaves:
 - If the write fails, the exception reaches the receiver and the message is **not** rejected. The broker redelivers it and the consumer tries again. A message is not lost because the safeguard failed.
 - A message rejected twice is recorded once while its first record is active. A redelivery after a crash between the write and the settlement therefore adds nothing.
 - Other messages are not blocked. The consumer returns after a reject and the next message is handled.
-- The store must support quarantine: the in-memory, PostgreSQL and EF Core stores do (the EF Core store needs the `quarantine` table in your own migration). Turning the setting on with a store that does not fails when the host starts, with the consumer's name in the message.
+- The store must support quarantine: the in-memory, PostgreSQL and EF Core stores do (the schema script of the EF Core store creates the `quarantine` table). Turning the setting on with a store that does not fails when the host starts, with the consumer's name in the message.
+- The same record format, reason codes and operator commands are described on the [quarantine](/guide/durability/quarantine) page.
 
 ### Listing, replaying and discarding
 
@@ -136,18 +138,18 @@ How it behaves:
 | `UnknownConsumer` | This service has no subscription with that consumer name. The record stays active |
 | `Unreadable` | The stored envelope was written by a newer version, or is damaged. Discard it, or replay it with a newer version |
 
-Replay is at least once. The record is resolved after the handler committed, so a crash between the two leaves it active. Replaying again finds the inbox record, acknowledges without running the handler a second time, and resolves it. This holds with the inbox dedupe; with `HandlerIsIdempotent` the handler runs again. The consumer's hooks run on a replay as on a delivery.
+A replay resolves the record in the same transaction as the handler's work, so the record says `Replayed` exactly when that work committed. A discard or another replay that resolves the record first makes this replay return `NotActive` without running the handler. A message the inbox already holds is acknowledged without running the handler again and the record is resolved; with `HandlerIsIdempotent` the handler runs again. A consumer without a message store has no transaction to resolve the record in, so for it the record is resolved after the handler ran. The consumer's hooks run on a replay as on a delivery.
 
 `DiscardAsync` gives a message up. The record stays, as `Discarded`.
 
 ## Limits
 
 - Resolved records are deleted only if you set `ResolvedQuarantine` in [retention](/guide/messaging/retention). Active records are never deleted.
-- There is no command-line replay. `QuarantineService` is the interface; wire it to an endpoint or a tool you control, and authorise it.
+- `QuarantineService` checks no caller. To reach it from outside the process, map `MapSinewQuarantine` behind an authorization policy and use the `sinew quarantine` commands, both described on the [quarantine](/guide/durability/quarantine#command-line-and-endpoints) page, or wire the service to a tool you control and authorise it.
 - The actor is whatever string you pass. `QuarantineService` records it with the time and the outcome (and the note, for a discard) on the record, and logs it. It does not authenticate it: pass the identity your endpoint verified, and authorise the call yourself.
 - There is no circuit breaker. A downstream outage fails every message through the policy.
 - Quarantine does not park an ordering key. A message that is retried keeps its place in the broker's order, as before.
-- The tests use the in-memory transport and stores, and PostgreSQL in a container for the store. No test ran against Azure Service Bus.
+- The tests use the in-memory transport and stores, and PostgreSQL in a container for the store. Service Bus settlement was tested against a fake client and the emulator, not a real namespace.
 
 ## Metrics
 

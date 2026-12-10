@@ -3,7 +3,7 @@ title: SQL Server
 description: "How Sinew supports SQL Server: through the EF Core message store, with a commit-order step and binary key collations."
 type: guide
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # SQL Server
@@ -32,7 +32,7 @@ The complete example is on the EF Core page and in `samples/EfCoreShop`, which r
 | Topic | Behaviour |
 |---|---|
 | Commit order | There is no deferred trigger. A `DbTransactionInterceptor` runs a step just before COMMIT that takes an exclusive application lock (`sp_getapplock`) and draws a range from the `outbox_sequence` object (`sp_sequence_get_range`). Sequence order is commit order. |
-| Claims | The relay's claim takes the same application lock in shared mode for the length of its statement. The lock times out after 30 seconds and the call then fails with a message that names it. |
+| Claims | The claim statement locks rows with `UPDLOCK, READPAST, ROWLOCK` and hints `INDEX(outbox_ready)`, so every claim reads through the same index; without the hint the optimizer can pick a scan, and concurrent claims can then all come back empty while rows wait. It takes the same application lock in shared mode for the length of its statement. The lock times out after 30 seconds and the call then fails with a message that names it. |
 | What bypasses ordering | A commit that does not pass through a context with `UseSinewMessaging()` (a raw `DbTransaction`, `TransactionScope`, a script) leaves rows without a sequence. The claim throws on them. These paths were not tested. |
 | Key collation | Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. |
 | Message ID type | `nvarchar(128)`, not `uniqueidentifier`. IDs are opaque strings. |
@@ -53,7 +53,7 @@ After `SaveChangesAsync`, the business rows and the outbox row exist together, a
 
 - Staging transactions commit one at a time. The cost has not been measured on SQL Server.
 - Not trim-safe and not Native AOT compatible, because EF Core is not.
-- Azure SQL and availability groups are not verified. CI has no SQL Server job unless the maintainers accept the container licence terms (`SINEW_ACCEPT_MSSQL_EULA=Y`); see the EF Core page for the test variables.
+- Azure SQL and availability groups are not verified. The CI workflow runs the SQL Server tests on Ubuntu in the SQL Server container (`SINEW_ACCEPT_MSSQL_EULA=Y`); the runs recorded here are on LocalDB. See the EF Core page for the test variables.
 
 ## Next steps
 

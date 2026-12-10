@@ -3,7 +3,7 @@ title: Routing
 description: How a message reaches a destination today (one declared destination per contract on one transport) and which routing features are not built.
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Routing
@@ -16,16 +16,16 @@ Routing decides which queue or topic a message is sent to. Today the answer is f
 
 ## Context
 
-Feature code never names a broker. It publishes an event; the contract registration says where the event goes. A **destination** is a logical name (for example `orders.events`). Because there is one transport per service, the destination is also the physical queue or topic name that the transport uses.
+Feature code never names a broker. It publishes an event; the contract registration says where the event goes. A **destination** is a logical name (for example `orders.events`). The transport turns it into a physical queue or topic. By default the physical name is the destination itself. The Service Bus transport maps a destination to a queue or topic with `Queue(...)` and `Topic(...)`, and the Storage Queues transport has `QueueNamePrefix` and `QueueNames`.
 
 ## What exists
 
 | Setting | Where | Effect |
 |---|---|---|
 | `AddContract<T>(typeInfo, destination, ...)` | [`SinewMessagingBuilder`](/guide/messaging/envelope-and-contracts) | Every message of type `T` is staged for, and sent to, `destination`. Required argument. |
-| `Subscribe(destination, consumer, ...)` | [consumer host](/guide/messaging/consumer-host) | Receives what is sent to `destination`. The destination must match the one given to `AddContract`. |
+| `Subscribe(destination, consumer, ...)` | [consumer host](/guide/messaging/consumer-host) | Receives what is sent to `destination`. Registration throws when no registered contract uses that destination. |
 | `UseWireProfile(destination, profile)` | [wire profiles](/guide/messaging/wire-profiles-and-interop) | How envelopes map to broker properties for that destination, on the send side and the receive side. |
-| `PublishDirect(destination)` | [direct publish](/guide/messaging/direct-publish) | Events of that destination skip the outbox. |
+| `PublishDirect(destination)` | [direct publish](/guide/messaging/direct-publish) | Events of that destination skip the outbox. Registration throws when no registered contract uses that destination. |
 | `UseInMemoryTransport`, `UseAzureServiceBus`, `UseAzureStorageQueues` | [transports](/guide/messaging/transports-and-conformance) | The one transport of the service. Each call registers a single `ITransport`. |
 
 The relay and the direct publisher create a sender per destination, with `Route` and `Destination` set to the same string.
@@ -41,7 +41,7 @@ These are listed in the [roadmap](https://github.com/thomas-tran/sinew/blob/deve
 
 ## Limits
 
-An unknown destination is not checked against the broker at registration: the transport reports it when the first send or receive happens. Not verified: the exact error text for each broker.
+Registration checks a destination only against the registered contracts, not against the broker. What the transport does with a destination that does not exist depends on the transport: the Storage Queues transport creates the queue when it opens a sender or receiver, and the Service Bus transport checks entities at host start in its default `Existing` topology mode ([Azure Service Bus](/guide/transports/azure-service-bus)). Not verified against a real broker.
 
 ## Related
 

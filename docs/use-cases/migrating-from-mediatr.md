@@ -3,7 +3,7 @@ title: "Use case: Migrating from MediatR"
 description: Move a MediatR shop to Sinew with a package swap and eight changed lines, then move routes to native interfaces one at a time.
 type: guide
 area: introduction
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Use case: Migrating from MediatR
@@ -36,7 +36,7 @@ Sinew keeps the MediatR model, so you migrate in two moves: swap the package so 
 1. Replace the package reference. The compatibility package cannot sit next to MediatR in one project.
 
    ```xml
-   <PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0-rc.1" />
+   <PackageReference Include="Sinew.Compat.MediatR" Version="1.0.0-rc.1.3" />
    ```
 
    Inside this repository the sample uses a project reference instead, so it builds against the source; your project uses the package.

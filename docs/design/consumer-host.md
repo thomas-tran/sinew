@@ -3,27 +3,30 @@ title: Consumer host design
 description: "Design of the consumer host: receive loops, validation, dedupe, ordering, settlement and shutdown."
 type: design
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Consumer host design
 
 ::: info Status
-Built and tested in memory (and for stores on PostgreSQL): hosted relay, receivers and maintenance, delivery to `IEventHandler<T>`, graceful drain, lease takeover, the ordered lifecycle with hooks and failure policies, store-less consumers, quarantine with replay and audit, batch subscriptions, ordering by key inside one process (`OrderedByKey`), retention and receiver restart. Not built: weighted fair queueing across tenants, a store-backed parked-key table, offset watermarks, rebalancing hand-off, and a circuit breaker. Those sections are design intent and were not verified against the code. Where this page and the [guides](/guide/messaging/consumer-host) differ, the guides and the code win. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built and tested in memory (and for stores on PostgreSQL): the hosted relay, receivers and maintenance, delivery to `IEventHandler<T>` with a workload caller, the fixed delivery order (validate, deduplicate, handle, commit, hook, settle), failure policies and the two hooks, store-less consumers, quarantine with replay and audit, batch subscriptions (`IBatchHandler<T>`), ordering by key inside one process (`OrderedByKey`), receiver supervision and restart, backlog and receiver health, retention, and a bounded drain on stop. Tested on .NET 10 and .NET 11. Not verified against any real broker. Not built: offset-based and share-group receive loops and `IPartitionAwareSink`, weighted fair queueing across tenants, lane and buffer limits, a store-backed parked-key table and poison policies, offset watermarks and checkpoint stripes, rebalance hand-off with fencing, the tenant catalog check, a circuit breaker, handler lease renewal on plain subscriptions, and every `Sinew:Consumer:*` configuration key. The sections under "Design record, not built" describe those and were not verified against the code. Where this page and the [guides](/guide/messaging/consumer-host) differ, the guides and the code win. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
-The consumer host receives messages from transports, validates them before any deserialization, runs handlers with their duplicate-detection record in one transaction, keeps per-key order with a keyed scheduler, and settles with the broker only after commit. It is the receiving half of the effectively-once guarantee.
+The consumer host receives messages from transports, checks them before any handler runs, runs handlers with their duplicate-detection record in one transaction, keeps per-key order within one process, and lets the transport settle with the broker only after commit. It is the receiving half of the effectively-once guarantee.
 
 ## Responsibilities
 
-- Run one receive loop per subscription, adapted to the transport's settlement model (per-message settlement, offsets, or share groups).
-- Validate the envelope (size, required attributes, contract allowlist, tenant scope, expiry) before the payload is deserialized.
-- Establish the `Workload` caller context and dispatch through the normal pipeline.
-- Write the dedupe record (inbox row, offset checkpoint or business key) in the handler's transaction, or none for declared idempotent handlers.
-- Schedule work with one lane per active key, round-robin across keys and weighted fair queueing across tenants.
-- Keep order on retries by parking keys, in memory and then in the store's parked table.
-- Commit contiguous offset watermarks for key-parallel processing on ordered logs.
-- Keep leases alive for long handlers, hand partitions and shards off cleanly on rebalance, and drain on shutdown.
+Built:
+
+- Run one receiver per subscription, restarted when its delivery loop dies, with a bounded drain on stop.
+- Check the envelope and payload (size, contract allowlist, content type, expiry, encryption) before the payload is decoded.
+- Write the dedupe record (an inbox row) in the handler's transaction, or none for a handler declared idempotent.
+- Dispatch to the handlers through the normal pipeline with a `Workload` caller whose identity is the consumer, never the originating user.
+- Apply a failure policy to a handler failure, run the lifecycle hooks, and write rejected messages to quarantine.
+- Keep one message at a time per (tenant, ordering key) inside one process, with the key held through in-process retries.
+- Hand batches to `IBatchHandler<T>` in one transaction.
+
+Not built: see [Design record, not built](#design-record-not-built).
 
 ## Non-goals
 
@@ -46,9 +49,9 @@ The host sits between transport receivers and the dispatcher (see the [component
 3. **Consumer to Handler.** Runs the handler with the transaction, on the first delivery only.
 4. **Handler to message store.** Writes its effects and stages follow-up messages in the same transaction.
 5. **Consumer to message store.** Commits the inbox row, the effects and the staged rows. This is the atomic point.
-6. **Consumer to Transport.** Settles the message as `Complete`.
+6. **Consumer to Transport.** Returns `Complete` as the settlement decision, and the transport settles the message.
 7. **Consumer to message store (refused message).** Writes the quarantine row, when the subscription has `QuarantineRejected` on.
-8. **Consumer to Transport (refused or failed message).** Settles as `RetryLater` with a delay, or as `Reject` with a reason code.
+8. **Consumer to Transport (refused or failed message).** Returns `RetryLater` with a delay, or `Reject` with a reason code, and the transport settles the message.
 
 | Step | Who | What is committed | What can fail |
 |---|---|---|---|
@@ -70,93 +73,135 @@ The host sits between transport receivers and the dispatcher (see the [component
 | Stager | The contract's ordering key and the tenant | A stable hash picks the shard, so one key always uses one shard | An outbox row with its shard |
 | Outbox | The staging transaction | The row gets its sequence at commit, so sequence order is commit order | The relay's claim |
 | Relay | The outbox | One lease holder per shard sends the rows in sequence order | The transport |
-| Transport | The relay | Delivers one key to one receiver in order, when its capabilities say it can | The sink |
+| Transport | The relay | Delivers one key to one receiver in order, when its capabilities say it can (the host checks only that `Ordering` is not `None`) | The sink |
 | OrderedMessageSink | The receiver | Keeps one lane per tenant and key: one message at a time, other keys in parallel, a retry keeps its key | The consumer |
 | Host start check | The transport's declared ordering | Refuses to start an `OrderedByKey` subscription on `OrderingModel.None` | A start-up error |
 
 
-## Data structures and contracts
+## What the built host does
 
-The host implements `IMessageSink` (and `IPartitionAwareSink` for offset-based transports) from the [transport SPI](/design/transport-spi):
+### Contracts
+
+The host implements `IMessageSink` from the [transport SPI](/design/transport-spi):
 
 ```csharp
 public interface IMessageSink
 {
     ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct);
 }
-
-public interface IPartitionAwareSink : IMessageSink
-{
-    ValueTask<IReadOnlyList<PartitionStart>> OnPartitionsAssignedAsync(
-        IReadOnlyList<PartitionAssignment> assigned, CancellationToken ct);
-    ValueTask OnPartitionsRevokingAsync(
-        IReadOnlyList<PartitionAssignment> revoked, CancellationToken ct);
-}
 ```
 
-Adapters may call `OnMessageAsync` concurrently, up to `SubscriptionDescriptor.MaxInFlight`, in receive order. Invariant: the host enqueues a message into its lane synchronously, before `OnMessageAsync` first yields. Concurrent calls therefore preserve receive order per key.
+Adapters may call `OnMessageAsync` concurrently, up to `SubscriptionDescriptor.MaxInFlight`, in receive order. `MessageConsumer` returns the final `SettlementDecision` (`Complete`, `RetryLater` or `Reject`) and the transport settles the message after the call returns, so no user code runs after settlement. An exception from the sink means the consumer failed before it could decide, and the broker redelivers. Cancellation is not a failure: it is rethrown with nothing committed.
 
-The host returns `SettlementDecision.Deferred` for messages it accepted into the scheduler and settles them later through `IncomingEnvelope.Received` (`IReceivedMessage.CompleteAsync`, `RetryLaterAsync`, `RejectAsync`, `RenewLeaseAsync`). It returns a final decision directly only for messages rejected during validation.
+### Envelope and payload checks
 
-### In-memory structures
+A refused message is rejected with a reason code and, when `QuarantineRejected` is on, written to quarantine first. Nothing is retried, because the input will not change. The checks run in this order:
 
-| Structure | Contents | Bound |
-|---|---|---|
-| `Lane` | Ordering key, tenant, FIFO of pending messages, state (`Idle`, `Running`, `Retrying`, `ParkedInStore`, `Blocked`), last activity | `Consumer:MaxBufferedPerKey` messages |
-| Lane table | `Dictionary<LaneKey, Lane>`; `LaneKey` = (tenant, ordering key) | `Consumer:MaxActiveKeys` lanes |
-| Tenant queue | Weight, virtual time, ready lanes (round-robin), in-flight count | `Consumer:MaxConcurrencyPerTenant` |
-| Offset tracker (per partition) | Watermark `W`, completed-offset set above `W` (ring bitmap), generation | `Consumer:MaxOffsetSpan` offsets |
-| Parked-key set | Keys with rows in the parked table, loaded on assignment | Unbounded in store; compact set in memory |
+1. The wire profile reads the envelope. A missing or malformed required attribute gives `InvalidEnvelope`.
+2. Payload length at most `MessageSerializerOptions.MaxPayloadBytes` (default 1 MiB), else `Oversize`.
+3. The contract (wire name and version) is in this service's allowlist, else `UnknownContract`. No type name from the wire is resolved.
+4. The content type matches the one the contract is read as, else `UnsupportedContentType`.
+5. The expiry has not passed, else `Expired`.
+6. A contract that requires encryption must arrive encrypted, else `EncryptionRequired`. An encrypted payload needs a known key (`UnknownKey`) and must authenticate against its associated data (`DecryptFailed`).
+7. The payload decodes with the contract's codec, else `DecodeFailed`.
+8. A handler exists for the type, else `NoHandler`.
+9. The dedupe check, in the handler's transaction: the same ID with another payload is `IdConflict`.
 
-Unkeyed messages do not get a lane. They go to a per-tenant unordered pool and do not count towards `MaxActiveKeys`.
-
-## Algorithms
-
-### Receive loop by transport type
-
-| Type | Transports | Loop |
-|---|---|---|
-| Per-message settlement | Service Bus, RabbitMQ, Amazon SQS, Google Pub/Sub, Dapr, database queues, durable-local (MQTT QoS 1 when the deferred adapter ships) | Adapter receives with prefetch, calls the sink; settles each message after commit (`Complete`), on transient failure (`RetryLater`) or on invalid input (`Reject`) |
-| Offset-based | Kafka consumer groups, Event Hubs | One poll loop per consumer; partitions assigned by the group; messages fed to the keyed scheduler in offset order; the offset tracker computes the watermark. With the offset-checkpoint strategy the watermark is committed in the handler's transaction; broker offset commits are advisory, for lag tooling |
-| Share groups | Kafka share groups (4.2+) | Per-record acquire with a delivery count; settle with accept, release or reject; renew the record lock for long handlers. No ordering, so the host rejects ordered routes on share-group subscriptions at startup. Inbox dedupe only |
-
-The poll loop and handler execution are decoupled on offset-based transports: the loop keeps polling (with paused partitions when buffers are full), so `max.poll.interval.ms` (5 min default) is not breached by a long handler.
-
-### Envelope validation (before deserialization)
-
-Each step rejects into quarantine with a reason code and settles with `Reject` (or marks the offset complete). Nothing is retried, because the input will not change.
-
-1. **Size.** Payload length ≤ the route's `MaxMessageBytes` (claim-check references are fetched only after step 4). Reason `Oversized`.
-2. **Required attributes.** CloudEvents `id`, `source`, `specversion` (`1.0`) and `type` present and well-formed; `id` parses as a GUID. Reason `Malformed`.
-3. **Expiry.** If the `expiry` extension is in the past, quarantine as `Expired` (architecture 7.3: expired messages are never dropped silently).
-4. **Contract allowlist.** (`type`, `dataschema` version) must be in the manifest's consumer allowlist for this subscription. No type names are read from the wire. Reason `UnknownContract`.
-5. **Content type.** `datacontenttype` must match a registered codec for that contract. Reason `UnsupportedContentType`.
-6. **Tenant scope.** The tenant extension must be one the workload identity may serve, and the tenant must be `Active` in the catalog. Unknown or suspended tenant: `TenantNotAllowed`. A tenant in `Moving` status is not quarantined; the message is settled with `RetryLater` ([multi-tenancy](/design/multi-tenancy)).
-7. **Decryption** for `[Encrypted]` contracts, with the message ID, type and tenant as associated data. Reason `DecryptionFailed`.
-8. **Deserialization** with the source-generated codec, a maximum depth (`Consumer:MaxDepth`, 64) and string length limits. Reason `DeserializationFailed`.
-
-Consumer authorization (route policy for the `Workload` caller) runs in the pipeline's access stage. A transport-consumed route must accept `Workload` callers; the `[Access]` default `User | Service | Workload` does, and startup fails for a consumed route whose `Callers` exclude it; a denial quarantines with `AccessDenied` and is not retried. Decisions are cached per (workload identity, route, tenant).
+The envelope and encryption details are in [envelope and codecs](/design/envelope-and-codecs). Access control for the `Workload` caller runs in the pipeline's access stage like any dispatch; a denial is a handler failure and goes to the failure policy.
 
 ### Handler transaction and dedupe
 
-For one message (batches in [Batch handlers](#batch-handlers)):
+For one message (batches are below):
 
-1. Begin the unit of work on the tenant's store.
-2. If the subscription is shard-owned (sharded publishing), check the fence: `SELECT 1 FROM leases WHERE resource = @r AND fencing_token = @t FOR SHARE`. A miss aborts with `Fenced`. The shared lock makes a new owner's acquisition wait for in-flight transactions to finish.
-3. Claim the dedupe record:
-   - **Inbox:** `INSERT INTO inbox (tenant_id, consumer, message_id, payload_hash, processed_at) VALUES (...) ON CONFLICT DO NOTHING`. On SQL Server, a plain insert that treats duplicate-key errors 2601 and 2627 as "already present". Inserting first means a concurrent duplicate blocks on the unique index until the first transaction ends.
-   - **Business key:** the same, with the `[Dedupe(Key = ...)]` value in place of the message ID.
-   - **Offset checkpoint:** nothing yet (step 6).
-   - **Handler is idempotent:** nothing.
-4. If the record already existed: read its `payload_hash`. Equal: duplicate, commit nothing, settle `Complete`, count `duplicates{layer="consumer"}`. Different: quarantine as `IdConflict` (a message ID never carries different content).
-5. Run the pipeline and handler. Outgoing messages are staged in the outbox of the same transaction.
-6. Offset checkpoint only: merge this offset into the partition's checkpoint row (see [Contiguous watermark commit](#contiguous-watermark-commit)), conditioned on the current generation.
-7. Commit.
-8. Settle with the broker (`CompleteAsync`), or mark the offset complete in the tracker.
+1. Begin a transaction on the message store. A store-less consumer (`UseMessageStore` false) opens none and runs the handler on every delivery.
+2. Claim the dedupe record. The inbox strategy (the default) records `(tenant, consumer, message_id)` with a payload hash. A concurrent duplicate waits for the first attempt to finish.
+3. Already recorded with the same payload hash: a duplicate. Commit nothing (a replay commits only its claim), count `sinew.duplicates` with layer `consumer` and return `Complete`. Recorded with a different hash: `IdConflict`, unless the subscription uses `InboxAcceptingChangedPayload`, which runs the handler again and replaces the stored payload hash.
+4. Run the handler. Messages it stages join the same transaction.
+5. Commit.
+6. Run the `OnSucceeded` hook, if any, with the transaction closed. It is at least once.
+7. Return `Complete`.
 
-Settlement always follows commit. If the process dies between 7 and 8, the message is redelivered, step 4 finds the record, and it is settled as a duplicate (architecture section 11).
+If the process dies between 5 and 7, the message is redelivered, step 3 finds the record and the message is completed as a duplicate. `DedupeStrategies.HandlerIsIdempotent` skips the record: every delivery runs the handler, and `ConsumeContext.IdempotencyKey` is stable across redeliveries for the handler's own use.
 
-When the dedupe record cannot commit with the effects (for example a Cosmos DB write outside the record's partition, or a DynamoDB transaction over 100 items), the handler must be declared `HandlerIsIdempotent`, and startup lists the route.
+### Failure policy and hooks
+
+A handler or hook exception goes to the subscription's `IFailurePolicy`. The default is exponential retry: `MaxDeliveryAttempts` 5, `RetryBaseDelay` 1 s doubling, `RetryMaxDelay` 30 s, rejecting as `RetriesExhausted` when the delivery count reaches the limit. `FailurePolicies.BrokerManaged` settles every failure as `RetryLater` with no delay and leaves the limit to the broker; `FailurePolicies.Custom` wraps your own function. The `OnFailed` hook runs before the transport settles a retry or a rejection and cannot change the decision. A rejection is quarantined after the hook when `QuarantineRejected` is on. If the quarantine write fails, the exception goes to the receiver and the broker redelivers, so a poison message is never dropped without a record.
+
+### Ordering by key
+
+`OrderedByKey` wraps the consumer in `OrderedMessageSink`. It keeps one lane per (tenant, ordering key): one message at a time, other keys in parallel. A place in line is taken synchronously, before the first await, so messages run in the order the transport called. A `RetryLater` decision does not return to the broker: the sink waits out the delay in process, with the key held, and runs the message again with a higher delivery count, so nothing behind it overtakes it. If a message throws instead (the broker will redeliver it), the messages queued behind it are sent back unhandled, and later arrivals of that key are bounced until the failed message returns or 30 s (`RetryMaxDelay`) pass. Unordered messages (no ordering key) go straight to the consumer. The host refuses to start an `OrderedByKey` subscription on a transport that declares `OrderingModel.None`, and the builder refuses `OrderedByKey` together with a batch subscription or with `FailurePolicies.BrokerManaged`. Holding order across processes needs the transport to deliver one key to one receiver, such as Service Bus sessions. The sink keeps no limit on lanes or waiting messages.
+
+### Batch subscriptions
+
+`SubscribeBatch<T>` takes `BatchOptions`: `MaxSize` (100), `MaxWait` (one second, counted from the first message), `MaxConcurrentBatches` (1), `IsolateFailures` (true) and a lease renew interval (10 s). A batch holds messages of one tenant, because a handler runs with one tenant's caller. `BatchingMessageSink` holds each transport call until its batch is handled and returns that message's own decision, so the transport settles per message. One transaction holds the inbox record of every message (taken in message-ID order), the handler's writes and the staged messages. Messages the inbox already holds are completed without reaching the handler. If the handler or the commit throws, the batch rolls back; with isolation on, each message then runs alone in its own transaction, so only the one that fails goes to the failure policy. Without isolation every message gets the same failure. The receiver must hold `MaxSize` times `MaxConcurrentBatches` messages, and the host refuses to start when that exceeds `TransportCapabilities.MaxBatchSize`.
+
+### Lease renewal
+
+The host renews message leases while a hook runs (every `HookLeaseRenewInterval`, 10 s) and while a message waits in an ordered lane or a batch. It does not renew the lease while a plain, unordered handler runs; the adapter's own lock handling applies. A failed renewal is logged and the next tick tries again: the handler's token is not cancelled. A lock that is lost is counted by the adapter and the broker redelivers.
+
+### Receiver supervision and shutdown
+
+Each receiver is supervised. When an adapter reports that its delivery loop died (`IFaultReportingReceiver`), the host replaces the receiver after a delay that starts at `ReceiverRestartMinDelay` (1 s) and doubles after each failed attempt and each restart, up to `ReceiverRestartMaxDelay` (1 min). The delay returns to the minimum when the receiver had run at least `ReceiverHealthyAfter` (1 min) before it died. `ReceiversHealthCheck` reports unhealthy while a receiver waits to be replaced. On stop, the host calls `IReceiver.StopAsync` on every receiver with `DrainOptions(ShutdownTimeout, RetryUnfinished: true)`, `ShutdownTimeout` 25 s by default. Keep it below the host's `HostOptions.ShutdownTimeout`. When the host runs out of time, a second stop with no wait cancels the handlers still running; their transactions roll back and the broker redelivers.
+
+### Quarantine
+
+The built quarantine service replays and discards rejected messages and records who resolved each one, when and how ([ADR M16](/adr/M16-quarantine-operator-endpoints-and-cli)).
+
+### Failure behaviour
+
+| Failure | Detection | Recovery | Invariant kept |
+|---|---|---|---|
+| Crash before commit | Broker redelivers (lock expiry) | Handler runs again | No effect without its dedupe record |
+| Crash after commit, before settle | Redelivery; the inbox record is found | Completed as a duplicate | Effect applied once |
+| Concurrent duplicates | Unique inbox key | The second waits, then sees a duplicate | One effect |
+| Same ID, different payload | Payload hash mismatch | Rejected as `IdConflict` (quarantined when on) | IDs are not reused |
+| Hostile or malformed payload | Checks before decoding | Rejected with a reason code | No type resolved from the wire |
+| Quarantine write fails | Exception from the sink | The broker redelivers | No rejection without a record |
+| Store unavailable | Transaction error | Failure policy retries; the broker redelivers | No settle without commit |
+| Receiver loop dies | `IFaultReportingReceiver.Faulted` | Receiver replaced with backoff | Receiving resumes without a host restart |
+
+### Metrics
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `sinew.consumer.handled` | Counter | Tags `sinew.consumer`, `sinew.outcome`: success, duplicate, retry, rejected |
+| `sinew.consumer.duration` | Histogram (s) | Envelope checks, handler and commit |
+| `sinew.consumer.in_flight` | UpDownCounter | Deliveries being handled |
+| `sinew.consumer.backlog` | Gauge | Approximate source depth, only for transports that implement `IBacklogReportingReceiver` |
+| `sinew.consumer.hook.failures` | Counter | Tag `sinew.hook`: on-succeeded or on-failed |
+| `sinew.duplicates` | Counter | Tags `sinew.layer`, `sinew.consumer` |
+| `sinew.quarantine.added` | Counter | Tag `sinew.reason` |
+| `sinew.quarantine.resolved` | Counter | Tag `sinew.resolution` |
+| `sinew.ordered.retries`, `sinew.ordered.interrupted`, `sinew.ordered.wait` | Counter, counter, histogram | In-process retries, messages sent back behind a failed one, wait time behind the key |
+| `sinew.batch.size`, `sinew.batch.wait`, `sinew.batch.duration`, `sinew.batch.isolations` | Histograms and counter | Batch size by close reason, added latency, handler time, isolation runs |
+| `sinew.receiver.running`, `sinew.receiver.restarts` | Gauge, counter | Receiver state and replacements |
+
+Each delivery gets a `process` span linked to the producer context from `traceparent`. Validation failures are logged with the reason code and message ID, never the payload. The full list is in the [metrics reference](/reference/metrics).
+
+## Design record, not built
+
+Everything below is the earlier design. None of it is in the code, and it is kept as the record of what was intended. The built host differs as described above.
+
+### Not built: responsibilities
+
+- Receive loops for offset-based transports (Kafka consumer groups, Event Hubs) and share groups, and `IPartitionAwareSink` for them. The three built adapters are per-message.
+- Weighted fair queueing across tenants, and limits on lanes, buffered messages per key and concurrency per tenant.
+- Order-preserving retry across restarts by parking keys in the store.
+- Contiguous offset watermarks for key-parallel processing on ordered logs.
+- Rebalance hand-off with fencing, and a tenant catalog check on receive.
+- A circuit breaker and `PauseListener`.
+
+### Not built: configuration keys
+
+None of the `Sinew:Consumer:*` keys named in the sections below exist (`MaxConcurrency`, `MaxConcurrencyPerTenant`, `MaxActiveKeys`, `MaxBufferedPerKey`, `MaxBufferedParked`, `LaneIdleTimeout`, `InMemoryRetryMaxDelay`, `MaxOffsetSpan`, `CheckpointStripes`, `DrainTimeout`, `MaxDepth`, `Fairness:CostModel`, `Dedupe:*`). The built options are on `SubscriptionOptions`, `BatchOptions`, `MessagingHostOptions` and `RetentionOptions`. The inbox is kept until `RetentionOptions.Inbox` says otherwise; the default keeps every record.
+
+### Not built: metrics proposed by the design
+
+`sinew.consumer.lag`, `sinew.ordering.active_keys`, `sinew.ordering.parked_keys`, `sinew.consumer.key_blocked`, `sinew.consumer.hot_key`, `sinew.consumer.lease.lost`, `sinew.consumer.fenced` and `sinew.consumer.checkpoint.lock_wait` are not emitted.
+
+### Not built: extra validation
+
+The design also validated that the ID parses as a GUID (IDs are opaque strings now), the tenant against a catalog (`TenantNotAllowed`), a JSON depth limit (`Consumer:MaxDepth`), a route-level `AccessDenied` quarantine and a business-key dedupe (`[Dedupe(Key = ...)]`). A fence check in the handler transaction (`Fenced`) is also not built.
 
 ### Keyed scheduler
 
@@ -243,21 +288,6 @@ checkpoint merge (inside the handler transaction, for offset o):
 
 **Span limit.** If `highest delivered offset − W` exceeds `Consumer:MaxOffsetSpan`, the partition is paused. Long retries on one key therefore move to the parked table (marking their offsets complete) instead of holding the watermark.
 
-### Lease renewal for long handlers
-
-A renewal timer runs per in-flight message at half the lease duration and calls `IReceivedMessage.RenewLeaseAsync`.
-
-| Transport | Lease | Behaviour |
-|---|---|---|
-| Service Bus | Peek-lock (max 5 min per lock) | Renew lock repeatedly |
-| Amazon SQS | Visibility timeout | `ChangeMessageVisibility`, up to 12 h in total |
-| Google Pub/Sub | Ack deadline | Modify ack deadline |
-| Kafka share groups | Record lock (30 s default) | Renew |
-| RabbitMQ | `consumer_timeout` (30 min default; enforced on quorum queues from 4.3) | Not renewable; startup warns when `[Timeout]` exceeds it |
-| Kafka consumer groups, Event Hubs | Poll interval, not per message | Poll loop keeps running; no renewal needed |
-
-If a renewal fails, the host cancels the handler's token. The transaction rolls back and the message is redelivered (`lease_lost` metric). Handler `[Timeout]` cancellation counts as a transient failure.
-
 ### Rebalance drain handoff with fencing
 
 Revocation (Kafka cooperative rebalance, Event Hubs ownership change, or a shard lease being released):
@@ -277,94 +307,8 @@ Assignment:
 
 A former owner that commits late fails the `generation = @gen` (or fence) condition, so its whole transaction, effects included, rolls back. With the inbox strategy, the unique index has the same effect: of two transactions for one message, one inserts and the other finds a duplicate.
 
-### Batch handlers
-
-`[Batch(MaxSize, MaxWaitMilliseconds)]` handlers receive `ReadOnlyMemory<TEvent>`:
-
-1. The batcher collects ready messages for the route, per tenant (one authorization decision per batch), until `MaxSize` or `MaxWaitMilliseconds`.
-2. On ordered routes a batch may hold several messages of one key, in order, but never a message of a parked or blocked key.
-3. One transaction: bulk dedupe insert (table-valued parameter on SQL Server, `COPY` or multi-row insert on PostgreSQL), handler, one checkpoint merge.
-4. On failure, the batch is split in two and the halves are retried in order (first half first), recursively, until the failing message is isolated. That message gets the route's error policy; later messages of its key are parked.
-
-### Graceful shutdown
-
-1. On `IHostApplicationLifetime.ApplicationStopping`, call `IReceiver.StopAsync(drain)` on every receiver: stop receiving new messages.
-2. Drain in-flight work for up to `Consumer:ShutdownTimeout` (keep it below the host's `HostOptions.ShutdownTimeout`).
-3. Persist in-memory retries as parked rows; settle unfinished settlement-based messages with `RetryLater` (no delay) so they are redelivered quickly.
-4. Commit advisory offsets; release shard leases.
-
-## Concurrency and failure analysis
-
-| Failure | Detection | Recovery | Invariant kept |
-|---|---|---|---|
-| Crash before commit | Broker redelivers (lock expiry, rebalance) | Handler re-runs | No effect without its dedupe record |
-| Crash after commit, before settle | Redelivery; dedupe record found | Settled as duplicate | Effect applied once |
-| Concurrent duplicates (two consumers) | Unique index on inbox key | Second blocks, then sees duplicate | One effect |
-| Same ID, different payload | Payload hash mismatch | Quarantine `IdConflict` | IDs never reused |
-| Lease lost mid-handler | Renewal fails | Token cancelled, rollback, redelivery | No double effect |
-| Late commit by former partition owner | Generation or fence condition fails | Transaction rolls back | One owner's effects per offset |
-| Hot key blocks a partition | Span limit reached | Key moved to parked table; partition resumes | Other keys progress; key order kept |
-| Poison message on ordered route | Retry budget exhausted | `ParkKey` (alert) or `SkipAndContinue` | No silent reordering or loss |
-| Too many active keys | `MaxActiveKeys` reached, nothing evictable | Back-pressure; receive paused | Bounded memory |
-| Restart with parked keys | Parked-key set loaded on assignment | New messages queue behind parked rows | Per-key order across restarts |
-| Hostile payload | Validation before deserialization | Quarantine with reason | No untrusted type resolution |
-| Database unavailable | Transaction errors | `ThenSchedule` cannot persist: lanes stay in memory, receive paused, circuit opens | No settle without commit |
-
-## Performance considerations
-
-- The happy path allocates one pooled buffer per message (payload bytes from the adapter) and one deserialized message; lanes are pooled objects.
-- Key-parallel consumption lets one partition use `MaxConcurrency` handlers; the cap on a single key is one message per handler duration.
-- Offset checkpoints cost one row update per transaction, shared by all messages in a batch; inbox costs one insert per message, bulk-inserted for batches.
-- Design targets (to validate): Kafka consumer with offset checkpoint, batch 500: ≥ 50,000 msg/s per instance for a simple handler; T2 p99 commit to consumer commit ≤ 250 ms.
-- Scheduler operations are O(1) per message except the tenant pick, which is O(log T) over tenants with ready work (a min-heap on virtual time).
-
-## Configuration
-
-| Key (`Sinew:Consumer:*`) | Default | Notes |
-|---|---|---|
-| `MaxConcurrency` | 64 per subscription | Handlers in flight |
-| `MaxConcurrencyPerTenant` | 16 | Noisy-neighbour cap |
-| `MaxActiveKeys` | 10,000 per subscription | Lanes in memory |
-| `MaxBufferedPerKey` | 100 | Before the source pauses |
-| `MaxBufferedParked` | 10,000 | Total in-memory waiting messages before persisting to the parked table |
-| `LaneIdleTimeout` | 30 s | |
-| `InMemoryRetryMaxDelay` | 30 s | Longer delays persist |
-| `MaxOffsetSpan` | 10,000 | Per partition |
-| `CheckpointStripes` | 1 | |
-| `DrainTimeout` | 10 s | Keep below the broker's session or poll timeouts |
-| `ShutdownTimeout` | 25 s | Below `HostOptions.ShutdownTimeout` (30 s) |
-| `MaxDepth` | 64 | JSON depth |
-| `Fairness:CostModel` | `Count` | `Count` or `Duration` |
-| `Dedupe:Default` | `Inbox` (T1–T2), `OffsetCheckpoint` on ordered logs at T3–T4 | `Dedupe:RetentionDays` 7 |
-
-## Observability
-
-| Metric | Type | Meaning |
-|---|---|---|
-| `sinew.consumer.lag` | Gauge | Per partition: high watermark minus `W`; per queue: broker depth |
-| `sinew.consumer.handled` | Counter | Tag `outcome`: success, duplicate, retry, quarantined |
-| `sinew.consumer.duration` | Histogram | Handler plus commit |
-| `sinew.ordering.active_keys` | Gauge | Lanes in memory |
-| `sinew.ordering.parked_keys` | Gauge | Keys with park markers |
-| `sinew.consumer.key_blocked` | Counter | Poison under `ParkKey`; alert |
-| `sinew.consumer.hot_key` | Gauge | Top keys by queued messages (bounded) |
-| `sinew.consumer.lease.lost` | Counter | |
-| `sinew.consumer.fenced` | Counter | Late commits rejected |
-| `sinew.consumer.checkpoint.lock_wait` | Histogram | Checkpoint row contention |
-| `sinew.duplicates` | Counter | Tag `layer = consumer` |
-| `sinew.quarantine.added` | Counter | Tag `reason` |
-
-Each message gets a `process` span linked to the producer context from `traceparent`; validation failures are logged with the reason code and message ID, never the payload. Names are proposals to reconcile with the [metrics reference](/reference/metrics).
-
-## Testing
-
-- **Unit:** offset tracker (`complete`, compaction, stripes), scheduler fairness, eviction, validation steps per reason code.
-- **Property-based:** for any interleaving of completions, the persisted checkpoint never covers an uncommitted offset and never loses a committed one; per-key handler order equals receive order under random failures and parking.
-- **Conformance kit:** duplicates, kill after commit, lease renewal, lease loss, ordering under key-parallel consumption, rebalance drain, hostile ingress. Case IDs are in [testing strategy](/design/testing-strategy).
-- **Deterministic simulation:** rebalances during retries, late commits from former owners, restarts with parked keys.
-
 ## Open questions
 
-- Default poison policy for ordered routes (architecture section 19): `ParkKey` is the current default.
-- Whether Service Bus sessions should park keys in session state instead of the parked table when the session ID equals the ordering key.
-- Whether `Duration` should become the default fairness cost model once handler-duration EWMAs are proven stable.
+- Default poison policy for ordered routes: the built host retries in process and rejects as `RetriesExhausted`; a parked-key policy is not built.
+- Whether Service Bus sessions should park keys in session state instead of a parked table when the session ID equals the ordering key.
+- Whether handler lease renewal should be added for plain subscriptions.

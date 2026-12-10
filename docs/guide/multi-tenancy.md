@@ -3,7 +3,7 @@ title: Multi-tenancy
 description: "What tenant support exists today: the tenant is carried with each message and is part of every stored key."
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Multi-tenancy

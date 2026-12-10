@@ -8,7 +8,7 @@
 <a href="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml"><img src="https://github.com/thomas-tran/sinew/actions/workflows/ci.yml/badge.svg?branch=develop" alt="CI"></a>
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
-<img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10, not the EF Core store">
+<img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10 and .NET 11, not the EF Core store">
 <img src="https://img.shields.io/badge/status-1.0.0--rc.1.3-orange" alt="Release candidate 1.0.0-rc.1.3">
 </p>
 
@@ -51,7 +51,7 @@ Sinew is open source under Apache-2.0, runs on .NET 10 or later, and has no paid
 - **Control over AI agents.** Agents are their own kind of caller, so you can let one read orders but not refund them, under the same rules as users and services.
 - **Reliability built in, not rebuilt by each team.** The transactional outbox and inbox ship in the library.
 - **No licence risk.** Apache-2.0, and no commercial or source-available dependencies.
-- **Lean deployments.** Native AOT is verified on .NET 10 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
+- **Lean deployments.** Native AOT is verified on .NET 10 and .NET 11 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
 
 ## One line of security
 

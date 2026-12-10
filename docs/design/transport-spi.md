@@ -3,13 +3,13 @@ title: Transport SPI design
 description: The plug-in boundary between Sinew and a broker, as built, with the contract rules, capability semantics and the conformance cases that exist.
 type: design
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # Transport SPI design
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, topology export, claim check, CloudEvents header mapping, `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, topology export, claim check, header mapping inside the adapter (the wire profile maps headers before the adapter sees them), `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
 :::
 
 The transport SPI is the plug-in boundary between Sinew and a broker. An adapter moves envelopes and reports what its broker does natively. The framework owns delivery guarantees. Passing the conformance kit is what "pluggable" means here.
@@ -53,16 +53,16 @@ Verified against `TransportContracts.cs`:
 
 ### Capability semantics
 
-| Member | When false or null, the framework |
+An adapter declares `TransportCapabilities` to say what its broker does. The framework reads two members today: `Ordering` and `MaxBatchSize`. The others are declared, checked by the conformance kit or used inside the adapter, and not read by the framework.
+
+| Member | What the framework does with it |
 |---|---|
-| `Settlement` | Built adapters are all `PerMessage` |
-| `Ordering`, `PerKeyOrderingAcrossConsumers` | The consumer host refuses an ordered-by-key subscription on `OrderingModel.None` |
-| `NativeDeduplication` | Nothing: the inbox is the authority |
-| `NativeDelayedDelivery`, `MaxDelay` | Keeps long schedules in the store |
-| `NativeDeadLetter` | Not a gate; quarantine is the framework's record |
-| `LeaseRenewal` | `RenewLeaseAsync` does nothing |
-| `MaxMessageBytes` | A larger message fails the send; claim check is not built |
-| `MaxBatchSize` | The host refuses a batch subscription that would hold more |
+| `Ordering` | The consumer host refuses an `OrderedByKey` subscription on a transport that declares `OrderingModel.None`, at start |
+| `MaxBatchSize` | The host refuses a batch subscription that would hold more messages than this (`MaxSize` times `MaxConcurrentBatches`). `null` means no limit. No built adapter sets it |
+| `Settlement`, `PerKeyOrderingAcrossConsumers`, `NativeDeduplication`, `DeduplicationWindow`, `BrokerSideFiltering`, `NativeDeadLetter` | Nothing. The inbox is the deduplication authority and quarantine is the framework's dead-letter record. Built adapters are all `PerMessage` |
+| `NativeDelayedDelivery`, `MaxDelay` | Nothing. The relay does not pass `DeliverAt` to the sender: a delayed message waits in the outbox and is sent when due. A sender still honours `DeliverAt` when given one (Service Bus, Storage Queues) |
+| `LeaseRenewal` | Nothing. The host calls `RenewLeaseAsync` on every message; an adapter that declares false does nothing |
+| `MaxMessageBytes` | Used by the conformance case CK-T03. The in-memory and Storage Queues senders reject a larger message; the Service Bus sender leaves the check to the service |
 
 ## Options considered
 
@@ -74,7 +74,7 @@ The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topol
 |---|---|---|---|
 | Send outcome unknown | Exception other than `SendBatchException` | The relay sends the batch again | No loss; the inbox removes duplicates |
 | Partial batch failure | `SendBatchException` | Only accepted rows are marked sent | Prefix rule |
-| Lease cannot be renewed | `RenewLeaseAsync` fails or reports loss | Handler token cancelled; broker redelivers | No settle without commit |
+| Lease cannot be renewed | `RenewLeaseAsync` throws | The failure is logged and the next tick tries again; if the lock is lost the broker redelivers and the settlement is counted, not thrown | No settle without commit |
 | Unsupported configuration | Exception at sender or receiver creation | Startup fails with the reason | No silent misrouting |
 
 ## Invariants
@@ -85,7 +85,7 @@ The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topol
 
 ## Conformance kit
 
-`TransportConformanceTests` (`Sinew.Testing.Conformance`) is abstract; an adapter's test class derives from it.
+`TransportConformanceTests` (`Sinew.Testing.Conformance`) is abstract; an adapter's test class derives from it. The kit is a skeleton: ordering under failure, lease renewal, scale-out, outage and hostile ingress are not covered.
 
 | ID | Case |
 |---|---|
@@ -101,18 +101,18 @@ The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topol
 | Adapter | Settlement | Ordering | Native dedupe | Delay | Dead letter | Size |
 |---|---|---|---|---|---|---|
 | [Service Bus](/guide/transports/azure-service-bus) | Per message | `MessageGroup` with session destinations, else none | Only with a configured window | Native | Native | 256 KiB option |
-| [Storage Queues](/guide/transports/azure-storage-queues) | Per message | None | No | Up to 7 days | None; reject deletes | 49152 bytes |
-| [In-memory](/guide/transports/in-memory) | Per message | `SingleActiveConsumer` | No | Through the clock | Recorded in `Rejected` | 1 MiB option |
+| [Storage Queues](/guide/transports/azure-storage-queues) | Per message | None | No | Up to 7 days | None; reject deletes | 49152 bytes (48 KiB) |
+| [In-memory](/guide/transports/in-memory) | Per message | `SingleActiveConsumer` | No | None native; retry delays use the clock | Recorded in `Rejected` | 1 MiB option |
 
 ## Writing a new adapter
 
 1. Map the broker to `SettlementModel` and `OrderingModel`.
 2. Implement `ITransportSender` with the broker's batch API and the prefix rule.
-3. Implement `IReceiver` with bounded in-flight work, back-pressure and a draining `StopAsync`. Add `IFaultReportingReceiver` and `IBacklogReportingReceiver` if the broker allows.
+3. Implement `IReceiver` with bounded in-flight work, back-pressure and a draining `StopAsync`. Add `IFaultReportingReceiver` and `IBacklogReportingReceiver` if the broker allows; only the Storage Queues receiver implements them today.
 4. Implement `IReceivedMessage`; override `SettleAsync` when the broker can store a description and properties.
 5. Declare `TransportCapabilities` honestly.
 6. Add a `UseXxx` extension on `SinewMessagingBuilder` that registers the transport and `ITransport`.
-7. Derive from `TransportConformanceTests` against a real broker or emulator on `net10.0` and `net11.0`.
+7. Derive from `TransportConformanceTests` and run it on `net10.0` and `net11.0` against a fake client, an emulator or the in-memory broker, as the built adapters do.
 
 ## Open questions
 

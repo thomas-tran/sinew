@@ -3,7 +3,7 @@ title: Envelope and contracts
 description: The CloudEvents-based envelope, contract registration and the checks a receiver runs.
 type: concept
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Envelope and contracts
@@ -18,7 +18,7 @@ Design background is in [envelope and codecs](/design/envelope-and-codecs). This
 
 ## Register contracts
 
-A contract ties a wire name and version to a CLR type, a codec and a destination. `ContractRegistryBuilder` is the only way to make a type sendable or receivable. Registering the same name and version twice, or the same CLR type twice, throws.
+A contract ties a wire name and version to a CLR type, a codec and a destination. A type is sendable or receivable only when it is registered: with `AddContract<T>` on the messaging builder, or with `ContractRegistryBuilder` when you wire the pieces yourself. Registering the same name and version twice, or the same CLR type twice, throws.
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#register-contracts{csharp}
 
@@ -43,7 +43,8 @@ A contract ties a wire name and version to a CLR type, a codec and a destination
 | `claimcheck` | A pointer to a payload stored elsewhere. Carried only; Sinew has no blob store. |
 | `tenant`, `originsub`, `orderingkey` | Tenant, originating user subject and ordering key. |
 | `expiresat` | Absolute expiry. `StageOptions.ExpiresIn` counts from the delivery time, so a message scheduled for next week does not expire on arrival. |
-| `sinewenvversion` | The envelope format version. Currently `1`. |
+| `sinewenvversion` | The envelope format version: `1`, or `2` for an encrypted message. |
+| `sinewencalg`, `sinewenckeyid`, `sinewencver` | Present only on an encrypted message: the algorithm (`A256GCM`), the key ID and the encryption scheme version. See [encryption](/guide/security/encryption). |
 
 The attributes above are the CloudEvents profile, the default. A route can use another [wire profile](/guide/messaging/wire-profiles-and-interop), which changes only how the envelope maps to the broker message.
 
@@ -53,7 +54,7 @@ The payload is encoded once, when the message is staged, and the relay sends tho
 
 ## What a receiver checks
 
-`MessageSerializer.Deserialize` runs these checks in order and returns the first failure as a reason code. Expected failures are values, never exceptions.
+The wire profile parses the envelope, then `MessageSerializer.DeserializeAsync` runs the remaining checks in order and returns the first failure as a reason code. Expected failures are values, never exceptions.
 
 | Order | Check | Reason |
 |---|---|---|
@@ -62,7 +63,8 @@ The payload is encoded once, when the message is staged, and the relay sends tho
 | 3 | Contract is registered | `UnknownContract` |
 | 4 | Content type matches the contract | `UnsupportedContentType` |
 | 5 | Not past `expiresat` | `Expired` |
-| 6 | Payload decodes | `DecodeFailed` |
+| 6 | Encryption matches the contract, the key is known and the payload authenticates | `EncryptionRequired`, `UnknownKey`, `DecryptFailed` |
+| 7 | Payload decodes | `DecodeFailed` |
 
 The consumer adds `NoHandler`, `IdConflict` and `RetriesExhausted` (see [consumer and inbox](/guide/messaging/consumer-and-inbox)). All codes are constants on `RejectReason`.
 

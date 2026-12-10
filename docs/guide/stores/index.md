@@ -3,7 +3,7 @@ title: Message stores
 description: What a message store holds, which stores exist in version 1 and how to choose between them.
 type: concept
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Message stores
@@ -70,7 +70,7 @@ What each store supports today:
 
 ## Configuration
 
-The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for PostgreSQL and the schema argument of `AddSinewMessaging` for EF Core. There is no `Sinew:Store:*` configuration section. Retention and relay options are on their own pages.
+The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for PostgreSQL and the `schema` argument of `ModelBuilder.AddSinewMessaging` for EF Core. There is no `Sinew:Store:*` configuration section. Retention and relay options are on their own pages.
 
 ## Behaviour under failure
 

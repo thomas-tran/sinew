@@ -3,7 +3,7 @@ title: Relay
 description: How the relay claims committed outbox rows under a shard lease, sends them to the transport at least once, and marks them sent with a fencing token.
 type: concept
 area: durability
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Relay

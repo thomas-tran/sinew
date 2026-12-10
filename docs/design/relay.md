@@ -3,38 +3,41 @@ title: Relay design
 description: How the outbox relay claims, sends and marks rows, with leases, fencing and ordering, and which parts are built.
 type: design
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # Relay design
 
 ::: info Status
-Built: the polling relay (shards, leases, fencing tokens, backoff with jitter, commit-order claims) on the in-memory, PostgreSQL and EF Core stores. Not built: Cdc mode, signal wake-up, circuit breaker and per-tenant fair scheduling; sections below that describe them are design intent only. Verified against: PostgreSQL 17.6 and the conformance kit. Not verified: a real broker. See [outbox and relay](/guide/messaging/outbox-and-relay) for the built behaviour. Decision records: [ADR M2](/adr/M2-outbox-ordering).
+Built: the polling relay (one lease per shard, fencing tokens, claims in commit order, a per-shard backoff with jitter, a send time limit of half the lease) on the in-memory, PostgreSQL and EF Core (PostgreSQL and SQL Server) stores. Tested on .NET 10 and .NET 11. Verified against: the store conformance kit, PostgreSQL 17.6, SQL Server 2022 on LocalDB. Not verified: any real broker or real Azure service. Not built: CDC mode, the member heartbeat and fair-share rebalancing, wake-up by local signal or `NOTIFY`, eager send, the sweeper, resharding with epochs, partition-based cleanup, the circuit breaker, per-tenant fair scheduling, the `Sinew:Relay:*` configuration keys and the Kafka transport. Sections that describe them are marked "Not built" and are design intent only. See [outbox and relay](/guide/messaging/outbox-and-relay) for the built behaviour. Decision records: [ADR M2](/adr/M2-outbox-ordering).
 :::
 
 The relay moves committed outbox rows from a service's own database to a transport. It is the only component that turns "committed in the database" into "accepted by the broker", so its correctness defines whether a durable message can be lost, duplicated or reordered on the way out.
 
 ## Responsibilities
 
-- Read committed, due outbox rows and hand them to the route's `ITransportSender` in batches.
+Built:
+
+- Read committed, due outbox rows and hand them to the destination's `ITransportSender` in batches.
 - Guarantee that a committed message is eventually sent while the database and broker are reachable (no loss).
 - Preserve per-key order on the way to the broker (see [Ordering guarantees](#ordering-guarantees)).
-- Spread work across instances with leases and fencing tokens, so no single relay is a chokepoint.
-- Run in two modes: **Signal** (signal + sweeper, T1 to T2) and **Cdc** (change-log tailing, T3 to T4).
-- Back off when a broker or database is unavailable, without stopping unrelated routes or tenants.
-- Promote due scheduled messages into the send stream (owned with [scheduling](/design/scheduling)).
-- Clean up sent rows by partition drop or TTL, never by large `DELETE` scans.
+- Spread shards across instances with leases and fencing tokens.
+- Back off a failing shard without stopping the other shards.
+
+A scheduled message is an outbox row with a later due time, so the relay needs no promotion step (see [scheduling](/design/scheduling)). Deleting sent rows is the retention loop's job, in batches, and is off unless you set `RetentionOptions.SentOutbox`.
+
+Not built: the **Cdc** mode (change-log tailing), fair sharing of shards between instances, partition-based cleanup and per-tenant scheduling.
 
 ## Non-goals
 
 - Deduplication. The relay may send a message more than once. The consumer's dedupe record is the authority ([consumer host](/design/consumer-host)).
 - Payload transformation. The payload is stored as bytes and sent unchanged; the consumer's payload-hash check depends on that.
 - Cross-database ordering. Order is defined per database (per outbox), not across services.
-- Implementing CDC engines. The relay consumes native change feeds or Debezium; it does not parse WAL itself beyond the `pgoutput` protocol.
+- Implementing CDC engines (design only). The relay would consume native change feeds or Debezium, and would not parse WAL itself beyond the `pgoutput` protocol.
 
 ## Context
 
-The relay sits between the message store and the transport SPI (see the [component architecture](/design/#component-map)). The diagram shows one relay cycle. Only the polling relay is built; the CDC path and the Kafka transport are not.
+The relay sits between the message store and the transport SPI (see the [component architecture](/design/#component-map)). The diagram shows one relay cycle for one shard. Only the polling relay is built.
 
 ![Sequence of one relay cycle: the relay acquires a shard lease, claims due outbox rows, sends them to the transport, then marks them sent under the fencing token, or releases them when the send fails.](/diagrams/02b-relay-consume-sequence.svg)
 
@@ -42,10 +45,10 @@ The relay sits between the message store and the transport SPI (see the [compone
 
 **Reading the diagram.** Read it top to bottom. The relay talks to two things only: the message store, which holds the outbox rows and the leases, and the transport. Steps 1 to 4 are the success path. Step 5 is the failure path and replaces step 4. The one thing to take away: the relay sends before it marks, so a crash between step 3 and step 4 sends the row again with the same message ID, which is why delivery is at least once.
 
-1. **Relay to message store.** Acquires or renews the lease of the shard and gets its fencing token.
-2. **Relay to message store.** Claims due rows of the shard in sequence order, which is commit order.
-3. **Relay to Transport.** Sends the rows as a batch per destination. The payload is the stored bytes, unchanged, with the original message ID.
-4. **Relay to message store.** Marks the accepted rows sent, conditioned on the fencing token. If fewer rows are marked than asked, another relay took the lease and this one drops it.
+1. **Relay to message store.** Acquires or renews the lease of the shard and gets its fencing token. A shard whose lease another relay holds is skipped.
+2. **Relay to message store.** Claims due rows of the shard in sequence order, which is commit order, under the lease's fencing token.
+3. **Relay to Transport.** Sends the rows as one batch per destination, in claim order. The payload is the stored bytes, unchanged, with the original message ID.
+4. **Relay to message store.** Marks the accepted rows sent, matched by their sequence and conditioned on the fencing token. If fewer rows are marked than asked, another relay took the lease: this relay drops its lease and stops the cycle for the shard.
 5. **Relay to message store (on failure).** Releases the rows the broker did not accept, counts the attempt and stores a short failure description. The shard backs off with jitter before its next cycle.
 
 | Step | Who | What is committed | What can fail |
@@ -53,28 +56,31 @@ The relay sits between the message store and the transport SPI (see the [compone
 | 1 | Relay, store | The lease | Lease held by another relay: the shard is skipped |
 | 2 | Relay, store | The claim | Store outage: the cycle fails and retries after a backoff |
 | 3 | Relay, transport | Nothing in Sinew | Broker refuses or times out: step 5 |
-| 4 | Relay, store | Rows marked sent | Lease lost: rows stay for the new owner |
-| 5 | Relay, store | Rows released, attempt counted | Store outage: the claim lapses and the rows are claimed again |
+| 4 | Relay, store | Rows marked sent | Lease lost: the update marks fewer rows, and the rest stay for the new owner |
+| 5 | Relay, store | Rows released, attempt counted | Store outage: the claim lapses after the lease time and the rows are claimed again |
 
-The table layouts referred to below are defined in [message store schema](/design/message-store-schema); column names here are logical.
+The table layouts are defined in [message store schema](/design/message-store-schema).
 
 ## Data structures and contracts
 
-### Outbox row (logical)
+### Outbox row
+
+The columns the relay reads or writes (`outbox` in the [schema](/design/message-store-schema)):
 
 | Column | Meaning |
 |---|---|
-| `message_id` | UUIDv7, assigned at staging, never regenerated |
-| `tenant_id` | Leads every key in shared-tenancy databases |
-| `shard` | `hash(ordering_key) mod shard_count`, or `hash(message_id)` when unkeyed; fixed at staging |
-| `shard_epoch` | Shard-count epoch at staging time (used during resharding) |
-| `seq` | Monotonic staging sequence within the database |
-| `destination`, `topic` | Resolved route and topic (topics are resolved at staging) |
+| `message_id` | Text, assigned at staging, never regenerated. Unique only within a tenant |
+| `tenant` | Empty string without tenancy. Leads the key `(tenant, message_id)` |
+| `shard` | `xxHash64` of the UTF-8 bytes of tenant, a newline and the key, modulo the shard count, where the key is the ordering key or, when there is none, the message ID. Fixed at staging |
+| `sequence` | Assigned when the staging transaction commits; unique; orders rows within a shard |
+| `destination`, `topic` | The logical destination and the resolved topic |
 | `ordering_key` | Nullable |
-| `status` | `ready`, `sent`, `quarantined` (scheduled rows live separately until due) |
-| `claim_owner`, `claim_fence`, `claim_until` | Signal mode only |
-| `attempts`, `last_error` | Send attempts (not handler attempts) |
-| `envelope`, `payload` | Header bytes and payload bytes as staged |
+| `due_at` | The row is claimable from this time. A scheduled message has a later value |
+| `status` | 0 ready, 1 sent |
+| `claim_owner`, `claim_fence`, `claim_until` | Who claimed the row, under which fence, and until when |
+| `attempts`, `last_error` | Failed sends of this row and a short description of the last failure |
+| `sent_at` | When the relay marked the row sent |
+| `envelope`, `payload`, `payload_hash` | Header bytes, payload bytes as staged, and the payload hash |
 
 ### Lease store
 
@@ -91,17 +97,11 @@ public interface ILeaseStore
 public sealed record Lease(string Resource, string Owner, long FencingToken, DateTimeOffset ExpiresAt);
 ```
 
-Lease resources used by the relay:
-
-| Resource | Holder | Mode |
-|---|---|---|
-| `relay:{database}:{shard}` | The worker that sends that shard | Signal |
-| `relay-cdc:{database}` | The single reader of the database's change stream | Cdc |
-| `member:{instance}` | Instance heartbeat, used to compute fair shares | Both |
+Lease resources: the relay takes `relay:{shard}` for each shard it sends. The leases live in the database of the store, so one name per shard is enough. Not built: `relay-cdc:{database}` for a change-stream reader and `member:{instance}` heartbeats for fair shares.
 
 Invariant: `FencingToken` is strictly increasing per resource across all acquisitions. A renewal keeps the token; a new acquisition after expiry gets a larger one.
 
-The lease table lives in the same database as the outbox. That lets the fencing check run inside the same statement or transaction that changes outbox rows.
+The lease table lives in the same database as the outbox. That lets the fencing check run inside the same statement that changes outbox rows.
 
 ### Sender contract
 
@@ -111,11 +111,17 @@ The relay calls `ITransportSender.SendBatchAsync(ReadOnlyMemory<OutgoingEnvelope
 - `SendBatchException` with `FailedIndexes`: the listed envelopes were not accepted; the rest were.
 - Any other exception: outcome unknown for every envelope; all are treated as not accepted and will be resent (possible duplicates).
 
-For ordered routes the adapter must also guarantee the **prefix property**: if an envelope for key K is not accepted, no later envelope for K in the same batch is accepted. Kafka's idempotent producer gives this per partition; Service Bus achieves it by sending one session's messages in one atomic `ServiceBusMessageBatch`.
+The sender must also keep the **prefix property**: once an envelope of a batch is not accepted, no later envelope of that batch is accepted, and `FailedIndexes` lists every index from the first failure to the end. The relay treats the rows before the lowest failed index as accepted and releases the rest. If the indexes do not form a suffix, it logs event 104 and still resends from the first failed index. The Service Bus and Storage Queues senders send in order and report every index from the first failure on.
 
 ## Algorithms
 
 ### Signal mode: shard ownership
+
+Built. There is no coordination between relays beyond the leases. Each cycle, a relay visits shards `0` to `Shards - 1` in order. For each shard it renews the lease it holds, or calls `TryAcquireAsync("relay:{shard}", instance, LeaseTtl)` when it holds none. A shard whose lease another relay holds is skipped. A relay that stops releases its leases.
+
+With several instances, the shards therefore end up with whichever instance asked first, and an instance that starts late may hold none (`sinew.relay.leases.held` is 0 on a standby). A lease expires `LeaseTtl` after the last renewal, and then another instance takes the shard with a larger fencing token.
+
+#### Not built: fair-share ownership
 
 1. Each instance writes a `member:{instance}` heartbeat lease (TTL `Relay:LeaseTtl`, renewed every `Relay:LeaseRenewInterval`).
 2. Every `Relay:RebalanceInterval`, an instance computes its fair share `ceil(shard_count / live_members)`.
@@ -123,81 +129,99 @@ For ordered routes the adapter must also guarantee the **prefix property**: if a
 4. If it holds more than `share + 1`, it drains one shard (finishes the in-flight batch, stops claiming) and releases its lease.
 5. Each held shard runs one **shard worker** loop. Work never moves between shards without a lease change.
 
-### Signal mode: shard worker
+### Signal mode: shard cycle
+
+Built. One pass over one shard, as `OutboxRelay.RunOnceAsync` runs it:
 
 ```text
-loop:
-  wait for: local signal | NOTIFY for this shard | poll timer | stop
-  if lease.ExpiresAt - now < Relay:SafetyMargin: stop sending, try renew, continue
-  rows = CLAIM(shard, fence = lease.FencingToken, limit = Relay:BatchSize)
-  if rows is empty: back off poll timer (ActivePollInterval -> IdlePollInterval); continue
-  batch = rows in seq order
-  for each route group in batch (preserving seq order per key):
-      try SendBatchAsync(group)
-      on success: accepted = all
-      on SendBatchException e: accepted = all except e.FailedIndexes; stopKeys = keys of failed
-      on other exception: accepted = none; open transport circuit (see Back-off)
-      drop from accepted any row of a key in stopKeys with seq > failed row's seq
-  MARK_SENT(accepted, fence)          -- fenced; 0 rows updated means lease lost: stop the worker
-  RELEASE(not accepted, fence)        -- claim_until = now, attempts += 1
+if the shard is backing off: skip
+lease = renew the held lease, or acquire; if none: skip
+rows  = CLAIM(shard, fence = lease.FencingToken, limit = BatchSize, claim time = LeaseTtl)
+if rows is empty: done
+group rows by destination, in claim order
+  (a row whose envelope cannot be read blocks this shard: release all rows, back off, other shards continue)
+for each group:
+    from the second group on: renew the lease; if it is gone, stop
+    send the group with a time limit of LeaseTtl / 2
+    accepted = all rows                       on normal return
+             = rows before the lowest failed index   on SendBatchException
+             = none                           on a timeout or any other exception
+    MARK_SENT(accepted rows, fence)           -- 0 or fewer rows than asked: lease lost, stop the shard
+    RELEASE(the other rows, fence)            -- claim_until = now, attempts + 1, last_error set
+if any group failed: back off the shard
 ```
 
-`CLAIM` on PostgreSQL:
+Cancellation (shutdown) releases every row not yet marked, then releases the lease.
+
+`CLAIM` on PostgreSQL, as the store runs it:
 
 ```sql
-WITH next AS (
-    SELECT message_id
-    FROM outbox
-    WHERE shard = @shard AND status = 'ready' AND due_at <= @now
-      AND (claim_fence IS NULL OR claim_fence < @fence OR claim_until < @now)
-    ORDER BY seq
+WITH due AS (
+    SELECT tenant, message_id FROM outbox
+    WHERE status = 0 AND shard = @shard AND due_at <= @now
+      AND (claim_fence IS NULL OR claim_fence < @fence OR claim_until <= @now)
+    ORDER BY sequence NULLS LAST
     LIMIT @batch
     FOR UPDATE SKIP LOCKED)
 UPDATE outbox o
-SET claim_owner = @owner, claim_fence = @fence, claim_until = @now + @claim_ttl
-FROM next
-WHERE o.message_id = next.message_id
-RETURNING o.message_id, o.seq, o.destination, o.topic, o.ordering_key, o.envelope, o.payload;
+SET claim_owner = @owner, claim_fence = @fence, claim_until = @until
+FROM due
+WHERE o.tenant = due.tenant AND o.message_id = due.message_id
+RETURNING o.message_id, o.tenant, o.message_type, o.contract_version, o.destination, o.topic, o.ordering_key,
+          o.shard, o.envelope, o.payload, o.payload_hash, o.due_at, o.sequence, o.attempts
 ```
 
-SQL Server uses the same shape with `WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(outbox_ready))` and `OUTPUT inserted.*`. The index hint keeps every claim on one plan: a claim that scanned the table and sorted would keep locks on rows it read but did not take, and `READPAST` would let a concurrent claim skip them.
+The store sorts the returned rows by `sequence`, because `UPDATE ... RETURNING` promises no order.
+
+SQL Server uses the same shape with `WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(outbox_ready))` and `OUTPUT inserted.*`, inside a short transaction that first takes the ordering application lock in shared mode (see [commit-order sequence](/design/message-store-schema#commit-order-sequence)). The index hint keeps every claim on one plan: a claim that scanned the table and sorted would keep locks on rows it read but did not take, and `READPAST` would let a concurrent claim skip them.
 
 The condition `claim_fence < @fence` is the important part. Rows claimed by a previous owner of the shard (a crashed or paused worker) are claimable by the new owner immediately, even if their `claim_until` has not passed. Without it, the new owner would skip those rows and send later rows for the same keys first.
 
-`MARK_SENT`:
+A claimed row without a sequence is an error: the store throws and the cycle fails, because sending it would break ordering. It happens only if the sequence trigger (PostgreSQL) or the commit step (SQL Server) did not run.
+
+`MARK_SENT` and `RELEASE` match rows by `sequence`, which is unique in the store, and by fence. A message ID is unique only within its tenant, so the store contract also has overloads that take message IDs, but the relay does not call them:
 
 ```sql
-UPDATE outbox SET status = 'sent', sent_at = @now
-WHERE message_id = ANY(@ids) AND claim_fence = @fence;
+UPDATE outbox SET status = 1, claim_until = NULL, sent_at = @now
+WHERE sequence = ANY(@sequences) AND claim_fence = @fence AND status = 0;
+
+UPDATE outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure
+WHERE sequence = ANY(@sequences) AND claim_fence = @fence AND status = 0;
 ```
 
-If the update count is lower than `@ids.Length`, a newer owner has adopted the rows. The worker stops, logs `relay.lease_lost` and does not retry. The newer owner will resend those rows; the consumer drops the duplicates.
+If the update count of `MARK_SENT` is lower than the number of rows, a newer owner has adopted the rows. The relay counts `sinew.relay.lease.lost`, drops its lease and stops that shard's cycle without retrying. The newer owner resends those rows, and the consumer drops the duplicates. If a store reports more rows marked than it was given, the relay throws, because the store is not matching by sequence and fence.
 
-### Signal mode: wake-up paths
+### Signal mode: run loop
+
+Built. `RunAsync` repeats the cycle over all shards. The wait after a cycle is `ActivePollInterval` (50 ms) when the cycle sent or released rows, `IdlePollInterval` (1 s) when it found nothing, and none when it sent at least `BatchSize` rows. A cycle that throws (a store outage) is logged as event 101 and retried after the backoff delay. On a graceful stop the loop finishes the cycle in progress, runs one last cycle, then releases its leases.
+
+#### Not built: wake-up paths
 
 | Path | When | Latency |
 |---|---|---|
 | Local signal | The committing instance owns the row's shard. The unit of work signals the shard worker after commit | Sub-millisecond |
-| PostgreSQL `NOTIFY` | The unit of work issues `NOTIFY sinew_relay, '<shard>'` inside the transaction; PostgreSQL delivers it only on commit. Shard owners `LISTEN` | ~1 ms after commit |
-| Adaptive poll | All stores. `Relay:ActivePollInterval` (50 ms) while the shard sent anything in the last 10 s, growing to `Relay:IdlePollInterval` (1 s) | ≤ poll interval |
+| PostgreSQL `NOTIFY` | The unit of work issues `NOTIFY sinew_relay, '<shard>'` inside the transaction; PostgreSQL delivers it only on commit. Shard owners `LISTEN` | About 1 ms after commit |
 | Eager send (unkeyed rows) | The committing instance claims its own unkeyed rows by `message_id` right after commit and sends them | Sub-millisecond |
 
-Eager send applies only to rows with no ordering key: those have no order to protect, so the writer can send them without the shard lease. It claims with a writer fence (`claim_fence = 0`, `claim_owner = instance`) and a short TTL; any shard owner may adopt them after the TTL. SQL Server has no `NOTIFY`, so keyed rows written on a non-owner instance rely on the adaptive poll; the 50 ms active interval keeps the T2 target (p99 ≤ 250 ms commit to consumer commit) reachable.
+Eager send would apply only to rows with no ordering key: those have no order to protect, so the writer could send them without the shard lease. It would claim with a writer fence (`claim_fence = 0`, `claim_owner = instance`) and a short TTL; any shard owner could adopt them after the TTL. These latencies are design estimates and were not measured.
 
-### Signal mode: sweeper
+#### Not built: sweeper
 
-The sweeper is a per-instance timer (`Relay:SweepInterval`, default 1 s) that covers what signals miss:
+A per-instance timer (`Relay:SweepInterval`, default 1 s) would cover what signals miss:
 
 1. For each owned shard: run the worker loop once even without a signal (missed `NOTIFY`, crashed eager sender).
 2. Acquire leases for orphaned shards (no live lease) up to the fair share.
-3. Promote due scheduled rows into the outbox ([scheduling](/design/scheduling)).
-4. Every `Relay:CleanupInterval`: detach or drop outbox partitions whose rows are all `sent` and older than `Relay:SentRetention`. Rows that are still `ready` keep a partition attached.
+3. Every `Relay:CleanupInterval`: detach or drop outbox partitions whose rows are all `sent` and older than `Relay:SentRetention`. Rows that are still `ready` keep a partition attached.
 
-### Partitioned outbox and resharding
+Built instead: the polling loop above visits every shard each cycle, and the retention loop deletes old sent rows in batches when `RetentionOptions.SentOutbox` is set.
 
-Rows are sharded at staging by `hash(ordering_key) mod shard_count` using a stable hash (xxHash64 over the UTF-8 key with the tenant prefixed). All rows of one key land in one shard, one shard has one lease, so one worker sends a key's rows in `seq` order.
+### Sharding and resharding
 
-Changing `shard_count` uses an epoch barrier:
+Built: rows are sharded at staging (see [outbox row](#outbox-row)). All rows of one key land in one shard and one shard has one lease, so one relay sends a key's rows in `sequence` order. The shard count is a builder setting (`Shards`) that the stager and the relay must share. Changing it while rows are unsent can reorder a key, because a key may map to a different shard: drain the outbox first.
+
+#### Not built: partitions and the epoch barrier
+
+The outbox table is not partitioned. Changing the shard count would use an epoch barrier:
 
 1. An operator raises `Relay:Shards`; the new count is stored with `shard_epoch = e + 1`.
 2. Rows staged after the switch carry the new epoch and the new shard number.
@@ -206,7 +230,9 @@ Changing `shard_count` uses an epoch barrier:
 
 The barrier costs a short pause (typically one drain interval). It is the price of never reordering a key during resharding.
 
-### CDC mode
+### Not built: CDC mode
+
+Nothing in this section exists in the code. It is the design record for a later stage, and the statements about PostgreSQL, SQL Server, Cosmos DB and DynamoDB behaviour were not verified.
 
 ```text
 reader (holds relay-cdc:{db} lease):
@@ -246,18 +272,20 @@ Each lane batches and sends like a shard worker, but needs no claim or mark: the
 
 ### Back-off when the broker is down
 
-Each (transport, destination) has a circuit:
+Built: a per-shard backoff. When any send of a shard's cycle fails, the shard is skipped until a delay passes. The delay after the n-th consecutive failed cycle is `min(BackoffInitial * 2^(n-1), BackoffMax)` (default 500 ms and 30 s), spread by equal jitter: the result is a random value from half to all of that number. A cycle without a failure resets the count. A failed send releases its rows at once (`claim_until = now`), so they are not stranded for a claim time. Other shards keep flowing. A database failure fails the cycle, which is retried with the same backoff schedule (event 101). The `sinew.outbox.oldest_age` gauge rises while rows wait, which is the alert signal ([failure handling](/guide/durability/)).
+
+#### Not built: the circuit breaker
+
+The design adds a circuit per (transport, destination):
 
 1. **Closed.** Normal sending.
 2. An unknown-outcome failure, or a failure ratio above 50% over the last 20 sends, opens the circuit. Claimed rows are released immediately (`claim_until = now`) so they are not stranded for a claim TTL.
 3. **Open.** Workers for that destination stop claiming. Rows stay `ready`; the shard lease is kept, so ownership does not churn. Wait time grows exponentially from `Relay:Backoff:Initial` (100 ms) to `Relay:Backoff:Max` (30 s) with full jitter.
 4. **Half-open.** One worker sends one small batch. Success closes the circuit; failure reopens it with the next delay.
 
-Other destinations on other transports keep flowing. The oldest-outbox-age metric rises, which is the alert signal ([failure handling](/guide/durability/)).
+### Not built: multi-tenant relay scheduling
 
-A database failure is handled per database: the worker's claim fails, the worker backs off on the same schedule, and leases on other databases are unaffected.
-
-### Multi-tenant relay scheduling
+Tenancy is a column on every key; there is no database per tenant, no tenant catalog and no per-tenant scheduling. The design for database-per-tenant:
 
 With database-per-tenant, one instance can own shards in hundreds of databases. The relay uses a two-level scheduler:
 
@@ -271,107 +299,117 @@ CDC needs one change stream per database (one replication slot each on PostgreSQ
 
 ## Ordering guarantees
 
-Statement: for two messages M1 and M2 with the same ordering key and the same destination, staged in the same database, if M1's `seq` is lower than M2's, the first delivery of M1 to the consumer precedes the first delivery of M2. The relay sends a claim one destination at a time, so rows of one key that go to different destinations are not ordered against each other.
+Statement: for two messages M1 and M2 with the same ordering key and the same destination, staged in the same database, if M1's `sequence` is lower than M2's, the first delivery of M1 to the consumer precedes the first delivery of M2. The relay sends a claim one destination at a time, so rows of one key that go to different destinations are not ordered against each other.
 
 What makes this hold:
 
-1. All rows of a key share a shard, and a shard has one live lease. CDC streams in commit order and lanes are chosen by key.
-2. A worker sends a key's rows as a gap-free ascending run starting at the lowest unsent row. It stops a key at the first failure (prefix property) and never skips a row.
+1. All rows of a key share a shard, and a shard has one live lease. (The design for CDC would stream in commit order and choose lanes by key; it is not built.)
+2. A relay sends a key's rows as a gap-free ascending run starting at the lowest unsent row. After the first failed row of a destination's batch it accepts nothing more of that batch (prefix property) and never skips a row.
 3. A new owner adopts every row with an older fence, so it also starts at the lowest unsent row.
 4. A stale worker that keeps sending after losing its lease can only send a run that the new owner also sends, starting from the same point. Two ascending runs from the same start, merged in any interleaving, still deliver the first copy of each message in order. The later copies are duplicates that the consumer drops. The window is short: the relay renews its lease before each destination's batch and stops when the renewal fails, and it cancels a send that takes longer than half the lease, releasing its rows, so it marks or releases rows while it still holds the lease.
 
 What it does not cover:
 
-- Two concurrent transactions that stage messages for the same key without touching a common row are ordered by commit order, in both CDC and signal mode: the stores assign `seq` at commit (ADR [M2](/adr/M2-outbox-ordering)), so a transaction that staged first but committed second gets the higher `seq`. Which transaction commits first is not defined, so without a business row that serializes them the application cannot predict the order, but the relay never delivers the two in an order different from `seq`. The PostgreSQL store pays for this with one commit-time lock (staging transactions commit one at a time); other stores must meet the same invariant, and conformance case CK-S19 checks it.
+- Two concurrent transactions that stage messages for the same key without touching a common row are ordered by commit order: the stores assign `sequence` at commit (ADR [M2](/adr/M2-outbox-ordering)), so a transaction that staged first but committed second gets the higher `sequence`. Which transaction commits first is not defined, so without a business row that serializes them the application cannot predict the order, but the relay never delivers the two in an order different from `sequence`. The PostgreSQL store pays for this with one commit-time lock (staging transactions commit one at a time). The SQL Server store takes an application lock in exclusive mode at commit and in shared mode for each claim. Other stores must meet the same invariant, and conformance case CK-S19 checks it.
+- A scheduled message. The relay claims only rows whose due time has passed, so a message with a later due time is sent after a later-staged message for the same key that is already due ([scheduling](/design/scheduling#promotion)).
 - Handlers declared `HandlerIsIdempotent` can see a late duplicate of an earlier message after a later one; they must write with a version check.
 - Order across a regional failover is not guaranteed for keys in flight ([cells and regions](/guide/hyperscale/cells-and-regions)).
 - Rows of one key sent to different destinations: each destination gets them in order, but the relay may send a later row to one destination before an earlier row to another.
-- A sender that breaks the prefix property below. The relay cannot undo a later envelope the broker accepted; it resends from the first failed index and logs event 104.
+- A sender that breaks the prefix property (see [sender contract](#sender-contract)). The relay cannot undo a later envelope the broker accepted; it resends from the first failed index and logs event 104.
 
 ## Concurrency and failure analysis
 
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
-| Relay crashes after send, before mark | Shard lease expires | New owner adopts rows with older fence and resends with the same `message_id` | No loss; duplicates dropped by consumer |
-| Worker paused (GC, VM freeze) past lease TTL | `MARK_SENT` updates fewer rows than sent | Worker stops; new owner resends | Fenced writes; first-delivery order holds |
-| A broker send hangs | The send passes half the lease TTL | The relay cancels it, releases the rows (outcome unknown, so they are resent) and backs off | The relay never marks or releases rows after its lease lapsed because of a slow send |
-| Lease lost between two destinations of one claim | Renewal before the next destination's batch fails | The worker stops the claim; the new owner adopts the remaining rows | Fenced writes |
-| Two instances believe they own a shard | Fencing token comparison | Only the higher token can mark or claim adopted rows | One effective owner per shard |
-| Broker unavailable | Send exceptions, circuit opens | Exponential back-off, half-open probe | Rows stay `ready`; nothing lost |
-| Partial batch failure | `SendBatchException.FailedIndexes` | Accepted rows marked; failed key's later rows released | Prefix property per key |
-| Database failover (signal mode) | Connection errors | Reconnect; leases expire and are reacquired with higher tokens | Committed rows survive (RPO 0 in region) |
-| PostgreSQL slot lost on failover (pre-17) | Slot missing at reconnect | Recreate slot, table catch-up from last checkpointed `seq`, then stream | No loss; duplicates possible |
-| Slot WAL retention exceeds limit | `relay.cdc.slot_retained_bytes` alert; slot invalidated | Table catch-up | No loss while outbox rows retained |
-| DynamoDB stream older than 24 h | Iterator expired | Sparse-index sweeper | No loss |
-| Missed `NOTIFY` or local signal | None needed | Adaptive poll and sweeper | Bounded extra latency |
-| Resharding while traffic flows | Epoch mismatch | Epoch barrier | No per-key reordering |
-| Tenant database failing | Claim errors on one source | That source backs off to 5 min; others continue | Isolation between tenants |
+| Relay crashes after send, before mark | Shard lease expires | New owner adopts rows with an older fence and resends with the same `message_id` | No loss; duplicates dropped by the consumer |
+| Relay paused (GC, VM freeze) past the lease time | `MARK_SENT` updates fewer rows than asked | The relay counts the loss and stops the shard; the new owner resends | Fenced writes; first-delivery order holds |
+| A broker send hangs | The send passes half the lease time | The relay cancels it, releases the rows (outcome unknown, so they are resent) and backs off the shard | The relay does not mark or release rows after its lease lapsed because of a slow send |
+| Lease lost between two destinations of one claim | Renewal before the next destination's batch fails | The relay stops the claim; the new owner adopts the remaining rows | Fenced writes |
+| Two instances believe they own a shard | Fencing token comparison | Only the higher token can mark rows or claim adopted rows | One effective owner per shard |
+| Broker unavailable | Send exceptions | Per-shard exponential backoff; rows are released | Rows stay `ready`; nothing lost |
+| Partial batch failure | `SendBatchException.FailedIndexes` | Rows before the lowest failed index are marked; the rest are released | Prefix property per batch |
+| A row whose envelope cannot be read | Exception while preparing the claim | The shard is blocked and backs off (event 102, `sinew.relay.shard.failures`); other shards continue | Order of the blocked shard is kept; an operator repairs or removes the row |
+| Store outage | The cycle throws | The run loop backs off and retries (event 101) | Committed rows survive |
+| Shutdown during a send | Cancellation | Unmarked rows are released and the lease is released | No wait for the claim time |
+
+Not built: failures that belong to CDC mode (replication slot loss, slot WAL retention, DynamoDB stream expiry), the circuit breaker, a missed `NOTIFY`, resharding while traffic flows and per-tenant database failure. The design rows were:
+
+| Failure | Recovery in the design |
+|---|---|
+| Broker unavailable, circuit opens | Exponential back-off, half-open probe |
+| PostgreSQL slot lost on failover (before 17) | Recreate the slot, table catch-up from the last checkpointed `sequence`, then stream |
+| Slot WAL retention exceeds the limit | Table catch-up |
+| DynamoDB stream older than 24 hours | Sparse-index sweeper |
+| Missed `NOTIFY` or local signal | Adaptive poll and sweeper |
+| Resharding while traffic flows | Epoch barrier |
+| Tenant database failing | That source backs off to 5 minutes; others continue |
 
 ## Performance considerations
 
-- Writes per message on the source database: Signal mode is insert + claim + mark + cleanup (claim and mark are batched, so per-message cost is amortized over `BatchSize`). CDC is insert only, with cleanup by partition drop.
-- The claim query must be an index seek on `(shard, status, seq)` with a partial index on `status = 'ready'` where the store supports it.
-- Payload bytes are read into pooled buffers and passed to the sender without copying or re-serializing.
-- Per shard, batches are sent one at a time (no pipelining) unless the adapter declares that it preserves order across in-flight batches (Kafka with idempotence and `max.in.flight.requests.per.connection ≤ 5`). Parallelism comes from shards.
-- Design targets: T2 signal relay, one instance, batch 100: ≥ 5,000 msg/s sustained. T3 CDC relay: ≥ 50,000 msg/s per database shard. These are hypotheses to validate (architecture section 8.8).
-- Batch sends: `ServiceBusMessageBatch`, Kafka producer batching with linger and compression, RabbitMQ publisher confirms in batches.
+Built:
+
+- Writes per message on the source database: insert, claim, mark and, with retention on, delete. Claim and mark are batched, so their cost is shared over `BatchSize`.
+- The claim query seeks the partial index `outbox_ready (shard, sequence) WHERE status = 0`. On SQL Server the claim names the index, so the plan cannot change to a scan.
+- Per shard, batches are sent one at a time, one destination after the other. Parallelism across shards comes from running several relay instances, because one instance visits shards in turn.
+- The Service Bus and Storage Queues senders send a batch in order and report every index from the first failure.
+- No throughput number is recorded for the relay in the benchmarks pages, so none is stated here.
+
+Not built: payload buffers pooled across the claim and the sender, pipelined batches for adapters that preserve order across in-flight batches, CDC lanes, and the throughput targets of the earlier design (5,000 and 50,000 messages a second), which were hypotheses and were never measured.
 
 ## Configuration
 
-| Key (`Sinew:Relay:*`) | Default | Notes |
-|---|---|---|
-| `Mode` | `Signal` (T1–T2), `Cdc` (T3–T4) | `Signal` or `Cdc` |
-| `BatchSize` | 100 | Rows per claim or per lane batch |
-| `Shards` | 1 (T1), 16 (T2), 64 (T3 signal) | Changing it triggers the epoch barrier |
-| `LeaseTtl` | 30 s | Shard and CDC leases |
-| `LeaseRenewInterval` | 10 s | |
-| `SafetyMargin` | 5 s | Worker stops sending this long before lease expiry |
-| `ClaimTtl` | 30 s | Claim lifetime for rows |
-| `ActivePollInterval` | 50 ms | |
-| `IdlePollInterval` | 1 s | |
-| `SweepInterval` | 1 s | |
-| `RebalanceInterval` | 15 s | |
-| `SentRetention` | 3 days | Before partition drop or TTL |
-| `Backoff:Initial` / `Backoff:Max` | 100 ms / 30 s | Full jitter |
-| `CdcSendLanes` | 16 | |
-| `CdcCheckpointInterval` | 1 s | |
-| `Cosmos:FeedPollDelay` | 250 ms | Cosmos SDK default is 5 s |
-| `Tenancy:MaxConcurrentSources` | 32 | Per instance |
-| `Tenancy:IdlePollMax` | 30 s | |
-| `Tenancy:FailingBackoffMax` | 5 min | |
+Built: `RelayOptions`, set with `SinewMessagingBuilder.ConfigureRelay`. The shard count is a builder setting (`Shards`), because the stager and the relay must use one value. No relay setting is read from configuration keys.
 
-The full list lives in [configuration reference](/reference/configuration).
+| Option | Default | Notes |
+|---|---|---|
+| `Instance` | `relay-` and a random value | Name unique to the process; recorded as the claim owner |
+| `Shards` | 1 | Must equal the stager's count; set on the builder |
+| `BatchSize` | 100 | Rows claimed per shard and cycle |
+| `LeaseTtl` | 30 s | Shard lease and row claim time. A send gets half of it |
+| `BackoffInitial` | 500 ms | Delay after the first failed send of a shard |
+| `BackoffMax` | 30 s | Longest delay |
+| `Jitter` | random | Returns 0 to 1; tests set a constant |
+| `ActivePollInterval` | 50 ms | Wait after a cycle that sent or released rows |
+| `IdlePollInterval` | 1 s | Wait after a cycle that found nothing |
+| `WireProfiles` | CloudEvents for every route | Must match the stager |
+
+Related, in other options: `MessagingHostOptions.RunRelay` (default `true`), `ShutdownTimeout` (25 s) and `BacklogSampleInterval` (15 s), and `RetentionOptions.SentOutbox` (default: keep every sent row).
+
+Not built: the `Sinew:Relay:*` configuration keys of the earlier design: `Mode`, `LeaseRenewInterval`, `SafetyMargin`, `ClaimTtl`, `SweepInterval`, `RebalanceInterval`, `SentRetention`, `Backoff:Initial` and `Backoff:Max` (the 100 ms start and full jitter differ from the built 500 ms and equal jitter), `CdcSendLanes`, `CdcCheckpointInterval`, `Cosmos:FeedPollDelay` and `Tenancy:*`. The full built list lives in the [configuration reference](/reference/configuration).
 
 ## Observability
 
-Metrics (tags: `database`, `shard`, `destination`, `transport`, bounded `tenant`):
+Built metrics (meter `Sinew`):
 
 | Metric | Type | Meaning |
 |---|---|---|
-| `sinew.outbox.backlog` | Gauge | Ready rows per shard |
-| `sinew.outbox.oldest_age` | Gauge | Age of the oldest ready row; primary alert |
-| `sinew.relay.sent` | Counter | Messages accepted by the broker |
-| `sinew.relay.send.duration` | Histogram | Per batch |
-| `sinew.relay.batch.size` | Histogram | |
-| `sinew.relay.latency` | Histogram | Commit time to broker accept |
-| `sinew.relay.lease.lost` | Counter | Fenced mark or failed renewal |
-| `sinew.relay.circuit.state` | Gauge | 0 closed, 1 half-open, 2 open |
-| `sinew.relay.resent` | Counter | Rows sent more than once |
-| `sinew.cdc.lag` | Gauge | Source head position minus checkpoint, in seconds |
-| `sinew.cdc.retained` | Gauge | PostgreSQL only |
+| `sinew.outbox.backlog` | Observable gauge | Due, unsent rows as of the last sample. Every sampling instance reports the same number |
+| `sinew.outbox.oldest_age` | Observable gauge | Seconds the oldest due, unsent row has waited past its due time; the primary alert |
+| `sinew.relay.sent` | Counter | Messages the broker accepted; tag `sinew.shard` |
+| `sinew.relay.send.duration` | Histogram (s) | Time the broker took to accept a batch |
+| `sinew.relay.batch.size` | Histogram | Messages in a batch |
+| `sinew.relay.latency` | Histogram (s) | Envelope time (set at staging) to broker accept |
+| `sinew.relay.resent` | Counter | Rows sent after an earlier failed attempt |
+| `sinew.relay.lease.lost` | Counter | Lease lost or fenced; tag `sinew.shard` |
+| `sinew.relay.shard.failures` | Counter | Attempts that found a row the relay could not prepare |
+| `sinew.relay.leases.held` | Observable gauge | Shard leases this relay holds |
+| `sinew.relay.shards.backing_off` | Observable gauge | Shards skipped until a backoff passes |
+| `sinew.relay.shards.failing` | Observable gauge | Shards blocked by an unreadable row |
+| `sinew.relay.cycle.age` | Observable gauge | Seconds since the last completed cycle |
 
-Traces: one `send` span per batch with links to each message's producer span (from `traceparent`), following OpenTelemetry messaging conventions. Logs: lease acquired, released and lost; circuit transitions; epoch changes; slot recreation. Names are proposals to reconcile with the [metrics reference](/reference/metrics).
+Traces: one `send {destination}` span per batch, with a link to each message's producer span (from the stored `traceparent`). Logs: event 100 (a send failed, rows released), 101 (a cycle failed), 102 (a shard is blocked by an unreadable row) and 104 (a sender accepted a message after one it did not). There is no log for a lease acquired or lost; the metric counts lost leases. The relay health check is `OutboxRelayHealthCheck`. The names and meanings are in the [metrics reference](/reference/metrics).
+
+Not built: `sinew.relay.circuit.state`, `sinew.cdc.lag`, `sinew.cdc.retained` (the earlier design's `relay.cdc.slot_retained_bytes`), the `database`, `transport` and `tenant` tags, and logs for circuit transitions, epoch changes and slot recreation.
 
 ## Testing
 
-- **Unit:** claim query generation per store; prefix-property enforcement on partial failures; epoch barrier logic; fair-share computation.
-- **Conformance kit** (every store with a relay): outbox atomicity, claim exclusivity, kill-after-send, lease expiry and adoption, CDC commit order and checkpoint resume, retention cleanup that never drops `ready` rows. See [testing strategy](/design/testing-strategy) for the case IDs.
-- **Deterministic simulation:** a seeded simulator runs several relay workers, a lease store and a fake broker, and injects pauses past the lease TTL, crashes between send and mark, partial batch failures and broker outages. Invariants checked after every step: no committed row is permanently unsent while the broker is reachable; the first delivery of each key is in `seq` order; no row is marked by a fence lower than the shard's current token.
-- **Scale suite:** T2 and T3 throughput targets, broker outage of 60 s with recovery, resharding under load.
+Built, in `tests/Sinew.Messaging.Tests` (`OutboxRelayTests`, `FailureMatrix/RelayFailureTests`): sending the stored bytes, sending a row once, rolled-back and not-yet-due rows, a failing transport with backoff and resend under the same ID, a partial batch with per-key order, the prefix-property error log, a send that outlasts half the lease, lease renewal between destinations and loss to another relay, two tenants with one message ID, a crash after send with a later resend, two relays at once, a lease lost between send and mark, cancellation, an unreadable row that blocks only its own shard, and the backoff curve. The store conformance kit runs the claim, fencing and commit-order cases (CK-S19 among them) against the in-memory, PostgreSQL and EF Core stores. See [testing strategy](/design/testing-strategy) for the case IDs.
+
+Not built: the seeded deterministic simulator, the scale suite (throughput targets, a 60 second broker outage, resharding under load) and CDC conformance cases.
 
 ## Open questions
 
 - Should envelopes carry a per-key sequence number so consumers can detect, rather than only prevent, reordering (for example after a cross-region failover)?
-- Embedded logical decoding versus Debezium for PostgreSQL and SQL Server CDC (architecture section 19).
+- Embedded logical decoding versus Debezium for PostgreSQL and SQL Server CDC.
 - Aurora DSQL: confirm the ordering semantics of its CDC stream before ordered routes are allowed on it. Until then, DSQL supports unordered routes only.
 - Whether eager send of unkeyed rows should also be allowed in CDC mode to shave latency on SQL Server, where CDC adds 5 to 20 s.

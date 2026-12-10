@@ -3,7 +3,7 @@ title: CDC relay
 description: Sinew has no change-data-capture relay; the relay claims outbox rows through the store.
 type: concept
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # CDC relay

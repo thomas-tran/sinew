@@ -3,10 +3,14 @@ title: Message store schema
 description: The tables the PostgreSQL and EF Core message stores create, how the scripts are built and checked, and the rules for changing them.
 type: design
 area: durability
-verified: 9527a57
+verified: 5457b84
 ---
 
 # Message store schema
+
+::: info Status
+Built: the three scripts below, with the PostgreSQL store at version 3 and the EF Core store at version 1, and the guarded upgrade of columns added within a version. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6, SQL Server 2022 on LocalDB and the store conformance kit. Not verified: Azure SQL or any other real cloud database. Not built: partitioning, row-level security, a migration runner and numbered upgrade scripts, a tenant catalog, and stores for Cosmos DB, DynamoDB and MongoDB.
+:::
 
 The message store holds what the framework must commit with your business data: outbox rows, inbox records, saga state, quarantine, leases and, in the PostgreSQL store, idempotency receipts and recurring schedules. This page describes the tables as they ship. Choosing a store is covered in [stores](/guide/stores/), and the decision on where the SQL lives is [ADR M15](/adr/M15-sql-assets).
 
@@ -20,7 +24,7 @@ Three scripts, one per store and dialect. They are separate on purpose: the two 
 | EF Core on PostgreSQL | `Sinew.Store.EntityFrameworkCore` | PostgreSQL | `scripts/sql/efcore-postgresql.sql` | 1 |
 | EF Core on SQL Server | `Sinew.Store.EntityFrameworkCore` | T-SQL | `scripts/sql/efcore-sqlserver.sql` | 1 |
 
-Cosmos DB, DynamoDB and MongoDB stores are planned and have no schema yet.
+There is no store, and no schema, for Cosmos DB, DynamoDB or MongoDB.
 
 ## Tables
 
@@ -38,14 +42,28 @@ Cosmos DB, DynamoDB and MongoDB stores are planned and have no schema yet.
 Conventions in every script:
 
 - Everything lives in one schema, `sinew` by default. The name must be a plain identifier (letter or underscore, then letters, digits and underscores, at most 63 characters). It is validated before it is placed in SQL.
-- `tenant` is `NOT NULL` with an empty string for services without tenancy, so it can lead every key.
+- `tenant` is `NOT NULL` with an empty string for services without tenancy, so it can lead a key. It leads the keys of `outbox`, `inbox`, `saga` and `receipt`. `quarantine` is keyed by its own ID, and `lease` and `recurring` have no tenant.
 - Message IDs are text, not `uuid`: an ID is an opaque string on the wire.
 - Times are `timestamptz` on PostgreSQL and `datetimeoffset` on SQL Server. The stores pass times as parameters from the `TimeProvider` you supply.
 - On SQL Server, key columns use the binary collation `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL.
 
 ## Commit-order sequence
 
-`outbox.sequence` orders rows within a shard and is assigned at commit, so sequence order is commit order ([ADR M2](/adr/M2-outbox-ordering), [ADR M4](/adr/M4-efcore-store)). On PostgreSQL a deferred constraint trigger, `outbox_assign_sequence`, draws the numbers under a transaction-scoped advisory lock. On SQL Server there is no deferred trigger, so the client runs a step just before COMMIT that takes an application lock and draws a range from a sequence object. The relay claims only rows that have a sequence.
+`outbox.sequence` orders rows within a shard and is assigned at commit, so sequence order is commit order ([ADR M2](/adr/M2-outbox-ordering), [ADR M4](/adr/M4-efcore-store)). On PostgreSQL a deferred constraint trigger, `outbox_assign_sequence`, draws the numbers under a transaction-scoped advisory lock. On SQL Server there is no deferred trigger, so the client runs a step just before COMMIT that takes an application lock in exclusive mode (`sp_getapplock`) and reserves a range from a sequence object (`sp_sequence_get_range`). A relay claim takes the same lock in shared mode, so it cannot start between one transaction's sequence step and that transaction's commit. A committed row always has a sequence. If a claim finds a row without one (a disabled trigger on PostgreSQL, a transaction that did not commit through the store on SQL Server), it throws instead of sending the row.
+
+## Outbox indexes
+
+| Index | Definition | Used by |
+|---|---|---|
+| `outbox_message_unique` | Unique `(tenant, message_id)`; the primary key on SQL Server | Staging, cancel |
+| `outbox_sequence_unique` | Unique `(sequence)` (SQL Server: filtered to non-NULL, because a unique constraint treats NULLs as one value) | Marking and releasing claimed rows by sequence |
+| `outbox_ready` | `(shard, sequence) WHERE status = 0` | The relay claim, and so the claim's order |
+| `outbox_message_id` | `(message_id)` | Lookups by message ID |
+| `outbox_sent` | Sent rows only, by `COALESCE(sent_at, due_at)` on PostgreSQL and by `sent_at` on SQL Server | Retention |
+
+The SQL Server claim names `outbox_ready` in a table hint, `WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(outbox_ready))`. Without the hint the optimizer may scan the clustered index and sort. A claim on that plan keeps update locks on rows it read but did not take, and `READPAST` then makes a claim on the seek plan skip them, so two concurrent claims can both come back empty while rows wait. The PostgreSQL claim uses `FOR UPDATE SKIP LOCKED` and needs no hint. `outbox_ready` and `outbox_sequence_unique` are in all three scripts.
+
+The relay marks and releases rows by `sequence`, not by message ID, because a message ID is unique only within its tenant. The store contract keeps overloads that take message IDs for stores written before the sequence overloads; see [relay](/design/relay#signal-mode-shard-cycle).
 
 ## The two PostgreSQL schemas differ
 
@@ -67,9 +85,9 @@ After the first release, a schema change within a major version must be additive
 
 ## How the scripts are built and checked
 
-Each script is a `.sql` file embedded in the assembly that runs it, under an explicit resource name, and rendered with three tokens: the raw schema name for string literals, the quoted schema name for identifiers and, in T-SQL only, the binary collation clause. The loader is internal; `PostgreSqlSchema.Script` and `EfCoreSchema.Script` stay the public entry points. DML (about 40 statements) stays in C# next to the code that binds its parameters.
+Each script is a `.sql` file embedded in the assembly that runs it, under an explicit resource name, and rendered with three tokens: the raw schema name for string literals, the quoted schema name for identifiers and, in T-SQL only, the binary collation clause. The loader is internal; `PostgreSqlSchema.Script` and `EfCoreSchema.Script` stay the public entry points. DML stays in C# next to the code that binds its parameters.
 
-The scripts in `scripts/sql` are the output for the default schema name. Tests render each script through the loader the stores use and fail when the result differs from the committed file, when a token is left in the output, or when the resource is missing from the packed assembly. After an intended change, run the test once with `SINEW_UPDATE_SQL=1` to rewrite the files, then review the diff. The files are pinned to LF line endings by `.gitattributes`, and the release workflow attaches them to the GitHub release.
+The scripts in `scripts/sql` are the output for the default schema name. Tests render each script through the loader the stores use and fail when the result differs from the committed file, when a token is left in the output, or when the resource is missing from the assembly under its explicit name. After an intended change, run the test once with `SINEW_UPDATE_SQL=1` to rewrite the files, then review the diff. The files are pinned to LF line endings by `.gitattributes`, and the release workflow attaches them to the GitHub release.
 
 A script for another schema name is rendered, not committed: call `Script(schema)`.
 

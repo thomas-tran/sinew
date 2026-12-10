@@ -3,7 +3,7 @@ title: PostgreSQL message store
 description: Open, register and use Sinew.Store.PostgreSql, the Npgsql message store, and how its guarantees map to SQL.
 type: guide
 area: durability
-verified: af13b92
+verified: 5457b84
 ---
 
 # PostgreSQL message store
@@ -23,7 +23,7 @@ Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docke
 
 <<< @/../tests/Sinew.Store.PostgreSql.Tests/PostgreSqlSamples.cs#open-store{csharp}
 
-`PostgreSqlSchema.EnsureAsync` creates the schema, tables and indexes if they do not exist and records the schema version. It takes an advisory lock, so several instances can start at once. It refuses to run against a database whose recorded version is newer than the package supports, or is the pre-release version 1 (a layout no release used; drop the schema and start again). `PostgreSqlSchema.Script(schema)` returns the same idempotent SQL for review or for a migration tool; the script for the default schema is committed as `scripts/sql/postgresql-store.sql`. A schema belongs to one store: the call refuses a schema that the EF Core store has already used, so give each store its own schema name. The schema name must be a plain identifier; anything else throws.
+`PostgreSqlSchema.EnsureAsync` creates the schema, tables and indexes if they do not exist and records the schema version. It takes an advisory lock, so several instances can start at once. It refuses to run against a database whose recorded version is newer than the package supports, or older than 3 (versions 1 and 2 were layouts no release used; drop the schema and start again). `PostgreSqlSchema.Script(schema)` returns the same idempotent SQL for review or for a migration tool; the script for the default schema is committed as `scripts/sql/postgresql-store.sql`. A schema belongs to one store: the call refuses a schema that the EF Core store has already used, so give each store its own schema name. The schema name must be a plain identifier; anything else throws.
 
 The package takes an `NpgsqlDataSource`, so connection string, pooling, TLS and authentication are yours. Time is read from the `TimeProvider` you pass and sent to PostgreSQL as a parameter; the store never calls `now()` for decisions.
 
@@ -37,7 +37,7 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 
 ## Register with the messaging builder
 
-`services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` registers the store as `IMessageStore` and as `PostgreSqlMessageStore` (which `Join` needs). Pass `store => store.Schema = "..."` to change the schema. The container does not dispose a data source you pass in. Run `PostgreSqlSchema.EnsureAsync` at start yourself; registration does not create tables. A handler of a `MessageConsumer` gets a `PostgreSqlStoreTransaction` as `context.Transaction`, which exposes `Connection` and `Transaction` for the same purpose.
+`services.AddSinewMessaging(m => m.UsePostgreSql(dataSource))` registers the store as `IMessageStore` and as `PostgreSqlMessageStore` (which `Join` needs). Pass `store => store.Schema = "..."` to change the schema. An overload takes a `Func<IServiceProvider, NpgsqlDataSource>` instead of a data source. The container does not dispose a data source you pass in. Run `PostgreSqlSchema.EnsureAsync` at start yourself; registration does not create tables. A handler of a `MessageConsumer` gets a `PostgreSqlStoreTransaction` as `context.Transaction`, which exposes `Connection` and `Transaction` for the same purpose.
 
 ## Tables
 
@@ -46,6 +46,9 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 | `outbox` | One row per staged message: identity, shard, destination, stored envelope, payload and its hash, due time, status, claim owner, fencing token and expiry, attempts, last error. Unique on `(tenant, message_id)` and on `sequence`; a partial index on `(shard, sequence)` for rows not yet sent. `sequence` is NULL until the staging transaction commits; a deferred trigger draws it then (see Ordering below). |
 | `inbox` | Primary key `(tenant, consumer, message_id)` with the payload hash. The key is the dedupe check. |
 | `saga` | Primary key `(tenant, saga_type, correlation_id)`, with version, status, state bytes, recent message IDs, timeout ID and generation, completion and purge times. |
+| `receipt` | Idempotency receipts: primary key `(tenant, scope, key)`, request hash, stored result and expiry. |
+| `quarantine` | Messages a consumer with `QuarantineRejected` parked, with the status and who resolved them. |
+| `recurring` | One row per recurring schedule name: schedule, next due time and a version used as a compare-and-set token. |
 | `lease` | One row per resource with owner, fencing token and expiry. |
 | `schema_version` | The applied schema version, and the row that records which store owns the schema. |
 
@@ -55,7 +58,7 @@ Sent outbox rows stay in the table unless you turn on [retention](/guide/messagi
 
 - **Ordering.** The outbox `sequence` is drawn at commit, not at insert. A deferred constraint trigger takes a transaction-scoped advisory lock, draws the sequence values for the transaction's rows and releases the lock when the transaction ends. Sequence order is therefore commit order, and the relay never claims a row before every row with a lower sequence is visible. The cost is that staging transactions commit one at a time. Transactions that stage nothing are unaffected. No throughput figure is published here. Do not disable the trigger or stage under `session_replication_role = replica`; the claim throws on a row without a sequence. Reasoning, alternatives, the measurement conditions and limits (deferred constraints, prepared transactions, standbys) are in [ADR M2](/adr/M2-outbox-ordering).
 - **Claim.** One statement selects due rows of a shard in sequence order with `FOR UPDATE SKIP LOCKED` and updates them with the owner, fence and expiry. A row another worker holds is skipped, never waited for, so two relays never block each other and never claim the same row. A row claimed under an older fence, or whose claim expired, is claimable.
-- **Fencing.** Mark-sent and release match `claim_fence = @fence`. A relay that lost its lease updates nothing and sees a short count.
+- **Fencing.** Mark-sent and release match `claim_fence = @fence`. The relay calls the overloads that take the claimed rows and matches them by `sequence` as well, so another tenant's row with the same message ID is never touched; the message-ID overloads match on message ID and fence alone. A relay that lost its lease updates nothing and sees a short count.
 - **Inbox.** `INSERT ... ON CONFLICT DO NOTHING`. A concurrent insert of the same key waits for the first transaction; if it rolled back the second inserts, if it committed the second reads the stored hash and reports duplicate or id-conflict.
 - **Saga.** Insert uses `ON CONFLICT DO NOTHING`; update is `WHERE version = @expected`. A second writer waits on the row lock, finds the version changed and gets zero rows, which becomes a `SagaConflictException` without aborting the transaction.
 - **Leases.** One upsert increments the fence only when the existing lease has expired.
@@ -72,7 +75,7 @@ The PostgreSQL-specific cases cover concurrent idempotent schema creation, ident
 
 ## Troubleshooting
 
-- `EnsureAsync` refuses a schema: it holds a newer version, the pre-release version 1, or the EF Core store's owner row. Use another schema name or drop the development schema.
+- `EnsureAsync` refuses a schema: it holds a newer version, a pre-release version (1 or 2), or the EF Core store's owner row. Use another schema name or drop the development schema.
 - The claim throws on a row without a sequence: the sequence trigger was disabled or `session_replication_role = replica` was set. Re-enable the trigger.
 - A joined transaction stages nothing visible: commit your own transaction, the store never does.
 

@@ -3,17 +3,17 @@ title: Validation
 description: "How the validation stage checks a message with IValidator&lt;TMessage&gt; or opt-in DataAnnotations before any behavior or handler runs."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Validation
 
-Validation checks that a message is well-formed before any behavior or handler runs. Sinew runs it as a fixed pipeline stage on every command, query and stream query. Today you write rules in code with `IValidator<TMessage>`. Failures become a `FailureKind.Invalid` result from `TrySendAsync` and a `DispatchFailedException` from `SendAsync`.
+Validation checks that a message is well-formed before any behavior or handler runs. Sinew runs it as a fixed pipeline stage on every command, query and stream query. You write rules in code with `IValidator<TMessage>`. Failures become a `FailureKind.Invalid` result from `TrySendAsync` and a `DispatchFailedException` from `SendAsync`.
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI). Features that are not built are listed under [Limits and non-goals](#limits-and-non-goals).
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the validation stage, `IValidator<TMessage>`, opt-in attribute validation in `Sinew.Validation`, and the HTTP 400 mapping in `Sinew.AspNetCore`. Not verified: validation of messages that arrive from a transport.
+Built. Tested on .NET 10 and .NET 11: the validation stage, `IValidator<TMessage>`, opt-in attribute validation in `Sinew.Validation`, and the HTTP 400 mapping in `Sinew.AspNetCore`. Not built: a validation stage for events, so a message that the consumer host delivers to an `IEventHandler<T>` is not validated. Not verified: validation under Native AOT.
 :::
 
 ## Quick start
@@ -79,7 +79,7 @@ Validation checks the message itself: shape, ranges, formats, allowed values. Ru
 | Order is not yet shipped | Before hook returning `HookResult.Invalid` |
 | Caller owns the order | `IResourceAuthorizer<T>` |
 
-A validator that calls a database on every request adds latency to every dispatch and can still race with concurrent writes. Keep validators fast and free of side effects. There is no transaction around validation or the hooks yet; a transaction around the hooks and handler arrives with the unit of work in stage 2.
+A validator that calls a database on every request adds latency to every dispatch and can still race with concurrent writes. Keep validators fast and free of side effects. There is no transaction around validation or the hooks.
 
 <<< @/../samples/DocSamples/Validation.cs#before-hook{csharp}
 
@@ -136,7 +136,7 @@ You must call `AddValidation()` yourself in the project that declares the messag
 - Attributes on a message are ignored unless you add `Sinew.Validation`. It works over `Microsoft.Extensions.Validation`; the message needs `[ValidatableType]` and the host calls `AddValidation()`.
 - Validators stop at the first failing validator (see above).
 - The HTTP binding returns 400 with a problem whose `errors` map holds the validator's errors: see [HTTP endpoints](/guide/http).
-- Whether a message from a transport runs the validation stage before its handler is not verified on this page. Check [consumer lifecycle](/guide/messaging/consumer-lifecycle) before relying on it.
+- Events have no validation stage. A message that arrives from a transport reaches its `IEventHandler<T>` without running validators, so check the message in the handler. See [consumer lifecycle](/guide/messaging/consumer-lifecycle) for the checks the consumer itself makes.
 
 ## Troubleshooting
 

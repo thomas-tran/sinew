@@ -3,13 +3,13 @@ title: Learning path
 description: The order to read the Sinew documentation in, from first contact to running a service, with the page to open at each step.
 type: concept
 area: introduction
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Learning path
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. This page only orders other pages; their status banners say what each one verified. Nothing is on NuGet yet.
+Built. Tested on .NET 10 and .NET 11. This page only orders other pages; their status banners say what each one verified. The latest published version is 1.0.0-rc.1.3, a pre-release; 1.0.0 is not released.
 :::
 
 The site has eight sections. You do not need all of them. This page gives the order that works for most readers and the shortcuts for the rest.

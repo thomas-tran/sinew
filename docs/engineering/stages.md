@@ -1,6 +1,6 @@
 # Stage status
 
-What is built, what is not, and where the code differs from the design. Updated with every change that moves something between the lists. The roadmap is in the [implementation plan](../architecture/Sinew-Implementation-Plan.md).
+What is built, what is not, and where the code differs from the design. Updated with every change that moves something between the lists. The roadmap is in the [roadmap](roadmap.md).
 
 Next work and priorities: [version 1.0 plan](v1-plan.md), [roadmap](roadmap.md). Competitor comparison: [feature parity](feature-parity.md).
 
@@ -16,7 +16,7 @@ Decided by the product owner on 2026-12-06. Each step is finished and verified b
 
 Built from rows 2 and 3 (details in the sections below): the Azure Storage Queues transport, the Azure Service Bus transport, the Azure Functions trigger adapter, the SQL Server store through the EF Core store, the Key Vault key provider and Entra app-only callers. Not built: the Cosmos DB store, Durable Task, Container Apps hosting packages, Azure Monitor export beyond OpenTelemetry, and everything in row 3. None of the built Azure parts has run against a real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
 
-## Stage 1: local core (this repository state)
+## Stage 1: local core
 
 ### Built and tested
 
@@ -28,7 +28,7 @@ Built from rows 2 and 3 (details in the sections below): the Azure Storage Queue
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
 | Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
-| Repository | CI, CodeQL, dependency review, release workflow (never run), docs site build |
+| Repository | CI, CodeQL, dependency review, release workflow, docs site build |
 
 ### Not built in stage 1
 
@@ -96,12 +96,11 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 
 | Check | Status |
 |---|---|
-| Tests on `net10.0` | Pass (165 tests across three projects) |
-| Tests on `net11.0` | Pass (the same 165 tests), locally on SDK 11.0.100 and in CI on Linux and Windows. Not supported yet: no benchmark or Native AOT run on .NET 11, and the support decision is deferred |
-| Native AOT publish and run | Passes on win-x64 with the sample, and the Linux job in CI passed on `develop` |
-| Coverage | At least 90% of lines and 85% of branches in each source assembly (see the [test plan](test-plan-stage-1.md)) |
-| Package validation (`dotnet pack`) | Passed for the three packages after the second round of fixes |
-| Release workflow | Written. A manual dry run (build, all tests, pack, package checks, SBOM) passed on GitHub on 2026-12-08 at a15a3dc; attestation, the `nuget` approval and the push have never run. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
+| Tests, whole solution | About 5,700 tests pass on `net10.0` and `net11.0`, on Linux and Windows in CI. The SQL Server and Docker-based tests run only where the database or Docker is available; the rest are skipped with a message that says why |
+| Native AOT publish and run | `net10.0` and `net11.0` for the seven packages in the verified set, with no warnings; see [Production hardening](#production-hardening) |
+| Coverage | Collected in CI (`--coverage`, Cobertura files in the test results artifact). The 90% line and 85% branch targets are in [engineering standards](engineering-standards.md); no CI step enforces them. Figures per assembly are in the [test plan](test-plan-dispatch.md) |
+| Package validation (`dotnet pack`) | Runs on every pack, against the baseline set in `build/Packaging.props` (see [release mechanics](release-mechanics.md)) |
+| Release workflow | Published `1.0.0-rc.1` and `1.0.0-rc.1.3` with all 17 packages. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
 
 ## Dispatcher to outbox (roadmap 0.1)
 
@@ -126,7 +125,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 - Analyzer SNW0202 (publish outside a transaction). The `own-transaction` counter is the only signal.
 - Inheriting the transaction in child scopes (parallel event handlers), correlation and causation on `PublishAsync`, `PublishToTopicAsync`, `PublishOptions`, best-effort delivery, remote commands through `SendAsync`, routing by pattern.
 - Any transport other than in-process. No real broker was exercised.
-- The ordering defect (0.6) is unchanged: two transactions that stage one key at once can commit out of sequence order.
+- The ordering defect found at this stage was fixed later (0.6): the sequence is assigned at commit.
 - `samples/OutboxShop` is not published with Native AOT and no AOT run was made of the messaging packages. Superseded for the messaging packages: see [Production hardening](#production-hardening).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
@@ -245,7 +244,7 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 
 ## Scheduling and idempotency (roadmap 0.4 and 0.5)
 
-Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides: [scheduling](../guide/messaging/scheduling.md), [idempotency receipts](../guide/durability/idempotency-receipts.md). Built on branch `wt/idempotency`; not merged.
+Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides: [scheduling](../guide/messaging/scheduling.md), [idempotency receipts](../guide/durability/idempotency-receipts.md).
 
 ### Built and tested
 
@@ -265,7 +264,7 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 - A hosted service that runs `RecurringScheduler.RunAsync` and `PurgeExpiredAsync` (0.2). Nothing starts them.
 - Recurring overlap policy, pause, resume, trigger, time zones, orphan marking, the operator CLI.
 - A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
-- Message expiry (`[Expires]`), `PublishOptions.DeliverAt`.
+- The `[Expires]` attribute and `PublishOptions.DeliverAt`. Expiry is built as `StageOptions.ExpiresIn`.
 - `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, OpenAPI metadata for `Idempotency-Key`, time-partitioned receipt drop.
 - Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
 - On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
@@ -576,7 +575,7 @@ CI (`native-aot` job) publishes and runs the sample without services, then with 
 What the run does not show:
 
 - Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and message-body encryption.
-- `net11.0`: the sample builds `net10.0` only. No Native AOT run on .NET 11.
+- `net11.0`: the sample built `net10.0` only when this was written. The AOT runs on `net10.0` and `net11.0`, on Windows and Linux, are in [Production hardening](#production-hardening).
 - Linux and macOS: the publish ran on win-x64 locally. The Linux run is the CI job.
 - `Sinew.Store.EntityFrameworkCore` does not claim AOT or trimming (EF Core does not support them); `Sinew.Compat.MediatR`, `Sinew.Testing` and `Sinew.Testing.Conformance` do not claim it either.
 
@@ -651,7 +650,7 @@ Known gaps:
 |---|---|
 | `samples/AspireShop` | AppHost (PostgreSQL and Azurite containers, three services), `ServiceDefaults` (OpenTelemetry, health endpoints, development sign-in), `Common` (messaging setup, contracts), `OrderApi`, `Inventory`, `Notifications` |
 | Features shown | Outbox and relay through `UseHost`, consumer host, retry and quarantine with replay endpoints, scheduled messages, batch handler, encrypted bodies (random development key; Key Vault by configuration only), order saga with a timeout, retention, health checks, `Sinew` traces and metrics, access policies, a resource authorizer, idempotent POST |
-| `tests/AspireShop.Tests` | Nine headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, the `sinew quarantine` tool (a real process) listing and replaying the same way, saga timeout, retention. Skipped with the reason when the containers do not start |
+| `tests/AspireShop.Tests` | Headless tests over PostgreSQL and Azurite containers (Testcontainers, pinned images): one delivery, idempotent retry, refusals, quarantine then replay, the `sinew quarantine` tool (a real process) listing and replaying the same way, saga timeout, retention. Skipped with the reason when the containers do not start |
 | Library change | `SinewMessagingBuilder.AddSagaTimeouts(destination)` with two tests |
 | Docs | Sample README, the [guide page](../guide/samples/aspire-shop.md) (compiled snippets only, in the sample checker) and the [design page](../guide/samples/aspire-shop-design.md) (architecture, contracts, failure analysis, decisions, with three diagrams in `docs/public/diagrams/09a` to `09c`, no C# fences) |
 
@@ -721,7 +720,7 @@ Decisions and options: [ADR M15](../adr/M15-sql-assets.md), **Accepted** on 2026
 
 ### Verification status (2026-12-08, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6 and SQL Server 2022)
 
-Native AOT publish of `samples/MessagingAot` with the CI command: no warnings; the executable ran its checks without services and against PostgreSQL, loading the embedded script in native code. Details and limits are in the ADR. Not run: Linux, the trimmed non-AOT publish, the .NET 11 runtime for the AOT sample.
+Native AOT publish of `samples/MessagingAot` with the CI command: no warnings; the executable ran its checks without services and against PostgreSQL, loading the embedded script in native code. Details and limits are in the ADR. Not run when this was written: Linux, the trimmed non-AOT publish, the .NET 11 runtime for the AOT sample (Linux and .NET 11 have run since; see [Production hardening](#production-hardening)).
 
 
 ## Quarantine operator endpoints and CLI (ADR M16)

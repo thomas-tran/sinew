@@ -9,7 +9,7 @@ verified: 29dc43b
 # Migrating from MassTransit
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, and the plain-properties wire profile it uses for coexistence (the compiled samples are in `samples/DocSamples`). Verified against: in-memory and container-based tests, the Service Bus emulator, Azurite and a fake Service Bus client. Not verified: any real broker namespace, and any message recorded from a real MassTransit system. Not built: an envelope mapper for MassTransit's own message format, state machines, routing slips, request clients, and the transports and stores listed under [What Sinew does not have](#what-sinew-does-not-have). Everything this page says about MassTransit comes from its public documentation and was not re-checked against your version; check its documentation first.
+Built. Tested on .NET 10 and .NET 11: every Sinew member this page names, and the plain-properties wire profile it uses for coexistence (the compiled samples are in `samples/DocSamples`). Verified against: in-memory and container-based tests, the Service Bus emulator, Azurite and a fake Service Bus client. Not verified: any real broker namespace, any message recorded from a real MassTransit system, and a real MassTransit solution moved end to end. This guide has not been tried on a real solution. Not built: an envelope mapper for MassTransit's own message format, state machines, routing slips, request clients, and the transports and stores listed under [What Sinew does not have](#what-sinew-does-not-have). Everything this page says about MassTransit comes from its public documentation and was not re-checked against your version; check its documentation first.
 :::
 
 This page is for a team with a MassTransit service that wants to move to Sinew. It does not migrate code for you. It shows what each MassTransit concept becomes, the one way two services on different frameworks can share a broker while you move, and the features you must keep elsewhere. The wider comparison with Wolverine and NServiceBus is on [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine).
@@ -27,7 +27,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 |---|---|
 | `IConsumer<T>` | `IEventHandler<T>` (or `ICommandHandler<,>`), found by the source generator at build time. See [handlers](/guide/handlers/) |
 | `ConsumeContext<T>.Message` | The handler's message argument |
-| `MessageId`, `CorrelationId`, `ConversationId` on the context | `IMessageContext`: message ID, correlation ID, causation ID. IDs are strings of 1 to 128 characters |
+| `MessageId`, `CorrelationId`, `ConversationId` on the context | An `IEventHandler<T>` receives only the message. A consumer you wire yourself with `MessageConsumer.Handle<T>` gets a `ConsumeContext` with the envelope `Header` (message ID, correlation ID, causation ID) and `DeliveryCount`. IDs are strings of 1 to 128 characters. See [headers and metadata](/guide/messaging/headers-and-metadata#what-a-handler-can-read) |
 | `IPublishEndpoint.Publish`, `ISendEndpoint.Send` | `IDispatcher.PublishAsync` of an `IIntegrationEvent`, staged in the outbox; `IDirectPublisher` when there is no database transaction |
 | Message type and URN (`urn:message:Namespace:Type`) | `[Message("orders.order-placed", Version = 1)]` and `AddContract<T>(...)`. The wire name is yours; renaming the record does not break receivers |
 | Endpoint and queue naming conventions | An explicit `destination` on each contract and `Subscribe(destination, consumer, ...)` |
@@ -41,7 +41,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 | Filters, `UseConsumeFilter` | `IBeforeHandler<T>`, `IAfterHandler<,>`, `IBehavior<,>`, `[Use]` |
 | Request client (`IRequestClient<T>`) | Not built over a broker. In process, `IDispatcher.SendAsync` returns a response |
 | State machine sagas, routing slips | Not built. `Saga<TState>` only |
-| Message encryption (a serializer plugin) | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider` |
+| Message encryption | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider` |
 | Test harness | `Sinew.Testing` |
 
 ## What Sinew does not have
@@ -128,7 +128,7 @@ A message from a broker is handled with a workload caller and reaches only handl
 
 - No migration tooling and no in-process bridge between the frameworks exist.
 - Parity with MassTransit is not claimed. The [What Sinew does not have](#what-sinew-does-not-have) list is the gap; the wider comparison is [Choosing Sinew](/introduction/choosing).
-- Nothing here was verified against a real broker namespace or a recording from a real MassTransit system.
+- Nothing here was verified against a real broker namespace, a recording from a real MassTransit system or a real MassTransit solution.
 
 ## Related
 

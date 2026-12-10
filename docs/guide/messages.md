@@ -3,7 +3,7 @@ title: Messages
 description: "The message kinds in Sinew, how to choose between them, and how to name, version and register messages that cross a process boundary."
 type: concept
 area: dispatch
-verified: af13b92
+verified: 5457b84
 ---
 
 # Messages
@@ -116,12 +116,10 @@ Declare the record with `[Message]`, add a `JsonSerializable` entry to your cont
 
 | Option | Default | Range | Effect |
 |---|---|---|---|
-| `MessageSerializerOptions.MaxPayloadBytes` | 1048576 (1 MiB) | positive int | A larger payload is rejected as `Oversize` before decoding |
-| `MessageSerializerOptions.ServiceName` | entry assembly name | any string | Used as `/services/{ServiceName}` in the envelope `source` |
+| `MessageSerializerOptions.MaxPayloadBytes` | 1048576 (1 MiB) | positive int | A larger payload is rejected as `Oversize` before decoding. `AddSinewMessaging` does not expose it: the registered serializer always uses the default. It changes only when you build a `MessageSerializer` yourself |
+| `SinewMessagingBuilder.ServiceName` | entry assembly name | any string | Used as `/services/{ServiceName}` in the envelope `source` |
 | `AddContract(... encrypt: true)` | `false` | bool | Encrypts the payload; needs a key provider. See [encryption](/guide/security/encryption) |
 | `AddContract(... inboundOnly: true)` | `false` | bool | The service only receives this contract; the name may use another system's spelling |
-
-Not verified: whether the messaging builder exposes `MaxPayloadBytes` directly. The option is on the serializer options type.
 
 ## Behaviour under failure
 
@@ -135,6 +133,8 @@ Not verified: whether the messaging builder exposes `MaxPayloadBytes` directly. 
 | Message expired before handling | Rejects | Reason `Expired` |
 | Content type not supported | Rejects | Reason `UnsupportedContentType` |
 | No handler subscribed for the contract | Rejects | Reason `NoHandler` |
+| Encrypted contract arrives in plaintext, unknown key, failed authentication | Rejects | Reason `EncryptionRequired`, `UnknownKey` or `DecryptFailed` |
+| Handler failed on every allowed attempt | Rejects | Reason `RetriesExhausted` |
 
 The reasons are the constants of `RejectReason`. Rejected messages follow the consumer's failure policy and, when quarantine is on, are stored for replay: see [consumer lifecycle](/guide/messaging/consumer-lifecycle).
 
@@ -146,7 +146,7 @@ The reasons are the constants of `RejectReason`. Rejected messages follow the co
 
 ## Limits and non-goals
 
-- Payload limit: `MaxPayloadBytes`, 1 MiB by default. Larger bodies are not split. A claim-check pointer can be carried in the envelope (`StageOptions.ClaimCheck`); Sinew carries it and never resolves it.
+- Payload limit: 1 MiB (`MaxPayloadBytes`, not configurable through `AddSinewMessaging`). Larger bodies are not split. A claim-check pointer can be carried in the envelope (`StageOptions.ClaimCheck`); Sinew carries it and never resolves it.
 - Message and correlation IDs are strings of 1 to 128 characters.
 - Not built: upcasters, build-time compatibility checks, codec packages other than JSON (a custom `IContractCodec<T>` can replace JSON for one contract), `[OrderingKey]` (use the `orderingKey` argument of `AddContract`), `[Delivery]`.
 

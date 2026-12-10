@@ -3,7 +3,7 @@ title: Failure behaviour
 description: What Sinew does when a process, broker or store fails, which delivery guarantee holds, and what an operator sees and does.
 type: operations
 area: operations
-verified: develop af13b92
+verified: 5457b84
 ---
 
 # Failure behaviour
@@ -16,7 +16,7 @@ This page says what Sinew does when something fails, which delivery guarantee yo
 
 ## The guarantee in one paragraph
 
-Delivery between services is **at least once**. The outbox commits with your business data, the relay sends until the broker accepts, and the broker redelivers until a consumer settles. A message can therefore arrive more than once, with the same message ID. The consumer's inbox turns that into **effectively once** for work done through the handler's own store transaction: the inbox record and the handler's writes commit together or not at all. Sinew never gives **at most once**: it does not drop a message to avoid a duplicate. Work a handler does outside that transaction (an HTTP call, a second database, an email) can run again; pass `IMessageContext.IdempotencyKey` downstream.
+Delivery between services is **at least once**. The outbox commits with your business data, the relay sends until the broker accepts, and the broker redelivers until a consumer settles. A message can therefore arrive more than once, with the same message ID. The consumer's inbox turns that into **effectively once** for work done through the handler's own store transaction: the inbox record and the handler's writes commit together or not at all. Sinew never gives **at most once**: it does not drop a message to avoid a duplicate. Work a handler does outside that transaction (an HTTP call, a second database, an email) can run again; pass `ConsumeContext.IdempotencyKey` downstream.
 
 ## The matrix
 
@@ -35,7 +35,7 @@ In the guarantee column, "at least once" means the message can arrive again, and
 | Relay loses its shard lease between send and mark | The fenced mark touches no rows; the new owner sends the row again. Both copies carry one ID | At least once | `sinew.relay.lease.lost` | Nothing |
 | Poison message | `OnFailed` runs, then the failure policy retries with backoff until `MaxDeliveryAttempts`, then rejects as `RetriesExhausted`. With `QuarantineRejected` the message is parked in its own transaction. The handler's work for each failed attempt is rolled back | Not delivered; kept for replay | `sinew.quarantine.added` by reason; log 200 per failed attempt, 201 on rejection | Fix the cause, then replay from quarantine. Without quarantine the message goes to the broker's dead-letter queue, if it has one |
 | Parking a poison message fails | The exception reaches the receiver, nothing is settled and the message is not rejected, so the broker redelivers it | At least once | The exception reaches the receiver; what it does next is the transport's | Restore the store |
-| Broker outage during send | The relay releases the batch, counts the attempt and backs the shard off with jitter. When the broker returns, the same IDs are sent | At least once | Log 100 (warning), `sinew.relay.shards.backing_off`, relay check degraded | Restore the broker. The outbox keeps the messages |
+| Broker outage during send | The relay releases the batch, counts the attempt and backs the shard off with jitter. A send that takes longer than half of `LeaseTtl` is cancelled and handled the same way. When the broker returns, the same IDs are sent | At least once | Log 100 (warning), `sinew.relay.shards.backing_off`, relay check degraded | Restore the broker. The outbox keeps the messages |
 | Broker outage during receive | The Service Bus and Storage Queues receivers log each failed receive, back off up to a cap and keep polling; nothing is locked, so the messages stay on the queue with their delivery count unchanged and arrive once the broker is back. A receiver that dies is replaced by the host after a delay | At least once | Service Bus log 400 and Storage Queues log 300 (warning) per failed poll; for a dead receiver log 320 (error), `sinew.receiver.restarts`, consumers check unhealthy while it waits | Restore the broker. No restart is needed |
 | Broker outage during settle | The settle throws and is logged. The message stays locked, then returns when the lock expires with a higher delivery count. The receiver keeps running. If the handler had committed, the inbox makes the repeat a duplicate | At least once delivery, effectively once effect | Settle failure log from the transport; delivery count rises | Nothing |
 | Store outage during stage | The staging call throws to the caller. Nothing is staged and the business row rolls back with it | Nothing sent | The exception at the call site | Retry the request. Do not catch and continue: the event is not in the outbox |
@@ -48,7 +48,7 @@ In the guarantee column, "at least once" means the message can arrive again, and
 | Clock skew on scheduled messages | Due times are compared with the clock of whichever process asks. A relay clock ahead sends early by the skew; one behind sends late by the skew and loses nothing. A consumer clock ahead of `ExpiresIn` rejects the message as `Expired` | At least once | Nothing: skew is not detected | Run NTP on every host. Treat scheduled times as accurate to the skew between hosts |
 | Relay clock far ahead of the lease length | The relay can take a lease another relay still holds, so a row can be sent twice. The inbox still handles it once | At least once delivery, effectively once effect | `sinew.relay.lease.lost`, `sinew.duplicates` | Keep clock skew at or below one sixth of `LeaseTtl` (5 s by default). See [clock skew tolerance](#clock-skew-tolerance) |
 | A connection dies inside a staging transaction | The publish fails to the caller and both the business row and the event roll back together | Nothing sent | The exception at the call site | Retry the request |
-| An outbox row cannot be decoded | Characterised as a **limit** for the bad row's own shard, isolated from the others. The relay gives the claimed batch back, logs event 102, counts `sinew.relay.shard.failures`, backs that shard off and carries on with the other shards in the same cycle; the cycle does not throw. The rows behind the bad one in the same shard wait, so a key order never inverts. There is no outbox quarantine yet | Rows in the bad shard are delayed until an operator acts. Other shards are not delayed | Log 102 (error), `sinew.relay.shard.failures`, `sinew.relay.shards.failing`, relay check unhealthy | Follow the [outbox runbook](/guide/operations/outbox-runbook): remove or repair the row. A row written by a newer build (envelope version above the relay's) is not corrupt: upgrade the relay instead |
+| An outbox row cannot be decoded | Characterised as a **limit** for the bad row's own shard, isolated from the others. The relay gives the claimed batch back, logs event 102, counts `sinew.relay.shard.failures`, backs that shard off and carries on with the other shards in the same cycle; the cycle does not throw. The rows behind the bad one in the same shard wait, so a key order never inverts. Outbox rows have no quarantine | Rows in the bad shard are delayed until an operator acts. Other shards are not delayed | Log 102 (error), `sinew.relay.shard.failures`, `sinew.relay.shards.failing`, relay check unhealthy | Follow the [outbox runbook](/guide/operations/outbox-runbook): remove or repair the row. A row written by a newer build (envelope version above the relay's) is not corrupt: upgrade the relay instead |
 
 ## Tests behind each row
 
@@ -104,18 +104,18 @@ What skew does:
 What to do:
 
 - Run NTP (or the cloud provider's time service) on every host that runs a relay or a consumer.
-- Keep the maximum skew between any two hosts at or below **one sixth of `LeaseTtl`: 5 seconds with the default 30 seconds**. The reasoning: a steal needs a skew larger than the lease's remaining life. Right after a renewal that is nearly the whole `LeaseTtl`, but a relay that is backing off or busy renews late (the relay backoff reaches 30 seconds, as long as the lease), so the remaining life can be much shorter. A sixth leaves room for that. Never allow more than a quarter of `LeaseTtl`, which is the level at which the planned skew probe would report a problem.
+- Keep the maximum skew between any two hosts at or below **one sixth of `LeaseTtl`: 5 seconds with the default 30 seconds**. The reasoning: a steal needs a skew larger than the lease's remaining life. Right after a renewal that is nearly the whole `LeaseTtl`, but a relay that is backing off or busy renews late (the relay backoff reaches 30 seconds, as long as the lease), so the remaining life can be much shorter. A sixth leaves room for that. Never allow more than a quarter of `LeaseTtl`.
 - If you change `LeaseTtl`, change the limit with it, in the same ratio. A shorter `LeaseTtl` makes the limit tighter.
 - Treat scheduled times as accurate only to the skew between hosts.
 
-Not built: a check that compares a host clock with the database clock, a warning, or a health-check state for skew. It is planned for 1.1 as an optional store interface. Until then, monitor clock offset with your platform's tools.
+Not built: a check that compares a host clock with the database clock, a warning, or a health-check state for skew. The owner deferred it until after 1.0. Until then, monitor clock offset with your platform's tools.
 
 ## What is not covered
 
 - **No real Azure outage or database failover.** A Storage Queues outage is a TCP proxy that closes every connection between the Azure SDK and Azurite, so the SDK, the transport, the relay and the consumer are real and the network is cut. A Service Bus outage is a switch on the fake namespace, which fails operations the way an unreachable service does but is not the real SDK's network stack. A real outage on Azure Service Bus, a real storage account or a database that fails over has not been tested. PostgreSQL failure is simulated by terminating one connection, not by stopping the server.
 - **Soak and chaos.** Each test injects one fault once. Release gate 6 (24 hours with injected faults) is separate and not part of this page.
 - **Skew is not detected or guarded.** No check compares host clocks. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox). See [Clock skew tolerance](#clock-skew-tolerance) for the limit to keep.
-- **Outbox rows have no quarantine.** An unreadable row blocks its own shard until someone removes or repairs it (see the [outbox runbook](/guide/operations/outbox-runbook)). Other shards keep sending. An opt-in outbox quarantine is planned for 1.1.
+- **Outbox rows have no quarantine.** An unreadable row blocks its own shard until someone removes or repairs it (see the [outbox runbook](/guide/operations/outbox-runbook)). Other shards keep sending. The owner deferred an opt-in outbox quarantine until after 1.0.
 - **Handler exception text is not redacted.** See above.
 - **Side effects outside the handler's transaction.** Sinew cannot make an HTTP call or a second database effectively once. It tells the handler the idempotency key.
 - **Health check exceptions.** The Sinew checks do not attach an exception to their result and put no exception text in the description or data; the store check logs the exception instead (event 350), and `HealthCheckTests` checks the result for a planted secret. A check you write, or the framework wrapping a check that throws, can still attach one. The logged exception is not redacted.

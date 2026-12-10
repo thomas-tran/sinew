@@ -3,7 +3,7 @@ title: "Tutorial 2: Add the pipeline"
 description: Add a timing behavior and a before hook to the shop from tutorial 1, then prove the order of the pipeline and a validation failure with tests.
 type: tutorial
 area: dispatch
-verified: 20cad23
+verified: 5457b84
 ---
 
 # Tutorial 2: Add the pipeline

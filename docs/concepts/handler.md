@@ -3,7 +3,7 @@ title: Handler
 description: What a handler is, how the source generator finds and registers it, and the lifetime and failure rules that apply to the code you write.
 type: concept
 area: dispatch
-verified: 0e051d9
+verified: 5457b84
 ---
 
 # Handler

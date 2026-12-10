@@ -3,7 +3,7 @@ title: Wire profiles and interop
 description: Wire profiles decide how a message looks on the broker, for interop with other systems.
 type: concept
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Wire profiles and interop
@@ -11,7 +11,7 @@ verified: af13b92
 A wire profile decides how a message looks on the broker: which headers or properties carry the message ID and type, whether the body is CloudEvents, and what the broker's own subject and correlation fields hold. CloudEvents is the default. Use another profile on a route when the other side of the broker is a system you cannot change: a partner that sends plain application properties, or a subscription filter that reads a property by name.
 
 ::: info Status
-Built and tested in memory: string message, correlation and causation IDs, the business key, the wire profile abstraction with a per-route setting, the `Sinew.Interop` plain-properties profile, and the consumer setting for an ID that arrives with a changed payload. Not built: a blob store for the claim check, a profile for any other format, and anything specific to Azure Service Bus (its transport is not built). The acceptance tests use invented messages, not recordings from a real system; see [limits](#limits). Decisions: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built and tested in memory: string message, correlation and causation IDs, the business key, the wire profile abstraction with a per-route setting, the `Sinew.Interop` plain-properties profile, and the consumer setting for an ID that arrives with a changed payload. The Service Bus transport carries the native message ID, subject and correlation ID; it was tested against a fake client and the emulator. Not built: a blob store for the claim check, and a profile for any other format. The acceptance tests use invented messages, not recordings from a real system; see [limits](#limits). Decisions: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 ## String IDs and the business key
@@ -20,7 +20,7 @@ The message ID, correlation ID and causation ID are text. A message gets a UUIDv
 
 <<< @/../samples/DocSamples/Interop.cs#stage-with-string-ids{csharp}
 
-The same ID goes through the outbox row, the relay, the transport and the inbox, so a business-derived ID gives you broker duplicate detection and a stable inbox key. The outbox now refuses a second row with the same ID in one tenant, in every store.
+The same ID goes through the outbox row, the relay, the transport and the inbox, so a business-derived ID gives you broker duplicate detection and a stable inbox key. The outbox refuses a second row with the same ID in one tenant, in every store.
 
 A business key is a name and a value that people search by, such as an order number. Mark one property of a message type, or set it per message:
 
@@ -42,7 +42,7 @@ Register the contracts, then give a destination its profile. A route without one
 
 <<< @/../samples/DocSamples/Interop.cs#default-profile{csharp}
 
-The same profile is used in three places for a destination: the stager checks that a message can be written, the relay writes it, and the consumer of a subscription on that destination reads it. A profile for a destination that no contract uses fails at startup, so a misspelled name is found before the first message.
+The same profile is used in three places for a destination: the stager checks that a message can be written, the relay writes it, and the consumer of a subscription on that destination reads it. A profile for a destination that no contract uses makes `AddSinewMessaging` throw, so a misspelled name is found before the first message.
 
 The outbox keeps the envelope in Sinew's own format whatever the profile. Changing a route's profile changes how rows are sent from then on, including rows already staged.
 
@@ -57,12 +57,12 @@ The outbox keeps the envelope in Sinew's own format whatever the profile. Changi
 | Contract version | `ContractVersion` | `null` turns it off. A received message without one is matched by name, which works while the name has one registered version |
 | Correlation ID, causation ID | `CorrelationId`, `CausationId` | Correlation falls back to the native correlation ID on read |
 | Time | `Timestamp` | UTC, millisecond precision. Without one on a received message, the broker's enqueue time, then the clock |
-| Producer | `Producer` | `ProducerName` from configuration, else the service name |
+| Producer | `Producer` | `ProducerName` from configuration, else the envelope source (`/services/{ServiceName}`) |
 | Tenant | none | Off by default. A message staged with a tenant is refused at staging when no property is set, instead of losing the tenant |
 | Claim check pointer | `ClaimCheck` | Carried, never resolved |
 | Business key | the key's own name | Written under the key name. Read from the names listed in `BusinessKeyProperties` |
 
-Other properties on a received message become propagated headers, except the trace context headers. The broker's native content type is used when present, `application/json` otherwise.
+Other properties on a received message become propagated headers, except the trace context headers. The broker's native content type is used when present, `application/json` otherwise. A received message with more headers, or a longer name or value, than `PlainPropertiesOptions.Limits` allows (the CloudEvents defaults: 256 headers, 256 characters per name, 8192 per value) is rejected as an invalid envelope.
 
 ### Resolving the message type
 
@@ -113,9 +113,10 @@ The handler runs again, and the new payload's hash replaces the stored one in th
 
 - The acceptance tests in `tests/Sinew.Interop.Tests` use invented messages shaped like the adoption brief describes. None was recorded from a real system, so a pass does not show that a real partner's messages read or write correctly.
 - A broker-side subscription filter is not tested. The in-memory transport has no filters, and the filter test evaluates the same predicate over the properties the profile wrote.
-- The Azure Storage Queues transport carries headers and payload only. It ignores the native subject, correlation ID and message ID that a profile sets, so with that transport a plain-properties profile relies on the properties alone. A plain-properties profile that depends on the subject as a type source needs a transport that reports it.
+- The Azure Storage Queues transport carries headers and payload only. It ignores the native subject, correlation ID and message ID that a profile sets, so with that transport a plain-properties profile relies on the properties alone. A plain-properties profile that depends on the subject as a type source needs a transport that reports it, such as Service Bus.
 - The plain-properties profile cannot carry an encrypted payload: there is no place for the key ID. Use CloudEvents for those routes.
-- Native AOT and trimming of the new code are expected to work (no reflection in the profile, `IsAotCompatible` on the package) and have not been published and run.
+- The plain-properties profile writes no expiry and no ordering key, so a message that crosses it has neither on the receiving side.
+- `Sinew.Interop` makes no Native AOT or trimming claim: its project does not set `IsAotCompatible`, and no AOT sample publishes it.
 - The string-ID schema and the changed-payload setting were run against PostgreSQL 17 in a container and SQL Server 2022 on LocalDB (also with read-committed snapshot on), on .NET 10 and .NET 11. No other SQL Server edition, Azure SQL or a managed PostgreSQL was tried.
 
 ## Related

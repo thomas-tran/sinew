@@ -3,7 +3,7 @@ title: Publishing integration events
 description: Publish an integration event through the outbox and consume it, with a compiled sample.
 type: guide
 area: messaging
-verified: af13b92
+verified: 5457b84
 ---
 
 # Publishing integration events
@@ -28,7 +28,7 @@ Call `AddSinewMessaging` after `AddSinew()`. It needs a store, a transport and t
 
 <<< @/../samples/OutboxShop/ShopDatabase.cs#register-shop{csharp}
 
-`AddSinewMessaging` throws when the store or the transport is missing, and when it is called twice. A type with `[Message]` that is not registered fails at publish time and stages nothing.
+`AddSinewMessaging` throws when the store or the transport is missing, and when it is called twice. A type with `[Message]` that is not registered with `AddContract` fails at publish time and stages nothing. `AddContract` throws for a type without `[Message]`.
 
 `UseInMemoryStore()` keeps everything in memory for tests. `UsePostgreSql` takes your `NpgsqlDataSource`; create the tables once at start with `PostgreSqlSchema.EnsureAsync` (see [PostgreSQL message store](/guide/stores/postgresql-message-store)). `Shards` is set on the builder and applies to the stager and the relay together.
 
@@ -70,7 +70,7 @@ Delivery is at least once. A resend is a real duplicate on the wire; only a cons
 - Events published from a child scope, such as parallel event handlers, do not see the parent transaction and are staged in their own.
 - `PublishAsync` copies the caller's tenant into the envelope. It does not set correlation or causation, and it does not copy the user identity. Inside a consumer handler use `ConsumeContext.StageAsync`.
 - With no messaging configured, publishing an integration event throws `InvalidOperationException`. It never falls back to local handlers.
-- Two transactions that stage the same ordering key at once can commit in the opposite order of their sequence numbers ([outbox and relay](/guide/messaging/outbox-and-relay#limits-today)).
+- Order is commit order: two transactions that stage the same ordering key at once are ordered by which commits first, not by which staged first ([outbox and relay](/guide/messaging/outbox-and-relay#limits-today)).
 - The source generator does not register contracts. You call `AddContract` for each one, and `[OrderingKey]` on a property is not built: pass a lambda to `AddContract`.
 - Not built: `PublishToTopicAsync`, best-effort delivery, remote commands through `SendAsync`, and routing by pattern. The EF Core store is built; see [EF Core store](/guide/stores/entity-framework-core).
 

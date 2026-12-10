@@ -3,7 +3,7 @@ title: AWS
 description: Sinew has no Amazon Web Services transport, store or hosting support; this page says what exists.
 type: concept
 area: transports
-verified: af13b92
+verified: 5457b84
 ---
 
 # AWS

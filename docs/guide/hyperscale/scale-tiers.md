@@ -3,7 +3,7 @@ title: Scale tiers
 description: Sinew has no scale tier setting; this page says how the built parts scale.
 type: concept
 area: operations
-verified: af13b92
+verified: 5457b84
 ---
 
 # Scale tiers

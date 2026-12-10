@@ -9,11 +9,10 @@ verified: af13b92
 # Workflows
 
 ::: warning Status: not built
-No workflow engine integration exists in `src`. Use [lightweight sagas](/guide/messaging/lightweight-sagas) for multi-step processes. Everything below is a design target, not a feature,.
+No workflow engine integration exists in `src`: none of the packages, options or types named below exist. Use [lightweight sagas](/guide/messaging/lightweight-sagas) for multi-step processes. Everything below is a design target, not a feature.
 :::
 
-
-Some business processes are too long or too human for a saga: a return that waits two weeks for a parcel and then for a warehouse inspection, a fraud review that waits for an analyst, a seller onboarding that spans several days of checks. Sinew does not build a workflow engine for these. It integrates with three existing ones (Durable Task, Temporal and Dapr Workflow) so that Sinew messages start and signal workflows, and workflow steps send Sinew commands with the usual access checks, outbox and idempotency.
+Sinew has no workflow integration. This page is the design for one, kept so you can judge when a saga stops being enough. Some business processes are too long or too human for a saga: a return that waits two weeks for a parcel and then for a warehouse inspection, a fraud review that waits for an analyst, a seller onboarding that spans several days of checks. The design is not a workflow engine of Sinew's own. It would integrate with existing ones (Durable Task, Temporal and Dapr Workflow) so that Sinew messages start and signal workflows, and workflow steps send Sinew commands with the usual access checks, outbox and idempotency. The bridge to Durable Task is the subject of [ADR A1](/adr/A1-durable-agents-and-the-agent-framework).
 
 ## When to use a workflow engine
 
@@ -33,7 +32,7 @@ Signs that a saga should become a workflow:
 
 Sagas and workflows coexist. Checkout stays a saga; returns become a workflow; both speak Sinew messages.
 
-## Packages
+## Packages (not built)
 
 | Package | Engine | Engine SDK it builds on |
 |---|---|---|
@@ -49,15 +48,7 @@ You write workflows with the engine's own SDK. The integration adds three things
 
 ## Quick start
 
-A customer requests a return. The Orders service publishes `ReturnRequested`; a returns workflow sends a label, waits up to 14 days for the parcel, waits for a warehouse inspection, then refunds or rejects.
-
-> Not built: no compiled example exists, so none is shown.
-
-> Not built: no compiled example exists, so none is shown.
-
-> Not built: no compiled example exists, so none is shown.
-
-> Not built: no compiled example exists, so none is shown.
+A customer requests a return. The Orders service publishes `ReturnRequested`; a returns workflow sends a label, waits up to 14 days for the parcel, waits for a warehouse inspection, then refunds or rejects. No compiled example exists, so none is shown.
 
 ## How messages start and signal workflows
 
@@ -77,13 +68,11 @@ A customer requests a return. The Orders service publishes `ReturnRequested`; a 
 
 Because the start mapping runs as a consumer, starting a workflow is atomic with your business data: publish the event (or send a command) in your transaction, and the workflow starts after commit. You never call the engine's client from inside a transaction.
 
-> Not built: no compiled example exists, so none is shown.
-
-Start and signal mappings accept messages that arrive durably: integration events, remote commands, and events on durable [local queues](/guide/messaging/local-queues).
+Start and signal mappings would accept messages that arrive durably: integration events, and the remote commands and durable [local queues](/guide/messaging/local-queues) that are also not built.
 
 ### Duplicate signals
 
-The call to the engine is not part of the consumer's database transaction. If the process crashes after the engine accepted a signal but before the dedupe record committed, the message is redelivered and the signal is sent again. Starts are safe (the instance ID makes them idempotent); **signals are at least once**. Write signal handlers so that receiving the same signal twice does nothing new, as the quick start does by assigning a field.
+The call to the engine is not part of the consumer's database transaction. If the process crashes after the engine accepted a signal but before the dedupe record committed, the message is redelivered and the signal is sent again. Starts are safe (the instance ID makes them idempotent); **signals are at least once**. Write signal handlers so that receiving the same signal twice does nothing new, for example by assigning a field.
 
 ## Activities and caller identity
 
@@ -104,10 +93,10 @@ The routes an activity calls must accept `System` callers. Every call is audited
 
 Every engine retries failed activities, and an activity can run again after it already succeeded (a worker crash before the engine recorded the result). A command sent from a retried activity gets a **new message ID** each time, so message-ID dedupe at the receiver does not catch it. Use a business key:
 
-- Give the command an identifier derived from the workflow, not generated in the activity (`RefundId = ReturnId` above).
-- Mark the receiving side with `[Dedupe(Key = nameof(RefundPayment.RefundId))]`, so the inbox is keyed on it.
+- Give the command an identifier derived from the workflow, not generated in the activity (for example `RefundId = ReturnId`).
+- Make the receiving side deduplicate on that identifier. The inbox keys on the message ID only; a business-key dedupe attribute is not built, so use an [idempotency receipt](/guide/durability/idempotency-receipts) or an idempotent handler.
 
-Calls from an activity are outside any `[Transactional]` route, so each `SendAsync` or `PublishAsync` commits its outbox row in its own short transaction (analyzer SNW0202 reports this as information). That is correct for activities: the engine's history is the record of what happened, not your database.
+Calls from an activity are outside any store transaction, so each `PublishAsync` commits its outbox row in its own short transaction (see [publishing integration events](/guide/messaging/publishing-integration-events)). That is correct for activities: the engine's history is the record of what happened, not your database.
 
 ## Workflow code and Sinew
 
@@ -115,11 +104,7 @@ Workflow code (the `[WorkflowRun]` method, orchestrators) must be deterministic:
 
 ## Durable Task and Dapr Workflow
 
-The mapping configuration is the same for each engine; only the `Use...` call and the workflow code change.
-
-> Not built: no compiled example exists, so none is shown.
-
-> Not built: no compiled example exists, so none is shown.
+The mapping configuration would be the same for each engine; only the `Use...` call and the workflow code change.
 
 ### Choosing an engine
 
@@ -141,7 +126,7 @@ All three are open source (MIT for Temporal and the Durable Task SDKs; Apache-2.
 | `o.Workflows.Start<TMessage, TWorkflow>(instanceId)` | None | Starts `TWorkflow` with the message as input |
 | `o.Workflows.Signal<TMessage, TWorkflow>(instanceId, name)` | None | Signals the instance with the message as payload |
 
-Register the engine's worker with the engine's own hosting extensions, as in the quick start. One service can use only one engine through the integration.
+Register the engine's worker with the engine's own hosting extensions. One service can use only one engine through the integration.
 
 ## Failure behaviour
 
@@ -153,15 +138,11 @@ Register the engine's worker with the engine's own hosting extensions, as in the
 | Crash after the engine accepted a signal | Signal sent again on redelivery (at least once) |
 | Activity fails | The engine retries it with its own retry policy |
 | Activity sends a command twice | Receiver dedupes on the business key |
-| Access denied for an activity's command | `DispatchException` with `FailureKind.Denied`; the activity fails and the engine retries. Fix the route's `[Access]` |
+| Access denied for an activity's command | `DispatchFailedException` with `FailureKind.Denied`; the activity fails and the engine retries. Fix the route's `[Access]` |
 
 ## Testing
 
-Test the mappings with the Sinew test host and the workflow logic with the engine's own test tools.
-
-> Not built: no compiled example exists, so none is shown.
-
-When an integration package is registered, the test host replaces the engine client with a recording fake, exposed as `host.Workflows`. For the workflow itself, use Temporal's time-skipping test environment, the Durable Task in-process test host or Dapr's workflow test support, and replay tests against recorded histories before deploying a changed workflow.
+Test the mappings with the Sinew test host and the workflow logic with the engine's own test tools. When an integration package is registered, the test host would replace the engine client with a recording fake, exposed as `host.Workflows`. For the workflow itself, use Temporal's time-skipping test environment, the Durable Task in-process test host or Dapr's workflow test support, and replay tests against recorded histories before deploying a changed workflow.
 
 ## Related
 
