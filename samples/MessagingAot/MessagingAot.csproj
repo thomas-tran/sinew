@@ -2,12 +2,12 @@
 
   <!--
     Native AOT smoke test for the messaging packages: Sinew.Messaging, Sinew.Transport.InMemory, Sinew.Store.PostgreSql and
-    Sinew.Transport.AzureStorageQueues. It publishes with Native AOT and runs without any external service. CI publishes and runs it.
+    Sinew.Transport.AzureStorageQueues, including the consumer host (UseHost and Subscribe) on the last two. It publishes with Native AOT and runs without any external service. CI publishes and runs it.
     The exit code is the test result. Sinew.AspNetCore is covered by samples/ShopApi.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>MessagingAot</RootNamespace>
     <PublishAot>true</PublishAot>
     <!-- The lock file records these runtime graphs. Publish without -r (see CONTRIBUTING.md, package lock files). -->
@@ -30,10 +30,12 @@
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.AzureStorageQueues\Sinew.Transport.AzureStorageQueues.csproj" />
     <ProjectReference Include="..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
 

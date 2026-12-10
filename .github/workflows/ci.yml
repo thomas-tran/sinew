@@ -76,8 +76,12 @@ jobs:
   # The samples list RuntimeIdentifiers in their project files, so these publishes pass no -r: a runtime identifier on the
   # command line reaches every referenced project and fails the locked restore (CONTRIBUTING.md, package lock files).
   native-aot:
-    name: Native AOT publish
+    name: Native AOT publish (${{ matrix.framework }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net10.0, net11.0]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,19 +89,21 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Publish and run the sample
+        if: matrix.framework == 'net10.0'
         run: |
           dotnet publish samples/GettingStarted -c Release -o artifacts/aot
           ./artifacts/aot/GettingStarted
       - name: Publish and run the ASP.NET Core sample
         run: |
-          dotnet publish samples/ShopApi -c Release -o artifacts/aot-web
+          dotnet publish samples/ShopApi -c Release -f ${{ matrix.framework }} -o artifacts/aot-web
           ./artifacts/aot-web/ShopApi
       - name: Publish and run the generic handlers sample
+        if: matrix.framework == 'net10.0'
         run: |
           dotnet publish samples/GenericHandlers -c Release -o artifacts/aot-generic
           ./artifacts/aot-generic/GenericHandlers
       - name: Publish the messaging sample with Native AOT
-        run: dotnet publish samples/MessagingAot -c Release -o artifacts/aot-messaging
+        run: dotnet publish samples/MessagingAot -c Release -f ${{ matrix.framework }} -o artifacts/aot-messaging
       - name: Run the messaging sample without services
         run: ./artifacts/aot-messaging/MessagingAot
       # Throwaway containers, pinned by digest, on the runner only. Azurite needs --skipApiVersionCheck because the Azure SDK
@@ -116,7 +122,7 @@ jobs:
       - name: Publish the messaging sample trimmed, without Native AOT, and run it
         run: |
           # The trimmed variant has a different package graph (no Native AOT compiler), so it cannot restore in locked mode.
-          dotnet publish samples/MessagingAot -c Release -o artifacts/trim-messaging -p:SinewTrimmedPublish=true -p:RestoreLockedMode=false
+          dotnet publish samples/MessagingAot -c Release -f ${{ matrix.framework }} -o artifacts/trim-messaging -p:SinewTrimmedPublish=true -p:RestoreLockedMode=false
           # Job logs need a sign-in to read, so a failure repeats the last lines of the run as an annotation.
           ./artifacts/trim-messaging/MessagingAot > trim-run.log 2>&1 || {
             code=$?

@@ -13,8 +13,26 @@ public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity);
 
 // Source-generated metadata: the messaging packages take a JsonTypeInfo, so no reflection-based JSON runs in the published binary.
 [JsonSerializable(typeof(OrderPlaced))]
+[JsonSerializable(typeof(OrderReserved))]
 internal sealed partial class ShopJson : JsonSerializerContext
 {
+}
+
+[Message("orders.order-reserved", Version = 1)]
+public sealed record OrderReserved(Guid Id, string Sku) : IEvent;
+
+public sealed class HostedSignal
+{
+    public SemaphoreSlim Handled { get; } = new(0);
+}
+
+public sealed class OrderReservedHandler(HostedSignal signal) : IEventHandler<OrderReserved>
+{
+    public ValueTask HandleAsync(OrderReserved message, CancellationToken ct)
+    {
+        signal.Handled.Release();
+        return ValueTask.CompletedTask;
+    }
 }
 
 internal sealed class Reservations

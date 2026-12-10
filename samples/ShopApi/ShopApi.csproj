@@ -3,7 +3,7 @@
   <!-- Publishes with Native AOT and calls its own endpoints, so a trimming or AOT break in Sinew.AspNetCore fails the publish or the exit code. -->
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>ShopApi</RootNamespace>
     <PublishAot>true</PublishAot>
     <!-- The lock file records these runtime graphs, so the CI publish restores in locked mode on Linux and a Windows machine regenerates the same file. -->

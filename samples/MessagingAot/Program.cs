@@ -7,7 +7,9 @@ using Azure.Core;
 using Azure.Storage.Queues;
 using MessagingAot;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Sinew;
 using Sinew.Messaging;
 using Sinew.Store.PostgreSql;
 using Sinew.Transport.AzureStorageQueues;
@@ -31,6 +33,7 @@ if (string.IsNullOrWhiteSpace(postgres))
 else
 {
     await Check("PostgreSQL store end to end", () => PostgreSqlEndToEndAsync(postgres, deadline.Token));
+    await Check("consumer host with the PostgreSQL store", () => PostgreSqlHostedAsync(postgres, deadline.Token));
 }
 
 var storage = Environment.GetEnvironmentVariable("MESSAGINGAOT_STORAGE");
@@ -41,6 +44,7 @@ if (string.IsNullOrWhiteSpace(storage))
 else
 {
     await Check("Storage Queues transport end to end", () => StorageQueuesEndToEndAsync(storage, deadline.Token));
+    await Check("consumer host with the Storage Queues transport", () => StorageQueuesHostedAsync(storage, deadline.Token));
 }
 
 if (failures.Count > 0)
@@ -119,6 +123,66 @@ static async Task RunPipelineAsync(Action<SinewMessagingBuilder> infrastructure,
 
     Expect(reservations.Count == 1, $"Expected one reservation, found {reservations.Count}.");
 }
+
+// Starts the consumer host (relay and receivers as hosted services), stages an event and waits for the IEventHandler it reaches.
+static async Task RunHostedAsync(Action<SinewMessagingBuilder> infrastructure, CancellationToken ct, Func<IServiceProvider, Task>? prepare = null)
+{
+    var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+    builder.Services.AddSingleton<HostedSignal>();
+    builder.Services.AddSinew().AddMessagingAotModule();
+    builder.Services.AddSinewMessaging(messaging =>
+    {
+        messaging.ServiceName = "aot-host";
+        infrastructure(messaging);
+        messaging.AddContract(ShopJson.Default.OrderReserved, destination: "orders-host");
+        messaging.Subscribe("orders-host", "aot-host");
+        messaging.UseHost();
+    });
+
+    using var host = builder.Build();
+    if (prepare is not null)
+    {
+        await prepare(host.Services);
+    }
+
+    await host.StartAsync(ct);
+    try
+    {
+        await using (var transaction = await host.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(ct))
+        {
+            await host.Services.GetRequiredService<MessageStager>().StageAsync(transaction, new OrderReserved(Guid.CreateVersion7(), "SKU-1"), ct: ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        await host.Services.GetRequiredService<HostedSignal>().Handled.WaitAsync(ct);
+    }
+    finally
+    {
+        await host.StopAsync(CancellationToken.None);
+    }
+}
+
+static async Task PostgreSqlHostedAsync(string connectionString, CancellationToken ct)
+{
+    await using var dataSource = NpgsqlDataSource.Create(connectionString);
+    await RunHostedAsync(
+        messaging =>
+        {
+            messaging.UsePostgreSql(dataSource);
+            messaging.UseInMemoryTransport();
+        },
+        ct,
+        services => PostgreSqlSchema.EnsureAsync(dataSource, PostgreSqlSchema.DefaultSchema, services.GetRequiredService<TimeProvider>(), ct));
+}
+
+static Task StorageQueuesHostedAsync(string connectionString, CancellationToken ct) =>
+    RunHostedAsync(
+        messaging =>
+        {
+            messaging.UseInMemoryStore();
+            messaging.UseAzureStorageQueues(connectionString, queues => queues.QueueNamePrefix = "aotsmoke-");
+        },
+        ct);
 
 static async Task PostgreSqlEndToEndAsync(string connectionString, CancellationToken ct)
 {
