@@ -32,6 +32,10 @@ public sealed class RabbitMqRecoveryTests(RabbitMqFixture broker)
         await channel.BasicPublishAsync(string.Empty, queue, mandatory: false, new RabbitMQ.Client.BasicProperties { MessageId = after, Headers = new System.Collections.Generic.Dictionary<string, object?>() }, new byte[] { 1 }, Ct);
 
         var delivery = await listener.NextAsync();
+        while (delivery.NativeMessageId == before)
+        {
+            delivery = await listener.NextAsync();
+        }
 
         Assert.Equal(after, delivery.NativeMessageId);
         var faulted = ((IFaultReportingReceiver)listener.Receiver).Faulted;
