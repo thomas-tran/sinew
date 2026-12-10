@@ -152,7 +152,7 @@ The built order differs from steps 7 to 9: the saga record is written first (ins
    - If the message type is in `StartedBy`: create `TState` with `Id = Guid.CreateVersion7()`, `Version = 0`, set the correlation property, and if the saga declares `Timeout`, add a timeout schedule to the effect buffer.
    - Otherwise follow the [NotFound path](#notfound).
 5. If the message ID is in `RecentMessageIds`: duplicate at layer 6; skip the handler and commit only the dedupe record.
-6. Deserialize state (preserving unknown members, see [State versioning](#state-versioning)) and call the generated dispatcher: `Handle(TMessage)` or `OnTimeout()`.
+6. Deserialize state (preserving unknown members, see [State versioning](#not-built-state-versioning)) and call the generated dispatcher: `Handle(TMessage)` or `OnTimeout()`.
 7. Apply the effect buffer:
    - `Send`, `Publish`, `Reply`: stage outbox rows. `Reply` addresses the reply-to and correlation headers of the message being handled.
    - `Schedule`: stage scheduled rows ([scheduling](/design/scheduling)).

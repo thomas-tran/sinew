@@ -68,7 +68,7 @@ A non-starter message that finds no instance may have overtaken its starter, whi
 
 ## Metrics
 
-`sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` and `sinew.saga.not_found`, all with the tag `sinew.saga` (the saga name). See the [metrics reference](/reference/metrics#emitted-by-the-messaging-core).
+`sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` and `sinew.saga.not_found`, all with the tag `sinew.saga` (the saga name). See the [metrics reference](/reference/metrics#sagas-scheduling-and-recurring-messages).
 
 ## Not built yet
 

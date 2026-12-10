@@ -70,7 +70,7 @@ curl -X POST https://shop.example/orders \
 | First request failed and rolled back | No receipt exists, so the retry runs the handler normally |
 | Commit succeeded but the response was lost | The retry finds the receipt and returns the original result |
 
-The receipt is checked after authorization, so a caller cannot read another caller's receipt by guessing a key. Keys are scoped by tenant and caller, so two shoppers who happen to send the same key never collide.
+The receipt is checked before the access check, and a replay does not enter the dispatch, as the box above says. A caller still cannot read another caller's receipt by guessing a key: the receipt is scoped by route, caller and tenant, and a request with no authenticated caller is refused before any receipt is read. Two shoppers who happen to send the same key never collide.
 
 Set the window per route with `[Idempotent(Window = "48:00:00")]`, or for all routes with `Idempotency:DefaultWindow`. Receipts are stored in time partitions and dropped when they expire, not deleted row by row.
 
@@ -107,7 +107,7 @@ Every adapter sets the broker's message identifier to the envelope's message ID,
 | Google Pub/Sub | Exactly-once subscriptions | Redelivery to a subscriber after a successful ack | Pull subscriptions only, same region only; publish-side duplicates are still possible |
 | RabbitMQ | None on classic and quorum queues; streams have publisher dedupe | Stream publisher retries | Classic and quorum queues |
 
-Enable broker dedupe in the topology you export, not in code. For Service Bus, `dotnet sinew topology --format bicep` emits it for every queue that carries a remote command when the route asks for it:
+Enable broker dedupe on the entity, in your infrastructure templates. The `sinew` tool has no topology export. For Service Bus, also set `AzureServiceBusOptions.DuplicateDetectionWindow`: the transport's topology check then refuses a sending entity without duplicate detection, and `CreateMissing` creates entities with it. In Bicep:
 
 ```bicep
 resource payments 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {
@@ -125,7 +125,7 @@ Broker dedupe saves a database round trip on the consumer for the common resend.
 
 ## Layer 4: Consumer
 
-A dedupe record commits in the same transaction as the handler's effects. The strategies are described on the [durable messaging page](/guide/durability/#inbox-and-duplicate-handling); this section explains how they behave under duplicates.
+A dedupe record commits in the same transaction as the handler's effects. The strategies are described on [consumer and inbox](/guide/messaging/consumer-and-inbox#dedupe-strategies); this section explains how they behave under duplicates.
 
 **Inbox.** The consumer host inserts (tenant, consumer, message ID, payload hash) as part of the handler's transaction.
 
@@ -179,7 +179,7 @@ Late replies are business events, not duplicates, and the saga handles them expl
 
 Messages for one saga are ordered by the correlation ID, so in normal operation one instance never processes two messages at once.
 
-**Compensating commands must be idempotent and order-tolerant at the receiver.** The saga can send `ReleaseStock` more than once (for example, again after a late `StockReserved`), and `ReleaseStock` can reach Inventory before the `OrderPlaced` it compensates. Inventory therefore records the release for the order: a second `ReleaseStock` finds nothing left to release, and a reservation that arrives after the release is refused instead of applied. The [PostgreSQL store page](/guide/stores/postgresql#quick-start) shows the handler. See [sagas](/guide/sagas).
+**Compensating commands must be idempotent and order-tolerant at the receiver.** The saga can send `ReleaseStock` more than once (for example, again after a late `StockReserved`), and `ReleaseStock` can reach Inventory before the `OrderPlaced` it compensates. Inventory therefore records the release for the order: a second `ReleaseStock` finds nothing left to release, and a reservation that arrives after the release is refused instead of applied. The AspireShop release handler in [part 4 of the e-commerce use case](/use-cases/ecommerce/part-4-fulfilment-recovery#build-it) is safe to repeat: it deletes the reservation and restores the stock in one statement, so a second release changes nothing. See [sagas](/guide/sagas).
 
 ## Layer 7: Replay
 
@@ -216,7 +216,7 @@ Set `Dedupe:RetentionCheck` to `Error` to make the host refuse to start instead 
 
 | Failure | Behaviour |
 |---|---|
-| Duplicate `POST /orders` | Stored receipt returned after authorization; different payload returns 409 |
+| Duplicate `POST /orders` | Stored response returned without entering the dispatch, so the access check does not run again; a different payload returns 409 |
 | Relay resends after a crash | Same message ID; consumer settles it as a duplicate |
 | Consumer redelivery after commit | Dedupe record found; settled without running the handler |
 | Same ID, different payload | Quarantined as `IdConflict` |

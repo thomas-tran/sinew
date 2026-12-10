@@ -13,7 +13,7 @@ Sinew is an open-source library for .NET 10 or later. It connects the three part
 ## Get started
 
 ```
-dotnet add package Sinew --version 1.0.0-rc.1
+dotnet add package Sinew --prerelease
 ```
 
 ```csharp
@@ -40,7 +40,7 @@ Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`,
 
 ## Status
 
-`1.0.0-rc.1` is a release candidate. The public API is frozen for the 1.0 line. Azure transports were tested against the official emulator and Azurite, not a real subscription; there has been no independent security review yet. The full list of what is built and verified is in the repository.
+Sinew 1.0 is not released yet. The `1.0.0-rc` versions are release candidates, published to nuget.org as pre-releases. Use the latest one: `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached nuget.org only in part. The public API is frozen for the 1.0 line. Azure transports were tested against the official emulator and Azurite, not a real subscription; there has been no independent security review yet. The full list of what is built and verified is in the repository.
 
 ## Learn more
 

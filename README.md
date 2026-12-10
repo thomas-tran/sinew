@@ -64,8 +64,14 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 
 ## Try it
 
-```powershell
+Sinew is on NuGet as a pre-release. In an empty folder, with the .NET 10 SDK:
+
+```shell
+mkdir GettingStarted
+cd GettingStarted
+dotnet new console --framework net10.0
 dotnet add package Sinew --version 1.0.0-rc.1.3
+dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
 A message with an access rule, a validator and its handler, from [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted):
@@ -101,7 +107,7 @@ var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2));
 var invalid = await dispatcher.TrySendAsync(new PlaceOrder("SKU-1", 0)); // a value, not an exception: Failure and Problem
 ```
 
-The [getting started walk-through](https://thomas-tran.github.io/sinew/introduction/getting-started) builds this step by step, and every code block in it is compiled by the build. Other complete programs: [samples/OutboxShop](https://github.com/thomas-tran/sinew/tree/develop/samples/OutboxShop) (an order and its event saved in one transaction) and [samples/ShopApi](https://github.com/thomas-tran/sinew/tree/develop/samples/ShopApi) (ASP.NET Core).
+The [getting started tutorial](https://thomas-tran.github.io/sinew/introduction/getting-started) builds this program from an empty folder and shows what it prints. Its code is compiled by the build. Other complete programs: [samples/OutboxShop](https://github.com/thomas-tran/sinew/tree/develop/samples/OutboxShop) (an order and its event saved in one transaction) and [samples/ShopApi](https://github.com/thomas-tran/sinew/tree/develop/samples/ShopApi) (ASP.NET Core).
 
 ## How it works
 

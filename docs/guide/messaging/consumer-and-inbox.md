@@ -56,4 +56,4 @@ The inbox holds a record per handled message. There is no retention job yet, so 
 
 ## Metrics
 
-`sinew.consumer.handled` (tags `sinew.consumer`, `sinew.outcome`: `success`, `duplicate`, `retry`, `rejected`) and `sinew.duplicates` (tags `sinew.layer`, `sinew.consumer`). See the [metrics reference](/reference/metrics#emitted-by-the-messaging-core).
+`sinew.consumer.handled` (tags `sinew.consumer`, `sinew.outcome`: `success`, `duplicate`, `retry`, `rejected`) and `sinew.duplicates` (tags `sinew.layer`, `sinew.consumer`). See the [metrics reference](/reference/metrics#consumer).

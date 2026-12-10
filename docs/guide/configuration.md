@@ -176,7 +176,7 @@ Admission adds an adaptive concurrency limit and priority shedding to every rout
 "Consumers":     { "MaxConcurrency": 32, "DefaultTimeout": "00:01:00" }
 ```
 
-`Serialization` is described on the [messages page](/guide/messages#serialization). `Consumers.MaxConcurrency` caps concurrent handler executions per listener. `Consumers.DefaultTimeout` applies to message handlers that have no `[Timeout]`; with no value, a handler runs until it completes or the transport's lease is lost.
+`Serialization` is described on the [messages page](/guide/messages#configuration). `Consumers.MaxConcurrency` caps concurrent handler executions per listener. `Consumers.DefaultTimeout` applies to message handlers that have no `[Timeout]`; with no value, a handler runs until it completes or the transport's lease is lost.
 
 ## Environment overrides
 

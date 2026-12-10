@@ -9,14 +9,14 @@ verified: 20cad23
 # Tutorials
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Every C# block in the track comes from a compiled project under `samples/` or from `tests/DocSamples.Tests`. Verified against: in-process fakes, PostgreSQL in a container, Azurite and the sample tests. Not verified: any real Azure service. Nothing is on NuGet yet, so every project references the source.
+Built. Tested on .NET 10 and .NET 11. Every C# block in the track comes from a compiled project under `samples/` or from `tests/DocSamples.Tests`. Verified against: in-process fakes, PostgreSQL in a container, Azurite and the sample tests. Not verified: any real Azure service. Tutorial 1 uses the `Sinew` package from nuget.org; the later tutorials build on the projects under `samples/`, which reference the source.
 :::
 
 The track teaches Sinew by building one shop. Each tutorial starts from what the previous one left working and ends with a checkpoint that shows what you should see. Do them in order the first time.
 
 | Step | Tutorial | You add | Sample |
 |---|---|---|---|
-| 1 | [First handler](/introduction/getting-started) | A query, a validated command and a local event | `samples/DocSamples` (GettingStarted) |
+| 1 | [First handler](/introduction/getting-started) | A query, a validated command and a local event | `samples/GettingStarted` |
 | 2 | [Add the pipeline](/tutorials/add-the-pipeline) | A timing behavior, a before hook, validation checked by a test | `samples/DocSamples` (Middleware, Validation) |
 | 3 | [Reliable messaging with the outbox](/tutorials/reliable-messaging-with-the-outbox) | `OrderPlaced` saved with the order and sent by a relay | `samples/OutboxShop` |
 | 4 | [Consume with the inbox and handle failures](/tutorials/consume-with-the-inbox) | The inventory consumer, a retry policy, quarantine and replay | `samples/OutboxShop`, `samples/AspireShop` |

@@ -81,7 +81,7 @@ The consumer host refuses to start a subscription when:
 - it is ordered by key and the transport declares `OrderingModel.None`;
 - a batch subscription holds more messages than `MaxBatchSize` allows.
 
-Each transport adds its own refusals (topic patterns, consumer modes other than competing, ordering without sessions). They are listed on its page. The CLI has `dotnet sinew explain` and `dotnet sinew manifest`; a `dotnet sinew topology` export does not exist.
+Each transport adds its own refusals (topic patterns, consumer modes other than competing, ordering without sessions). They are listed on its page. The [`sinew` tool](/guide/diagnostics#the-cli) has no topology export: create broker entities with your own infrastructure templates, or let a transport that offers it create missing ones.
 
 ## Using it
 

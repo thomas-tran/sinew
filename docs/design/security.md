@@ -9,7 +9,7 @@ verified: 0e051d9
 # Security design
 
 ::: info Status
-Built: internal-by-default routes with explicit callers and the access guard, identity only from entry adapters, contract registration with rejection of unknown contracts, content types and oversize payloads before handlers run (`RejectReason`, payload limit `MessageSerializer.MaxPayloadBytes`, 1 MiB), AES-256-GCM message-body encryption with the Azure Key Vault key provider, and quarantine with audited replay and discard. Tested on .NET 10 and .NET 11. Verified against: unit and property tests, PostgreSQL 17.6 and a fake key client. Not verified: an independent cryptography review, any real Key Vault. Not built: signed envelopes, the audit sink and `Sinew.Audit`, `AsSystem` and `ForTenant`, analyzers SNW0101, SNW0103 and SNW0601, `[PersonalData]` and redaction, the startup manifest check, claim check, the tenant catalog and quotas, admission limits, the MCP and IoT adapters, AWS and Google Cloud key providers and every `Security:*` and `Consumer:Max*` configuration key. A threat row whose control is in that list is not mitigated by the code today. Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+Built: internal-by-default routes with explicit callers and the access guard, identity only from entry adapters, contract registration with rejection of unknown contracts, content types and oversize payloads before handlers run (`RejectReason`, payload limit `MessageSerializerOptions.MaxPayloadBytes`, 1 MiB), AES-256-GCM message-body encryption with the Azure Key Vault key provider, and quarantine whose replay and discard record who resolved a message, when and how. Tested on .NET 10 and .NET 11. Verified against: unit and property tests, PostgreSQL 17.6 and a fake key client. Not verified: an independent cryptography review, any real Key Vault. Not built: signed envelopes, the audit sink and `Sinew.Audit`, `AsSystem` and `ForTenant`, analyzers SNW0101, SNW0103 and SNW0601, `[PersonalData]` and redaction, the startup manifest check, claim check, the tenant catalog and quotas, admission limits, the MCP and IoT adapters, AWS and Google Cloud key providers and every `Security:*` and `Consumer:Max*` configuration key. A threat row whose control is in that list is not mitigated by the code today. What the built code does at each boundary, what a writer to the broker controls, and the decisions still open for 1.0 are in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md). Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
 :::
 
 This page is the threat model for Sinew: the trust boundaries, the threats at each one (STRIDE), the controls the framework provides, and the residual risks a service team still owns. It also specifies the deserialization allowlist, workload identity per cloud, encryption and audit.
@@ -55,7 +55,7 @@ Business data; messages (including personal data); idempotency receipts and dedu
 ### Threat model (STRIDE)
 
 ::: warning Partly built
-The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, SNW0601, `[PersonalData]`, the manifest startup check, claim check, the tenant catalog, admission limits, fair queueing, MCP or device callers are not enforced by the code. The built controls are listed in the status banner.
+The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, SNW0601, `[PersonalData]`, the manifest startup check, claim check, the tenant catalog, the check of an envelope's tenant against the workload's allowed scope, admission limits, fair queueing, MCP or device callers are not enforced by the code. The consumer host takes the tenant from the envelope as it arrives. Expiry is set with `StageOptions.ExpiresIn`; there is no `[Expires]` attribute. The built controls are listed in the status banner.
 :::
 
 | ID | Category | Threat | Controls | Residual risk |
@@ -122,7 +122,7 @@ When `Security:Signing:Enabled` is set for a route:
 
 ### Payload encryption
 
-Built (ADR [M6](/adr/M6-message-encryption)): contracts registered with `encrypt: true` use AES-256-GCM with a 96-bit random nonce per message, a key ID in the envelope, and associated data that binds message ID, contract name and version, tenant, key ID, algorithm and scheme version. Key providers: in memory, and configuration; the interface supports a vault or KMS. The bullets below that describe wrapped data keys, per-tenant key catalogs, the cache settings, claim-check encryption and `[Encrypted]` are the planned design and are not built. See the [encryption guide](/guide/security/encryption) for what exists. The Azure Key Vault provider is built differently from the bullets below: wrapped data keys live in configuration under a key ID, not in the envelope ([ADR M9](/adr/M9-azure-key-vault-key-provider)).
+Built (ADR [M6](/adr/M6-message-encryption)): contracts registered with `encrypt: true` use AES-256-GCM with a 96-bit random nonce per message, a key ID in the envelope, and associated data that binds message ID, contract name and version, tenant, key ID, algorithm and scheme version. The expiry and the other envelope headers are not bound, so whoever can rewrite broker headers can change or remove the expiry of an encrypted message; whether to bind it is an open decision for 1.0 in the threat model. Key providers: in memory, and configuration; the interface supports a vault or KMS. The bullets below that describe wrapped data keys, per-tenant key catalogs, the cache settings, claim-check encryption and `[Encrypted]` are the planned design and are not built. See the [encryption guide](/guide/security/encryption) for what exists. The Azure Key Vault provider is built differently from the bullets below: wrapped data keys live in configuration under a key ID, not in the envelope ([ADR M9](/adr/M9-azure-key-vault-key-provider)).
 
 The list below is the original design. `[Encrypted]`, `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library, claim-check blobs and the AWS and Google Cloud providers are not built. Use the Built paragraph above and the [encryption guide](/guide/security/encryption).
 
@@ -167,7 +167,7 @@ Least privilege per route: the relay identity needs send rights only on the dest
 ### Not built: Audit
 
 ::: warning Not built
-The audit sink, the `Sinew.Audit` category and audit records are design intent. The built record of operator actions is the actor, time and outcome that the quarantine store keeps for replay and discard.
+The audit sink, the `Sinew.Audit` category and audit records are design intent. The built record of operator actions is on the quarantine record: when a replay succeeds or a discard happens, the store writes the status (`Replayed` or `Discarded`), `resolved_by`, `resolved_at` and, for a discard, `resolution_note`, and the service logs the actor. Only the first resolve is kept, a replay that still fails is only logged, and `RetentionOptions.ResolvedQuarantine` deletes resolved records. `resolved_by` is whatever string the caller of `QuarantineService` passes; `MapSinewQuarantine` passes the caller's `sub` claim, or `ClaimTypes.NameIdentifier` when there is none.
 :::
 
 Audited actions (always, not configurable): `AsSystem` and `ForTenant` calls; `Discard` error actions; quarantine replay and discard; recurring pause, resume and trigger; tenant catalog changes, moves, onboarding and offboarding; access-widening approvals recorded by CI; disabling certificate validation. Sampled: consumer authorization denials (every denial counted, first per minute per route and workload recorded in full).
@@ -189,7 +189,7 @@ Records go to an `IAuditSink` (added by this design). The default sink writes to
 ## Concurrency and failure analysis
 
 ::: warning Partly built
-Rows for signatures, the audit sink, the manifest diff and tenant keys describe unbuilt controls. `UnknownContract` and the key-service rows apply as written. Reason names in code are `DecryptFailed` and `UnknownKey`, not `DecryptionFailed`.
+Rows for signatures, the audit sink, the manifest diff and tenant keys describe unbuilt controls. `UnknownContract` and the key-service rows apply as written. Reason names in code are `DecryptFailed` and `UnknownKey`, not `DecryptionFailed`. There is no `AccessDenied` reason: an access denial in the consumer is an exception, which the failure policy retries like any other (the default then rejects it as `RetriesExhausted`).
 :::
 
 | Failure | Detection | Recovery | Invariant kept |

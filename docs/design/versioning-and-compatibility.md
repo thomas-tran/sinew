@@ -147,7 +147,7 @@ This is what lets instances of releases N−1 and N run side by side during a ro
 
 #### Message contract evolution
 
-The compatibility rules are defined in the [manifest](/design/manifest#schema-compatibility-rules) and summarised in [messages](/guide/messages). The process for a breaking change:
+The compatibility rules are defined in the [manifest](/design/manifest#not-built-schema-compatibility-rules) and summarised in [messages](/guide/messages). The process for a breaking change:
 
 1. **Keep the old record** with its version (`[Message("orders.order-placed", Version = 1)]`, renamed `OrderPlacedV1`), add the new record with `Version = 2`, and add an upcaster `IUpcaster<OrderPlacedV1, OrderPlaced>`. The generator chains upcasters (v1 to v2 to v3) and routes every older version to the latest handler.
 2. **Deploy readers first.** Every consumer of the contract ships with both versions in its allowlist. The manifest diff reports `NewVersion`.

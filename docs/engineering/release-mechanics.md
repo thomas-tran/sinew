@@ -8,18 +8,45 @@ verified: 9527a57
 
 # Release mechanics
 
-This page covers the two build-level controls that keep the public API from breaking by accident: the `PublicAPI.*.txt` files and package validation against a baseline. The tagging and publishing steps (nuget.org account, prefix reservation, environment, first release candidate) are in [item 11 of the 1.0 decisions](v1-decisions.md); this page does not repeat them.
+This page covers the two build-level controls that keep the public API from breaking by accident: the `PublicAPI.*.txt` files and package validation against a baseline. It also has the checklist to follow before each tag. The one-time publishing setup (nuget.org account, prefix reservation, environment, first release candidate) is in [item 11 of the 1.0 decisions](v1-decisions.md); this page does not repeat it.
 
 ## Where things stand
 
-- Every `PublicAPI.Unshipped.txt` under `src/` is empty (the `#nullable enable` header only). The whole public surface is in `PublicAPI.Shipped.txt`, 266 types and 1892 members across 16 packages. The analyzers `RS0016` (a public member that is not listed) and `RS0017` (a listed member that no longer exists) fail the build on any difference.
-- Nothing has been published and no tag exists. Until `v1.0.0-rc.1` is on nuget.org the move to `Shipped` can be undone at no cost to any consumer: edit the `Shipped` file directly, or put a `*REMOVED*` line in `Unshipped`.
-- `EnablePackageValidation` is on for every package (`build/Packaging.props`). With no baseline it checks that the target frameworks inside one package expose the same API. It compares with no earlier release, because there is none.
-- The baseline is a switch, `SinewApiBaselineVersion` in `build/Packaging.props`. It is empty now. `PackageValidationBaselineVersion` (the SDK property) is derived from it in that one place and nowhere else.
+- `PublicAPI.Shipped.txt` holds the public surface that has been released, and `PublicAPI.Unshipped.txt` what was added since. The analyzers `RS0016` (a public member that is not listed) and `RS0017` (a listed member that no longer exists) fail the build on any difference.
+- Release candidates of 1.0 are on nuget.org (the first, `1.0.0-rc.1`, on 2026-12-09), so removing or changing a line of `Shipped` is a breaking change.
+- `EnablePackageValidation` is on for every package (`build/Packaging.props`). It checks that the target frameworks inside one package expose the same API, and compares each package with the baseline.
+- The baseline is a switch, `SinewApiBaselineVersion` in `build/Packaging.props`, set to the last published version. `PackageValidationBaselineVersion` (the SDK property) is derived from it in that one place and nowhere else.
 
 ## The two files, in one change
 
 A public API change is two edits in one commit: the code and a line in `PublicAPI.Unshipped.txt` (the build tells you the exact line). At each release the lines in `Unshipped` move to `Shipped` and `Unshipped` goes back to the header. [`build/public-api.md`](../../build/public-api.md) has the day-to-day procedure. `PublicApiFreezeTests` checks that every `Shipped` file starts with the header and that no line is in both files.
+
+## Before tagging a release
+
+Do these on `develop` and commit them before you tag. `<version>` is the new version, for example `1.0.0-rc.2`.
+
+1. **Public API files.** Move the lines of every `PublicAPI.Unshipped.txt` to its `PublicAPI.Shipped.txt`.
+2. **Getting started tutorial.** Put `<version>` in [`docs/introduction/getting-started.md`](../introduction/getting-started.md): the `dotnet add package Sinew` line, the project file block, the status box and the troubleshooting table. Then run the tutorial from an empty folder outside the repository against a local pack of the release commit, and replace the output on the page if it changed:
+
+   ```powershell
+   dotnet pack Sinew.slnx -c Release -o <scratch>/feed -p:MinVerVersionOverride=<version>
+   ```
+
+   In the scratch folder, use a `nuget.config` with `<clear />`, the `feed` folder and nuget.org as sources, and set `NUGET_PACKAGES` to an empty folder, so the real cache never holds this build. After the publish, run the tutorial once more against nuget.org.
+3. **`build/nuget-readme.md`.** Every package carries it, and nuget.org cannot change it afterwards. Check that the install line and the Status section fit the release; a stable version needs no `--prerelease`.
+4. **`SECURITY.md`.** The supported-versions table matches the release. At 1.0.0 it changes from the release-candidate rows to the policy in `SUPPORT.md`.
+5. **`README.md`.** The status badge, the "Try it" commands and "Status and limits" name `<version>`.
+6. **`CHANGELOG.md`.** Move the entries under `## [Unreleased]` to a new `## [<version>] - <yyyy-mm-dd>` section with the release date. Keep an empty `## [Unreleased]` above it; `SupportPolicyTests` requires it.
+7. **`release-notes/v<version>.md`.** Write it from that changelog section. The release workflow uses it as the GitHub release description, and generates one from the commits when the file is missing.
+8. **Other copies.** Run `git grep -n "<previous version>"` and update each copy that describes the current release. Leave history alone: changelog sections, release notes and notes about earlier releases.
+9. **Tag.** Do the [dry run](#dry-run-of-the-release-workflow) if the workflow changed since the last release. Then tag a commit of `develop` and push the tag; the workflow refuses a tag that is not on `develop`:
+
+   ```powershell
+   git tag v<version> <commit>
+   git push origin v<version>
+   ```
+
+After the publish, set the baseline as described in the next section.
 
 ## Setting the baseline after a release
 

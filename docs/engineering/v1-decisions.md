@@ -200,7 +200,9 @@ So the real risk is narrow: crash in the gap between handler commit and resolve,
 | B. Skip the inbox on replay | Every replay runs the handler. Removes protection for the crash gap and for two operators replaying together, even inside the window. Worse |
 | C. Resolve the quarantine record in the handler's own transaction | Closes the gap completely, because handled and resolved commit together. An internal change to the consumer and the store transaction (the quarantine and inbox share one `IStoreTransaction`). Not public API, so it can follow 1.0. I did not check whether `MessageConsumer` has a clean place for a pre-commit step |
 
-**Recommendation: A for 1.0, and C as a later internal fix.** Keep the claim as "effectively once for store effects inside the inbox window, at least once outside it". Do not use the words "exactly once" anywhere. Cost: S (one paragraph in `docs/guide/durability/quarantine.md` and the retention guide, and mark M14 review item 2 as answered). **If deferred** nothing changes; A is the default.
+**Outcome (2026-12-10): C was built before 1.0** (commit 7f350a1), after an outside security review found that a discard between the replay's check and its resolve left the record `Discarded` after the handler ran. A replay now resolves the record in the handler's transaction. A consumer without a message store still resolves after the handler; that window is open decision A in the [threat model](threat-model.md).
+
+**Recommendation at the time: A for 1.0, and C as a later internal fix.** Keep the claim as "effectively once for store effects inside the inbox window, at least once outside it". Do not use the words "exactly once" anywhere. Cost: S (one paragraph in `docs/guide/durability/quarantine.md` and the retention guide, and mark M14 review item 2 as answered). **If deferred** nothing changes; A is the default.
 
 ---
 

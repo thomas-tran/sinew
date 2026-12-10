@@ -78,12 +78,39 @@ A key ID is 1 to 64 characters from `A-Z a-z 0-9 . _ -`. The provider reads the 
 
 There are two keys to rotate, and they are separate.
 
-**The data key** (what messages are encrypted with). Create a new wrapped key, add it under a new ID, then change `CurrentKeyId`. Do it in the order from the [encryption page](/guide/security/encryption#rotate-keys): every consumer gets the new key first, then producers switch. Old IDs keep resolving, so messages already in the outbox, on the broker and in quarantine stay readable. Rotate each data key at the earliest of 90 days (or your policy), 2^30 messages across all producers, or suspected compromise; Sinew does not count messages for you.
+### Rotate a data key
 
-**The Key Vault key** (what wraps data keys). Rotate it in Key Vault. A wrapped data key records the version that wrapped it, so existing keys keep working as long as that version stays enabled, and data keys you create afterwards use the new version. Two limits to plan around:
+The data key is what messages are encrypted with. Rotate it at the earliest of 90 days (or your policy), 2^30 messages across all producers, or suspected compromise. Sinew does not count messages for you.
 
-- Rotating the Key Vault key does not change which data key new messages use. You still have to create a data key and make it current.
-- There is no re-wrap operation yet. A Key Vault key version stays enabled until every message under the data keys it wrapped is gone (consumed, expired, replayed, and past quarantine retention). Disabling it earlier makes those messages fail with `HTTP 403` from Key Vault; re-enabling the version restores them.
+1. Call `CreateWrappedKeyAsync` from a deployment step or an operator tool, as an identity that may wrap.
+2. Add the result to `Keys` under a new ID on every service that reads the contract, and wait until each has reloaded its configuration or been redeployed.
+3. Set `CurrentKeyId` to the new ID on the producers. It is read on every message, so the next message uses it.
+4. Keep the old ID until no message under it is left: in the outbox, on the broker and in quarantine.
+5. Remove the old ID from `Keys`. A message that still needs it is rejected as `UnknownKey`, and can be replayed once the key is added back.
+
+This is the order from the [encryption page](/guide/security/encryption#rotate-keys): consumers get the new key first, then producers switch.
+
+### Rotate the Key Vault key
+
+The Key Vault key is what wraps data keys.
+
+1. Create a new version of the key in Key Vault, by hand or with Key Vault's rotation policy. The service needs no change, because it names the key without a version.
+2. Rotate a data key as above. Only data keys created after step 1 are wrapped by the new version; rotating the Key Vault key alone does not change which data key new messages use.
+3. Keep the old version enabled until every data key it wrapped has been removed from `Keys` and no message under those data keys is left. There is no re-wrap operation yet. Disabling the version earlier makes those messages fail with `HTTP 403` from Key Vault; re-enabling it restores them.
+
+## Revoke access
+
+To revoke a service's access, remove its identity's unwrap permission on the Key Vault key, or disable the key version that wrapped its data keys.
+
+The revocation lag equals the cache lifetime. A key unwrapped before the revocation stays in the process's cache and is used without a Key Vault call until `CacheLifetime` has passed since it was unwrapped: 15 minutes by default, at most 24 hours. The lifetime is absolute, so constant use does not extend it. Each instance has its own cache. Add the time Key Vault and Microsoft Entra ID take to apply the change; Sinew does not control or measure it.
+
+To shorten the lag:
+
+- Set `CacheLifetime` lower before you need it. It is read when the provider is created, so a change applies from the next start. A shorter lifetime means more Key Vault calls: about one per key per instance per lifetime.
+- Restart the instances after revoking. The cache is held in memory only, so a restart empties it.
+- To stop using one data key at once, remove its ID from `Keys` or replace its wrapped value, and reload configuration. The provider reads the section on every message and drops a cached key whose stored value changed. Messages under that key are then rejected as `UnknownKey`.
+
+Revoking access does not protect a data key that has already left a process, for example in a process dump. If a data key may be exposed, rotate to a new one; messages encrypted under the old key stay readable to whoever holds it.
 
 ## When Key Vault is unavailable
 
@@ -105,7 +132,7 @@ Unwrapped keys are held in memory so a message does not cost a Key Vault call.
 
 | Option | Default | Allowed | Meaning |
 |---|---|---|---|
-| `CacheLifetime` | 15 minutes | more than 0, up to 24 hours | Absolute: a key in constant use still expires. This is how long a revoked permission or a disabled key can go unnoticed by a running service. |
+| `CacheLifetime` | 15 minutes | more than 0, up to 24 hours | Absolute: a key in constant use still expires. This is how long a revoked permission or a disabled key can go unnoticed by a running service; see [Revoke access](#revoke-access). |
 | `CacheCapacity` | 64 | 1 to 4096 | When full, the key cached longest ago is dropped. |
 | `UnwrapTimeout` | 30 seconds | more than 0 | One unwrap call, shared by every caller waiting for that key. |
 | `VerifyOnStartup` | on | | Fail host start unless the current key unwraps, so a wrong key URI or a missing permission shows at deployment. Set it to `false` for a service that must start while Key Vault is unavailable. |

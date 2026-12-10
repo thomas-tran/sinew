@@ -46,7 +46,7 @@ What is and is not protected:
 |---|---|
 | The payload bytes (the encoded message body) | Message ID, source, contract name and version, time, subject or topic, correlation and causation IDs, tenant, ordering key, expiry, origin subject, propagated headers, key ID, encryption algorithm and scheme version, payload size |
 
-Consequences the owner of a contract has to accept: a tenant ID, an ordering key or a propagated header that holds personal data is **not** encrypted. The outbox row's `tenant`, `message_type` and `ordering_key` columns are plaintext. Put identifiers there, not names or card numbers. Headers other than message ID, contract, tenant and the encryption attributes are not in the associated data, so an attacker who can write to the broker can change `expiresat` or `orderingkey` without breaking authentication; protect the broker's write path with its own access control.
+Consequences the owner of a contract has to accept: a tenant ID, an ordering key or a propagated header that holds personal data is **not** encrypted. The outbox row's `tenant`, `message_type` and `ordering_key` columns are plaintext. Put identifiers there, not names or card numbers. Headers other than message ID, contract, tenant and the encryption attributes are not in the associated data, so an attacker who can write to the broker can change or remove `expiresat` or change `orderingkey` without breaking authentication; protect the broker's write path with its own access control. Whether 1.0 accepts this for the expiry is open decision B in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md#open-decisions-for-10).
 
 ## Decisions
 

@@ -1,135 +1,116 @@
 ---
 title: "Getting started"
-description: Build a small shop service with a query, a validated command, a local event and a test, using the compiled DocSamples project.
+description: Create a console project, add the Sinew package from NuGet, write a query, a validated command and a local event, and run it.
 type: tutorial
 area: introduction
-verified: af13b92
+verified: d7b8d31
 ---
 
 # Getting started
 
-This walk-through builds a small shop service in a console project: a product query, an order command with validation, a local event that reserves stock, and a test. It takes about 15 minutes. Every C# block on this page is included from `samples/DocSamples` or `tests/DocSamples.Tests`, which build in CI and whose tests run the behaviour described here.
+This tutorial starts in an empty folder and ends with a running program. You create a console project, add Sinew from NuGet, write a product query, an order command with validation and an access rule, and a local event, then run it. It takes about 10 minutes.
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the dispatcher, pipeline, source generator and `Sinew.Testing`, which this page uses. Verified by the tests in `tests/DocSamples.Tests`, which run the behaviour described here. The messaging core, stores and transports exist but are not used on this page; start with [publishing integration events](/guide/messaging/publishing-integration-events) for them. Nothing is published to NuGet yet. Not verified: use outside this repository.
+Built. Run on 2026-12-10 from an empty folder with the `Sinew` 1.0.0-rc.1.3 package from nuget.org, on Windows, with the .NET 10 SDK (10.0.116) and the .NET 11 SDK (11.0.101), targeting `net10.0`. The two C# files on this page are `samples/GettingStarted/Program.cs` and `Shop.cs`, which CI builds against the source and publishes with Native AOT. Not verified with the package: Linux, macOS and a `net11.0` target.
 :::
-
-## What you will build
-
-| Piece | Kind | How it is reached |
-|---|---|---|
-| `GetProduct` | Query | `dispatcher.SendAsync` |
-| `PlaceOrder` | Command with a validator and an access policy | `dispatcher.SendAsync` or `TrySendAsync` |
-| `OrderPlaced` | Local event (`IEvent`) | `dispatcher.PublishAsync`, handled in the same call |
-| `ReserveStockOnOrderPlaced` | Event handler | Generated, nothing to register |
 
 ## Prerequisites
 
-- .NET 10 SDK or later. Everything here also builds on .NET 11; see [target frameworks](/introduction/target-frameworks).
-- A clone of the repository, because this page uses the source projects. The packages are on NuGet as the pre-release `1.0.0-rc.1.3`; in your own project use `dotnet add package Sinew --version 1.0.0-rc.1.3`.
+- The .NET 10 SDK, 10.0.100 or later. A later SDK builds the project too, but running it needs the .NET 10 runtime, because the project targets `net10.0`. Sinew also supports `net11.0` ([supported .NET versions](/introduction/target-frameworks)).
+- Access to nuget.org.
 
 ## 1. Create the project
 
-Reference the `Sinew` project and, as an analyzer, the generator project. This is part of the project file of `samples/DocSamples`:
+```shell
+mkdir GettingStarted
+cd GettingStarted
+dotnet new console --framework net10.0
+```
 
-<<< @/../samples/DocSamples/DocSamples.csproj#project{xml}
+The folder name becomes the project and assembly name, `GettingStarted`. The name matters in step 4.
 
-`Sinew` contains the dispatcher. The generator runs during build, finds your handlers, writes the code that calls them and writes an `Add{Name}Module()` method that registers them in DI. There is no assembly scanning at runtime, so the service stays Native AOT and trimming compatible. `{Name}` is the assembly name, so this project gets `AddDocSamplesModule()`. With the NuGet package, `<SinewModuleName>` in the project file chooses another name; that property reaches the generator through the package's build props, which a direct project reference like this one does not import.
+## 2. Add the packages
 
-## 2. Add the data
+```shell
+dotnet add package Sinew --version 1.0.0-rc.1.3
+dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
+```
 
-The sample keeps products and stock in memory so that it needs no database. The handlers below depend on these classes through their constructors, so replacing them with a database-backed version does not change the handlers.
+`Sinew` contains the dispatcher, the source generator and the analyzers. It is a pre-release, so `dotnet add package` needs the version or `--prerelease`. `Microsoft.Extensions.DependencyInjection` is the service container. A console project does not have one; an ASP.NET Core project does. Use a 10.x version on `net10.0`.
 
-<<< @/../samples/DocSamples/GettingStarted.cs#data{csharp}
+The project file now has these references:
 
-## 3. Write the GetProduct query
+```xml
+<ItemGroup>
+  <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+  <PackageReference Include="Sinew" Version="1.0.0-rc.1.3" />
+</ItemGroup>
+```
 
-A use case is two types: the message and its handler.
+## 3. Write the messages and handlers
 
-<<< @/../samples/DocSamples/GettingStarted.cs#query{csharp}
+Create `Shop.cs` with this content:
 
-The result type is nullable because an unknown SKU is a normal outcome. The handler's result type must match the query's exactly (apart from nullable annotations). If it does not, the build fails with SNW0001 (no handler for `GetProduct`) instead of failing at runtime.
+<<< @/../samples/GettingStarted/Shop.cs{csharp}
 
-`[Access(Callers = CallerKinds.All)]` lets every kind of caller dispatch this query. A message with no `[Access]` is internal: it can be dispatched only in-process and only with a caller set. A message with `[Access]` is checked on every dispatch, and the check fails closed. For example, a policy name with no registered `IAccessPolicyEvaluator` denies the call.
+Each use case is two types: a message and its handler.
 
-## 4. Write the PlaceOrder command, its event and its validator
+- `GetProduct` is a query. `PlaceOrder` is a command. `OrderPlaced` is a local event (`IEvent`): `PublishAsync` runs every handler of it before it returns.
+- `[Access]` says who may dispatch a message. `GetProduct` allows every kind of caller. `PlaceOrder` allows user and system callers that pass the `Orders.Place` policy. A message without `[Access]` is internal: it can be dispatched only in the process. The check fails closed, so a policy with no `IAccessPolicyEvaluator` registered denies the call.
+- `SamplePolicies` is that evaluator. A real service would ask its authorization system.
+- `PlaceOrderValidator` runs before the handler and returns errors by field name.
+- `DispatchFailedException` with `FailureKind.NotFound` reports an expected failure. Callers of `TrySendAsync` get it as a value.
 
-<<< @/../samples/DocSamples/GettingStarted.cs#command{csharp}
+The generator finds the handlers when you build. A handler whose result type differs from its message's fails the build with SNW0001, not at run time.
 
-`PlaceOrder` names the policy `Orders.Place` and allows user and system callers. The handler publishes `OrderPlaced`, and `PublishAsync` returns after every handler of the event has run. A missing product is reported as an expected failure by throwing `DispatchFailedException`; callers see `FailureKind.NotFound` from `TrySendAsync`.
+## 4. Register Sinew and dispatch
 
-Validation is a pipeline stage that runs before the handler. A validator returns the errors by field name:
+Replace the content of `Program.cs`:
 
-<<< @/../samples/DocSamples/GettingStarted.cs#validator{csharp}
+<<< @/../samples/GettingStarted/Program.cs{csharp}
 
-An event can have any number of handlers, in any project. Each is found by the generator:
+`AddSinew()` registers the dispatcher. The generator writes `AddGettingStartedModule()` from the assembly name, and it registers the handlers and the validator of this project. There is no assembly scanning at run time.
 
-<<< @/../samples/DocSamples/GettingStarted.cs#event-handler{csharp}
+Every dispatch needs a caller. In a web service, the endpoints that `Sinew.AspNetCore` maps set the caller from each request. A console program is its own entry point, so it creates a scope and sets `CallerContext.System(reason)`. The reason is required and appears in audit records.
 
-The policy evaluator answers the question "may this caller use `Orders.Place`?". A real service would call its authorization system; the sample allows the one policy it knows:
+## 5. Run it
 
-<<< @/../samples/DocSamples/GettingStarted.cs#policy{csharp}
+```shell
+dotnet run
+```
 
-## 5. Wire it up and run it
-
-<<< @/../samples/DocSamples/GettingStarted.cs#wiring{csharp}
-
-You call `AddSinew()` and one `Add{Name}Module()` per project that has handlers. A generated `AddSinew()` that registers the modules of every referenced project is not built yet.
-
-An entry adapter such as an HTTP binding would create a scope per request and set the verified caller once. No such adapter exists yet, so a program sets the caller itself, and the only caller it can create is `CallerContext.System(reason)`, whose reason is required and audited:
-
-<<< @/../samples/DocSamples/GettingStarted.cs#run{csharp}
-
-Running it prints:
+Output:
 
 ```text
-Product: Desk lamp at 29.99
-Order 0199c3a2-5f0e-7d41-9a3b-6c1f2e8d7a10 total 59.98
+Product: Espresso machine at 249.00
+Reserved 2 x SKU-1 for order 3eca6ebc-78b7-4443-b187-53b73589bf40.
+Order 3eca6ebc-78b7-4443-b187-53b73589bf40 total 498.00
 Quantity 0: Invalid - Quantity must be at least 1.
 ```
 
-The order ID differs on every run. `TrySendAsync` returned the validation failure as a value, with the message from the validator under the field name `Quantity`; `SendAsync` would have thrown a `DispatchFailedException` with the same information.
+The order ID changes on every run. The decimal separator follows your culture.
 
-## 6. Write a test
-
-`Sinew.Testing` runs the real pipeline (admission, access, validation, hooks, behaviors) and records every message dispatched through it. It has no store or transport; your services come from the test's own registrations. Tests of the outbox use the in-memory store from `Sinew.Messaging`.
-
-<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-host{csharp}
-
-<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-place-order{csharp}
-
-<<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-invalid{csharp}
-
-Run them with `dotnet test`. For a handler-only unit test, construct the handler with a `FakeDispatcher` and assert on `Sent` and `Published`. The [testing guide](/guide/testing) covers the rest of `Sinew.Testing`.
+- The event handler printed its line before the receipt, because `PublishAsync` returned only after it ran.
+- `TrySendAsync` returned the validation failure as a value, with the validator's message under `Quantity`. The handler did not run. `SendAsync` would have thrown a `DispatchFailedException` with the same information.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `There are no stable versions available, 1.0.0-rc.1.3 is the best available` | `dotnet add package Sinew` without a version | Add `--version 1.0.0-rc.1.3` or `--prerelease` |
+| `error CS1061: 'IServiceCollection' does not contain a definition for 'AddGettingStartedModule'` | The assembly is not named `GettingStarted` | Call `Add{AssemblyName}Module()`, or set `<SinewModuleName>GettingStarted</SinewModuleName>` in the project file |
 | Build error SNW0001 on `PlaceOrder` | No handler, or the handler's result type differs from the command's | Add `ICommandHandler<PlaceOrder, OrderReceipt>` with the same result type |
 | Build error SNW0002 | Two handlers for one command or query | Remove one |
 | Dispatch fails with `no-caller-context` | The scope has no caller | Set one: `ICallerContextAccessor.Set(...)` |
 | Dispatch fails with `no-policy-evaluator` | `[Access(Policy = ...)]` and no `IAccessPolicyEvaluator` registered | Register one |
 | Dispatch fails with `caller-kind-not-allowed` | The caller's kind is not in `[Access(Callers = ...)]` | Allow the kind, or dispatch as another caller |
 
-## What this page does not cover
-
-HTTP endpoints (`Sinew.AspNetCore`), the outbox and integration events (`Sinew.Messaging` with a store and a transport), and EF Core or PostgreSQL stores all exist and have their own pages: [HTTP](/guide/http), [publishing integration events](/guide/messaging/publishing-integration-events), [stores](/guide/stores/). Not built: an Aspire hosting package, `[Transactional]` and `[Idempotent]` attributes, and a generated `AddSinew()` that needs no per-project `Add{Name}Module()` call.
-
 ## Next steps
 
-- Next tutorial: [Add the pipeline](/tutorials/add-the-pipeline). The whole track is on the [tutorials page](/tutorials/).
-- Learn each handler interface: [handlers](/guide/handlers/).
-- Add timing, caching or checks around handlers: [middleware](/guide/handlers/middleware).
-- Reject bad input: [validation](/guide/handlers/validation).
-- React to things that happened: [events](/guide/handlers/events).
+- Add behaviors, hooks and validation tests: [tutorial 2, add the pipeline](/tutorials/add-the-pipeline). The whole track is on the [tutorials page](/tutorials/).
+- Test handlers with `Sinew.Testing`: [testing](/guide/testing).
+- Map messages to HTTP endpoints with `Sinew.AspNetCore`: [HTTP](/guide/http).
+- Save integration events with your data: [publishing integration events](/guide/messaging/publishing-integration-events).
+- Choose the other packages: [packages](/reference/packages).
 - Learn the vocabulary: [concepts](/introduction/concepts).
-
-## Related
-
-- [Concepts](/introduction/concepts)
-- [Configuration](/guide/configuration)
-- [HTTP bindings](/guide/http)
-- [Durability and the outbox](/guide/durability/)
-- [Hosting with Aspire](/guide/hosting)
-- [Testing](/guide/testing)
+- Build Sinew and run the samples from the repository: [build from source](/introduction/build-from-source).

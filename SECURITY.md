@@ -8,7 +8,16 @@ You will get an acknowledgement, and a fix or a mitigation plan, as quickly as t
 
 ## Supported versions
 
-Sinew has no stable release yet. Only the latest commit on `develop` receives fixes. `develop` is the branch where all work and CI happen. The `main` branch is the repository default but holds only the initial commit and is not maintained; the release branch will be named when 1.0 is prepared. The rules that apply from 1.0 (which versions get security fixes, and for how long) are in [SUPPORT.md](SUPPORT.md).
+Sinew 1.0 is not released yet. Release candidates of 1.0 (`1.0.0-rc` versions) are on nuget.org as pre-releases.
+
+| Version | Security fixes |
+|---|---|
+| Latest commit on `develop` | Yes. Every fix is made here first |
+| Latest release candidate on nuget.org | Fixed by the next release candidate. A published package is never changed, so upgrade to the candidate that has the fix |
+| Earlier release candidates | None. Upgrade to the latest |
+| 1.0 and later | Not released yet. From 1.0.0 the rules in [SUPPORT.md](SUPPORT.md) apply: which versions get security fixes, and for how long |
+
+`develop` is the branch where all work and CI happen, and releases are tagged from it. `main` is the repository default branch. It takes merges from `develop` and gets no fixes of its own. [CHANGELOG.md](CHANGELOG.md) lists each candidate and, under "Security", what it fixes.
 
 ## Threat model and review status
 
@@ -21,7 +30,8 @@ What the project does to protect what you install, and what it does not do:
 - Packages are **not author-signed**. There is no code-signing certificate for 1.0. nuget.org adds its own repository signature when a package is uploaded.
 - The release workflow, which runs only for `v*` tags, writes an SPDX SBOM and attests build provenance (GitHub artifact attestations, keyless) for the `.nupkg` and `.snupkg` files and the SBOM. Check a package file from the GitHub release with `gh attestation verify <file>.nupkg --repo thomas-tran/sinew`. The same package downloaded from nuget.org does not verify, because nuget.org adds its repository signature to the file.
 - The same commit built twice must give identical assemblies (a CI check), restores are locked to the committed `packages.lock.json` files, actions are pinned to full commit SHAs, workflow tokens are read-only except where a job needs more, and every dependency's licence is checked by a test.
-- Not done: author certificate signing, SLSA level claims beyond what the attestation records, and a scheduled vulnerability scan of dependencies (pull requests run dependency review).
+- Known vulnerabilities in dependencies: pull requests run dependency review, and a release stops before attestation when any dependency of the tagged commit, direct or transitive, has a known vulnerability on nuget.org. The nightly workflow runs the same check; GitHub runs scheduled workflows on the default branch, `main`.
+- Not done: author certificate signing, and SLSA level claims beyond what the attestation records.
 
 ## What counts
 

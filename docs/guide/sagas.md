@@ -114,7 +114,7 @@ Inside a handler you use the base class methods:
 |---|---|
 | `Send(command)` | Stages a command (local or remote) with the state |
 | `Publish(evt)` | Stages an event |
-| `Reply(reply)` | Stages a reply to the sender of the current message (see [request/reply](/guide/messaging/request-reply#saga-replies)) |
+| `Reply(reply)` | Stages a reply to the sender of the current message (see [request/reply](/guide/messaging/request-reply)) |
 | `Schedule(message, delay)` | Stages a message for later delivery, usually to the saga itself |
 | `Complete()` | Marks the saga complete; it becomes a tombstone |
 | `Complete(finalEvent)` | Publishes `finalEvent`, then completes |
@@ -196,7 +196,7 @@ A message that is not the `StartedBy` type, for a correlation value with no inst
 
 Two messages for the same saga could arrive at once: a `PaymentAuthorized` and the timeout, for example. Two mechanisms stop both from winning:
 
-1. **Ordering by correlation ID.** Every message a saga handles gets the correlation ID as its ordering key (the last rule in [ordering key resolution](/guide/messaging/partitioning#the-ordering-key)). Within a consumer, one saga instance never processes two messages at once, so conflicts do not happen in normal operation.
+1. **Ordering by correlation ID.** Every message a saga handles gets the correlation ID as its ordering key (the last rule in [ordering key resolution](/guide/messaging/partitioning#the-key)). Within a consumer, one saga instance never processes two messages at once, so conflicts do not happen in normal operation.
 2. **Optimistic concurrency.** Saving the state checks `Version`. If two messages for the same saga are processed on different instances (they arrived on different transports, or during a rebalance), the second commit fails, its transaction rolls back and the message is retried against the new state.
 
 A concurrency conflict is a transient failure: the message is retried under its error policy, against the newly saved state.

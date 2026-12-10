@@ -30,7 +30,7 @@ The manifest is the reviewable record of what a service exposes: every route wit
 
 ## Context
 
-The developer workflow diagram on the [source generator](/design/source-generator) page shows where the manifest gate sits: the build emits the route attributes and CI compares them with the committed file. The manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change) run the same diff logic in the IDE.
+The developer workflow diagram on the [source generator](/design/source-generator) page shows where the manifest gate sits: the build emits the route attributes and CI compares them with the committed file. The manifest connects three phases: the [source generator](/design/source-generator) writes fragments, the `Sinew.Tool` CLI (built: `sinew manifest`, `sinew manifest check` and `sinew explain`; not built: `diff` and `topology`) consumes them in CI, and the host's startup check (not built) reads the embedded fragment. Analyzers SNW0103 (access widened) and SNW0104 (breaking schema change), also not built, would run the same diff logic in the IDE.
 
 ## Data structures
 
@@ -390,12 +390,12 @@ The built tool takes `--configuration` and `--framework` (which build to read), 
 ## Not built: Observability
 
 ::: warning Not built
-No startup log, resource attribute or SHA-256 export exists. Only `sinew explain` is built.
+No startup log, resource attribute or SHA-256 export exists. Only `sinew explain` is built, and it prints the route's access and pipeline stages only; the ordering, topic, bindings and transport capabilities in the list below are design intent.
 :::
 
 - Startup log: manifest SHA-256, number of routes and bindings, and any enforcement warnings.
 - Resource attribute `sinew.manifest.sha256` on traces and metrics.
-- `dotnet sinew explain <MessageType>` prints a route's manifest entry: pipeline order, ordering, topic, bindings and the transport capabilities it needs.
+- `sinew explain <MessageType>` prints a route's manifest entry: pipeline order, ordering, topic, bindings and the transport capabilities it needs.
 
 ## Not built: Testing
 

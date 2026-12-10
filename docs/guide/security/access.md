@@ -9,10 +9,10 @@ verified: develop af13b92
 # Access policy and caller identity
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 (`Sinew`, `Sinew.Abstractions`, `Sinew.AspNetCore`). Verified against: unit and integration tests with a test authentication handler. Not verified: a real identity provider, tokens from non-Entra providers, and the consumer host's caller identity under a real broker. Not built, and therefore not described as features here: `AsSystem` and `ForTenant` elevation, an access decision cache, a manifest enforcement option, MCP and device entry adapters, and build checks that stop an internal route from being bound.
+Built. Tested on .NET 10 and .NET 11 (`Sinew`, `Sinew.Abstractions`, `Sinew.AspNetCore`). Verified against: unit and integration tests with a test authentication handler. Not verified: a real identity provider, tokens from non-Entra providers, and the consumer host's caller identity under a real broker. Not built, and therefore not described as features here: `AsSystem` and `ForTenant` elevation, an access decision cache, a manifest enforcement option, MCP and device entry adapters, and a build-time check that stops an internal route from being bound (`MapCommand` and `MapQuery` check at startup instead).
 :::
 
-Every route has an access level, and the dispatcher enforces it for every dispatch, whichever way the call arrives. A route is internal until you mark its message with `[Access]`. The guard needs a caller context for every dispatch and fails closed when anything is missing.
+Every route has an access level, and the dispatcher checks it on every dispatch, whichever way the call arrives. A route is internal until you mark its message with `[Access]`. The guard is not deny by default. It denies a dispatch that has no caller context, and on a route with `[Access]` it denies a caller kind that is not listed, a named policy with no evaluator, and a policy that does not allow. It allows any caller context, of any kind, to call an internal route. [What the guard does not check](#what-the-guard-does-not-check) lists the gaps.
 
 ## Definition
 
@@ -26,7 +26,7 @@ The guard sits before validation. Without it, anything that can reach a dispatch
 
 ### Caller kind
 
-`CallerKind` has the values `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. `CallerKinds` is the matching flags enum used in `[Access]`. The ASP.NET Core binding produces `User` and `Service` callers, and `CallerContext.System(reason)` produces a `System` caller. No built entry adapter sets `Workload`, `Agent` or `Device`; code and `TestCaller` can create them.
+`CallerKind` has the values `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. `CallerKinds` is the matching flags enum used in `[Access]`. The ASP.NET Core binding produces `User` and `Service` callers, and `CallerContext.System(reason)` produces a `System` caller. The messaging consumer host runs each received event and each batch as a `Workload` caller with service ID `consumer:{name}`, no claims, and the tenant from the message envelope. No built entry adapter sets `Agent` or `Device`; code and `TestCaller` can create them.
 
 ### Access level
 
@@ -50,12 +50,20 @@ For each dispatch the guard checks in this order and stops at the first failure.
 2. The caller's deadline, if any, has not passed.
 3. A caller context is set. Without one the dispatch is denied with the code `no-caller-context`.
 4. An internal route is allowed here.
-5. The caller kind is in `Callers`, else denied with `caller-kind-not-allowed`.
+5. The caller kind is in `Callers`, else denied with `caller-kind-not-allowed`. A kind outside the `CallerKind` values is never in `Callers`.
 6. When `Policy` is set, an `IAccessPolicyEvaluator` is registered, else denied with `no-policy-evaluator`. A missing evaluator never allows.
 7. The evaluator allows the policy, else denied with `policy-denied`. `Sinew.AspNetCore` registers an evaluator over `IAuthorizationService`; it rebuilds the principal from the caller's claims and denies when the policy store fails or the policy name is unknown.
 8. After validation, the route's `IResourceAuthorizer<TMessage>` runs, if one exists.
 
 Nested dispatch from a handler uses the same caller context.
+
+### What the guard does not check
+
+- **A route without `[Access]`.** It runs for any caller context of any kind. `MapCommand` and `MapQuery` refuse at startup to map such a route to HTTP, but nothing stops in-process code, a job or a message handler from dispatching it.
+- **`[Access]` without `Policy`.** Only the caller kind is checked. The default `Callers` includes `Workload`, so an event route with a default `[Access]` accepts every message the consumer host delivers.
+- **Who the caller is.** The guard trusts the caller context it is given. `ICallerContextAccessor.Set` accepts any `ICallerContext`, so code in the process can dispatch as any caller.
+- **Batch handlers.** The consumer host sets the `Workload` caller and calls `IBatchHandler<T>` directly, not through a route, so `[Access]` is not checked for a batch.
+- **A repeated idempotency key over HTTP.** On a route with `WithIdempotency()`, a repeat of a successful request gets the stored response without a dispatch, so the guard does not run. Endpoint authorization such as `RequireAuthorization` still does; see [HTTP endpoints](/guide/http#authorization-integration).
 
 ## Using it
 
@@ -102,14 +110,14 @@ All option names are in the [configuration reference](/reference/configuration).
 
 | Item | Behaviour |
 |---|---|
-| Default | Routes are internal until `[Access]`. An internal route still needs a caller context but accepts any kind, so do not expose one through a binding you do not control |
+| Default | Routes are internal until `[Access]`. An internal route still needs a caller context but accepts any kind. `MapCommand` and `MapQuery` refuse to map one; do not expose one through any other binding |
 | Widening | Adding a caller kind or removing a policy widens access. Catch it with `sinew manifest check` in CI |
 | Tenant | The tenant is part of the caller context; see [multi-tenancy](/guide/multi-tenancy) |
 | Logging | The denial code and route are logged; the policy expression is not |
 
 ## Limits and non-goals
 
-- Whether the consumer host sets a caller for message routes is not verified on this page; see [Consumer and inbox](/guide/messaging/consumer-and-inbox).
+- The consumer host takes the tenant of its `Workload` caller from the message envelope and does not check it against an allowed scope. On a plaintext message, whoever can write to the broker chooses it. See [Consumer and inbox](/guide/messaging/consumer-and-inbox).
 - No decision cache: the policy is evaluated on every protected dispatch.
 - Not built: privilege elevation, MCP tools as callers, device ingress.
 

@@ -36,7 +36,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 | Mechanism | What it does |
 |---|---|
 | `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to each project | List every public member. The build errors `RS0016` and `RS0017` fail on any difference. `Sinew.Tool` has no library API and opts out. |
-| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It is empty until a version is published, so nothing is compared yet. |
+| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It names the latest release candidate on nuget.org, so a pack fails when it removes or changes a member that candidate shipped. |
 | One API for every target | Package validation checks the targets inside a package against each other. |
 
 ## Supported .NET versions
@@ -47,7 +47,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 | `net11.0` (STS) | Yes, with the same public API |
 | `netstandard2.0` | `Sinew.Abstractions` only, for sharing message contracts |
 
-A target framework is removed only in a major version and only after Microsoft ends its support. Native AOT and trimming are verified on `net10.0` only. See [target frameworks](/introduction/target-frameworks).
+A target framework is removed only in a major version and only after Microsoft ends its support. Native AOT and trimming are verified on `net10.0` and `net11.0` for the packages listed there. See [target frameworks](/introduction/target-frameworks).
 
 ## Upgrade notes
 

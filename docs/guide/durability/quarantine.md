@@ -51,14 +51,14 @@ A record is `Active`, `Replayed` or `Discarded`. Resolving a record stores who d
 
 A replay resolves the record in the same transaction as the handler's work, so the record says `Replayed` exactly when that work committed, and a crash part way leaves it active with nothing committed. A discard or a second replay that resolves the record first makes this replay return `NotActive` without running the handler. One that comes while the replay runs does not succeed: on PostgreSQL and SQL Server it waits for the replay's transaction and then finds the record resolved. A message that an earlier delivery already handled (the inbox has it) is acknowledged without running the handler again; with `HandlerIsIdempotent` the handler runs again. A consumer without a message store has no transaction to resolve the record in, so for it the record is resolved after the handler ran, and a resolve that loses to a discard is logged.
 
-| `ReplayOutcome` | Meaning |
-|---|---|
-| `Handled` | The consumer handled it; the record is `Replayed` |
-| `StillFailing` | The consumer still refuses or fails it; the record stays active |
-| `NotFound` | No record has that ID |
-| `NotActive` | Already replayed or discarded |
-| `UnknownConsumer` | This service has no subscription with the record's consumer name |
-| `Unreadable` | The stored envelope was written by a newer version or is damaged |
+| `ReplayOutcome` | Meaning | Record afterwards |
+|---|---|---|
+| `Handled` | The consumer handled it, or its inbox shows that an earlier delivery did | `Replayed` |
+| `StillFailing` | The consumer still refuses or fails it | Active |
+| `NotFound` | No record has that ID | None |
+| `NotActive` | Already replayed or discarded, or resolved first by a discard or replay that raced this one | Unchanged |
+| `UnknownConsumer` | This service has no subscription with the record's consumer name | Active |
+| `Unreadable` | The stored envelope was written by a newer version or is damaged | Active |
 
 ## Using it
 
@@ -84,12 +84,12 @@ The policy name is required: a blank name throws `ArgumentException`, and mappin
 
 | Endpoint | Does | Answers |
 |---|---|---|
-| `GET /sinew/quarantine` | Lists records, oldest first, without the payload or the envelope | 200 with an array; 400 for a bad filter |
-| `GET /sinew/quarantine/{id}` | Reads one record | 200; 404 with a problem body |
-| `POST /sinew/quarantine/{id}/replay` | Replays through the consumer that rejected it | 200 `{"outcome":"Handled"}` or `StillFailing`; 404 `NotFound`; 409 `NotActive`, `UnknownConsumer` or `Unreadable` |
-| `POST /sinew/quarantine/{id}/discard` | Gives the message up. Optional body `{"note":"..."}` of at most 1000 characters | 204; 404 with a problem body if it is not active |
+| `GET /sinew/quarantine` | Lists records, oldest first, without the payload or the envelope | 200 with an array; 400 with a validation problem for a bad filter |
+| `GET /sinew/quarantine/{id}` | Reads one record, without the payload or the envelope | 200; 404 with a problem body |
+| `POST /sinew/quarantine/{id}/replay` | Replays through the consumer that rejected it | A body `{"outcome":"..."}` with 200 for `Handled` or `StillFailing`, 404 for `NotFound`, 409 for `NotActive`, `UnknownConsumer` or `Unreadable` |
+| `POST /sinew/quarantine/{id}/discard` | Gives the message up. Optional body `{"note":"..."}` of at most 1000 characters | 204; 400 with a validation problem for a body that is not JSON, is over 8 KiB, or has a longer note; 404 with a problem body if the record does not exist or is not active |
 
-List filters are `consumer`, `reason`, `tenant`, `status` (`active`, the default, `replayed`, `discarded` or `all`) and `max` (100 by default, 1000 at most). Replay and discard need a `sub` claim (or a name identifier) on the caller and answer 403 without one, because the record stores who resolved it. Listing and reading do not.
+List filters are `consumer`, `reason`, `tenant`, `status` (`active`, the default, `replayed`, `discarded` or `all`) and `max` (100 by default, 1000 at most). Every endpoint answers 401 to a caller that is not authenticated and 403 when the policy denies the caller. Replay and discard also need a `sub` claim (or a name identifier) on the caller and answer 403 with a problem body without one, because the record stores who resolved it. Listing and reading do not.
 
 ```bash
 export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
@@ -125,12 +125,12 @@ The tool reads the bearer token from `SINEW_TOKEN`, or from the variable named b
 | Store unavailable while quarantining | The message is not settled; the broker redelivers | Redelivery with the same message ID | Restore the store |
 | Store has no quarantine support | The consumer throws `InvalidOperationException` | A message that names `IQuarantineTransaction` | Use the in-memory, PostgreSQL or EF Core store |
 | Replay fails again | The record stays active | `StillFailing`, log event 211 | Fix the cause, replay again |
-| Crash after the handler committed | The record stays active | The next replay finds the inbox record | Replay again |
+| Crash during a replay | The handler's work and the record's resolution commit together or not at all | Before the commit, the record stays active with nothing committed; after it, the record is `Replayed` and another replay returns `NotActive` | Replay again if the record is still active |
 | Stored envelope unreadable | The record stays active | `Unreadable`, log event 213 | Discard it, or replay with a newer version |
 
 ## Security considerations
 
-`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add exactly one thing: the authorization policy you name. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210 and 212); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
+`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add the authorization policy you name, and record the caller's `sub` claim as the actor. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210 and 212); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
 
 Payloads are returned as stored, so an encrypted payload stays encrypted. A listing for display can leave them out with `QuarantineQuery.IncludeEnvelopeAndPayload = false`, which the endpoints do. The quarantine table holds message data, so protect the database as you protect business data.
 

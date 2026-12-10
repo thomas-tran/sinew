@@ -15,7 +15,7 @@ The bindings are thin by design. They do not replace minimal APIs or MVC: you ca
 ::: warning Stage 1 status
 Part of this page is built, in the `Sinew.AspNetCore` package, and the code differs from the examples below in the ways listed here. The rest of the page is the design target.
 
-**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429); `.WithIdempotency()` for the `Idempotency-Key` header ([receipts](/guide/durability/idempotency-receipts)); the deadline from the endpoint's request timeout; produces metadata for success and problem statuses.
+**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429); `.WithIdempotency()` for the `Idempotency-Key` header ([receipts](/guide/durability/idempotency-receipts)); the deadline from the endpoint's request timeout; response metadata for the success and problem statuses, which does not reach an OpenAPI document ([OpenAPI](#openapi)).
 
 **Differences from the examples:**
 
@@ -28,7 +28,7 @@ Part of this page is built, in the `Sinew.AspNetCore` package, and the code diff
 - A client that disconnects gets the status 499 (the handler's token is cancelled); it is not a `FailureKind`.
 - A failure with kind `Shed` is 504 for an expired deadline and 503 otherwise, without `Retry-After`.
 
-**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, the `[Idempotent]` attribute (use `.WithIdempotency()`), `Idempotency:*` configuration keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, the OpenAPI operation IDs and `x-sinew` extension, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
+**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, the `[Idempotent]` attribute (use `.WithIdempotency()`), `Idempotency:*` configuration keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, OpenAPI operations for the mapped routes, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
 :::
 
 ## Quick start
@@ -47,13 +47,9 @@ A route bound to HTTP without `[Access]` fails the build with [SNW0101](/referen
 
 ## How it works
 
-Each `Map*` call is recognised by the source generator at build time. For every binding it emits:
+`MapCommand` and `MapQuery` check the route when the endpoints are mapped and register a request delegate for it. For each request the delegate binds the message, calls `IDispatcher.TrySendAsync` and maps the `DispatchResult<T>` to a response, with no exceptions on the expected failure paths. Each endpoint also carries response metadata; see [OpenAPI](#openapi) for what that does and does not give you.
 
-- a request delegate that binds the message, calls `IDispatcher.TrySendAsync` (or `StreamAsync`) and maps the `DispatchResult<T>` to a response, with no reflection and no exceptions on the expected failure paths;
-- endpoint metadata for OpenAPI (request body, parameters, response types, problem types, the `Idempotency-Key` header);
-- an entry in the [manifest](/guide/security/manifest) recording the HTTP method, pattern and the route's access level.
-
-At runtime the endpoint sets the `CallerContext` from the authenticated `HttpContext.User` before dispatch: kind `User` for user tokens, `Service` for client-credential tokens (see [caller identity](/guide/security/access#caller-context-per-entry-adapter)). The deadline comes from the endpoint's ASP.NET Core request timeout, when one is configured. The pipeline order is fixed; see [middleware](/guide/handlers/middleware).
+The endpoint sets the `CallerContext` from the authenticated `HttpContext.User` before dispatch: kind `User` for user tokens, `Service` for client-credential tokens (see [caller kind](/guide/security/access#caller-kind)). The deadline comes from the endpoint's ASP.NET Core request timeout, when one is configured. The pipeline order is fixed; see [middleware](/guide/handlers/middleware).
 
 ## Mapping methods
 
@@ -94,7 +90,7 @@ A before hook that returns `HookResult.Stop(result)` short-circuits with the sam
 
 ## Binding rules
 
-The generator decides at build time where each property of the message comes from. The rules are fixed and listed in the OpenAPI document, so clients never guess.
+Where each property of the message comes from is fixed by the HTTP method, so clients never guess.
 
 | Source | Applies to | Rule |
 |---|---|---|
@@ -149,6 +145,8 @@ To customise the shape, use ASP.NET Core's `AddProblemDetails(o => o.CustomizePr
 
 ## Idempotency keys
 
+<<< @/../samples/DocSamples/HttpIdempotency.cs#idempotent-route{csharp}
+
 A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, caller, route, key) with a hash of the request. The key comes from the `Idempotency-Key` request header. The built behaviour, with its limits and tests, is on [idempotency receipts](/guide/durability/idempotency-receipts); in short:
 
 | Request | Response |
@@ -159,21 +157,27 @@ A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, call
 | K with a different request | 409 Conflict |
 | No key | Runs normally with no receipt; 400 when the route was mapped with `requireKey: true` |
 
-A receipt belongs to one route and one caller, so another caller who sends the same key gets an execution of its own and cannot read the stored response. The access check runs inside the dispatch, which a replay does not enter: a caller who lost access since the first request can still replay a success inside the window. The window is 24 hours by default; override it per route with `window:` or for all routes with `ConfigureIdempotency`. There is no `[Idempotent]` attribute and no `Idempotency:*` configuration section. See [end-to-end idempotency](/guide/durability/idempotency) for the other six layers.
+::: warning A replay does not enter the dispatch
+A repeat with the same key and the same request gets the stored response without entering the dispatch, so Sinew's access guard, validation, behaviors and the handler do not run again. A caller who lost access after the first request can still replay its success until the receipt expires. ASP.NET Core authorization on the endpoint (`RequireAuthorization`, or a fallback policy) still runs, because the authorization middleware runs before the endpoint.
+
+The receipt is scoped to the route and the caller: another caller who sends the same key gets an execution of its own and cannot read the stored response. The window is the receipt lifetime, 24 hours by default (`IdempotencyOptions.DefaultWindow`); set it per route with `window:` or for all routes with `ConfigureIdempotency`.
+:::
+
+There is no `[Idempotent]` attribute and no `Idempotency:*` configuration section. See [end-to-end idempotency](/guide/durability/idempotency) for the other six layers.
 
 ## OpenAPI
 
-Endpoint metadata is generated at compile time, so it works with Native AOT and with `Microsoft.AspNetCore.OpenApi` on .NET 10 or later without extra configuration:
+Each endpoint carries ASP.NET Core response metadata: 200 with the result type (204 for a command with no result), a validation problem for 400, and a problem for 401, 403, 404, 409, 500, 503 and 504. Sinew adds nothing else: no request body or parameter metadata, no operation ID, no `Idempotency-Key` header parameter, no `x-sinew` extension and no summary from XML doc comments.
 
-> No compiled example is available for this step yet, so none is shown.
-
-For each binding the document contains the operation ID (the message type name), the request schema from the generated JSON context, every response type from the status table above with the matching ProblemDetails schema, the `Idempotency-Key` header parameter on idempotent routes (not built), and an `x-sinew` extension with the route ID and access policy. XML doc comments on the message record become the operation summary and property descriptions.
+::: warning Mapped routes are not in an OpenAPI document
+`MapCommand` and `MapQuery` register each endpoint with a `RequestDelegate`. ASP.NET Core's API explorer, which `Microsoft.AspNetCore.OpenApi` and Swashbuckle read, skips endpoints registered that way, so the mapped routes do not appear in the generated document. The response metadata is visible only to code that reads the endpoint metadata directly.
+:::
 
 ## Authorization integration
 
-`[Access(Policy = "...")]` names a standard ASP.NET Core authorization policy. The access guard evaluates it with `IAuthorizationService`, so policy handlers, requirements and claims transformations you already have keep working. Decisions are cached per caller and route for `Access:DecisionCacheTtl` (10 s).
+`[Access(Policy = "...")]` names a standard ASP.NET Core authorization policy. The access guard evaluates it with `IAuthorizationService` on every dispatch, so policy handlers, requirements and claims transformations you already have keep working. Decisions are not cached.
 
-Endpoint-level `RequireAuthorization(...)` still runs first if you add it, as ASP.NET Core middleware. It is optional: the dispatcher enforces the route's policy whether the call arrives over HTTP, a transport or MCP, so a route cannot be exposed by a binding that forgot the endpoint policy. Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
+Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.NET Core authorization middleware. The dispatcher enforces the route's access on every dispatch, so a route without `RequireAuthorization` is still protected. The exception is a route with `.WithIdempotency()`: a replay does not enter the dispatch, so endpoint authorization is the only check that runs on it ([idempotency keys](#idempotency-keys)). Add `RequireAuthorization` to such a route when a caller who loses access must stop receiving stored responses. Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
 
 ## Streaming with Server-Sent Events
 

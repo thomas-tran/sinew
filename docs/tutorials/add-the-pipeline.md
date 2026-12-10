@@ -24,7 +24,7 @@ In [tutorial 1](/introduction/getting-started) you wrote handlers. Here you add 
 
 ## Prerequisites
 
-- Tutorial 1 done, or `samples/DocSamples` building.
+- Tutorial 1 done. This tutorial extends the same shop as it is in `samples/DocSamples` (`GettingStarted.cs`), where every block below is compiled and tested; its product type is `Product` where tutorial 1 has `ProductDto`.
 - A route is one message type and its handler. [Handlers and the pipeline](/guide/handlers/) explains the rest.
 
 ## 1. Write a behavior

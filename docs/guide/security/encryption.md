@@ -11,7 +11,7 @@ verified: develop af13b92
 Marking a contract `encrypt: true` encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
 
 ::: info Status
-Built and tested, in memory and on PostgreSQL. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Planned](#planned-not-yet-available) does not exist yet.
+Built and tested, in memory and on PostgreSQL. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Not built](#not-built) does not exist yet.
 :::
 
 ::: warning What this does and does not do
@@ -87,7 +87,7 @@ Rotate each key at the earliest of 90 days (or your own policy), 2^30 messages a
 | Encryption attributes malformed or unsupported | Rejected: `InvalidEnvelope` | No |
 | The key provider fails (timeout, outage) | Not rejected. The exception goes to the transport, which redelivers. | Yes |
 
-The ciphertext is bound to the message ID, contract name and version, tenant, key ID, algorithm and scheme version. A captured ciphertext cannot be attached to another message, and a message cannot be sent again as a different one. Other headers (expiry, ordering key, subject) are not authenticated: protect who can write to the broker with the broker's own access control.
+The ciphertext is bound to the message ID, contract name and version, tenant, key ID, algorithm and scheme version. A captured ciphertext cannot be attached to another message, and a message cannot be sent again as a different one. The other headers are not authenticated. Whoever can rewrite broker headers can change the ordering key or subject, and can change or remove the expiry (`expiresat`) of an encrypted message without the receiver noticing. The expiry is what refuses an old message sent again after the inbox retention window, so for an encrypted contract it holds only as far as the broker's own access control stops others from writing. Protect who can write to the broker. Whether to authenticate the expiry is an open decision for 1.0 in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md#open-decisions-for-10).
 
 Reject details name the message ID and, for `UnknownKey`, the key ID. They never contain payload content or key material. A handler that throws is logged with its exception, as before: do not put personal data in your own exception messages.
 
@@ -131,4 +131,4 @@ None of these is in `src/` or in the public API.
 - [Claim check](/guide/durability/claim-check)
 - [Multi-tenancy](/guide/multi-tenancy)
 - [Observability](/guide/observability)
-- [Threat model](/design/security)
+- [Security design](/design/security) and the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md)

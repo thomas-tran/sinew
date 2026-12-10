@@ -70,7 +70,7 @@ The relay check reports `shards`, `leases_held` and `shards_backing_off` in its 
 
 ## Traces and metrics
 
-A message carries the W3C `traceparent` and `tracestate` of the span that staged it in its envelope headers, so one trace follows it from `PublishAsync` to the handler. See [observability](/guide/observability#traces) for the spans and [metrics](/reference/metrics#emitted-by-the-messaging-core) for the instruments.
+A message carries the W3C `traceparent` and `tracestate` of the span that staged it in its envelope headers, so one trace follows it from `PublishAsync` to the handler. See [observability](/guide/observability#traces) for the spans and [metrics](/reference/metrics#consumer) for the instruments.
 
 ## Limits
 

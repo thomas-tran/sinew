@@ -46,6 +46,7 @@ export default defineConfig({
     }
   },
   srcExclude: ['_authoring/**', 'architecture/**', 'engineering/**', 'scripts/**', 'node_modules/**', 'README.md'],
+  // VitePress checks that a linked page exists, not its #fragment; scripts/check-anchors.mjs checks those after the build.
   ignoreDeadLinks: [/^\/diagrams\//],
   themeConfig: {
     logo: '/sinew-icon.png',
@@ -106,6 +107,7 @@ function siteSidebar() {
         { text: 'From Wolverine, MassTransit, NServiceBus', link: '/introduction/from-wolverine' },
         { text: 'Supported .NET versions', link: '/introduction/target-frameworks' },
         { text: 'Getting started (install and first run)', link: '/introduction/getting-started' },
+        { text: 'Build from source (contributors)', link: '/introduction/build-from-source' },
         { text: 'Learning path', link: '/introduction/learning-path' }
       ]
     },

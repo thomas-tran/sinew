@@ -67,4 +67,4 @@ Delivery is at least once. A relay that crashes after the broker accepted a batc
 
 ## Metrics
 
-`sinew.relay.sent` (counter, tag `sinew.shard`) and `sinew.relay.lease.lost` (counter, tag `sinew.shard`). See the [metrics reference](/reference/metrics#emitted-by-the-messaging-core).
+`sinew.relay.sent` (counter, tag `sinew.shard`) and `sinew.relay.lease.lost` (counter, tag `sinew.shard`). See the [metrics reference](/reference/metrics#outbox-and-relay).

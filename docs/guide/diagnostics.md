@@ -8,10 +8,10 @@ verified: af13b92
 
 # Diagnostics
 
-Sinew moves as many mistakes as possible to build time, and makes the rest visible at startup or from the command line. This page covers the `dotnet sinew` CLI, the startup reports the host writes, and an overview of the analyzers. Use it when you want to know what a route actually does, why the host refused to start, or what is sitting in quarantine.
+Sinew moves as many mistakes as possible to build time, and makes the rest visible from the command line. This page covers the `sinew` CLI, the planned startup reports, and an overview of the analyzers. Use it when you want to know what a route actually does, or what is sitting in quarantine.
 
 ::: warning What is built
-Only `manifest`, `manifest check`, `explain` and `quarantine` exist, and the first three take a target (an assembly, a project or a folder), not `--project`. `quarantine` takes the address of a running service (`--url`). All are invoked as `sinew`, not `dotnet sinew`. `explain` takes the full message type name and prints the pipeline stages with a one-line description each; the bindings, admission, hooks and publish lines in the sample below, and the other commands in this page, are the target design.
+The tool has four commands: `manifest`, `manifest check`, `explain` and `quarantine`. The first three take a target: a built assembly, a project, or a folder that holds one project. `quarantine` takes the address of a running service (`--url`). Installed as a global tool, the command is `sinew`; installed as a local tool, run it as `dotnet sinew`. Planned, not yet available: `diff`, `topology`, `schedule` and `store` commands, and the `--project`, `--environment` and `--format` options.
 :::
 
 ## Quick start
@@ -19,57 +19,37 @@ Only `manifest`, `manifest check`, `explain` and `quarantine` exist, and the fir
 ```bash
 dotnet tool install --global Sinew.Tool --version 1.0.0-rc.1.3      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.0.0-rc.1.3
 
-dotnet sinew explain PlaceOrder --project src/Orders.Api
+sinew explain Shop.Orders.PlaceOrder src/Orders.Api/bin/Release/net10.0/Orders.Api.dll
 ```
 
 ```text
-Route      Shop.Orders.PlaceOrder  (command -> Shop.Orders.OrderReceipt)
-Handler    Shop.Orders.PlaceOrderHandler
-Access     protected  policy=Orders.Place  callers=User,Service,Workload
-Bindings   HTTP POST /orders  (202; Idempotency-Key)
-Admission  priority=Critical  rate-limit=per-user 5/s
-Pipeline
-  1  Telemetry           sample=1.0 (route override)
-  2  Admission
-  3  Access guard        Orders.Place
-  4  Rate limit          per-user
-  5  Validation          PlaceOrderValidator, DataAnnotations
-  6  Resource auth       (none)
-  7  Behavior            Shop.Platform.Timing<,>          order=100  (global)
-  7  Behavior            Shop.Orders.TenantAudit<,>       order=200  (assembly, Shop.Orders.*)
-  8  Unit of work        PostgreSql (Orders); idempotency window 24:00:00
-  9  Handler             PlaceOrderHandler
-Hooks      after-commit: PushOrderAccepted
-Publishes  orders.order-placed v1 -> transport "events" (Kafka), key OrderId, Durable, not encrypted
+Shop.Orders.PlaceOrder (command)
+  Access: protected, policy "Orders.Place", callers: Service, User, Workload
+  Pipeline, in execution order:
+    1. Telemetry - starts the dispatch activity and records metrics
+    2. Admission - rejects the dispatch when the nesting limit is reached or the deadline of the caller has passed
+    3. Access - requires a caller of an allowed kind, then evaluates the policy when there is one; fails closed
+    4. Validator Shop.Orders.PlaceOrderValidator - validates the message; a failure stops the dispatch before any behavior or handler
+    5. Behavior Shop.Platform.Timing - wraps every stage after it, in the order listed
+    6. Handler Shop.Orders.PlaceOrderHandler - handles the message
 ```
 
 ## The CLI
 
-`Sinew.Tool` is a .NET tool. Commands that inspect code load the host project (building it unless `--no-build`) and read the embedded manifest; commands that operate on live data talk to a running service's admin endpoints or to the database.
+`Sinew.Tool` is a .NET tool. `manifest`, `manifest check` and `explain` read the routes the source generator records in a built assembly, with `System.Reflection.Metadata`, without loading it. They also read the assemblies the target references in its output folder. A project target is built first. `quarantine` calls the endpoints a running service maps.
 
-| Command | What it does | Talks to |
+| Command | What it does | Reads |
 |---|---|---|
-| `explain <MessageType>` | Route, access, bindings, pipeline order, ordering key, topic, transport and its capabilities | Project |
-| `manifest` | Writes the manifest JSON | Project |
-| `diff --base <file>` | Compares manifests; non-zero exit on access widening or breaking schema change | Files |
-| `topology --format bicep\|terraform` | Exports broker topology (topics, subscriptions, queues, exchanges, consumer groups) for production | Project |
-| `quarantine list\|show\|replay\|discard` | Browse and act on quarantined messages | Service admin API (built) |
-| `schedule list\|cancel` | Inspect and cancel scheduled and recurring messages | Service admin API |
-| `store migrate\|script` | Apply or print the framework's store schema | Database |
+| `manifest <target>... [--out <file>]` | Writes the route manifest as JSON, to standard output without `--out` | Built assemblies |
+| `manifest check <target>... --baseline <file> [--fail-on <classes>]` | Compares the routes with a committed manifest. Exit code 1 when a difference is in `--fail-on` (`widening`, `narrowing`, `changed` or `any`; default `any`) | Built assemblies and the baseline |
+| `explain <message full name> (<target>... \| --manifest <file>)` | Prints the route's access and its pipeline stages in execution order | Built assemblies, or a manifest file |
+| `quarantine list\|show\|replay\|discard` | Lists, reads, replays or discards quarantined messages | The service's quarantine endpoints |
 
-Common options: `--project <path>` (default: current directory), `--environment <name>` (which appsettings to read, default `Production`), `--format text|json` (default `text`).
+For a project target, `--configuration` (default `Release`) and `--framework` choose which build to read. A project that targets several frameworks needs `--framework`.
 
 ### explain
 
-`explain` accepts the short type name, full type name or `[Message]` name. Use it in code review when a behavior's constraint or namespace rule makes it unclear whether a route is covered, and when an ordered route behaves unexpectedly: it prints which ordering source won (explicit, `[OrderingKey]`, global rule or saga correlation) and whether the transport orders natively or through sharded publishing.
-
-### topology
-
-```bash
-dotnet sinew topology --project src/Orders.Api --environment Production --format terraform -o infra/orders-messaging.tf
-```
-
-Auto-provisioning (`ITransport.ProvisionAsync`) is for development only. In production, review and apply the exported topology with your normal infrastructure pipeline, so broker changes go through the same review as code.
+`explain` takes the full name of the message type, which is its route ID, for example `Shop.Orders.PlaceOrder`. When no route has that name it exits with code 2 and lists up to five route IDs that contain the text. With `--manifest <file>` it reads a committed manifest instead of an assembly. Use it in code review when it is unclear whether a behavior covers a route.
 
 ### quarantine
 
@@ -91,26 +71,11 @@ q-0193a1f2  inventory  unknown-sku  -       3           active  2026-12-09 08:15
 
 Not built, and not accepted by the tool: `--since`, `--group-by`, `--rate`, `--fingerprint`. Replay goes through the consumer's inbox, so deduplication still applies.
 
-### schedule
-
-```bash
-dotnet sinew schedule list --service https://orders.internal --message SendCartReminder --due-before 1h
-dotnet sinew schedule cancel --service https://orders.internal --id 0193a1f2-...
-dotnet sinew schedule list --service https://catalog.internal --recurring
-```
-
-Recurring messages can also be paused, resumed and triggered (`schedule pause|resume|trigger --recurring RebuildBestSellers`), all audited.
-
-### store
-
-```bash
-dotnet sinew store script --provider SqlServer -o db/sinew.sql        # review and apply yourself
-dotnet sinew store migrate --provider PostgreSql --connection "$ORDERS_DB"      # apply directly
-```
-
-Scripts are idempotent and never require downtime. With EF Core, add the framework tables to your own migrations instead; see [EF Core store](/guide/stores/entity-framework-core).
-
 ## Startup reports
+
+::: warning Planned, not yet available
+The host writes no startup report and reads no `Diagnostics:*` key. This section is the design.
+:::
 
 At startup the host validates its configuration against the manifest and the transports, and writes a report to the `Sinew.Startup` log category. Errors stop the host; warnings do not.
 
@@ -133,24 +98,15 @@ Every message names the route, says what is wrong and says how to fix it.
 
 ## Analyzers overview
 
-Analyzers ship inside the `Sinew` package and run in the IDE and in every build. They fall into six groups:
+The generator and the analyzers ship inside the `Sinew` package and run in the IDE and in every build. The built rules are SNW0001 to SNW0009, SNW0011 and SNW0012 (handlers, behaviors and types the generated code cannot use), and SNW0201 (blocking on async in a handler). SNW0001 and SNW0201 have a code fix. The [analyzer reference](/reference/analyzers) lists every built rule with its severity and when it is reported.
 
-| Range | Area | Examples |
-|---|---|---|
-| SNW00xx | Handlers | SNW0001 no handler; SNW0002 two handlers for one command; SNW0003 broadcast message without handler (the generator uses the ID for an unusable type, see the [analyzer reference](/reference/analyzers)); SNW0005 singleton handler with a scoped dependency; SNW0007 generic handler that cannot be closed |
-| SNW01xx | Access and contracts | SNW0101 bound route without `[Access]`; SNW0103 access widened; SNW0104 breaking schema change |
-| SNW02xx | Async and durability | SNW0201 blocking on async; SNW0202 event outside a transactional route; SNW0204 outbound call without idempotency key |
-| SNW03xx | Ordering and topics | SNW0301 two ordering keys; SNW0302 order-breaking error action; SNW0303 unmatched topic |
-| SNW04xx | Sagas and hooks | SNW0401 saga does I/O; SNW0402 no correlation property; SNW0403 after-commit writes |
-| SNW05xx, SNW06xx | Modules and data protection | SNW0501 cross-module internal call; SNW0601 personal data not encrypted |
-
-Most rules offer a code fix. The [analyzer reference](/reference/analyzers) lists every rule with severity, an example and the fix.
+Planned, not yet available: SNW0101 (bound route without `[Access]`), SNW0103 (access widened), SNW0104 (breaking schema change), and the rules for durability, ordering and topics, sagas and hooks, modules and data protection (SNW0202 and up).
 
 ## Failure behaviour
 
-- The CLI exits `0` on success, `1` when a check fails (for `diff`, violations found), and `2` when it cannot run.
-- Admin commands fail with 401/403 if the token lacks the `Sinew.Operator` policy; nothing is changed.
-- `explain` and `manifest` need a project that builds; they report build errors and exit `2`.
+- The CLI exits `0` on success, `1` when a check fails (`manifest check` found a violation, or a quarantine operation did not succeed), and `2` when it cannot run.
+- The quarantine commands exit `2` when the service answers 401 or 403, for example because the token does not satisfy the policy the service named in `MapSinewQuarantine`. Nothing is changed.
+- A project target that does not build stops the tool: it prints the build output and exits `2`.
 
 ## Limits and security considerations
 

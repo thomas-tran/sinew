@@ -93,9 +93,9 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 | The first request failed (validation, denied, 500) | Not stored. The key is free and the retry runs the handler |
 | Anonymous request | 401 as usual. It never reaches a receipt |
 
-Only a success is stored: 200 with the JSON body, or 204. Headers are not stored, so a replay carries the status, the content type and the body. A replay answers `200` with `application/json; charset=utf-8`.
+Only a success is stored: 200 with the JSON body, or 204. Headers are not stored, so a replay carries the status, the content type and the body: `200` with `application/json; charset=utf-8` for a command with a result, `204` with no body for one without.
 
-**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. The access check runs inside the dispatch, which a replay does not enter, so a caller who lost access after the first request can still replay that response within the window.
+**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. A replay does not enter the dispatch, so the access check, validation, behaviors and the handler do not run again: a caller who lost access after the first request can still replay that response within the window. ASP.NET Core authorization on the endpoint (`RequireAuthorization`) still runs, because the authorization middleware runs before the endpoint.
 
 **Request comparison.** The bound message is serialized again and hashed, so formatting, property order and casing in a retry make no difference. Route values and query values are part of the message.
 
