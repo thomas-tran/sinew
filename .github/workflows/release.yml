@@ -46,6 +46,11 @@ jobs:
         run: dotnet test --project tests/Sinew.Repository.Tests -c Release
         env:
           SINEW_PACKAGES_DIR: artifacts/packages
+      # A version on nuget.org cannot be replaced. If one of these versions is already there from another commit (a re-run after the tag
+      # was moved), publishing would leave that build on nuget.org while the attestation and the GitHub release describe this one, so stop
+      # before anything is attested. A dry run's preview versions are never on nuget.org, so it passes.
+      - name: Check that nuget.org has no other build of these versions
+        run: bash build/check-published-commit.sh artifacts/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -127,6 +132,10 @@ jobs:
         with:
           name: sbom
           path: artifacts/sbom
+      # Again, because a person approves this job and nuget.org may have changed since the test job. The list names the packages nuget.org
+      # already has from this commit (a re-run after a failed push), which the next step does not push again.
+      - name: Check what nuget.org already has
+        run: bash build/check-published-commit.sh artifacts/packages already-published.txt
       # nuget.org trusted publishing: the policy on nuget.org names this repository and this workflow file, so only a run of this workflow
       # can get a key, and the key expires within minutes. `user` is the nuget.org profile name that owns the policy, not an email address.
       - name: Get a short-lived NuGet key
@@ -136,15 +145,20 @@ jobs:
           user: ttran
       # One push per package. A single push of a glob stops at the first package nuget.org refuses and leaves the rest unpushed, so a
       # refusal of one package hid the others. Here every package is tried, each refusal is written to the log and as an annotation
-      # naming the package, and the step fails at the end if any package was refused. A package already on nuget.org is skipped.
+      # naming the package, and the step fails at the end if any package was refused. A package that nuget.org already has from this
+      # commit is not pushed again. There is no --skip-duplicate: any other duplicate, such as one pushed after the check, is refused.
       - name: Push to NuGet
         shell: bash
         run: |
           failed=()
           for package in artifacts/packages/*.nupkg; do
             name=$(basename "$package")
+            if grep -qxF "$name" already-published.txt; then
+              echo "$name is already on nuget.org from this commit; not pushed again."
+              continue
+            fi
             echo "::group::$name"
-            if output=$(dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate 2>&1); then
+            if output=$(dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" 2>&1); then
               echo "$output"
             else
               echo "$output"

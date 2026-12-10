@@ -268,6 +268,29 @@ public partial class WorkflowTests
         Assert.Equal("    needs: [test, attest]", lines[publish + 1]);
     }
 
+    // A version on nuget.org cannot be replaced. With --skip-duplicate, a re-run after a moved tag skipped the versions already there and left
+    // nuget.org and the attested GitHub release on different builds (1.0.0-rc.1.3).
+    [Fact]
+    public void Release_stops_before_attesting_or_pushing_when_nuget_org_has_a_version_from_another_commit()
+    {
+        var lines = Lines(".github/workflows/release.yml").Where(l => !l.TrimStart().StartsWith('#')).ToArray();
+        var test = Array.FindIndex(lines, l => l.StartsWith("  test:", StringComparison.Ordinal));
+        var attest = Array.FindIndex(lines, l => l.StartsWith("  attest:", StringComparison.Ordinal));
+        var publish = Array.FindIndex(lines, l => l.StartsWith("  publish:", StringComparison.Ordinal));
+        const string Check = "bash build/check-published-commit.sh artifacts/packages";
+
+        var inTest = Array.FindIndex(lines, test, attest - test, l => l.Contains(Check, StringComparison.Ordinal));
+        var upload = Array.FindIndex(lines, test, attest - test, l => l.Contains("uses: actions/upload-artifact@", StringComparison.Ordinal));
+        Assert.True(inTest > 0 && inTest < upload, "The test job must run the nuget.org commit check before it hands the packages to the attest job.");
+
+        var inPublish = Array.FindIndex(lines, publish, l => l.Contains(Check + " already-published.txt", StringComparison.Ordinal));
+        var login = Array.FindIndex(lines, publish, l => l.Contains("uses: NuGet/login@", StringComparison.Ordinal));
+        Assert.True(inPublish > 0 && inPublish < login, "The publish job must run the nuget.org commit check before it gets a NuGet key.");
+
+        Assert.DoesNotContain(lines, l => l.Contains("--skip-duplicate", StringComparison.Ordinal));
+        Assert.True(File.Exists(RepositoryRoot.Combine("build/check-published-commit.sh")), "build/check-published-commit.sh is missing.");
+    }
+
     [Fact]
     public void The_SBOM_tool_is_pinned_to_an_exact_version_in_the_tool_manifest()
     {

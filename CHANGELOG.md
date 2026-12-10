@@ -8,6 +8,8 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Changed
 
+- The release workflow stops when nuget.org already has one of the versions built from another commit, before anything is attested and again before anything is pushed. It no longer pushes with `--skip-duplicate`: a package already there from the same commit is not pushed again, and any other duplicate fails the release. Before, re-running a release after moving its tag skipped those versions and left nuget.org and the GitHub release on different builds, as happened with `1.0.0-rc.1.3`.
+
 - The docs say to check build provenance on the package files of the GitHub release. A package downloaded from nuget.org cannot pass `gh attestation verify`, because nuget.org adds its repository signature and so changes the file; the docs said to verify the downloaded package.
 
 - The Aspire shop sample drops client spans that have no parent (the relay's and the receivers' polling), which had filled the dashboard's trace list with hundreds of one-span traces a minute, and a new test checks that one order is one trace across its services. No shipped code changed.
