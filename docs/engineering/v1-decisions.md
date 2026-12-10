@@ -472,7 +472,7 @@ An outside review of `1.0.0-rc.1.3` left four questions the code did not settle.
 
 The same day the owner decided that the outside reviews of 2026-12-10 count as the independent review gate 3 asks for (item 11.7), so 1.0 does not wait for another reviewer. There were three: a security review of the threat model and the code at `d70d947`, a docs review, and a review of the outbox store. The security review called itself a source review and said the plan still asked for a human sign-off; the owner accepts it in place of one. It was not a dedicated cryptography review.
 
-The owner also decided that the docs review of that day counts as the read by someone who has not read the design that gate 8 asks for. It read getting started, the HTTP, quarantine, encryption, Key Vault and idempotency guides and the threat model, not every page. Gate 8 stays open for a real try of the MassTransit and Mediator.Net migration guides, which that review also asked for. Later that day each guide was tried once on an open-source project (an order saga on MassTransit, a chat service with 86 handlers on Mediator.Net); the guides were corrected with what the trials found. That is not a production application, so the owner decides whether it closes the gate.
+The owner also decided that the docs review of that day counts as the read by someone who has not read the design that gate 8 asks for. It read getting started, the HTTP, quarantine, encryption, Key Vault and idempotency guides and the threat model, not every page. Gate 8 stays open for a real try of the MassTransit and Mediator.Net migration guides, which that review also asked for. Later that day each guide was tried once on an open-source project (an order saga on MassTransit, a chat service with 86 handlers on Mediator.Net); the guides were corrected with what the trials found. That is not a production application; on 2026-12-11 the owner decided it closes the gate.
 
 ---
 
@@ -512,7 +512,7 @@ Adopters asked for a RabbitMQ transport, and the owner added it to the 1.0 scope
 | 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action. Tag-on-branch check in `release.yml`: Done (`RELEASE_BRANCH`, `develop` until the owner names the release branch, branch `wt/behaviour`) |
 | 12 | Outside review of 2026-12-10: A, B, C, D | A accept; B and C fix; D keep | S to M | No | Yes (B, C) | Accepted 2026-12-10. B: Done (scheme version 2). C: Done (`IAccessCheck`). A and D: Done (documented) |
 | 13 | Gate 3 reviewer (11.7) | The reviews of 2026-12-10 count | S | No | Yes (gate 3) | Accepted 2026-12-10. Wording: Done |
-| 14 | Gate 8 reader who has not read the design | The docs review of 2026-12-10 counts | S | No | Yes (gate 8) | Accepted 2026-12-10. Wording: Done. The migration guides were tried once each on open-source projects; whether that closes the gate is the owner's call |
+| 14 | Gate 8 reader who has not read the design | The docs review of 2026-12-10 counts | S | No | Yes (gate 8) | Accepted 2026-12-10. Wording: Done. The migration guides were tried once each on open-source projects; the owner decided on 2026-12-11 that this closes the gate |
 | 15 | RabbitMQ in 1.0 | Build `Sinew.Transport.RabbitMq` for 1.0; ship it in a new release candidate first | L | No | Yes (adopters asked for it) | Accepted 2026-12-10. Built; see section 13 |
 
 ## Where this page contradicts other pages

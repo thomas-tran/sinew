@@ -8,7 +8,7 @@ Updated 2026-12-10, against `develop`.
 
 Every feature in the 1.0 scope is built and merged. `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached it only in part; do not use them). `1.0.0` is not tagged. Package validation fails a pack that removes or changes an API that `1.0.0-rc.1.3` shipped. The RabbitMQ transport (`Sinew.Transport.RabbitMq`, the 18th package) was added to the 1.0 scope on 2026-12-10 at the owner's request. It is built and tested against a RabbitMQ container, but it is not in any release candidate, so a new release candidate is needed before 1.0 so that its API and package are exercised from nuget.org first.
 
-The release gates in the [version 1.0 plan](v1-plan.md) are met or deferred by owner decision, except one: the MassTransit and Mediator.Net migration guides were tried once each on an open-source project, not on a production application. The owner decides whether that closes the gate or whether 1.0 waits for an adopter.
+The release gates in the [version 1.0 plan](v1-plan.md) are met or deferred by owner decision. The MassTransit and Mediator.Net migration guides were tried once each on an open-source project, not on a production application; the owner decided on 2026-12-11 that this closes gate 8, and the 1.0 notes say so.
 
 ## How priority is decided
 
