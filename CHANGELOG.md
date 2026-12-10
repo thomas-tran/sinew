@@ -42,6 +42,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - `sinew manifest`, `manifest check` and `explain` stop with both paths when two targets reach different builds of one assembly name. Before, the first one read was kept and the other's routes were left out of the manifest without a word.
 - `sinew manifest check` fails on any difference by default (`--fail-on any`), not only on widening and narrowing. Before, a new internal route or a removed validator or behavior passed and left the committed manifest stale. Pass `--fail-on widening,narrowing` for the old behaviour.
 
+### Fixed
+
+- On SQL Server, concurrent outbox claims on one shard could all come back empty while due rows were free. The optimizer could compile the claim to scan the table and sort instead of seeking the `outbox_ready` index, and a claim on that plan keeps update locks on rows it read but did not take. With `READPAST`, a claim on the seek plan skipped those rows, and a claim on the scan plan skipped the index keys a seek held. The claim now always seeks `outbox_ready`. A relay claims again on its next poll, so rows were delayed rather than lost, and only while two claimers shared a shard, as in a lease takeover. The conformance case for concurrent claimers caught it in CI.
+
 ## [1.0.0-rc.1.3] - 2026-12-10
 
 No change to the public API or to behaviour since `1.0.0-rc.1.2`. This release replaces `1.0.0-rc.1.1` and `1.0.0-rc.1.2`, and neither of them reached nuget.org in full: of the seventeen packages, rc.1.1 has twelve and rc.1.2 has three (`Sinew.Abstractions`, `Sinew.Store.EntityFrameworkCore` and `Sinew.Transport.AzureFunctions`). Use `1.0.0-rc.1.3`.

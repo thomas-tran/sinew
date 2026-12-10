@@ -160,7 +160,7 @@ WHERE o.message_id = next.message_id
 RETURNING o.message_id, o.seq, o.destination, o.topic, o.ordering_key, o.envelope, o.payload;
 ```
 
-SQL Server uses the same shape with `WITH (UPDLOCK, READPAST, ROWLOCK)` and `OUTPUT inserted.*`.
+SQL Server uses the same shape with `WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(outbox_ready))` and `OUTPUT inserted.*`. The index hint keeps every claim on one plan: a claim that scanned the table and sorted would keep locks on rows it read but did not take, and `READPAST` would let a concurrent claim skip them.
 
 The condition `claim_fence < @fence` is the important part. Rows claimed by a previous owner of the shard (a crashed or paused worker) are claimable by the new owner immediately, even if their `claim_until` has not passed. Without it, the new owner would skip those rows and send later rows for the same keys first.
 

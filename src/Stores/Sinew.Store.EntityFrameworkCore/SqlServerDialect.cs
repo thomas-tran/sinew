@@ -104,12 +104,15 @@ internal sealed class SqlServerDialect : StoreDialect
                 ORDER BY resolved_at)
             DELETE FROM doomed
             """;
+        // Every claim must reach rows through outbox_ready. On a small table the optimizer may instead scan the clustered index and
+        // sort, which keeps update locks on every row it read but did not take; READPAST then lets a claim on the seek plan skip those
+        // rows, and the scan plan skip the index keys the seek plan holds, so concurrent claims can all come back empty while rows wait.
         Claim = $"""
             DECLARE @lock int;
             EXEC @lock = sys.sp_getapplock @Resource = @lock_name, @LockMode = N'Shared', @LockOwner = N'Transaction', @LockTimeout = {LockTimeoutMilliseconds};
             IF @lock < 0 THROW 51000, N'Sinew: could not take the outbox ordering lock in shared mode within the timeout. A transaction is holding it for too long.', 1;
             WITH due AS (
-                SELECT TOP (@batch) * FROM {S}.outbox WITH (UPDLOCK, READPAST, ROWLOCK)
+                SELECT TOP (@batch) * FROM {S}.outbox WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(outbox_ready))
                 WHERE status = 0 AND shard = @shard AND due_at <= @now
                   AND (claim_fence IS NULL OR claim_fence < @fence OR claim_until <= @now)
                 ORDER BY sequence)
