@@ -3,7 +3,7 @@ title: Idempotency receipts
 description: Use IdempotentExecutor or the Idempotency-Key header so a repeated keyed request returns the stored result and does not run the work again.
 type: guide
 area: durability
-verified: af13b92
+verified: 7e4c371
 ---
 
 # Idempotency receipts

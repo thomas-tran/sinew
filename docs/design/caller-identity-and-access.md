@@ -9,7 +9,7 @@ verified: 0e051d9
 # Caller identity and access design
 
 ::: info Status
-Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed with `policy-error`, `IResourceAuthorizer<T>` and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant catalog and its checks, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
+Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed (a policy that throws or does not exist denies with `policy-denied` and logs event 100), `IResourceAuthorizer<T>` and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant catalog and its checks, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
 :::
 
 Every dispatch carries an explicit caller: who is calling, for which tenant, with what deadline. Entry adapters establish it from verified sources only, the access guard checks it against the route's declared access, and resource authorizers check ownership. This page defines the caller model, the adapter rules, policy evaluation and caching, agent identity, system elevation and the threats the design addresses. The user-facing view is in [access](/guide/security/access).
@@ -270,7 +270,7 @@ Rows that depend on a control marked "Not built" above (the decision cache, elev
 
 | Failure | Detection | Recovery | Invariant kept |
 |---|---|---|---|
-| Policy evaluation throws (policy store down) | Exception in step 7 | `Denied` with detail `policy-error`; not cached; counted | Fail closed |
+| Policy evaluation throws (policy store down) | Exception in step 7 | `Denied` with code `policy-denied`; the ASP.NET Core evaluator logs the exception (event 100) | Fail closed |
 | Decision cache full | Capacity check | Second-chance eviction; misses evaluate the policy | Correctness unaffected; only cost rises |
 | Audit sink unavailable | Sink throws | Elevated call fails | No unaudited elevation |
 | Tenant catalog unavailable | Lookup fails | Cached catalog entries used up to their TTL; then deny or quarantine | No dispatch for an unverified tenant |

@@ -3,7 +3,7 @@ title: "HTTP endpoints"
 description: "Mapping commands and queries to ASP.NET Core endpoints with Sinew.AspNetCore."
 type: guide
 area: http
-verified: af13b92
+verified: 7e4c371
 ---
 
 # HTTP endpoints

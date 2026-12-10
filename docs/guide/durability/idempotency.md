@@ -3,7 +3,7 @@ title: Idempotency, end to end
 description: The places a duplicate can appear in a durable flow and the mechanism that handles each, with what is built and what is not.
 type: concept
 area: durability
-verified: af13b92
+verified: 7e4c371
 ---
 
 # Idempotency, end to end

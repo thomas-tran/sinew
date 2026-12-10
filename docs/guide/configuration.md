@@ -214,67 +214,45 @@ Never put credentials in the `Sinew` section. It holds connection string **names
 
 ## Startup validation
 
-When the host starts, Sinew checks the configuration against the manifest the generator embedded in your assembly. It reports every problem at once, then throws `SinewConfigurationException` if there is at least one error. The host does not start half-configured.
+Sinew checks the messaging setup when it is registered and when the host starts. The first problem throws an `InvalidOperationException` whose message says what is wrong and how to fix it, so the host never starts half configured.
 
-What it checks:
+When `AddSinewMessaging(...)` runs:
 
 | Check | Example failure |
 |---|---|
-| Provider packages referenced | `"Provider": "Kafka"` without `Sinew.Transport.Kafka` |
-| Connection string names resolve | `ConnectionStringName: "Kafka"` with no `ConnectionStrings:Kafka` |
-| Every remote command has a route | `payments.authorize-payment` matches no pattern |
-| Every route's transport can satisfy it | Ordered route on a transport that cannot order |
-| Dedupe strategy fits the transport | `OffsetCheckpoint` on a Kafka share-group route |
-| Dedupe retention covers redelivery | Warning: Kafka retention longer than `RetentionDays` |
-| Messaging features have a store | Integration event published with no `Store` |
-| Error actions fit the route | `ThenSchedule` on a local, non-durable route |
-| Tier features are supported | `Relay.Mode: Cdc` on a store without CDC support |
+| It is called once | A second `AddSinewMessaging` call |
+| A store and a transport are registered | No `UseInMemoryStore()`, `UsePostgreSql(...)` or other store |
+| `UseRetention()` and `Subscribe(...)` come with `UseHost()` | `Subscribe(...)` in an app that does not call `UseHost()` |
+| Every subscription reads a destination that a registered contract uses | A subscription to `inventory` with no contract routed there |
+| A batch subscription collects a contract of its own destination | A batch of a type that is not registered for that destination |
 
-### Reading the errors
+When the host starts:
 
-Each entry follows the same shape: severity, what is wrong, which route, why, and how to fix it.
+| Check | Example failure |
+|---|---|
+| `OrderedByKey` needs a transport that orders | An ordered subscription on Azure Storage Queues, or on Service Bus without sessions |
+| A batch subscription fits the transport's batch limit | `MaxSize` times `MaxConcurrentBatches` above `TransportCapabilities.MaxBatchSize` |
+| A batch subscription has a handler | No `IBatchHandler<T>` registered |
+| `QuarantineRejected` and `UseRetention()` have a store that supports them | `UseRetention()` with a store that does not implement `IRetentionStore` |
 
-```text
-Sinew configuration is invalid: 2 errors, 1 warning.
-
-error   Route 'orders.order-placed' (Shop.Orders.OrderPlaced) requires per-key ordering
-        by 'OrderId', but transport 'events' (RabbitMq, classic queue) cannot order
-        messages across competing consumers.
-        Fix: shard the route with o.Route("orders.*").To("events").Sharded(16),
-        or move it to a transport that orders by key.
-
-error   Remote command 'payments.authorize-payment' (Shop.Payments.Contracts.AuthorizePayment)
-        is sent by CheckoutSaga but matches no route, and this service has no handler for it.
-        Fix: add a route, for example "Routes": { "payments.*": "commands" }.
-
-warning Consumer 'Shop.Inventory.ReserveStock' keeps dedupe records for 7 days, but
-        Kafka topic 'orders' retains messages for 14 days. A replay older than 7 days
-        would re-apply effects.
-        Fix: set "Dedupe": { "RetentionDays": 14 } or shorten topic retention.
-```
-
-How to read it:
-
-1. **Start at the first error.** Later errors are sometimes consequences of earlier ones (a missing transport makes every route on it fail).
-2. **Use the route name.** It is the `[Message]` name, so you can search for it in the code and in `appsettings.json`.
-3. **Check the transport mode in brackets.** `RabbitMq, classic queue` or `Kafka, share group` tells you which capability set the host used.
-4. **Run `explain` for detail.** `dotnet sinew explain OrderPlaced` prints the route, ordering key, transport capabilities and pipeline that the host evaluated.
-
-Warnings do not stop the host unless you set `"Startup": { "FailOnWarnings": true }`. Turn that on in production pipelines once the warnings are cleared, so a new one cannot slip in.
+::: info Not built
+A report that lists every problem at once, warnings and `Startup:FailOnWarnings`, `SinewConfigurationException`, and checks of providers, connection-string names, routes and dedupe retention against the manifest. These are design targets.
+:::
 
 ### Catching errors before deployment
 
-The same checks run in CI without a broker:
+Two checks run in CI without a broker:
+
+- A test that builds and starts the host with the production registration. The registration checks run with any transport; the checks in the second table read the transport's capabilities, so they need the transport the service uses in production.
+- `sinew manifest check` compares the routes, and who may call them, with the committed manifest:
 
 ```bash
-dotnet build
-dotnet sinew manifest --output artifacts/orders.manifest.json
-dotnet sinew explain PlaceOrder
+dotnet build -c Release
+sinew manifest check src/Orders.Api --baseline src/Orders.Api/sinew-manifest.json
+sinew explain Shop.Orders.PlaceOrder src/Orders.Api
 ```
 
-An integration test that starts the host with production-like configuration and the in-memory transports also catches route and capability errors early:
-
-> No compiled example is available for this step yet, so none is shown.
+`sinew explain` prints one route's access and pipeline stages. See the [manifest guide](/guide/security/manifest) for the commands and their options.
 
 ## Limits
 

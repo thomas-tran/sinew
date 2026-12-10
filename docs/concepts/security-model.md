@@ -3,7 +3,7 @@ title: Security model
 description: The Sinew security model, covering caller kinds, internal-by-default routes, the access guard and resource authorizers, rejection of unknown contracts, and message-body encryption.
 type: concept
 area: security
-verified: 0e051d9
+verified: 7e4c371
 ---
 
 # Security model
@@ -56,7 +56,7 @@ For each dispatch the guard checks in this order and stops at the first failure:
 3. An internal route is allowed.
 4. The caller kind is in `Callers`, else `caller-kind-not-allowed`.
 5. When `Policy` is set, an `IAccessPolicyEvaluator` must be registered, else `no-policy-evaluator`. A missing evaluator never allows.
-6. The policy allows the caller, else `policy-denied`. The ASP.NET Core evaluator denies when the policy store fails (`policy-error`) or the policy is unknown.
+6. The policy allows the caller, else `policy-denied`. The ASP.NET Core evaluator also denies, with the same code, when the policy throws or does not exist, and logs the exception as event 100.
 7. After validation, the route's resource authorizer runs.
 
 On the message path, the receiver checks the envelope before any handler runs and rejects an unknown contract, an oversize payload, a wrong content type, an expired message or an undecodable one. For an encrypted contract it also rejects a missing key, an unknown key and a failed decryption. No existing diagram shows the guard; the numbered steps are the flow.
@@ -101,7 +101,7 @@ See the [configuration reference](/reference/configuration).
 | Failure | What the framework does | Guarantee | What you see | What you do |
 |---|---|---|---|---|
 | No caller in scope | Denies | Handler not called | `no-caller-context` | Set the caller in the entry adapter |
-| Policy store fails | Denies, fails closed | No access by accident | `policy-error` | Fix the policy source |
+| Policy store fails | Denies, fails closed | No access by accident | `policy-denied`, and log event 100 from the ASP.NET Core evaluator | Fix the policy source |
 | Unknown contract or size or type | Rejects before any handler | No untrusted parse | `sinew.quarantine.added` by reason | Register the contract or fix the producer |
 | Key provider outage while staging | The send fails; nothing is staged unencrypted | No plaintext sent | An exception in the publisher | Restore the provider |
 | Key provider outage while consuming | The message is redelivered | Not lost | Consumer retries | Restore the provider |

@@ -360,9 +360,9 @@ MSBuild properties, exposed to the generator through `CompilerVisibleProperty` i
 
 ### Observability
 
-- Generated types carry `[GeneratedCode("Sinew.Generator", "<version>")]`; the generator version is also written to the manifest.
+- Generated types carry `[GeneratedCode("Sinew.Generators", "1.0")]`. The manifest does not record the generator version.
 - Build timing is visible through the standard compiler switches (`-p:ReportAnalyzer=true` and binary logs), which report time per generator and analyzer.
-- `dotnet sinew explain PlaceOrder` prints the woven pipeline from the manifest, which is the same data the generator used.
+- `sinew explain Shop.Orders.PlaceOrder src/Orders.Api` prints the route's access and pipeline stages from the route attributes the generator emitted.
 - At runtime, generated code calls the core's telemetry stage; it adds no telemetry of its own.
 
 ### Testing

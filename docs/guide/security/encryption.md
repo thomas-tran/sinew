@@ -3,7 +3,7 @@ title: Message-body encryption
 description: Encrypt message payloads with AES-256-GCM before they reach the outbox, and rotate keys.
 type: guide
 area: security
-verified: develop af13b92
+verified: develop 7e4c371
 ---
 
 # Message-body encryption

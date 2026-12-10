@@ -3,7 +3,7 @@ title: Access policy and caller identity
 description: How the access guard decides who may call a route, what a caller context is, and how resource authorizers and denials behave.
 type: concept
 area: security
-verified: develop af13b92
+verified: develop 7e4c371
 ---
 
 # Access policy and caller identity
