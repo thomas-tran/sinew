@@ -19,7 +19,7 @@ Sinew has no stable release yet. Only the latest commit on `develop` receives fi
 What the project does to protect what you install, and what it does not do:
 
 - Packages are **not author-signed**. There is no code-signing certificate for 1.0. nuget.org adds its own repository signature when a package is uploaded.
-- The release workflow, which runs only for `v*` tags, writes an SPDX SBOM and attests build provenance (GitHub artifact attestations, keyless) for the `.nupkg` and `.snupkg` files and the SBOM. Check a package with `gh attestation verify <file>.nupkg --repo thomas-tran/sinew`. The workflow has not run yet, so no attestation exists today.
+- The release workflow, which runs only for `v*` tags, writes an SPDX SBOM and attests build provenance (GitHub artifact attestations, keyless) for the `.nupkg` and `.snupkg` files and the SBOM. Check a package file from the GitHub release with `gh attestation verify <file>.nupkg --repo thomas-tran/sinew`. The same package downloaded from nuget.org does not verify, because nuget.org adds its repository signature to the file.
 - The same commit built twice must give identical assemblies (a CI check), restores are locked to the committed `packages.lock.json` files, actions are pinned to full commit SHAs, workflow tokens are read-only except where a job needs more, and every dependency's licence is checked by a test.
 - Not done: author certificate signing, SLSA level claims beyond what the attestation records, and a scheduled vulnerability scan of dependencies (pull requests run dependency review).
 

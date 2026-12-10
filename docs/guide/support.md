@@ -55,11 +55,18 @@ Every user-visible change is recorded in [CHANGELOG.md](https://github.com/thoma
 
 ## Check what you installed
 
-Packages are not author-signed. nuget.org adds its own repository signature on upload; `dotnet nuget verify` shows it. The release workflow attests build provenance and writes an SPDX SBOM for each release, but it has not run. Once a release exists, verify a downloaded package with:
+Packages are not author-signed. nuget.org adds its own repository signature on upload; `dotnet nuget verify` shows it. The release workflow attests build provenance for every `.nupkg`, `.snupkg` and the SPDX SBOM, and attaches the same files to the GitHub release.
+
+The attestation covers the files as the workflow built them, which are the files on the GitHub release. Verify one of those:
 
 ```text
+gh release download v<version> --repo thomas-tran/sinew --pattern Sinew.<version>.nupkg
 gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew
 ```
+
+`gh` needs a sign-in (`gh auth login`) to fetch the attestation. A package downloaded from nuget.org does not verify: nuget.org adds a `.signature.p7s` entry on upload, which changes the file's digest. To tie a nuget.org package to the attested one, compare their entries: apart from `.signature.p7s` they are identical.
+
+`1.0.0-rc.1.3` is an exception. Sixteen of its seventeen packages on nuget.org were built from commit `237b444`, before the release tag was moved to `050909f`; only `Sinew.Compat.MediatR` matches the attested release files. The source of the other sixteen is the same at both commits, but their assemblies embed the commit, so they match no attestation.
 
 This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. The [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) records what has been analysed; no independent security review has been done.
 

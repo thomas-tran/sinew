@@ -412,7 +412,7 @@ Order matters, because the workflow has never run and the attestation and SBOM s
 5. Watch **Actions**, workflow **Release**. The `test` job builds, packs, runs package checks, makes the SBOM. `attest` writes provenance. `publish` waits for your approval in the `nuget` environment.
 6. Before approving, download the `packages` artifact and look at the package list and versions.
 7. Approve. Then check nuget.org (indexing takes a while) and the GitHub release.
-8. Verify: `gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew`, and `dotnet nuget verify` on a downloaded package.
+8. Verify: `gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew` on the file from the GitHub release (the nuget.org copy carries nuget.org's signature and does not verify), and `dotnet nuget verify` on a package downloaded from nuget.org.
 
 What can fail, and I cannot say in advance: the SBOM tool needs .NET 8 on the runner; `attest` needs the repository to support attestations (a private repository may need a paid plan; I did not check); nuget.org may reject the 64-character commit in the `repository` element of the nuspec (the repository uses SHA-256 object IDs; `stages.md` line 597 lists this as unverified, and SourceLink is off for the same reason); `--skip-duplicate` with `.snupkg` was never run. Use a prerelease tag so a failed first run costs nothing. A published version can be unlisted but never deleted from nuget.org, so do not let the first real push be `v1.0.0`.
 

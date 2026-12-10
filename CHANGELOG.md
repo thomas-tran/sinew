@@ -8,6 +8,8 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Changed
 
+- The docs say to check build provenance on the package files of the GitHub release. A package downloaded from nuget.org cannot pass `gh attestation verify`, because nuget.org adds its repository signature and so changes the file; the docs said to verify the downloaded package.
+
 - The Aspire shop sample drops client spans that have no parent (the relay's and the receivers' polling), which had filled the dashboard's trace list with hundreds of one-span traces a minute, and a new test checks that one order is one trace across its services. No shipped code changed.
 - The Native AOT check of the messaging packages runs the consumer host (`UseHost()` and `Subscribe(...)`) with the PostgreSQL store and with the Storage Queues transport, and CI publishes and runs the AOT samples for `net11.0` as well as `net10.0`. No shipped code changed.
 - The Aspire shop sample builds on the released `1.0.0-rc.1.3` packages from nuget.org instead of the source projects.
@@ -17,6 +19,8 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 ## [1.0.0-rc.1.3] - 2026-12-10
 
 No change to the public API or to behaviour since `1.0.0-rc.1.2`. This release replaces `1.0.0-rc.1.1` and `1.0.0-rc.1.2`, and neither of them reached nuget.org in full: of the seventeen packages, rc.1.1 has twelve and rc.1.2 has three (`Sinew.Abstractions`, `Sinew.Store.EntityFrameworkCore` and `Sinew.Transport.AzureFunctions`). Use `1.0.0-rc.1.3`.
+
+Sixteen of the seventeen packages on nuget.org were built from commit `237b444`, before the tag moved to `050909f`; only `Sinew.Compat.MediatR` is from `050909f`. The GitHub release files and their attestation are from `050909f`, so these sixteen nuget.org packages match no attestation. Their source is the same at both commits: only the MediatR project file changed.
 
 ### Fixed
 
