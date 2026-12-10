@@ -245,9 +245,18 @@ public abstract class StoreConformanceTests : IAsyncLifetime
         var all = results.SelectMany(r => r).ToList();
         Assert.Equal(all.Count, all.Distinct().Count());
 
-        // Reported separately so a failure says whether rows were lost or claimed twice, and how many each claimer got.
+        // Reported separately so a failure says whether rows were lost or claimed twice, and how many each claimer got. A claim made
+        // after the claimers stopped tells the two causes of a lost row apart: a row it returns was free but skipped by every claimer;
+        // a row it does not return was claimed by a call that did not return it.
         var missing = expected.Except(all).ToList();
-        Assert.True(missing.Count == 0, $"{missing.Count} of {expected.Count} rows were never claimed. Rows per claimer: {string.Join(", ", results.Select(r => r.Count))}.");
+        if (missing.Count > 0)
+        {
+            var late = await Store.ClaimOutboxAsync(new OutboxClaim(0, "relay-late", 1, expected.Count, TimeSpan.FromMinutes(5)), guard.Token);
+            var skipped = late.Count(row => missing.Contains(row.Message.MessageId));
+            Assert.Fail(
+                $"{missing.Count} of {expected.Count} rows were never claimed. Rows per claimer: {string.Join(", ", results.Select(r => r.Count))}. "
+                + $"A claim after the claimers stopped returned {skipped} of them (free but skipped); {missing.Count - skipped} stayed claimed without being returned.");
+        }
         Assert.Equal(expected, all.ToHashSet());
     }
 
