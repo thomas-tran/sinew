@@ -8,6 +8,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Changed
 
+- The Aspire shop sample drops client spans that have no parent (the relay's and the receivers' polling), which had filled the dashboard's trace list with hundreds of one-span traces a minute, and a new test checks that one order is one trace across its services. No shipped code changed.
 - The Native AOT check of the messaging packages runs the consumer host (`UseHost()` and `Subscribe(...)`) with the PostgreSQL store and with the Storage Queues transport, and CI publishes and runs the AOT samples for `net11.0` as well as `net10.0`. No shipped code changed.
 - The Aspire shop sample builds on the released `1.0.0-rc.1.3` packages from nuget.org instead of the source projects.
 - `sinew manifest`, `manifest check` and `explain` also read the routes of the assemblies a target references in its output folder. Each project records only its own routes, so before, a manifest of a modular monolith's host missed every route in its module projects, and `manifest check` did not see a widening there. Giving the host is now enough; a host with no handlers of its own no longer fails with "has no Sinew routes". An assembly reached from several targets is read once. The assemblies read are listed on standard error. Regenerate a committed manifest of a host with module projects: it now holds their routes.

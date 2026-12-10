@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,7 +54,8 @@ public static class ServiceDefaultsExtensions
                 .AddHttpClientInstrumentation()
                 // The messaging spans (create, publish, process, settle, saga) come from the activity source named "Sinew".
                 .AddSource("Sinew")
-                .AddSource("Npgsql"));
+                .AddSource("Npgsql")
+                .SetSampler(new ParentBasedSampler(new DropBackgroundClientSpans())));
 
         // The AppHost sets OTEL_EXPORTER_OTLP_ENDPOINT for every project it starts. Outside the AppHost the variable is absent and nothing is exported.
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
@@ -62,6 +64,15 @@ public static class ServiceDefaultsExtensions
         }
 
         return builder;
+    }
+
+    // The relay and the receivers poll PostgreSQL and the queue every second or so. Each poll is a client span with no parent, so it
+    // would be a trace of its own: hundreds a minute, enough to push the trace of an order out of the dashboard. A client span that
+    // belongs to a request or a message has a parent and is kept.
+    private sealed class DropBackgroundClientSpans : Sampler
+    {
+        public override SamplingResult ShouldSample(in SamplingParameters samplingParameters) =>
+            new(samplingParameters.Kind == ActivityKind.Client ? SamplingDecision.Drop : SamplingDecision.RecordAndSample);
     }
 
     public static WebApplication MapDefaultEndpoints(this WebApplication app)

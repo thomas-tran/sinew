@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -95,6 +96,49 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
         using var response = await Send(shop.Inventory, Request(HttpMethod.Get, $"/admin/stock/{sku}", "sub=ops;role=inventory-admin"));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Stock>(Ct))!;
+    }
+
+    [Fact]
+    public async Task One_order_is_one_trace_through_the_order_api_the_saga_and_inventory()
+    {
+        RequireShop();
+
+        const string sku = "SKU-TRACE";
+        using (var put = await Send(shop.Inventory, Request(HttpMethod.Put, $"/admin/products/{sku}", "sub=ops;role=inventory-admin", new { onHand = 50 })))
+        {
+            put.EnsureSuccessStatusCode();
+        }
+
+        // The services run in this process, so a listener sees the spans of all three. Each hop carries the trace context in the envelope.
+        var finished = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Sinew",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = finished.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var id = await PlaceAsync(sku, "trace-1");
+        await WaitForStatusAsync(id, "confirmed");
+
+        string[] hops =
+        [
+            "dispatch AspireShop.OrderApi.PlaceOrder",
+            "process orders.order-placed",
+            "process inventory.stock-reservation-requested",
+            "process inventory.stock-reserved",
+        ];
+
+        var until = DateTime.UtcNow + Patience;
+        while (!finished.GroupBy(a => a.TraceId).Any(t => hops.All(hop => t.Any(a => a.DisplayName == hop))) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(250, Ct);
+        }
+
+        Assert.Contains(
+            finished.GroupBy(a => a.TraceId),
+            trace => hops.All(hop => trace.Any(a => a.DisplayName == hop)));
     }
 
     [Fact]

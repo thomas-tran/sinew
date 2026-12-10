@@ -264,7 +264,7 @@ The caller kind matters on the message side too. Event handlers run for a delive
 | `receivers` | A receiver died and is waiting to be replaced | |
 | `order-saga` | The saga receiver has not started, or its delivery loop stopped | |
 
-A relay that holds no lease because another instance holds them is healthy (standby). For telemetry, `AddServiceDefaults` subscribes to the `Sinew` meter and activity source (and Npgsql's), and exports through OTLP when the AppHost has set `OTEL_EXPORTER_OTLP_ENDPOINT`. Health probes are filtered out of traces. The dashboard pages were not inspected in the manual run, so what they show is not verified. Read `ServiceDefaults/ServiceDefaultsExtensions.cs`. Background: [telemetry](/guide/messaging/telemetry), [metrics reference](/reference/metrics).
+A relay that holds no lease because another instance holds them is healthy (standby). For telemetry, `AddServiceDefaults` subscribes to the `Sinew` meter and activity source (and Npgsql's), and exports through OTLP when the AppHost has set `OTEL_EXPORTER_OTLP_ENDPOINT`. Health probes are filtered out of traces, and a sampler drops client spans that have no parent: the relay and the receivers poll PostgreSQL and the queue every second, and without the sampler those polls were about 650 one-span traces a minute that pushed an order's trace out of the dashboard within a minute. One order is one trace: `POST /orders` in `order-api`, then the `process` spans of the saga in `notifications` and of `inventory`, with their PostgreSQL and queue spans below them. The relay's `send` spans are traces of their own, one per hop. `AspireShop.Tests` checks that the `dispatch` and `process` spans of an order share one trace id. Only the dashboard's traces page was inspected (2026-12-10); its metrics and logs pages were not. Read `ServiceDefaults/ServiceDefaultsExtensions.cs`. Background: [telemetry](/guide/messaging/telemetry), [metrics reference](/reference/metrics).
 
 ## Decisions and trade-offs
 
@@ -395,7 +395,7 @@ What was not done:
 - No crash test. Crash after commit, a lost relay acknowledgement, and a forced duplicate delivery are described from the design and the Sinew tests, not shown by this sample.
 - No cloud run, no real storage account, no Service Bus, no Key Vault. Azurite does not exercise throttling or limits (a message is limited to 48 KiB of headers and payload on Storage Queues).
 - The AppHost has no automated test. A Linux run and a locked restore of the AppHost were not done.
-- The dashboard's traces, metrics and logs pages were not inspected, and no alert listed above was set up.
+- The dashboard's metrics and logs pages were not inspected, and no alert listed above was set up. The traces page was inspected once, by hand, on 2026-12-10.
 - The skip path of the tests without Docker was not run.
 - `net10.0` only. The sample was not built for `net11.0`, and it is not trimmed or published with Native AOT.
 - Sample limits that are by design: the saga receiver is not supervised, `QuarantineService` cannot replay saga messages, and the saga tombstone and the inbox window share one setting (`Shop:Retention:Inbox`, 14 days), because Sinew advises a tombstone at least as long as the dedupe window. `OrderSagaSettings.From` reads it for the saga. Once both are purged, the not-found handler covers a late `StockReserved`, not every message.
