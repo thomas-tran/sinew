@@ -21,7 +21,7 @@ Sinew 1.0 is not released yet. Release candidates of 1.0 (`1.0.0-rc` versions) a
 
 ## Threat model and review status
 
-[docs/engineering/threat-model.md](docs/engineering/threat-model.md) lists the assets, attackers, mitigations and residual risks per component, says which mitigations are covered by a test and which only exist as a design, and says what an independent reviewer should focus on. No independent security review has been done.
+[docs/engineering/threat-model.md](docs/engineering/threat-model.md) lists the assets, attackers, mitigations and residual risks per component, says which mitigations are covered by a test and which only exist as a design, and says what an independent reviewer should focus on. An outside review of the threat model and the code of `1.0.0-rc.1.3` was done in December 2026; its findings are fixed or recorded in the threat model. It was not a dedicated cryptography review.
 
 ## Supply chain
 

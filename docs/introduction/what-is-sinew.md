@@ -82,7 +82,7 @@ Dispatcher options are on `SinewOptions`; messaging is configured with `AddSinew
 
 ## Security considerations
 
-A route is reachable only by the caller kinds listed in `[Access]`; the default is internal. Message bodies can be encrypted with AES-256-GCM ([encryption](/guide/security/encryption)). Sinew does not hold keys and does not certify compliance. No independent security review has been done; see the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md).
+A route is reachable only by the caller kinds listed in `[Access]`; the default is internal. Message bodies can be encrypted with AES-256-GCM ([encryption](/guide/security/encryption)). Sinew does not hold keys and does not certify compliance. One outside security review has been done; see the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md).
 
 ## Limits and non-goals
 

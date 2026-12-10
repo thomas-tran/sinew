@@ -12,7 +12,7 @@ verified: 0e051d9
 Built. Tested on .NET 10 and .NET 11. Verified against: unit and property tests and PostgreSQL 17.6, including a search of stored bytes. Not verified: an independent cryptography review, FIPS mode, any remote key service. Not built: AWS KMS and Google Cloud KMS providers, field-level encryption, crypto-shredding.
 :::
 
-**Status:** Accepted by the product owner on 2026-12-06; implemented. Amended 2026-12-10: scheme version 2 binds the expiry (decision 5). Still no independent cryptography review · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
+**Status:** Accepted by the product owner on 2026-12-06; implemented. Amended 2026-12-10: scheme version 2 binds the expiry (decision 5). No dedicated cryptography review; the outside security review of 2026-12-10 covered it · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
 
 ## Context
 
@@ -185,4 +185,4 @@ On Windows 11 with the .NET 10 and .NET 11 SDKs, 2026-12-06:
 - Unit, property (CsCheck, fixed seed) and in-memory end-to-end tests for round trip, tamper (every bit of a sample payload, nonce, tag, key ID, message ID, tenant, contract), wrong key, unknown key, rotation, plaintext downgrade, replay under another ID, provider outage, nonce uniqueness over 2^18 draws, log content, and golden files for the plaintext and encrypted envelope.
 - PostgreSQL 17.6 in Docker (Testcontainers): the stored outbox row, the relay's bytes and the inbox record searched as raw bytes for the plaintext.
 
-Not verified: an independent review of the design and the code by a cryptographer (the 1.0 plan requires one before M3 closes); behaviour under FIPS-mode platform crypto; behaviour with a remote key service (only in-memory and configuration providers exist); throughput and latency (no benchmark was run).
+Not verified: a review of the design and the code by a cryptographer (the 1.0 plan asked for one before M3 closed; the owner accepted the general outside security review of 2026-12-10 for gate 3 instead); behaviour under FIPS-mode platform crypto; behaviour with a remote key service (only in-memory and configuration providers exist); throughput and latency (no benchmark was run).

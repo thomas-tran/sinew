@@ -190,7 +190,7 @@ None of the most used .NET dispatch and messaging libraries documents these ([co
 What you should know before adopting it:
 
 - Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. The Key Vault provider was tested against a fake.
-- There has been no independent security review, and packages are not author-signed (nuget.org adds its repository signature, and each release has a build provenance attestation).
+- One outside security review has been done (December 2026, not a dedicated cryptography review), and packages are not author-signed (nuget.org adds its repository signature, and each release has a build provenance attestation).
 - There are no messaging throughput figures yet. The only recorded numbers are dispatch time and allocation on one named machine, in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance).
 - Not built: Kafka, RabbitMQ, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
 

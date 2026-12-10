@@ -68,7 +68,7 @@ gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew
 
 `1.0.0-rc.1.3` is an exception. Sixteen of its seventeen packages on nuget.org were built from commit `237b444`, before the release tag was moved to `050909f`; only `Sinew.Compat.MediatR` matches the attested release files. The source of the other sixteen is the same at both commits, but their assemblies embed the commit, so they match no attestation.
 
-This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. The [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) records what has been analysed; no independent security review has been done.
+This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. The [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) records what has been analysed and what the outside review of December 2026 found.
 
 ## Related
 

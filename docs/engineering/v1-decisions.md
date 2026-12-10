@@ -443,6 +443,8 @@ Checklist:
 4. Agree a date and what you will publish. Record findings as issues or in a new section of the threat model.
 5. Decide now if 1.0 waits for the review or ships with the sentence "no independent review". My recommendation: if the encryption feature is promoted in the release notes, wait for at least the cryptography part; otherwise ship and say so plainly.
 
+Outcome (2026-12-10): the owner counts the outside reviews of that day as the review; see section 12.
+
 ### 11.8 Optional runs against real Azure
 
 Nothing has run against a real Service Bus namespace, Key Vault or Entra tenant. Only fakes, Azurite and the Service Bus emulator exist. If you supply a subscription, these are the runs worth doing, in this order, each with a note of the result in `stages.md`:
@@ -468,6 +470,8 @@ An outside review of `1.0.0-rc.1.3` left four questions the code did not settle.
 | C. A repeated HTTP idempotency key skips the access guard (F18) | Fix before 1.0: a replay runs the route's access steps first | Internal change, no public API |
 | D. The `MarkSentAsync` and `ReleaseOutboxAsync` overloads that take message IDs | Keep for 1.0 | Removing them breaks stores written against `1.0.0-rc.1`. The row overloads default to them, so such a store keeps working, with the weakness the changelog describes, until it implements the row overloads. Revisit in 2.0 |
 
+The same day the owner decided that the outside reviews of 2026-12-10 count as the independent review gate 3 asks for (item 11.7), so 1.0 does not wait for another reviewer. There were three: a security review of the threat model and the code at `d70d947`, a docs review, and a review of the outbox store. The security review called itself a source review and said the plan still asked for a human sign-off; the owner accepts it in place of one. It was not a dedicated cryptography review.
+
 ---
 
 ## Summary table
@@ -491,6 +495,7 @@ An outside review of `1.0.0-rc.1.3` left four questions the code did not settle.
 | 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: Done (`IsAotCompatible` false, no `aot` tag, `AotClaimTests` lists it as not claiming, branch `wt/behaviour`) |
 | 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action. Tag-on-branch check in `release.yml`: Done (`RELEASE_BRANCH`, `develop` until the owner names the release branch, branch `wt/behaviour`) |
 | 12 | Outside review of 2026-12-10: A, B, C, D | A accept; B and C fix; D keep | S to M | No | Yes (B, C) | Accepted 2026-12-10. B: Done (scheme version 2). C: Done (`IAccessCheck`). A and D: Done (documented) |
+| 13 | Gate 3 reviewer (11.7) | The reviews of 2026-12-10 count | S | No | Yes (gate 3) | Accepted 2026-12-10. Wording: Done |
 
 ## Where this page contradicts other pages
 

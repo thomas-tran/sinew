@@ -87,7 +87,7 @@ See [failure behaviour](/guide/operations/failure-behaviour).
 
 ## Security considerations
 
-See [security design](/design/security) and the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md). No independent security review has been done.
+See [security design](/design/security) and the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md). One outside security review has been done; it was not a dedicated cryptography review.
 
 ## Limits and non-goals
 

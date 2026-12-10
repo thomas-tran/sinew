@@ -65,7 +65,7 @@ The comparison with other .NET libraries is in [choosing Sinew](/introduction/ch
 
 - Delivery is at least once, never exactly once.
 - Sinew is not a stream processor, event store or long-running workflow engine.
-- No independent security review has been done.
+- One outside security review has been done; it was not a dedicated cryptography review.
 
 ## Related
 

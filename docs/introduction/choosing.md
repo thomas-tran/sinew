@@ -71,7 +71,7 @@ If the pilot fails, the exit is the transport and store boundary: the governed d
 
 ## Security considerations
 
-Sinew has had no independent security review. See the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md).
+Sinew has had one outside security review, not a dedicated cryptography review. See the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md).
 
 ## Limits and non-goals
 
