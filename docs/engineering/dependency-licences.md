@@ -50,5 +50,5 @@ The Azure Service Bus emulator and the SQL Server container images are not NuGet
 - The check trusts the licence a package declares. A package can declare MIT and bundle code under another licence (some native binaries do). Nothing here scans package contents or third-party notices.
 - Test-only and sample-only packages are checked by the same test, and the exception for test-only Microsoft tooling is the only one to the open-licence part of the rule. Only the shipped packages create obligations for consumers.
 - It checks the lock files, which hold the resolved graph for the restored target frameworks. A package that is only pulled in on a runtime identifier that no lock file lists is not seen.
-- It does not check vulnerabilities. `dependency-review.yml` does on pull requests; a scheduled `dotnet list package --vulnerable` is not set up.
+- It does not check vulnerabilities. `dependency-review.yml` does on pull requests, and the nightly workflow lists vulnerable packages, direct and transitive, and fails when there is one. The nightly job was added on 2026-12-10, when GHSA-rqwp-67g9-2w53 (Microsoft.Extensions.Validation before 10.0.16) was published and restore's own audit did not report it.
 - The SBOM that the release workflow writes lists the same packages with `NOASSERTION` as the licence, so it is not a licence report.

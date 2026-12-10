@@ -21,3 +21,23 @@ jobs:
       - uses: ./.github/actions/setup
       - run: dotnet build Sinew.slnx -c Release
       - run: dotnet test --solution Sinew.slnx -c Release --no-build
+
+  vulnerable-packages:
+    # Restore's own audit did not report GHSA-rqwp-67g9-2w53 against Microsoft.Extensions.Validation 10.0.15 on the day it was
+    # published, while this listing did. An advisory published after a commit is otherwise seen only by the next pull request.
+    name: Known vulnerabilities in dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: dotnet restore Sinew.slnx
+      - name: List vulnerable packages, direct and transitive
+        run: |
+          dotnet package list --project Sinew.slnx --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error title=Vulnerable dependency::A package in the dependency graph has a known vulnerability. The list above names it and its advisory."
+            exit 1
+          fi

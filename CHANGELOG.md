@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Security
+
+- `Sinew.Validation` and every other package depend on `Microsoft.Extensions.*` 10.0.16 on `net10.0`, up from 10.0.15. `Microsoft.Extensions.Validation` before 10.0.16 has a denial-of-service advisory, GHSA-rqwp-67g9-2w53 (CVE-2026-136568). An application that uses `Sinew.Validation` 1.0.0-rc.1.3 or earlier should reference `Microsoft.Extensions.Validation` 10.0.16 itself until it moves to the next release. The nightly workflow now fails when any dependency has a known vulnerability.
+
 ### Changed
 
 - The release workflow stops when nuget.org already has one of the versions built from another commit, before anything is attested and again before anything is pushed. It no longer pushes with `--skip-duplicate`: a package already there from the same commit is not pushed again, and any other duplicate fails the release. Before, re-running a release after moving its tag skipped those versions and left nuget.org and the GitHub release on different builds, as happened with `1.0.0-rc.1.3`.
