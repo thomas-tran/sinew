@@ -44,7 +44,7 @@ The part of this page that has a compiled example is the HTTP entry (layer 1):
 Differences from the text below, all recorded in [ADR M5](/adr/M5-scheduling-and-idempotency):
 
 - The opt-in is `.WithIdempotency(requireKey, window)` on the route, not `[Idempotent]` on the command. There is no `[Transactional]` unit of work.
-- The receipt is checked when the route runs, **before** the access check inside the dispatch, and a replay never enters it. The receipt scope includes the caller (kind and subject) and the tenant, so another caller cannot read it, but a caller who has lost access can still replay a success inside the window.
+- The receipt is checked when the route runs, **before** the access check inside the dispatch. A replay does not enter the dispatch, but the route's access steps (caller, caller kinds, policy and resource authorizer) run before the stored response is sent, so a caller who has lost access gets the denial. The receipt scope includes the caller (kind and subject) and the tenant, so another caller cannot read it.
 - Only a success is stored. A failed request (validation, denial, 500) leaves no receipt.
 - A duplicate that waits longer than `ConcurrentWait` gets 409 with `Retry-After: 1`. A different body gets 409.
 - The settings are `ConfigureIdempotency` (`DefaultWindow`, `ConcurrentWait`) and the route's `window` and `requireKey`; there is no `Sinew:Idempotency:*` configuration section.
@@ -70,7 +70,7 @@ curl -X POST https://shop.example/orders \
 | First request failed and rolled back | No receipt exists, so the retry runs the handler normally |
 | Commit succeeded but the response was lost | The retry finds the receipt and returns the original result |
 
-The receipt is checked before the access check, and a replay does not enter the dispatch, as the box above says. A caller still cannot read another caller's receipt by guessing a key: the receipt is scoped by route, caller and tenant, and a request with no authenticated caller is refused before any receipt is read. Two shoppers who happen to send the same key never collide.
+The receipt is checked before the access check, and a replay runs the access steps before it answers, as the box above says. A caller still cannot read another caller's receipt by guessing a key: the receipt is scoped by route, caller and tenant, and a request with no authenticated caller is refused before any receipt is read. Two shoppers who happen to send the same key never collide.
 
 Set the window per route with `[Idempotent(Window = "48:00:00")]`, or for all routes with `Idempotency:DefaultWindow`. Receipts are stored in time partitions and dropped when they expire, not deleted row by row.
 

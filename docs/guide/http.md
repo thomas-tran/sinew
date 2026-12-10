@@ -157,8 +157,8 @@ A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, call
 | K with a different request | 409 Conflict |
 | No key | Runs normally with no receipt; 400 when the route was mapped with `requireKey: true` |
 
-::: warning A replay does not enter the dispatch
-A repeat with the same key and the same request gets the stored response without entering the dispatch, so Sinew's access guard, validation, behaviors and the handler do not run again. A caller who lost access after the first request can still replay its success until the receipt expires. ASP.NET Core authorization on the endpoint (`RequireAuthorization`, or a fallback policy) still runs, because the authorization middleware runs before the endpoint.
+::: info A replay checks access, then answers from the receipt
+A repeat with the same key and the same request gets the stored response, and validation, behaviors and the handler do not run again. The route's access steps run first, as for a dispatch: the caller, the caller kinds, the `[Access]` policy and any `IResourceAuthorizer`. A caller who lost access after the first request gets the denial, not the stored response. ASP.NET Core authorization on the endpoint (`RequireAuthorization`, or a fallback policy) runs too, before the endpoint.
 
 The receipt is scoped to the route and the caller: another caller who sends the same key gets an execution of its own and cannot read the stored response. The window is the receipt lifetime, 24 hours by default (`IdempotencyOptions.DefaultWindow`); set it per route with `window:` or for all routes with `ConfigureIdempotency`.
 :::
@@ -177,7 +177,7 @@ Each endpoint carries ASP.NET Core response metadata: 200 with the result type (
 
 `[Access(Policy = "...")]` names a standard ASP.NET Core authorization policy. The access guard evaluates it with `IAuthorizationService` on every dispatch, so policy handlers, requirements and claims transformations you already have keep working. Decisions are not cached.
 
-Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.NET Core authorization middleware. The dispatcher enforces the route's access on every dispatch, so a route without `RequireAuthorization` is still protected. The exception is a route with `.WithIdempotency()`: a replay does not enter the dispatch, so endpoint authorization is the only check that runs on it ([idempotency keys](#idempotency-keys)). Add `RequireAuthorization` to such a route when a caller who loses access must stop receiving stored responses. Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
+Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.NET Core authorization middleware. The dispatcher enforces the route's access on every dispatch, so a route without `RequireAuthorization` is still protected. On a route with `.WithIdempotency()`, a replay runs the route's access steps before it sends the stored response ([idempotency keys](#idempotency-keys)). Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
 
 ## Streaming with Server-Sent Events
 

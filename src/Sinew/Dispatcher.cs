@@ -11,7 +11,7 @@ using Sinew.Infrastructure;
 namespace Sinew;
 
 /// <summary>Finds the generated route for a message and runs it. One per DI scope.</summary>
-internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery
+internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery, IAccessCheck
 {
     private readonly RouteTable _routes;
     private readonly DispatchScope _scope;
@@ -178,6 +178,27 @@ internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery
         {
             _scope.ReportUnhandledException(message.GetType().FullName ?? message.GetType().Name, ex);
             return Outcome<TResult>.Fail(new Failure(FailureKind.Error, "unhandled-exception", "The handler failed unexpectedly.")).ToResult();
+        }
+    }
+
+    async ValueTask<DispatchProblem?> IAccessCheck.CheckAccessAsync(IMessage message, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var type = message.GetType();
+        if (_routes.FindRoute(type) is not { } route)
+        {
+            return NoRoute(type).ToProblem();
+        }
+
+        try
+        {
+            return (await route.CheckAccessAsync(message, _scope, ct).ConfigureAwait(false))?.ToProblem();
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            _scope.ReportUnhandledException(type.FullName ?? type.Name, ex);
+            return new Failure(FailureKind.Error, "unhandled-exception", "The access check failed unexpectedly.").ToProblem();
         }
     }
 

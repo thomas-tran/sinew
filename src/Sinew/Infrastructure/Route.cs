@@ -19,6 +19,9 @@ public abstract class Route
     public RouteDescriptor Descriptor { get; }
 
     internal Type MessageType { get; }
+
+    /// <summary>The access steps of a dispatch without validation, behaviors or the handler. Null means the caller may go on.</summary>
+    internal abstract ValueTask<Failure?> CheckAccessAsync(IMessage message, DispatchScope scope, CancellationToken ct);
 }
 
 /// <summary>
@@ -53,10 +56,21 @@ public abstract class Route<TMessage> : Route
     protected virtual ValueTask<AuthorizationOutcome> AuthorizeResourceAsync(TMessage message, ICallerContext caller, DispatchScope scope, CancellationToken ct) =>
         new(AuthorizationOutcome.Allow);
 
+    internal override async ValueTask<Failure?> CheckAccessAsync(IMessage message, DispatchScope scope, CancellationToken ct)
+    {
+        var verdict = Gate.Evaluate(Descriptor, scope, ct);
+        if (!verdict.Permits())
+        {
+            return Gate.FailureFor(verdict, Descriptor, scope);
+        }
+
+        return await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false)
+            ?? await CheckResourceAsync((TMessage)message, scope, ct).ConfigureAwait(false);
+    }
+
     private protected async ValueTask<Failure?> CheckPreconditionsAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct)
     {
-        if (verdict == Verdict.PolicyRequired
-            && await Gate.EvaluatePolicyAsync(Descriptor, scope, ct).ConfigureAwait(false) is { } denied)
+        if (await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false) is { } denied)
         {
             return denied;
         }
@@ -70,18 +84,26 @@ public abstract class Route<TMessage> : Route
             }
         }
 
-        if (Descriptor.HasResourceAuthorizer)
+        return await CheckResourceAsync(message, scope, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask<Failure?> CheckPolicyAsync(Verdict verdict, DispatchScope scope, CancellationToken ct) =>
+        verdict == Verdict.PolicyRequired ? await Gate.EvaluatePolicyAsync(Descriptor, scope, ct).ConfigureAwait(false) : null;
+
+    private async ValueTask<Failure?> CheckResourceAsync(TMessage message, DispatchScope scope, CancellationToken ct)
+    {
+        if (!Descriptor.HasResourceAuthorizer)
         {
-            var authorization = await AuthorizeResourceAsync(message, scope.Accessor.Current, scope, ct).ConfigureAwait(false);
-            return authorization switch
-            {
-                AuthorizationOutcome.Allow => null,
-                AuthorizationOutcome.NotFound => new Failure(FailureKind.NotFound, "resource-not-found", "The resource does not exist."),
-                _ => new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."),
-            };
+            return null;
         }
 
-        return null;
+        var authorization = await AuthorizeResourceAsync(message, scope.Accessor.Current, scope, ct).ConfigureAwait(false);
+        return authorization switch
+        {
+            AuthorizationOutcome.Allow => null,
+            AuthorizationOutcome.NotFound => new Failure(FailureKind.NotFound, "resource-not-found", "The resource does not exist."),
+            _ => new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."),
+        };
     }
 }
 

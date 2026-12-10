@@ -34,6 +34,8 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<IDispatcher, Dispatcher>();
         services.TryAddScoped<ILocalEventDelivery>(static sp => sp.GetRequiredService<IDispatcher>() as ILocalEventDelivery
             ?? throw new InvalidOperationException("The registered IDispatcher cannot deliver received events to local handlers. The consumer host needs the dispatcher that AddSinew() registers."));
+        services.TryAddScoped<IAccessCheck>(static sp => sp.GetRequiredService<IDispatcher>() as IAccessCheck
+            ?? throw new InvalidOperationException("The registered IDispatcher cannot check access before an idempotent replay. Routes mapped with WithIdempotency() need the dispatcher that AddSinew() registers."));
         return services;
     }
 

@@ -95,7 +95,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 
 Only a success is stored: 200 with the JSON body, or 204. Headers are not stored, so a replay carries the status, the content type and the body: `200` with `application/json; charset=utf-8` for a command with a result, `204` with no body for one without.
 
-**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. A replay does not enter the dispatch, so the access check, validation, behaviors and the handler do not run again: a caller who lost access after the first request can still replay that response within the window. ASP.NET Core authorization on the endpoint (`RequireAuthorization`) still runs, because the authorization middleware runs before the endpoint.
+**Scope.** A receipt belongs to one route, one caller (kind and user or service) and one tenant. Another caller sending the same key gets an execution of its own and can never read the stored response. A replay does not run validation, behaviors or the handler again, but it runs the route's access steps first (the caller, the caller kinds, the policy and any resource authorizer), so a caller who lost access after the first request gets the denial, not the stored response. ASP.NET Core authorization on the endpoint (`RequireAuthorization`) runs as well, before the endpoint.
 
 **Request comparison.** The bound message is serialized again and hashed, so formatting, property order and casing in a retry make no difference. Route values and query values are part of the message.
 
@@ -141,7 +141,6 @@ The first call returns `Executed` (HTTP 200) and the second returns `Replayed` w
 - No OpenAPI metadata for the `Idempotency-Key` header.
 - No hosted purge job. Receipts are deleted by range, not dropped by time partition.
 - The result of a handler is stored as bytes; there is no versioning of the stored type.
-- Replay does not re-check access ([above](#on-an-http-route)).
 - The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store does not implement it yet.
 - Clock skew between instances shifts expiry by the skew, because the expiry time is computed by the instance that claimed the receipt. Keep hosts on NTP.
 

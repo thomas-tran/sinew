@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Sinew.Infrastructure;
 using Sinew.Messaging;
 
 namespace Sinew.AspNetCore;
@@ -129,8 +130,7 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
                 await StoredResponse.WriteAsync(context.Response, outcome.Result!.Value, ct).ConfigureAwait(false);
                 break;
             case IdempotencyStatus.Replayed:
-                context.Response.Headers[ReplayedHeader] = "true";
-                await StoredResponse.WriteAsync(context.Response, outcome.Result!.Value, ct).ConfigureAwait(false);
+                await ReplayAsync(context, message, outcome.Result!.Value, authenticated, ct).ConfigureAwait(false);
                 break;
             case IdempotencyStatus.RequestMismatch:
                 await ProblemWriter.WriteAsync(
@@ -149,6 +149,31 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
                 await ProblemWriter.WriteAsync(context, HttpFailure.From(problem!, authenticated, showErrorDetail), routeId).ConfigureAwait(false);
                 break;
         }
+    }
+
+    // The stored response skips the dispatch, so the access steps of one run here: a caller whose access was withdrawn since the first
+    // request gets the denial, not the response. Validation is not repeated, because the request hash matches the one that passed it.
+    private async Task ReplayAsync(HttpContext context, TMessage message, ReadOnlyMemory<byte> stored, bool authenticated, CancellationToken ct)
+    {
+        DispatchProblem? denied;
+        try
+        {
+            denied = await context.RequestServices.GetRequiredService<IAccessCheck>().CheckAccessAsync(message, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            context.Response.StatusCode = ClientClosedRequest;
+            return;
+        }
+
+        if (denied is not null)
+        {
+            await ProblemWriter.WriteAsync(context, HttpFailure.From(denied, authenticated, showErrorDetail), routeId).ConfigureAwait(false);
+            return;
+        }
+
+        context.Response.Headers[ReplayedHeader] = "true";
+        await StoredResponse.WriteAsync(context.Response, stored, ct).ConfigureAwait(false);
     }
 
     private async Task RunPlainAsync(HttpContext context, TMessage message, bool authenticated, CancellationToken ct)

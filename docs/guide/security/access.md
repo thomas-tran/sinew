@@ -63,7 +63,6 @@ Nested dispatch from a handler uses the same caller context.
 - **`[Access]` without `Policy`.** Only the caller kind is checked. The default `Callers` includes `Workload`, so an event route with a default `[Access]` accepts every message the consumer host delivers.
 - **Who the caller is.** The guard trusts the caller context it is given. `ICallerContextAccessor.Set` accepts any `ICallerContext`, so code in the process can dispatch as any caller.
 - **Batch handlers.** The consumer host sets the `Workload` caller and calls `IBatchHandler<T>` directly, not through a route, so `[Access]` is not checked for a batch.
-- **A repeated idempotency key over HTTP.** On a route with `WithIdempotency()`, a repeat of a successful request gets the stored response without a dispatch, so the guard does not run. Endpoint authorization such as `RequireAuthorization` still does; see [HTTP endpoints](/guide/http#authorization-integration).
 
 ## Using it
 

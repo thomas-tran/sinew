@@ -23,6 +23,7 @@ public class EndpointIdempotencyTests
             app.MapCommand<ReserveStock, Reservation>("/reservations").WithIdempotency(requireKey, window);
             app.MapCommand<ReserveStock, Reservation>("/plain");
             app.MapCommand<CancelOrder>("/orders/{orderId}/cancel").WithIdempotency();
+            app.MapCommand<PlaceOrder, OrderReceipt>("/orders").WithIdempotency();
         },
         services =>
         {
@@ -286,6 +287,24 @@ public class EndpointIdempotencyTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(0, counter.Runs);
+    }
+
+    [Fact]
+    public async Task A_repeat_from_a_caller_that_lost_the_policy_is_denied_instead_of_answered_from_the_receipt()
+    {
+        await using var app = await StartAsync();
+        var order = new { CartId = Cart, City = "Sydney" };
+
+        var first = await PostAsync(app, "/orders", order, "key-1", ShopApp.Shopper);
+        var repeat = await PostAsync(app, "/orders", order, "key-1", ShopApp.ShopperWithoutScope);
+        var again = await PostAsync(app, "/orders", order, "key-1", ShopApp.Shopper);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, repeat.StatusCode);
+        Assert.False(Replayed(repeat));
+        Assert.DoesNotContain(Cart.ToString(), await BodyAsync(repeat), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.True(Replayed(again));
     }
 
     [Fact]
