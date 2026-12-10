@@ -1,6 +1,6 @@
 # Support policy
 
-This page says which versions of Sinew get fixes, what a version number promises, how deprecations and breaking changes are handled, and which .NET versions are supported. It is the policy for release gate 10 in [docs/engineering/v1-plan.md](docs/engineering/v1-plan.md). Nothing has been released yet, so the 1.x rules below describe what will apply from 1.0; until then the pre-release rules apply.
+This page says which versions of Sinew get fixes, what a version number promises, how deprecations and breaking changes are handled, and which .NET versions are supported. It is the policy for release gate 10 in [docs/engineering/v1-plan.md](docs/engineering/v1-plan.md). Release candidates of 1.0 are on NuGet. The 1.x rules below apply from 1.0.0; until then the pre-release rules apply.
 
 ## Where to get help
 
@@ -22,8 +22,8 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 
 ### Before 1.0
 
-- Versions are `0.0.0-preview.0.N` builds. They are not published to NuGet yet.
-- Any public member, wire detail, schema or behavior can change without notice. The envelope golden files, the store schema versions and the public API files change deliberately and are reviewed, but nothing is frozen.
+- Versions before 1.0.0 are release candidates (`1.0.0-rc.N`) on NuGet. Earlier `0.0.0-preview.0.N` builds were never published.
+- The public API is frozen for the 1.0 line since `1.0.0-rc.1`: a pack fails if it removes or changes a member that the latest candidate shipped. Wire, schema and behavior changes between candidates are listed in [CHANGELOG.md](CHANGELOG.md).
 - Only the latest commit on `develop` receives fixes. `develop` is the branch where all work and CI happen; `main` is the repository default but is not maintained (see [SECURITY.md](SECURITY.md)).
 
 ## Which versions get fixes (from 1.0)
@@ -80,7 +80,7 @@ The dates are Microsoft's; check the [.NET support policy](https://dotnet.micros
 2. A target framework is removed only in a major version, and only after Microsoft ends support for it.
 3. `Microsoft.Extensions.*` packages are 10.x on `net10.0` and 11.x on `net11.0`.
 4. The source generator is built against the Roslyn that ships in the .NET 10 SDK, so it loads in the .NET 10 and later SDKs. The Roslyn baseline moves only in a major version.
-5. Both target frameworks are built and tested in CI. A claim that something works on `net11.0` needs a run with the .NET 11 SDK; Native AOT and trimming are verified on `net10.0` only so far (see [docs/engineering/stages.md](docs/engineering/stages.md)).
+5. Both target frameworks are built and tested in CI. A claim that something works on `net11.0` needs a run with the .NET 11 SDK; Native AOT and trimming are verified on both, for the packages that claim them (see [docs/engineering/stages.md](docs/engineering/stages.md)).
 
 ## Wire format and stored data
 

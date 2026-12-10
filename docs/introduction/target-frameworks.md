@@ -9,7 +9,7 @@ verified: af13b92
 # Supported .NET versions
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 (the whole solution builds and its tests pass on both, locally with SDK 11.0.100 and in CI). Native AOT and trimming were published and run on net10.0 only. Not verified: any Native AOT run on net11.0, Linux and macOS AOT outside the CI job. The support policy is in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md).
+Built. Tested on .NET 10 and .NET 11 (the whole solution builds and its tests pass on both, locally with SDK 11.0.100 and in CI). Native AOT and trimming were published and run on net10.0 and net11.0 (`samples/MessagingAot` and `samples/ShopApi`, locally on Windows and in the Linux CI job). Not verified: Native AOT on macOS. The support policy is in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md).
 :::
 
 Every Sinew runtime package targets `net10.0` and `net11.0` with the same public API. `Sinew.Abstractions` also targets `netstandard2.0` so message contracts can be shared with older services.
