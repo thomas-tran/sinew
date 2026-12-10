@@ -20,10 +20,11 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 ### Added
 
 - `QuarantineQuery.IncludeEnvelopeAndPayload`. The quarantine endpoints list with it off, so a listing of up to a thousand records reads no envelopes or payloads from the store.
-- Quarantine conformance cases for a resolve held by an open transaction and for a listing without envelopes and payloads.
+- Quarantine conformance cases for a resolve held by an open transaction and for a listing without envelopes and payloads, and a recurring conformance case for listing due schedules by name.
 
 ### Changed
 
+- A recurring schedule tick lists only the schedules the service defines, through a new `IRecurringTransaction.ListDueRecurringAsync` overload that takes the names and applies them before the limit. Before, removed schedules stayed due and, once there were `MaxSchedulesPerTick` of them, filled every tick so no schedule ran. A schedule whose occurrence fails to stage is now logged (event 307) and counted (`sinew.recurring.runs`, outcome `failed`), and the tick goes on with the others; before, the failure ended the tick. `TickAsync` no longer throws for one schedule's failure.
 - The relay renews its shard lease before each destination's batch of a claim and stops the claim when the renewal fails, and it cancels a send that takes longer than half of `RelayOptions.LeaseTtl`, releasing its rows. Before, the lease was renewed once per cycle and a send had no time limit, so a slow broker could let the lease lapse while the relay kept sending, and another relay resent the same rows.
 - The relay logs an error (event 104) when a sender reports failed batch indexes that are not every index from the first failure to the end, which means the broker accepted a message after one it refused and a key's order may be broken. `ITransportSender.SendBatchAsync` and `SendBatchException.FailedIndexes` now state this prefix rule, and the relay design states its ordering per destination and key.
 - The release workflow stops when nuget.org already has one of the versions built from another commit, before anything is attested and again before anything is pushed. It no longer pushes with `--skip-duplicate`: a package already there from the same commit is not pushed again, and any other duplicate fails the release. Before, re-running a release after moving its tag skipped those versions and left nuget.org and the GitHub release on different builds, as happened with `1.0.0-rc.1.3`.

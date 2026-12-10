@@ -108,9 +108,9 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 | The process restarts before a scheduled message is due | The row is in the store; any relay sends it when due (PostgreSQL) |
 | One process cancels what another scheduled | Works: the row is the record (PostgreSQL) |
 | A transaction that scheduled a message rolls back | Nothing is stored |
-| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it |
+| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it. The tick goes on with the other due schedules, logs event 307 and counts `sinew.recurring.runs` with outcome `failed` |
 | Two schedulers tick at one due time | One occurrence is staged (both stores) |
-| A schedule in the store that this service no longer defines | Not fired. It stays stored |
+| A schedule in the store that this service no longer defines | Not fired, and not read: a tick lists only the schedules the service defines, so removed ones that stay due cannot take the places of `MaxSchedulesPerTick`. It stays stored (both stores) |
 
 ## Limits
 

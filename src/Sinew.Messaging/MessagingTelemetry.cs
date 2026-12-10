@@ -56,7 +56,7 @@ internal sealed class MessagingTelemetry
         _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _scheduled = meter.CreateCounter<long>("sinew.schedule.scheduled", "{message}", "Messages scheduled, per staging mode. Counted at staging, like sinew.outbox.publish.");
         _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");
-        _recurringRuns = meter.CreateCounter<long>("sinew.recurring.runs", "{run}", "Recurring occurrences handled, per outcome: run (on time), missed (late catch-up staged), skipped (late, not staged).");
+        _recurringRuns = meter.CreateCounter<long>("sinew.recurring.runs", "{run}", "Recurring occurrences handled, per outcome: run (on time), missed (late catch-up staged), skipped (late, not staged), failed (staging threw; retried next tick).");
         _idempotency = meter.CreateCounter<long>("sinew.idempotency.requests", "{request}", "Keyed requests handled by the idempotent executor, per outcome: executed, replayed, mismatch, in-progress, declined.");
         _directPublish = meter.CreateCounter<long>("sinew.direct.publish", "{message}", "Messages sent by a direct publish (no outbox), per destination and outcome: sent (the broker accepted) or failed (the send threw). A cancelled call is not counted: the outcome is unknown.");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");

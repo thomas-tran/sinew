@@ -138,7 +138,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 |---|---|---|---|---|---|
 | `TickInterval` | `TimeSpan` | `00:00:01` | any | Wait between ticks | [Scheduling](/guide/messaging/scheduling) |
 | `MissedThreshold` | `TimeSpan` | `00:01:00` | any | Lateness after which an occurrence counts as missed | [Scheduling](/guide/messaging/scheduling) |
-| `MaxSchedulesPerTick` | `int` | `100` | any | Due schedules handled per tick | [Scheduling](/guide/messaging/scheduling) |
+| `MaxSchedulesPerTick` | `int` | `100` | any | Due schedules of this service handled per tick | [Scheduling](/guide/messaging/scheduling) |
 
 ## PlainPropertiesOptions
 

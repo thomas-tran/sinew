@@ -3,3 +3,4 @@ Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_resolve_hel
 Sinew.Testing.Conformance.QuarantineStoreConformanceTests.Quarantine_list_without_envelope_and_payload_returns_the_rest_of_each_record() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S24_settling_a_row_leaves_another_tenants_row_with_the_same_id() -> System.Threading.Tasks.Task!
 Sinew.Testing.Conformance.StoreConformanceTests.CK_S25_settling_a_row_leaves_another_shards_row_with_the_same_id_and_fence() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.RecurringStoreConformanceTests.Recurring_list_due_by_name_applies_the_names_before_the_limit() -> System.Threading.Tasks.Task!

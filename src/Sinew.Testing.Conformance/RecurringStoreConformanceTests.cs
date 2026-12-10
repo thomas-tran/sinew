@@ -60,6 +60,26 @@ public abstract class RecurringStoreConformanceTests : IAsyncLifetime
         return await Recurring(tx).ListDueRecurringAsync(100, ct);
     }
 
+    /// <summary>
+    /// Listing due schedules by name applies the names before the limit, so due rows of schedules a service no longer defines cannot fill
+    /// the page.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Recurring_list_due_by_name_applies_the_names_before_the_limit()
+    {
+        using var guard = new CancellationTokenSource(Guard);
+        await SyncAsync("archive", "every 900s", At(1), guard.Token);
+        await SyncAsync("rebuild", "every 900s", At(2), guard.Token);
+        await SyncAsync("report", "every 900s", At(30), guard.Token);
+        Time.Advance(TimeSpan.FromMinutes(3));
+
+        await using var tx = await Store.BeginTransactionAsync(guard.Token);
+        var due = await Recurring(tx).ListDueRecurringAsync(["rebuild", "report"], 1, guard.Token);
+
+        Assert.Equal("rebuild", Assert.Single(due).Name);
+    }
+
     /// <summary>A new schedule is created with the first due time and version zero.</summary>
     /// <returns>A task.</returns>
     [Fact]

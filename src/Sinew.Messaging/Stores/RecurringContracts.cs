@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -36,6 +37,27 @@ public interface IRecurringTransaction
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The due rows.</returns>
     ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct);
+
+    /// <summary>
+    /// Lists schedules with one of these names whose next due time is not after the store's clock now, earliest first. The names are
+    /// applied before <paramref name="maxRecords"/>, so rows of schedules a service no longer defines, which stay due, cannot fill the
+    /// page and keep the service's own schedules from running.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation calls <see cref="ListDueRecurringAsync(int, CancellationToken)"/> and filters what it returns, so a
+    /// store written before this overload keeps working, but removed schedules can still fill its page. A store implements this one.
+    /// </remarks>
+    /// <param name="names">The schedule names to list.</param>
+    /// <param name="maxRecords">The most rows to return.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns>The due rows.</returns>
+    async ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(IReadOnlyCollection<string> names, int maxRecords, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var wanted = names as IReadOnlySet<string> ?? names.ToHashSet(StringComparer.Ordinal);
+        var due = await ListDueRecurringAsync(maxRecords, ct).ConfigureAwait(false);
+        return due.Where(r => wanted.Contains(r.Name)).ToList();
+    }
 
     /// <summary>
     /// Moves a schedule past an occurrence if nobody else did: compare-and-set on the version. Of two transactions that advance one

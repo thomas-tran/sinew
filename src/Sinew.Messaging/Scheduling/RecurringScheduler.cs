@@ -67,6 +67,7 @@ public sealed class RecurringScheduler
     private readonly TimeProvider _time;
     private readonly RecurringOptions _options;
     private readonly Dictionary<string, RecurringDefinition> _definitions;
+    private readonly string[] _names;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
 
@@ -91,6 +92,7 @@ public sealed class RecurringScheduler
             _definitions.Add(definition.Name, definition);
         }
 
+        _names = [.. _definitions.Keys];
         _telemetry = new MessagingTelemetry(meterFactory);
         _logger = logger;
     }
@@ -145,7 +147,11 @@ public sealed class RecurringScheduler
         }
     }
 
-    /// <summary>Stages every occurrence that is due now. Safe to call from many instances at once.</summary>
+    /// <summary>
+    /// Stages every occurrence of this service's schedules that is due now. Safe to call from many instances at once. Stored schedules the
+    /// service no longer defines are not read. A schedule whose occurrence fails to stage is logged and counted, stays due, and is retried
+    /// at the next tick; the others still run.
+    /// </summary>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>How many occurrences this call staged.</returns>
     public async Task<int> TickAsync(CancellationToken ct = default)
@@ -154,13 +160,13 @@ public sealed class RecurringScheduler
         var read = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using (read.ConfigureAwait(false))
         {
-            due = await Recurring(read).ListDueRecurringAsync(_options.MaxSchedulesPerTick, ct).ConfigureAwait(false);
+            due = await Recurring(read).ListDueRecurringAsync(_names, _options.MaxSchedulesPerTick, ct).ConfigureAwait(false);
         }
 
         var staged = 0;
         foreach (var row in due)
         {
-            if (_definitions.TryGetValue(row.Name, out var definition) && await FireAsync(definition, row, ct).ConfigureAwait(false))
+            if (_definitions.TryGetValue(row.Name, out var definition) && await TryFireAsync(definition, row, ct).ConfigureAwait(false))
             {
                 staged++;
             }
@@ -219,6 +225,30 @@ public sealed class RecurringScheduler
 
         firstDue = definition.Schedule.NextAfter(now)
             ?? throw new InvalidOperationException($"Recurring schedule '{definition.Name}' ({definition.Schedule.Text}) never comes due: no date matches it. Check the day and month fields.");
+    }
+
+    private async Task<bool> TryFireAsync(RecurringDefinition definition, RecurringRecord row, CancellationToken ct)
+    {
+        try
+        {
+            return await FireAsync(definition, row, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // One schedule's failure must not stop the others; it is logged, counted and retried at the next tick.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            _telemetry.RecurringRun(row.Name, "failed");
+            if (_logger is not null)
+            {
+                RecurringLog.FireFailed(_logger, ex, row.Name);
+            }
+
+            return false;
+        }
     }
 
     private async Task<bool> FireAsync(RecurringDefinition definition, RecurringRecord row, CancellationToken ct)

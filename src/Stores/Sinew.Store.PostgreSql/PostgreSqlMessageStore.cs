@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Npgsql;
@@ -432,7 +433,7 @@ internal sealed class Sql
             WHERE r.schedule <> EXCLUDED.schedule
             """;
         ReadRecurring = $"SELECT name, schedule, next_due, last_fired_due, version FROM {schema}.recurring WHERE name = @name";
-        ListDueRecurring = $"SELECT name, schedule, next_due, last_fired_due, version FROM {schema}.recurring WHERE next_due <= @now ORDER BY next_due, name LIMIT @max";
+        ListDueRecurring = $"SELECT name, schedule, next_due, last_fired_due, version FROM {schema}.recurring WHERE next_due <= @now AND (@names::text[] IS NULL OR name = ANY(@names)) ORDER BY next_due, name LIMIT @max";
         AdvanceRecurring = $"UPDATE {schema}.recurring SET next_due = @next, last_fired_due = @fired, version = version + 1 WHERE name = @name AND version = @expected";
         AcquireLease = $"""
             INSERT INTO {schema}.lease AS l (resource, owner, fence, expires_at) VALUES (@resource, @owner, 1, @expires)
@@ -883,11 +884,21 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
     }
 
     /// <inheritdoc />
-    public async ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct)
+    public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct) => ListDueAsync(null, maxRecords, ct);
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(IReadOnlyCollection<string> names, int maxRecords, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return ListDueAsync(names.ToArray(), maxRecords, ct);
+    }
+
+    private async ValueTask<IReadOnlyList<RecurringRecord>> ListDueAsync(string[]? names, int maxRecords, CancellationToken ct)
     {
         using var command = Command(_sql.ListDueRecurring);
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRecords);
+        command.Parameters.Add(new NpgsqlParameter { ParameterName = "names", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = (object?)names ?? DBNull.Value });
         var rows = new List<RecurringRecord>();
         var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))

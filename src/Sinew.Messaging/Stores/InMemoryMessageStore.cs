@@ -652,14 +652,23 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             }
         }
 
-        public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct)
+        public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct) => ListDue(_ => true, maxRecords, ct);
+
+        public ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(IReadOnlyCollection<string> names, int maxRecords, CancellationToken ct)
+        {
+            ArgumentNullException.ThrowIfNull(names);
+            var wanted = names.ToHashSet(StringComparer.Ordinal);
+            return ListDue(r => wanted.Contains(r.Name), maxRecords, ct);
+        }
+
+        private ValueTask<IReadOnlyList<RecurringRecord>> ListDue(Func<RecurringRecord, bool> wanted, int maxRecords, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
             EnsureOpen();
             lock (store._gate)
             {
                 var now = store._time.GetUtcNow();
-                IReadOnlyList<RecurringRecord> due = store._recurring.Values.Where(r => r.NextDue <= now).OrderBy(r => r.NextDue).ThenBy(r => r.Name, StringComparer.Ordinal).Take(maxRecords).ToList();
+                IReadOnlyList<RecurringRecord> due = store._recurring.Values.Where(r => r.NextDue <= now && wanted(r)).OrderBy(r => r.NextDue).ThenBy(r => r.Name, StringComparer.Ordinal).Take(maxRecords).ToList();
                 return new ValueTask<IReadOnlyList<RecurringRecord>>(due);
             }
         }

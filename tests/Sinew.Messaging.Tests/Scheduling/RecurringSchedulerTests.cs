@@ -190,6 +190,48 @@ public class RecurringSchedulerTests
     }
 
     [Fact]
+    public async Task Due_schedules_this_service_no_longer_defines_do_not_crowd_its_own_out_of_a_tick()
+    {
+        await using var old = OutboxApp.Create(b =>
+        {
+            b.Recurring("archive-1", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), Nightly);
+            b.Recurring("archive-2", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), Nightly);
+        });
+        await NewScheduler(old).SyncAsync(Ct);
+        old.Time.Advance(TimeSpan.FromMinutes(1));
+        await using var current = OutboxApp.Create(
+            b =>
+            {
+                b.Recurring("rebuild", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), Nightly);
+                b.ConfigureRecurring(o => o.MaxSchedulesPerTick = 1);
+            },
+            store: old.InnerStore,
+            time: old.Time);
+        var scheduler = NewScheduler(current);
+        await scheduler.SyncAsync(Ct);
+        old.Time.Advance(TimeSpan.FromMinutes(15));
+
+        Assert.Equal(1, await scheduler.TickAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_schedule_that_fails_to_stage_does_not_stop_the_others_and_is_counted()
+    {
+        await using var app = App(more: b => b.Recurring("report", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), Nightly));
+        var scheduler = NewScheduler(app);
+        await scheduler.SyncAsync(Ct);
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+        app.Store.FailNextCommit = true;
+
+        var first = await scheduler.TickAsync(Ct);
+        var retried = await scheduler.TickAsync(Ct);
+
+        Assert.Equal(1, first);
+        Assert.Equal(1, retried);
+        Assert.Equal(1, app.Measure.Sum("sinew.recurring.runs", "outcome", "failed"));
+    }
+
+    [Fact]
     public async Task Sync_refuses_a_schedule_whose_message_has_no_registered_contract()
     {
         await using var app = OutboxApp.Create(b => b.Recurring("bad", RecurringSchedule.Every(TimeSpan.FromMinutes(1)), new NeverRegistered(Guid.Empty)));
@@ -246,9 +288,10 @@ public class RecurringSchedulerTests
         app.Time.Advance(TimeSpan.FromMinutes(15));
         app.Store.FailNextCommit = true;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(async () => await scheduler.TickAsync(Ct));
+        var failed = await scheduler.TickAsync(Ct);
         var retried = await scheduler.TickAsync(Ct);
 
+        Assert.Equal(0, failed);
         Assert.Equal(1, retried);
     }
 }
