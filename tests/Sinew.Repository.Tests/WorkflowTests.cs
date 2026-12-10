@@ -292,6 +292,24 @@ public partial class WorkflowTests
     }
 
     [Fact]
+    public void Release_checks_the_tagged_dependencies_for_vulnerabilities_before_handing_packages_to_attestation()
+    {
+        var lines = Lines(".github/workflows/release.yml").Where(l => !l.TrimStart().StartsWith('#')).ToArray();
+        var test = Array.FindIndex(lines, l => l.StartsWith("  test:", StringComparison.Ordinal));
+        var attest = Array.FindIndex(lines, l => l.StartsWith("  attest:", StringComparison.Ordinal));
+        const string Check = "bash build/check-vulnerable-packages.sh Sinew.slnx";
+
+        var inTest = Array.FindIndex(lines, test, attest - test, l => l.Contains(Check, StringComparison.Ordinal));
+        var upload = Array.FindIndex(lines, test, attest - test, l => l.Contains("uses: actions/upload-artifact@", StringComparison.Ordinal));
+        Assert.True(inTest > 0 && inTest < upload, "The test job must check for vulnerable dependencies before it hands the packages to the attest job.");
+        Assert.Contains(Lines(".github/workflows/nightly.yml"), l => l.Contains(Check, StringComparison.Ordinal));
+
+        var script = File.ReadAllText(RepositoryRoot.Combine("build/check-vulnerable-packages.sh"));
+        Assert.Contains("--format json", script, StringComparison.Ordinal);
+        Assert.Contains("--include-transitive", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_SBOM_tool_is_pinned_to_an_exact_version_in_the_tool_manifest()
     {
         var manifest = File.ReadAllText(RepositoryRoot.Combine(".config/dotnet-tools.json"));

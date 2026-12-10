@@ -34,10 +34,5 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: dotnet restore Sinew.slnx
-      - name: List vulnerable packages, direct and transitive
-        run: |
-          dotnet package list --project Sinew.slnx --vulnerable --include-transitive | tee vulnerable.txt
-          if grep -q "has the following vulnerable packages" vulnerable.txt; then
-            echo "::error title=Vulnerable dependency::A package in the dependency graph has a known vulnerability. The list above names it and its advisory."
-            exit 1
-          fi
+      - name: Check the dependencies for known vulnerabilities
+        run: bash build/check-vulnerable-packages.sh Sinew.slnx

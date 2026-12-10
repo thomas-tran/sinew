@@ -51,6 +51,9 @@ jobs:
       # before anything is attested. A dry run's preview versions are never on nuget.org, so it passes.
       - name: Check that nuget.org has no other build of these versions
         run: bash build/check-published-commit.sh artifacts/packages
+      # The tagged commit's own dependency graph, before anything is attested: an advisory published since its last CI run stops the release.
+      - name: Check the dependencies for known vulnerabilities
+        run: bash build/check-vulnerable-packages.sh Sinew.slnx
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
