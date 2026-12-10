@@ -472,6 +472,8 @@ An outside review of `1.0.0-rc.1.3` left four questions the code did not settle.
 
 The same day the owner decided that the outside reviews of 2026-12-10 count as the independent review gate 3 asks for (item 11.7), so 1.0 does not wait for another reviewer. There were three: a security review of the threat model and the code at `d70d947`, a docs review, and a review of the outbox store. The security review called itself a source review and said the plan still asked for a human sign-off; the owner accepts it in place of one. It was not a dedicated cryptography review.
 
+The owner also decided that the docs review of that day counts as the read by someone who has not read the design that gate 8 asks for. It read getting started, the HTTP, quarantine, encryption, Key Vault and idempotency guides and the threat model, not every page. Gate 8 stays open for a real try of the MassTransit and Mediator.Net migration guides, which that review also asked for.
+
 ---
 
 ## Summary table
@@ -496,6 +498,7 @@ The same day the owner decided that the outside reviews of 2026-12-10 count as t
 | 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action. Tag-on-branch check in `release.yml`: Done (`RELEASE_BRANCH`, `develop` until the owner names the release branch, branch `wt/behaviour`) |
 | 12 | Outside review of 2026-12-10: A, B, C, D | A accept; B and C fix; D keep | S to M | No | Yes (B, C) | Accepted 2026-12-10. B: Done (scheme version 2). C: Done (`IAccessCheck`). A and D: Done (documented) |
 | 13 | Gate 3 reviewer (11.7) | The reviews of 2026-12-10 count | S | No | Yes (gate 3) | Accepted 2026-12-10. Wording: Done |
+| 14 | Gate 8 reader who has not read the design | The docs review of 2026-12-10 counts | S | No | Yes (gate 8) | Accepted 2026-12-10. Wording: Done. The migration guides are still open |
 
 ## Where this page contradicts other pages
 
