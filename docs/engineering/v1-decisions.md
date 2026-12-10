@@ -200,7 +200,7 @@ So the real risk is narrow: crash in the gap between handler commit and resolve,
 | B. Skip the inbox on replay | Every replay runs the handler. Removes protection for the crash gap and for two operators replaying together, even inside the window. Worse |
 | C. Resolve the quarantine record in the handler's own transaction | Closes the gap completely, because handled and resolved commit together. An internal change to the consumer and the store transaction (the quarantine and inbox share one `IStoreTransaction`). Not public API, so it can follow 1.0. I did not check whether `MessageConsumer` has a clean place for a pre-commit step |
 
-**Outcome (2026-12-10): C was built before 1.0** (commit 7f350a1), after an outside security review found that a discard between the replay's check and its resolve left the record `Discarded` after the handler ran. A replay now resolves the record in the handler's transaction. A consumer without a message store still resolves after the handler; that window is open decision A in the [threat model](threat-model.md).
+**Outcome (2026-12-10): C was built before 1.0** (commit 7f350a1), after an outside security review found that a discard between the replay's check and its resolve left the record `Discarded` after the handler ran. A replay now resolves the record in the handler's transaction. A consumer without a message store still resolves after the handler; the owner accepted that window for 1.0 on 2026-12-10 (item 12).
 
 **Recommendation at the time: A for 1.0, and C as a later internal fix.** Keep the claim as "effectively once for store effects inside the inbox window, at least once outside it". Do not use the words "exactly once" anywhere. Cost: S (one paragraph in `docs/guide/durability/quarantine.md` and the retention guide, and mark M14 review item 2 as answered). **If deferred** nothing changes; A is the default.
 
@@ -457,6 +457,19 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 
 ---
 
+## 12. Outside review of 2026-12-10
+
+An outside review of `1.0.0-rc.1.3` left four questions the code did not settle. The owner took the recommendation on each on 2026-12-10. The facts are in the [threat model](threat-model.md#decisions-for-10).
+
+| Item | Decision | Why |
+|---|---|---|
+| A. Replay and discard on a consumer without a message store (F16) | Accept for 1.0; documented | Such handlers already tolerate a second run; event 214 records the disagreement; a store removes the window |
+| B. The expiry of an encrypted message is not authenticated (F17) | Fix before 1.0: scheme version 2 binds the expiry; receivers read 1 and 2 | After 1.0 the same change needs a scheme version and a coordinated upgrade of a released fleet. `PayloadEncryption.CurrentVersion` changes from 1 to 2, the one public API change since `1.0.0-rc.1` that is not an addition |
+| C. A repeated HTTP idempotency key skips the access guard (F18) | Fix before 1.0: a replay runs the route's access steps first | Internal change, no public API |
+| D. The `MarkSentAsync` and `ReleaseOutboxAsync` overloads that take message IDs | Keep for 1.0 | Removing them breaks stores written against `1.0.0-rc.1`. The row overloads default to them, so such a store keeps working, with the weakness the changelog describes, until it implements the row overloads. Revisit in 2.0 |
+
+---
+
 ## Summary table
 
 | # | Item | Recommended option | Effort | Blocks the freeze | Blocks the release | Status |
@@ -477,6 +490,7 @@ The exact portal clicks change often and I am not sure of them; use Microsoft's 
 | 9 | F7, F9, F2 documented; F3 limit added | Fix F3, document the rest | S | Yes (F3, F2 default) | Yes | Accepted 2026-12-07. F2, F7, F9 wording: Done. F9 build notice: Done (stderr line before a project build, help text, branch `wt/behaviour`). F3 limit: Done (`EnvelopeLimits`, merged earlier) |
 | 10 | AOT claims | Claim the verified set; drop Validation's claim | S | No | Yes | Accepted 2026-12-07. Wording: Done. Removing the Validation property: Done (`IsAotCompatible` false, no `aot` tag, `AotClaimTests` lists it as not claiming, branch `wt/behaviour`) |
 | 11 | Release mechanics | Do 11.1 to 11.4 before any tag; rc first | S each, L for reviewer and soak | No | Yes | Accepted 2026-12-07. Owner action. Tag-on-branch check in `release.yml`: Done (`RELEASE_BRANCH`, `develop` until the owner names the release branch, branch `wt/behaviour`) |
+| 12 | Outside review of 2026-12-10: A, B, C, D | A accept; B and C fix; D keep | S to M | No | Yes (B, C) | Accepted 2026-12-10. B: Done (scheme version 2). C: Done (`IAccessCheck`). A and D: Done (documented) |
 
 ## Where this page contradicts other pages
 
