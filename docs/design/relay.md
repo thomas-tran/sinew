@@ -271,20 +271,22 @@ CDC needs one change stream per database (one replication slot each on PostgreSQ
 
 ## Ordering guarantees
 
-Statement: for two messages M1 and M2 with the same ordering key staged in the same database, if M1's `seq` is lower than M2's, the first delivery of M1 to the consumer precedes the first delivery of M2.
+Statement: for two messages M1 and M2 with the same ordering key and the same destination, staged in the same database, if M1's `seq` is lower than M2's, the first delivery of M1 to the consumer precedes the first delivery of M2. The relay sends a claim one destination at a time, so rows of one key that go to different destinations are not ordered against each other.
 
 What makes this hold:
 
 1. All rows of a key share a shard, and a shard has one live lease. CDC streams in commit order and lanes are chosen by key.
 2. A worker sends a key's rows as a gap-free ascending run starting at the lowest unsent row. It stops a key at the first failure (prefix property) and never skips a row.
 3. A new owner adopts every row with an older fence, so it also starts at the lowest unsent row.
-4. A stale worker that keeps sending after losing its lease can only send a run that the new owner also sends, starting from the same point. Two ascending runs from the same start, merged in any interleaving, still deliver the first copy of each message in order. The later copies are duplicates that the consumer drops.
+4. A stale worker that keeps sending after losing its lease can only send a run that the new owner also sends, starting from the same point. Two ascending runs from the same start, merged in any interleaving, still deliver the first copy of each message in order. The later copies are duplicates that the consumer drops. The window is short: the relay renews its lease before each destination's batch and stops when the renewal fails, and it cancels a send that takes longer than half the lease, releasing its rows, so it marks or releases rows while it still holds the lease.
 
 What it does not cover:
 
 - Two concurrent transactions that stage messages for the same key without touching a common row are ordered by commit order, in both CDC and signal mode: the stores assign `seq` at commit (ADR [M2](/adr/M2-outbox-ordering)), so a transaction that staged first but committed second gets the higher `seq`. Which transaction commits first is not defined, so without a business row that serializes them the application cannot predict the order, but the relay never delivers the two in an order different from `seq`. The PostgreSQL store pays for this with one commit-time lock (staging transactions commit one at a time); other stores must meet the same invariant, and conformance case CK-S19 checks it.
 - Handlers declared `HandlerIsIdempotent` can see a late duplicate of an earlier message after a later one; they must write with a version check.
 - Order across a regional failover is not guaranteed for keys in flight ([cells and regions](/guide/hyperscale/cells-and-regions)).
+- Rows of one key sent to different destinations: each destination gets them in order, but the relay may send a later row to one destination before an earlier row to another.
+- A sender that breaks the prefix property below. The relay cannot undo a later envelope the broker accepted; it resends from the first failed index and logs event 104.
 
 ## Concurrency and failure analysis
 
@@ -292,6 +294,8 @@ What it does not cover:
 |---|---|---|---|
 | Relay crashes after send, before mark | Shard lease expires | New owner adopts rows with older fence and resends with the same `message_id` | No loss; duplicates dropped by consumer |
 | Worker paused (GC, VM freeze) past lease TTL | `MARK_SENT` updates fewer rows than sent | Worker stops; new owner resends | Fenced writes; first-delivery order holds |
+| A broker send hangs | The send passes half the lease TTL | The relay cancels it, releases the rows (outcome unknown, so they are resent) and backs off | The relay never marks or releases rows after its lease lapsed because of a slow send |
+| Lease lost between two destinations of one claim | Renewal before the next destination's batch fails | The worker stops the claim; the new owner adopts the remaining rows | Fenced writes |
 | Two instances believe they own a shard | Fencing token comparison | Only the higher token can mark or claim adopted rows | One effective owner per shard |
 | Broker unavailable | Send exceptions, circuit opens | Exponential back-off, half-open probe | Rows stay `ready`; nothing lost |
 | Partial batch failure | `SendBatchException.FailedIndexes` | Accepted rows marked; failed key's later rows released | Prefix property per key |

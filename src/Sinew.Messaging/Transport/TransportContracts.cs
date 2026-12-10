@@ -38,6 +38,11 @@ public interface ITransportSender
     /// Sends a batch. Returns when every envelope is accepted by the broker. Throws <see cref="SendBatchException"/> when
     /// some were not accepted and the adapter knows which; any other exception means the outcome is unknown for the whole batch.
     /// </summary>
+    /// <remarks>
+    /// The batch is in send order, and the relay keeps an ordering key's order only if the sender accepts a prefix of it: once an envelope
+    /// is not accepted, no later envelope of the batch may be. The relay resends from the first failed index and cannot take back a later
+    /// envelope the broker already accepted. A sender honours the token: the relay cancels a send that takes longer than half its lease.
+    /// </remarks>
     /// <param name="batch">The envelopes. The payload is sent exactly as given.</param>
     /// <param name="ct">Cancels the operation.</param>
     /// <returns>A task that completes when the broker accepted the batch.</returns>
@@ -423,6 +428,9 @@ public sealed class SendBatchException : Exception
         FailedIndexes = failedIndexes;
     }
 
-    /// <summary>Indexes in the batch that were not accepted. All others were.</summary>
+    /// <summary>
+    /// Indexes in the batch that were not accepted. All others were. For ordered delivery the indexes are every index from the first
+    /// failed one to the end of the batch (see <see cref="ITransportSender.SendBatchAsync"/>); the relay logs an error when they are not.
+    /// </summary>
     public IReadOnlyList<int> FailedIndexes { get; }
 }

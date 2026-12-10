@@ -42,8 +42,8 @@ One cycle, per shard:
 
 1. Acquire or renew the shard lease. A shard held by another instance is skipped.
 2. Claim up to `BatchSize` due rows in commit order. The claim lasts `LeaseTtl`.
-3. Send the rows, grouped by destination, in order. At least once.
-4. Mark accepted rows sent, with the fencing token. If fewer rows are marked than were sent, the lease was lost: the relay counts `sinew.relay.lease.lost` and drops the lease.
+3. Send the rows, grouped by destination, in order. At least once. Before each destination after the first, renew the lease; if that fails, stop. A send that takes longer than half of `LeaseTtl` is cancelled and its rows are released.
+4. Mark accepted rows sent, matching each claimed row by its sequence and the fencing token. If fewer rows are marked than were sent, the lease was lost: the relay counts `sinew.relay.lease.lost` and drops the lease.
 5. Release rows the broker did not accept, which counts an attempt, and delay the shard with exponential backoff and jitter.
 
 The relay polls: `ActivePollInterval` after a cycle that found work, `IdlePollInterval` after an idle one, and no wait after a full batch. Steps 2 to 4 of the diagram below are this cycle.
@@ -70,7 +70,7 @@ In a service, `UseHost` runs the relay, the receivers and maintenance as hosted 
 |---|---|---|
 | `Shards` | 1 | Must equal the builder `Shards` |
 | `BatchSize` | 100 | Rows claimed per shard per cycle |
-| `LeaseTtl` | 30 s | Lifetime of a lease and a claim |
+| `LeaseTtl` | 30 s | Lifetime of a lease and a claim. A send may take half of it |
 | `BackoffInitial` | 500 ms | First delay after a failed send, doubling |
 | `BackoffMax` | 30 s | Upper bound of the delay |
 | `ActivePollInterval` | 50 ms | Wait after a cycle that found work |

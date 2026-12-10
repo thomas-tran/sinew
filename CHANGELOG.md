@@ -24,6 +24,8 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Changed
 
+- The relay renews its shard lease before each destination's batch of a claim and stops the claim when the renewal fails, and it cancels a send that takes longer than half of `RelayOptions.LeaseTtl`, releasing its rows. Before, the lease was renewed once per cycle and a send had no time limit, so a slow broker could let the lease lapse while the relay kept sending, and another relay resent the same rows.
+- The relay logs an error (event 104) when a sender reports failed batch indexes that are not every index from the first failure to the end, which means the broker accepted a message after one it refused and a key's order may be broken. `ITransportSender.SendBatchAsync` and `SendBatchException.FailedIndexes` now state this prefix rule, and the relay design states its ordering per destination and key.
 - The release workflow stops when nuget.org already has one of the versions built from another commit, before anything is attested and again before anything is pushed. It no longer pushes with `--skip-duplicate`: a package already there from the same commit is not pushed again, and any other duplicate fails the release. Before, re-running a release after moving its tag skipped those versions and left nuget.org and the GitHub release on different builds, as happened with `1.0.0-rc.1.3`.
 
 - The docs say to check build provenance on the package files of the GitHub release. A package downloaded from nuget.org cannot pass `gh attestation verify`, because nuget.org adds its repository signature and so changes the file; the docs said to verify the downloaded package.

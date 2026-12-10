@@ -24,7 +24,11 @@ public sealed class RelayOptions
     /// <summary>The most rows sent per shard and cycle.</summary>
     public int BatchSize { get; set; } = 100;
 
-    /// <summary>How long a shard lease and the row claims under it hold. Renewed every cycle.</summary>
+    /// <summary>
+    /// How long a shard lease and the row claims under it hold. The relay renews the lease before each destination's batch, and gives a
+    /// send at most half of this time: a send that takes longer is abandoned, its rows are released and the shard backs off, so the
+    /// relay marks or releases rows while it still holds the lease. Raise it if a broker can take longer than that to accept a batch.
+    /// </summary>
     public TimeSpan LeaseTtl { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>The delay after the first failed send of a shard.</summary>
@@ -311,9 +315,17 @@ public sealed class OutboxRelay : IDisposable
         var failed = false;
         try
         {
-            foreach (var group in groups)
+            for (var g = 0; g < groups.Count; g++)
             {
-                var outcome = await SendGroupAsync(group, lease.FencingToken, shard, unsettled, ct).ConfigureAwait(false);
+                // The claim renewed the lease; each later batch renews it again, so a slow batch cannot let the lease lapse under the next.
+                if (g > 0 && await RenewLeaseAsync(shard, lease, ct).ConfigureAwait(false) is null)
+                {
+                    lost++;
+                    _telemetry.LeaseLost(shard);
+                    break;
+                }
+
+                var outcome = await SendGroupAsync(groups[g], lease.FencingToken, shard, unsettled, ct).ConfigureAwait(false);
                 sent += outcome.Sent;
                 released += outcome.Released;
                 failed |= outcome.Failed;
@@ -383,15 +395,26 @@ public sealed class OutboxRelay : IDisposable
         using var activity = MessagingActivities.StartSend(destination, group.Select(g => g.StoredHeaders).ToArray());
         var started = _time.GetTimestamp();
         var elapsed = TimeSpan.Zero;
+        var limit = _options.LeaseTtl / 2;
+        using var timeout = new CancellationTokenSource(limit, _time);
+        using var send = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
-            var sender = await GetSenderAsync(destination, ct).ConfigureAwait(false);
-            await sender.SendBatchAsync(batch, ct).ConfigureAwait(false);
+            var sender = await GetSenderAsync(destination, send.Token).ConfigureAwait(false);
+            await sender.SendBatchAsync(batch, send.Token).ConfigureAwait(false);
             elapsed = _time.GetElapsedTime(started);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            var ex = new TimeoutException($"Sending {group.Count} messages to {destination} took longer than {limit}, half the relay lease.");
+            accepted = 0;
+            failure = nameof(TimeoutException);
+            MarkFailed(activity, ex);
+            LogFailure(ex);
         }
         catch (SendBatchException ex)
         {
@@ -401,6 +424,7 @@ public sealed class OutboxRelay : IDisposable
             failure = ex.InnerException?.GetType().Name ?? nameof(SendBatchException);
             MarkFailed(activity, ex);
             LogFailure(ex);
+            CheckPrefix(ex.FailedIndexes, accepted, group.Count, destination);
         }
 #pragma warning disable CA1031 // Any transport failure means the outcome is unknown: release the rows and back off.
         catch (Exception ex)
@@ -442,6 +466,15 @@ public sealed class OutboxRelay : IDisposable
         }
 
         return new GroupOutcome(sent, released, failure is not null, LeaseLost: false);
+    }
+
+    private void CheckPrefix(IReadOnlyList<int> failed, int firstFailed, int count, string destination)
+    {
+        var suffix = failed.Where(i => i >= firstFailed && i < count).Distinct().Count();
+        if (suffix != count - firstFailed && _logger is not null)
+        {
+            Log.SenderAcceptedAfterAFailure(_logger, _options.Instance, destination, string.Join(',', failed), count);
+        }
     }
 
     private static void MarkFailed(Activity? activity, Exception ex)
@@ -516,6 +549,13 @@ public sealed class OutboxRelay : IDisposable
         }
 
         return sender;
+    }
+
+    private async Task<Lease?> RenewLeaseAsync(int shard, Lease held, CancellationToken ct)
+    {
+        var renewed = await _store.Leases.RenewAsync(held, _options.LeaseTtl, ct).ConfigureAwait(false);
+        _leases[shard] = renewed;
+        return renewed;
     }
 
     private async Task<Lease?> EnsureLeaseAsync(int shard, CancellationToken ct)

@@ -97,7 +97,7 @@ Only writes through the joined store transaction commit with the outbox row. A w
 |---|---|---|---|
 | `SinewMessagingBuilder.Shards` | 1 | 1 or more | Outbox shards. Must equal the relay's `Shards` |
 | `RelayOptions.BatchSize` | 100 | 1 or more | Most rows sent per shard and cycle |
-| `RelayOptions.LeaseTtl` | 30 s | Positive | Lifetime of a shard lease and of row claims |
+| `RelayOptions.LeaseTtl` | 30 s | Positive | Lifetime of a shard lease and of row claims. A broker send that takes longer than half of it is cancelled and its rows are released |
 | `RelayOptions.BackoffInitial`, `BackoffMax` | 500 ms, 30 s | Positive | Backoff of a shard after a failed send |
 | `RelayOptions.ActivePollInterval`, `IdlePollInterval` | 50 ms, 1 s | Positive | Wait between cycles |
 | `MessagingHostOptions.RunRelay` | `true` | `true` or `false` | Whether the host runs a relay |

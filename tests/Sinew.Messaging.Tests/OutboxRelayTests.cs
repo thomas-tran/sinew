@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging.Tests;
 
@@ -173,6 +174,92 @@ public class OutboxRelayTests
         Assert.Equal(new[] { keyA1, keyB, keyA2 }.Order(), sink.Ids.Order());
         Assert.True(sink.Ids.ToList().IndexOf(keyA1) < sink.Ids.ToList().IndexOf(keyA2));
         Assert.NotEqual(string.Empty, CollectingSink.IdOf(delivered));
+    }
+
+    [Fact]
+    public async Task RunOnce_logs_an_error_when_a_sender_accepted_a_message_after_one_it_failed()
+    {
+        await using var shop = new ShopHarness();
+        using var logs = new LogCapture();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(logs));
+        for (var i = 0; i < 3; i++)
+        {
+            await shop.StageAsync(Order(), new StageOptions { OrderingKey = "A" });
+        }
+
+        shop.Transport.BeforeSend = batch => batch.Length == 3 ? new SendBatchException([0], new InvalidOperationException("partition unavailable")) : null;
+        var relay = new OutboxRelay(shop.Store, shop.Transport, shop.Time, new RelayOptions { Instance = "relay-a" }, logger: factory.CreateLogger<OutboxRelay>());
+
+        var result = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((0, 3), (result.Sent, result.Released));
+        var line = Assert.Single(logs.With(104));
+        Assert.Equal(LogLevel.Error, line.Level);
+    }
+
+    [Fact]
+    public async Task RunOnce_abandons_a_send_that_outlasts_half_the_lease_and_releases_its_rows()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var id = await shop.StageAsync(Order());
+        var hang = true;
+        shop.Transport.DuringSend = async (_, token) =>
+        {
+            if (hang)
+            {
+                hang = false;
+                shop.Time.Advance(TimeSpan.FromSeconds(16));
+                await Task.Delay(Timeout.Infinite, token);
+            }
+        };
+        var relay = shop.CreateRelay(configure: o =>
+        {
+            o.LeaseTtl = TimeSpan.FromSeconds(30);
+            o.Jitter = () => 0.0;
+        });
+
+        var first = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Time.Advance(TimeSpan.FromMinutes(1));
+        var second = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        Assert.Equal((0, 1, 0), (first.Sent, first.Released, first.LeasesLost));
+        Assert.Equal(1, second.Sent);
+        Assert.Equal([id], sink.Ids);
+    }
+
+    [Fact]
+    public async Task RunOnce_renews_the_lease_before_each_destination_and_stops_when_another_relay_took_it()
+    {
+        await using var shop = new ShopHarness();
+        var orders = await shop.ListenAsync("orders");
+        var inventory = await shop.ListenAsync("inventory");
+        var order = await shop.StageAsync(Order());
+        var stock = await shop.StageAsync(new ReserveStock(Guid.NewGuid(), "SKU-1", 1));
+        var slow = shop.CreateRelay("relay-a", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        var takeover = shop.CreateRelay("relay-b", o => o.LeaseTtl = TimeSpan.FromSeconds(30));
+        shop.Transport.AfterSend = async batch =>
+        {
+            if (batch.Span[0].Type == Contracts.OrderPlacedName)
+            {
+                shop.Time.Advance(TimeSpan.FromSeconds(31));
+                Assert.NotNull(await shop.Store.Leases.TryAcquireAsync("relay:0", "relay-b", TimeSpan.FromSeconds(30), CancellationToken.None));
+            }
+        };
+
+        var result = await slow.RunOnceAsync(TestContext.Current.CancellationToken);
+        shop.Transport.AfterSend = null;
+        shop.Time.Advance(TimeSpan.FromSeconds(31));
+        var next = await takeover.RunOnceAsync(TestContext.Current.CancellationToken);
+        await orders.NextAsync();
+        await inventory.NextAsync();
+
+        // The slow relay sent and marked the first destination's row, then found its lease gone and left the second to the new owner.
+        Assert.Equal((1, 1), (result.Sent, result.LeasesLost));
+        Assert.Equal(1, next.Sent);
+        Assert.Equal([order], orders.Ids);
+        Assert.Equal([stock], inventory.Ids);
     }
 
     [Fact]

@@ -186,6 +186,9 @@ internal sealed class FaultyTransport(ITransport inner) : ITransport
 
     public Func<ReadOnlyMemory<OutgoingEnvelope>, ValueTask>? AfterSend { get; set; }
 
+    /// <summary>Runs before the batch reaches the broker, with the send's token, so a test can hold a send open.</summary>
+    public Func<ReadOnlyMemory<OutgoingEnvelope>, CancellationToken, Task>? DuringSend { get; set; }
+
     public string Name => inner.Name;
 
     public TransportCapabilities Capabilities => inner.Capabilities;
@@ -205,6 +208,11 @@ internal sealed class FaultyTransport(ITransport inner) : ITransport
             if (owner.BeforeSend?.Invoke(batch) is { } failure)
             {
                 throw failure;
+            }
+
+            if (owner.DuringSend is { } during)
+            {
+                await during(batch, ct);
             }
 
             await inner.SendBatchAsync(batch, ct);
