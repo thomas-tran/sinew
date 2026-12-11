@@ -397,7 +397,7 @@ What was not done:
 - The AppHost has no automated test. A Linux run and a locked restore of the AppHost were not done.
 - The dashboard's metrics and logs pages were not inspected, and no alert listed above was set up. The traces page was inspected once, by hand, on 2026-12-10.
 - The skip path of the tests without Docker was not run.
-- `net10.0` only. The sample references the released `1.0.0-rc.1.3` Sinew packages, not the source projects. It was not built for `net11.0`, and it is not trimmed or published with Native AOT.
+- `net10.0` only. The sample references the released `1.0.0-rc.2` Sinew packages, not the source projects. It was not built for `net11.0`, and it is not trimmed or published with Native AOT.
 - Sample limits that are by design: the saga receiver is not supervised, `QuarantineService` cannot replay saga messages, and the saga tombstone and the inbox window share one setting (`Shop:Retention:Inbox`, 14 days), because Sinew advises a tombstone at least as long as the dedupe window. `OrderSagaSettings.From` reads it for the saga. Once both are purged, the not-found handler covers a late `StockReserved`, not every message.
 - No performance data of any kind.
 
