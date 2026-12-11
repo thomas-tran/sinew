@@ -541,7 +541,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 5 types, 29 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
 
-The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that release. The project clears `PackageValidationBaselineVersion` until `rc.2` is published, because the baseline, `rc.1.3`, has no such package.
+The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that release. `rc.2` is published, and the baseline is now `rc.2`, so the package is validated from the next pack.
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|

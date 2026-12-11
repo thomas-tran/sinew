@@ -22,7 +22,7 @@
   </PropertyGroup>
 
   <!--
-    API baseline for package validation. The baseline is 1.0.0-rc.1.3, the first release candidate with every package on nuget.org.
+    API baseline for package validation. The baseline is 1.0.0-rc.2, the first release candidate with all 18 packages on nuget.org.
     After a later version is on nuget.org, put it in SinewApiBaselineVersion (for example 1.0.0-rc.1 after rc.1, then 1.0.0 after
     the final release). Every later pack then fails when it removes or changes a public API of that version.
     A command-line value (-p:SinewApiBaselineVersion=1.0.0) wins over this file, so the check can be tried against any
@@ -30,7 +30,7 @@
     docs/engineering/release-mechanics.md.
   -->
   <PropertyGroup>
-    <SinewApiBaselineVersion>1.0.0-rc.1.3</SinewApiBaselineVersion>
+    <SinewApiBaselineVersion>1.0.0-rc.2</SinewApiBaselineVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(SinewApiBaselineVersion)' != ''">

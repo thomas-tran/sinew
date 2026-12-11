@@ -7,8 +7,6 @@
     <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set. -->
     <IsAotCompatible>false</IsAotCompatible>
     <NoWarn>$(NoWarn);RS0026</NoWarn>
-    <!-- New in 1.0: nothing to compare with until its first release is published (docs/engineering/release-mechanics.md). -->
-    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>

@@ -36,7 +36,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 | Mechanism | What it does |
 |---|---|
 | `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to each project | List every public member. The build errors `RS0016` and `RS0017` fail on any difference. `Sinew.Tool` has no library API and opts out. |
-| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It names the latest published release candidate (`1.0.0-rc.1.3` today), so a pack fails when it removes or changes a member that candidate shipped. |
+| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It names the latest published release candidate (`1.0.0-rc.2` today), so a pack fails when it removes or changes a member that candidate shipped. |
 | One API for every target | Package validation checks the targets inside a package against each other. |
 
 ## Supported .NET versions

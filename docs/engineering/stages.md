@@ -100,7 +100,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Native AOT publish and run | `net10.0` and `net11.0` for the seven packages in the verified set, with no warnings; see [Production hardening](#production-hardening) |
 | Coverage | Collected in CI (`--coverage`, Cobertura files in the test results artifact). The 90% line and 85% branch targets are in [engineering standards](engineering-standards.md); no CI step enforces them. Figures per assembly are in the [test plan](test-plan-dispatch.md) |
 | Package validation (`dotnet pack`) | Runs on every pack, against the baseline set in `build/Packaging.props` (see [release mechanics](release-mechanics.md)) |
-| Release workflow | Published `1.0.0-rc.1` and `1.0.0-rc.1.3` with all 17 packages. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
+| Release workflow | Published `1.0.0-rc.1` and `1.0.0-rc.1.3` with all 17 packages, and `1.0.0-rc.2` with all 18. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
 
 ## Dispatcher to outbox (roadmap 0.1)
 
