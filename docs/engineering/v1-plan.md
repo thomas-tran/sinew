@@ -2,7 +2,7 @@
 
 This page defines what "production ready" means for Sinew 1.0, what it contains, and the gates that must pass before a 1.0 tag. It refines the [roadmap](roadmap.md) and uses the [feature-parity matrix](feature-parity.md) for the adoption argument.
 
-Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). `Sinew.Transport.RabbitMq` (the 18th package) was added to the 1.0 scope on 2026-12-10; it is not in either release candidate, so it needs a new candidate (`1.0.0-rc.2`) before 1.0. Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. Every gate below is done or deferred by owner decision including the migration-guide try in gate 8, which the owner accepted on 2026-12-11 on the strength of open-source trials.
+Status on 2026-12-10: milestones M1 to M4 are done, and `1.0.0-rc.1` and `1.0.0-rc.1.3` are on NuGet as pre-releases with all 17 packages (`1.0.0-rc.1.1` has 12 and `1.0.0-rc.1.2` has 3; do not use them). `Sinew.Transport.RabbitMq` (the 18th package) was added to the 1.0 scope on 2026-12-10; it ships in `1.0.0-rc.2` so that it is exercised from nuget.org before 1.0. That candidate is prepared and waits for the dry run, the owner's tag and the `nuget` approval. Benchmarks, the soak run and a real-Azure run are deferred until after 1.0. Every gate below is done or deferred by owner decision including the migration-guide try in gate 8, which the owner accepted on 2026-12-11 on the strength of open-source trials.
 
 ## What 1.0 promises
 

@@ -68,6 +68,7 @@ Suggested sequence for 1.0:
 |---|---|---|
 | nothing yet | empty | There is no earlier package. `rc.1` is validated only across target frameworks |
 | `1.0.0-rc.1` | `1.0.0-rc.1` | Release gate 1 says package validation is enabled against rc.1; `rc.2` and `1.0.0` must not break it |
+| `1.0.0-rc.2` | `1.0.0-rc.2` | The first version with `Sinew.Transport.RabbitMq`. Remove the empty `PackageValidationBaselineVersion` line from its project in the same commit, so the package is validated from then on |
 | `1.0.0` | `1.0.0` | The 1.x line must not break 1.0 |
 | each later release `1.x.y` | `1.x.y` | Compare with the last release, so a break of an API added in 1.2 is caught in 1.3, which a fixed `1.0.0` baseline would miss |
 

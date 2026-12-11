@@ -31,7 +31,7 @@ Use Sinew when a project needs in-process dispatch with a reviewable record of w
 - Sinew.AspNetCore: MapCommand and MapQuery endpoints, idempotent POST
 - Sinew.Validation: DataAnnotations validation through Microsoft.Extensions.Validation (opt-in)
 - Sinew.Compat.MediatR: adapter for existing MediatR requests, notifications and behaviors
-- Sinew.Messaging, Sinew.Store.PostgreSql, Sinew.Store.EntityFrameworkCore, Sinew.Transport.InMemory, Sinew.Transport.AzureStorageQueues, Sinew.Transport.AzureServiceBus, Sinew.Transport.AzureFunctions, Sinew.Transport.RabbitMq, Sinew.Messaging.KeyVault: messaging core, stores, transports and the Key Vault key provider (Sinew.Transport.RabbitMq is new for 1.0 and not in 1.0.0-rc.1.3)
+- Sinew.Messaging, Sinew.Store.PostgreSql, Sinew.Store.EntityFrameworkCore, Sinew.Transport.InMemory, Sinew.Transport.AzureStorageQueues, Sinew.Transport.AzureServiceBus, Sinew.Transport.AzureFunctions, Sinew.Transport.RabbitMq, Sinew.Messaging.KeyVault: messaging core, stores, transports and the Key Vault key provider (Sinew.Transport.RabbitMq is new in 1.0.0-rc.2)
 - Sinew.Tool: `sinew` CLI for the route manifest (`manifest`, `manifest check`, `explain`) and quarantine (`quarantine list`, `show`, `replay`, `discard`)
 
 ## Optional
