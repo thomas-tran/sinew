@@ -105,8 +105,8 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Compression | **Designed** in part (envelope doc mentions) | ? | - | - | - | - | |
 | Broker priority queues | **Designed** (mentions found; not verified as a feature) | - | - | - | - | - | |
 | Transport SPI + conformance kit | **Built**: `ITransport`, `TransportCapabilities`, `TransportConformanceTests`, `StoreConformanceTests` | Y (doc on building a transport) | - | - | - | - | |
-| Transports built | **In-memory only** (`Sinew.Transport.InMemory`) | 15+ listed | - | - | - | - | MT 8, CAP 7, Br 8 |
-| Transports designed | Azure Service Bus, Event Hubs, RabbitMQ, Kafka, SQS/SNS, Pub/Sub, MQTT, Dapr, PostgreSQL queue, SQL Server queue, in-memory (`reference/packages.md`) | | | | | | |
+| Transports built | **In-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ** and an Azure Functions trigger adapter (`src/Transports/`) | 15+ listed | - | - | - | - | MT 8, CAP 7, Br 8 |
+| Transports designed, not built | Event Hubs, Kafka, SQS/SNS, Pub/Sub, MQTT, Dapr, PostgreSQL queue, SQL Server queue (`reference/packages.md`) | | | | | | |
 | Transports **not designed** | Redis, NATS native, Pulsar, TCP, SignalR transport, external DB tables | Y (Redis, NATS, Pulsar, TCP, SignalR, external tables) | - | - | - | - | CAP: NATS, Redis Streams, Pulsar; Br: Redis Streams |
 | Stores built | In-memory, PostgreSQL (`Sinew.Store.PostgreSql`) | PostgreSQL, SQL Server, MySQL, SQLite, Oracle, RavenDb, CosmosDB, Marten, EF Core | - | - | - | - | |
 | Stores designed | SQL Server, EF Core, Cosmos DB, DynamoDB, MongoDB, SQLite | | | | | | |
