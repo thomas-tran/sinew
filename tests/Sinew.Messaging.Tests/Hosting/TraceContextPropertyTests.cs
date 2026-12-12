@@ -244,6 +244,27 @@ public class TraceContextPropertyTests
         Assert.Contains(Property, failure.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_trace_context_callback_runs_once_however_many_settings_are_read_from_it()
+    {
+        var calls = 0;
+        var services = new ServiceCollection().AddSingleton<TimeProvider>(TimeProvider.System).AddSinew();
+
+        services.AddSinewMessaging(m =>
+        {
+            m.UseInMemoryStore();
+            m.UseInMemoryTransport();
+            m.ConfigureTraceContext(o =>
+            {
+                calls++;
+                o.PropagateBaggage = true;
+                o.TraceParentProperty = Property;
+            });
+        });
+
+        Assert.Equal(1, calls);
+    }
+
     [Theory]
     [InlineData("", "tracestate")]
     [InlineData(" ", "tracestate")]

@@ -28,6 +28,7 @@ public sealed class SinewMessagingBuilder
     private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _directDestinations = new(StringComparer.Ordinal);
     private readonly List<Action<TraceContextOptions>> _traceContext = [];
+    private TraceContextOptions? _builtTraceContext;
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -408,15 +409,23 @@ public sealed class SinewMessagingBuilder
         return this;
     }
 
-    internal bool BuildPropagateBaggage()
+    internal bool BuildPropagateBaggage() => BuildTraceContext().PropagateBaggage;
+
+    // The callbacks run once, so one that counts or logs sees a single registration and every reader sees the same result.
+    private TraceContextOptions BuildTraceContext()
     {
-        var traceContext = new TraceContextOptions();
-        foreach (var configure in _traceContext)
+        if (_builtTraceContext is null)
         {
-            configure(traceContext);
+            var options = new TraceContextOptions();
+            foreach (var configure in _traceContext)
+            {
+                configure(options);
+            }
+
+            _builtTraceContext = options;
         }
 
-        return traceContext.PropagateBaggage;
+        return _builtTraceContext;
     }
 
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
@@ -446,12 +455,7 @@ public sealed class SinewMessagingBuilder
             }
         }
 
-        var traceContext = new TraceContextOptions();
-        foreach (var configure in _traceContext)
-        {
-            configure(traceContext);
-        }
-
+        var traceContext = BuildTraceContext();
         traceContext.Validate();
         if (traceContext.IsDefault)
         {
