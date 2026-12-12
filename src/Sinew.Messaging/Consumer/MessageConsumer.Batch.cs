@@ -146,7 +146,7 @@ public sealed partial class MessageConsumer
         // The group code tags nothing per message; the one-message span carries the outcome like the per-message path does.
         activity?.SetTag("sinew.outcome", decisions[0].Kind switch
         {
-            SettlementKind.Complete => "success",
+            SettlementKind.Complete => entry.Outcome == HandlerOutcome.Duplicate ? "duplicate" : "success",
             SettlementKind.RetryLater => "retry",
             _ => "rejected",
         });
