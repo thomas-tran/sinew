@@ -287,3 +287,4 @@ ADR-001 to ADR-006 are the early design decisions, kept in the historical archit
 - [Testing strategy](/design/testing-strategy)
 - [Configuration design](/design/configuration) (not built)
 - [HTTP adapter design](/design/http-adapter) (not built)
+- [Workflow integration design](/design/workflows) (not built)
