@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Sinew.Infrastructure;
 
 namespace Sinew.Testing.Tests;
 
@@ -103,5 +104,29 @@ public class TestHostTests
 
         Assert.Equal(["kettle-1", "kettle-2"], items);
         Assert.Equal("kettle", Assert.Single(host.Messages.SentOf<ListSkus>()).Category);
+    }
+
+    [Fact]
+    public async Task Services_can_resolve_the_local_event_delivery_the_consumer_host_uses()
+    {
+        await using var host = await StartAsync();
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(TestCaller.User("user-1"));
+
+        var delivery = scope.ServiceProvider.GetRequiredService<ILocalEventDelivery>();
+        Assert.Null(await Record.ExceptionAsync(async () => await delivery.DeliverAsync(new OrderPlaced(Cart), TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task Services_can_resolve_the_access_check_the_idempotency_endpoint_uses()
+    {
+        await using var host = await StartAsync();
+        await using var scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(TestCaller.Service("billing"));
+
+        var problem = await scope.ServiceProvider.GetRequiredService<IAccessCheck>()
+            .CheckAccessAsync(new PlaceOrder(Cart), TestContext.Current.CancellationToken);
+
+        Assert.Equal(FailureKind.Denied, problem?.Kind);
     }
 }
