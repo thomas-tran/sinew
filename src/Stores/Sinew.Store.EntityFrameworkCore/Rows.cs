@@ -49,7 +49,7 @@ internal sealed class OutboxRow
 
     public string? LastError { get; set; }
 
-    // When the relay marked the row sent. Retention counts from it; null on rows sent before the column existed.
+    // When the relay marked the row sent. Retention counts from it; null until then.
     public DateTimeOffset? SentAt { get; set; }
 
     // Position of the row in staging order. EF Core writes a batch of inserts sorted by primary key, not in the order the rows were

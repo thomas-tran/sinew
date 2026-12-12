@@ -123,8 +123,6 @@ internal sealed class SqlServerDialect : StoreDialect
             """;
     }
 
-    public override EfCoreStoreProvider Provider => EfCoreStoreProvider.SqlServer;
-
     public override bool AssignsSequenceAtCommit => true;
 
     public override string RecordInbox { get; }

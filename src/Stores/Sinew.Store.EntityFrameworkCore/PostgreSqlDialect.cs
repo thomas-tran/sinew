@@ -87,8 +87,6 @@ internal sealed class PostgreSqlDialect : StoreDialect
             """;
     }
 
-    public override EfCoreStoreProvider Provider => EfCoreStoreProvider.PostgreSql;
-
     public override string RecordInbox { get; }
 
     public override string InsertSaga { get; }

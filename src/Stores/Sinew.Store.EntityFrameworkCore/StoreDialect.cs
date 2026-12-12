@@ -54,8 +54,6 @@ internal abstract partial class StoreDialect
     /// <summary>The schema name as the model and the database know it.</summary>
     public string Schema { get; }
 
-    public abstract EfCoreStoreProvider Provider { get; }
-
     /// <summary>
     /// Whether the client assigns outbox sequences in a step that runs just before commit (SQL Server). PostgreSQL does it in a
     /// deferred trigger, so the client does nothing.

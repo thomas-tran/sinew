@@ -320,7 +320,6 @@ internal sealed class Sql
 {
     public Sql(string schema)
     {
-        Schema = schema;
         Claim = $"""
             WITH due AS (
                 SELECT tenant, message_id FROM {schema}.outbox
@@ -444,8 +443,6 @@ internal sealed class Sql
         RenewLease = $"UPDATE {schema}.lease SET expires_at = @expires WHERE resource = @resource AND owner = @owner AND fence = @fence AND expires_at > @now";
         ReleaseLease = $"UPDATE {schema}.lease SET expires_at = @now WHERE resource = @resource AND owner = @owner AND fence = @fence";
     }
-
-    public string Schema { get; }
 
     public string Claim { get; }
 
