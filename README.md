@@ -28,7 +28,7 @@ In your body, sinew is the tissue that connects muscle to bone. It carries the l
 
 **Sinew the library does the same job for a .NET service.** It connects the three parts every service has: the requests coming in, the business code that handles them, and the events going out to other services. Your code stays small and focused on the business. Sinew carries the load around it:
 
-| | Sinew handles | So you never again write |
+| | What Sinew does | What you would otherwise write |
 |---|---|---|
 | 🔒 | **Who may call what.** Every operation states its allowed callers, and Sinew enforces it on every path in. | Authorization checks copied into each endpoint, and the one endpoint that forgot. |
 | 📬 | **Events that must not be lost.** Events are saved with your data in one transaction, delivered after the commit, and handled once. | An `if (saved) publish()` that drops the event when the process crashes between the two lines. |
@@ -36,13 +36,13 @@ In your body, sinew is the tissue that connects muscle to bone. It carries the l
 
 Sinew is open source under Apache-2.0, runs on .NET 10 or later, and has no paid tier or licence key.
 
-## Why teams choose it
+## What you get
 
 **Developers get**
 
 - **One simple model.** Write a message and a handler. Call it with `SendAsync` or `PublishAsync`. That is the whole programming model.
 - **Errors you can see coming.** Missing or duplicate handlers fail the build. Denied and invalid calls come back from `TrySendAsync` as values that map straight to HTTP responses.
-- **Easy tests.** Run any handler as any kind of caller, with a fake clock and no server.
+- **Tests without a server.** Run any handler as any kind of caller with `Sinew.Testing`.
 - **A way off MediatR.** The calls look the same, and [`Sinew.Compat.MediatR`](https://thomas-tran.github.io/sinew/use-cases/migrating-from-mediatr) lets you move one project at a time.
 
 **Engineering leaders get**
@@ -74,11 +74,19 @@ dotnet add package Sinew --version 1.0.0-rc.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
-A message with an access rule, a validator and its handler, from [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted):
+A message with an access rule, its validator and its handler, from [samples/GettingStarted](https://github.com/thomas-tran/sinew/tree/develop/samples/GettingStarted) (`Shop.cs`, usings left out; `Catalogue`, `GetProduct`, `OrderPlaced` and `SamplePolicies` are in the same file):
 
 ```csharp
 [Access(Policy = "Orders.Place", Callers = CallerKinds.User | CallerKinds.System)]
 public sealed record PlaceOrder(string Sku, int Quantity) : ICommand<OrderReceipt>;
+
+public sealed class PlaceOrderValidator : IValidator<PlaceOrder>
+{
+    public ValueTask<ValidationResult> ValidateAsync(PlaceOrder message, CancellationToken ct) =>
+        new(message.Quantity > 0
+            ? ValidationResult.Valid
+            : ValidationResult.Invalid(nameof(PlaceOrder.Quantity), "Quantity must be at least 1."));
+}
 
 public sealed class PlaceOrderHandler(Catalogue catalogue, IDispatcher dispatcher) : ICommandHandler<PlaceOrder, OrderReceipt>
 {
@@ -94,17 +102,33 @@ public sealed class PlaceOrderHandler(Catalogue catalogue, IDispatcher dispatche
 }
 ```
 
-Register it and call it (`AddGettingStartedModule()` is generated from your handlers):
+Register it and call it, from the same sample's `Program.cs` (usings left out). A call needs a caller: this program is its own entry point, so it runs as the system caller, which the access rule above allows. A web host sets the verified user instead.
 
 ```csharp
+// AddGettingStartedModule() is generated from the handlers in this project.
 var services = new ServiceCollection()
     .AddSingleton<Catalogue>()
     .AddSingleton<IAccessPolicyEvaluator, SamplePolicies>()
     .AddSinew()
     .AddGettingStartedModule();
 
-var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2));
-var invalid = await dispatcher.TrySendAsync(new PlaceOrder("SKU-1", 0)); // a value, not an exception: Failure and Problem
+await using var provider = services.BuildServiceProvider(validateScopes: true);
+
+// An entry adapter creates a scope per request and sets the verified caller once. This program is its own entry.
+await using (var scope = provider.CreateAsyncScope())
+{
+    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-startup"));
+    var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+
+    var product = await dispatcher.SendAsync(new GetProduct("SKU-1"));
+    Console.WriteLine($"Product: {product?.Name} at {product?.Price:F2}");
+
+    var receipt = await dispatcher.SendAsync(new PlaceOrder("SKU-1", 2));
+    Console.WriteLine($"Order {receipt.OrderId} total {receipt.Total:F2}");
+
+    var invalid = await dispatcher.TrySendAsync(new PlaceOrder("SKU-1", 0));
+    Console.WriteLine($"Quantity 0: {invalid.Failure} - {invalid.Problem?.Errors?[nameof(PlaceOrder.Quantity)][0]}");
+}
 ```
 
 The [getting started tutorial](https://thomas-tran.github.io/sinew/introduction/getting-started) builds this program from an empty folder and shows what it prints. Its code is compiled by the build. Other complete programs: [samples/OutboxShop](https://github.com/thomas-tran/sinew/tree/develop/samples/OutboxShop) (an order and its event saved in one transaction) and [samples/ShopApi](https://github.com/thomas-tran/sinew/tree/develop/samples/ShopApi) (ASP.NET Core).
@@ -119,7 +143,7 @@ The [getting started tutorial](https://thomas-tran.github.io/sinew/introduction/
 
 ## What is different about it
 
-None of the most used .NET dispatch and messaging libraries documents these ([comparison](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md)). Each one exists in Sinew's code today.
+Each of these exists in Sinew's code today. [Feature parity](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/feature-parity.md) compares what Sinew builds with other libraries.
 
 | Advantage | What it means for you |
 |---|---|
