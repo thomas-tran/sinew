@@ -323,6 +323,8 @@ public sealed partial class MessageConsumer : IMessageSink
         return Handle(typeof(T), (message, context, ct) => handler((T)message, context, ct));
     }
 
+    internal bool CanStage(Type messageType) => _serializer.CanSend(messageType);
+
     // The consumer host knows the CLR type from the contract registry, not as a type argument, so it registers the handler boxed.
     internal MessageConsumer Handle(Type messageType, Func<object, ConsumeContext, CancellationToken, ValueTask> handler)
     {

@@ -155,9 +155,29 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     /// <inheritdoc />
     void ISagaDefinition.Register(MessageConsumer consumer, SagaHost host)
     {
+        RequireTimeoutSetup(consumer);
         foreach (var registration in _registrations)
         {
             registration(consumer, host);
+        }
+    }
+
+    // Both mistakes would otherwise show only at run time: the first start of an instance fails to stage its timeout, or the timeout fires and nothing handles it.
+    private void RequireTimeoutSetup(MessageConsumer consumer)
+    {
+        if (Timeout is null)
+        {
+            return;
+        }
+
+        if (_onTimeout is null)
+        {
+            throw new InvalidOperationException($"Saga '{Name}' has a Timeout but no OnTimeout handler, so its timeout would fire and do nothing. Declare OnTimeout, or remove Timeout.");
+        }
+
+        if (!consumer.CanStage(typeof(SagaTimeout)))
+        {
+            throw new InvalidOperationException($"Saga '{Name}' has a Timeout, but the saga timeout message has no contract, so no instance could start. Register it with AddSagaTimeouts(destination).");
         }
     }
 
@@ -243,18 +263,11 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
                 return;
             }
 
-            state = JsonSerializer.Deserialize(record.State.Span, _stateInfo) ?? new TState();
+            // Replacing a stored null with a fresh state would let the handler run as if the instance had just started.
+            state = JsonSerializer.Deserialize(record.State.Span, _stateInfo)
+                ?? throw new InvalidOperationException($"The stored state of saga '{Name}' (instance {record.Id}) is the JSON value null. It was not replaced; repair or remove the record.");
             state.Id = record.Id;
             state.Version = record.Version;
-            if (record.Status == SagaStatus.Completed)
-            {
-                runtime.Telemetry.SagaLate(Name);
-            }
-        }
-
-        if (isTimeout)
-        {
-            runtime.Telemetry.SagaTimeout(Name);
         }
 
         var saga = _factory();
@@ -311,6 +324,17 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         else
         {
             await transaction.UpdateSagaAsync(next, record.Version, ct).ConfigureAwait(false);
+        }
+
+        // Counted once the write has won, so an inline retry after a conflict does not count the message again.
+        if (isTimeout)
+        {
+            runtime.Telemetry.SagaTimeout(Name);
+        }
+
+        if (record?.Status == SagaStatus.Completed)
+        {
+            runtime.Telemetry.SagaLate(Name);
         }
 
         var effects = new SagaEffectContext(context, runtime.Time);

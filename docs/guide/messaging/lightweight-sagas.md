@@ -36,6 +36,8 @@ There is no scanning and no generator. A `SagaDefinition` lists the saga name, i
 - `StartedBy` creates an instance when none exists. `Handles` runs on existing instances only.
 - Correlation is a function that returns a string. The runtime combines it with the tenant and the saga name, so two tenants with the same order ID never share an instance.
 - Register the saga timeout message (wire name `sinew.saga-timeout`, `SagaContracts.TimeoutWireName`; the C# type is internal) with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.
+- `SagaHost.Register` throws `InvalidOperationException` for a saga that has a `Timeout` but no `OnTimeout` handler, or whose timeout contract is not registered, instead of failing when the first instance starts.
+- A stored state that is the JSON value `null` fails the message with `InvalidOperationException` instead of being replaced by a new state. The record is left as it is.
 - A saga name is part of the storage key. Do not rename it once instances exist.
 
 ## Handling one message
@@ -69,7 +71,7 @@ A non-starter message that finds no instance may have overtaken its starter, whi
 
 ## Metrics
 
-`sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` and `sinew.saga.not_found`, all with the tag `sinew.saga` (the saga name). See the [metrics reference](/reference/metrics#sagas-scheduling-and-recurring-messages).
+`sinew.saga.started`, `sinew.saga.completed`, `sinew.saga.timeouts`, `sinew.saga.timeout.stale`, `sinew.saga.conflicts`, `sinew.saga.late_messages` and `sinew.saga.not_found`, all with the tag `sinew.saga` (the saga name). A message whose write conflicts and is run again inline is counted once, not once per attempt. See the [metrics reference](/reference/metrics#sagas-scheduling-and-recurring-messages).
 
 ## Not built yet
 

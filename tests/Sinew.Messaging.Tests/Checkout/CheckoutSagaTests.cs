@@ -158,6 +158,96 @@ public class CheckoutSagaTests
         Assert.Equal(conflicts, shop.Measure.Sum("sinew.saga.conflicts"));
     }
 
+    [Fact]
+    public async Task A_late_message_is_counted_once_when_its_update_conflicts_and_is_retried_inline()
+    {
+        await using var shop = new ShopHarness(contracts: CheckoutContracts.Registry());
+        var store = new ConflictOnceStore(shop.Store);
+        var consumer = new MessageConsumer(store, shop.Serializer, shop.Stager, shop.Time, new MessageConsumerOptions { Name = "orders" }, shop.Meters);
+        new SagaHost(shop.Time, new SagaOptions(), shop.Meters).Add(CheckoutSaga.Definition()).Register(consumer);
+        var orderId = NewOrder();
+        await Deliver(consumer, shop, new OrderPlaced(orderId, "SKU-1", 1));
+        await Deliver(consumer, shop, new StockReservationFailed(orderId));
+        store.ConflictNextUpdate = true;
+
+        var decision = await Deliver(consumer, shop, new PaymentAuthorized(orderId));
+
+        Assert.Equal(SettlementKind.Complete, decision.Kind);
+        Assert.Equal(1, shop.Measure.Sum("sinew.saga.conflicts"));
+        Assert.Equal(1, shop.Measure.Sum("sinew.saga.late_messages"));
+    }
+
+    [Fact]
+    public async Task A_timeout_is_counted_once_when_its_update_conflicts_and_is_retried_inline()
+    {
+        await using var shop = new ShopHarness(contracts: CheckoutContracts.Registry());
+        var store = new ConflictOnceStore(shop.Store);
+        var consumer = new MessageConsumer(store, shop.Serializer, shop.Stager, shop.Time, new MessageConsumerOptions { Name = "orders" }, shop.Meters);
+        new SagaHost(shop.Time, new SagaOptions(), shop.Meters).Add(CheckoutSaga.Definition()).Register(consumer);
+        var orderId = NewOrder();
+        await Deliver(consumer, shop, new OrderPlaced(orderId, "SKU-1", 1));
+        shop.Time.Advance(CheckoutSaga.Timeout);
+        var row = Assert.Single(await shop.InnerStore.ClaimOutboxAsync(new OutboxClaim(0, "probe", 9, 100, TimeSpan.FromMinutes(1)), CancellationToken.None), r => r.Message.MessageType == SagaContracts.TimeoutWireName);
+        Assert.True(EnvelopeFormat.TryRead(row.Message.Envelope.Span, out var header, out var error), error);
+        store.ConflictNextUpdate = true;
+
+        var decision = await consumer.OnMessageAsync(
+            new IncomingEnvelope { Headers = CloudEventsHeaders.Write(header), Payload = row.Message.Payload, DeliveryCount = 1, Received = new StubReceived() },
+            CancellationToken.None);
+
+        Assert.Equal(SettlementKind.Complete, decision.Kind);
+        Assert.Equal(1, shop.Measure.Sum("sinew.saga.conflicts"));
+        Assert.Equal(1, shop.Measure.Sum("sinew.saga.timeouts"));
+    }
+
+    [Fact]
+    public async Task A_stored_state_that_is_the_json_value_null_fails_the_message_and_is_not_replaced_by_a_new_state()
+    {
+        await using var orders = new Orders();
+        var orderId = NewOrder();
+        await using (var tx = await orders.Shop.Store.BeginTransactionAsync(CancellationToken.None))
+        {
+            await tx.InsertSagaAsync(
+                new SagaRecord { Key = new SagaKey(null, CheckoutSaga.Name, orderId.ToString("D")), Id = Guid.NewGuid(), Version = 0, State = "null"u8.ToArray() },
+                CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+        }
+
+        var decision = await orders.DeliverAsync(new StockReserved(orderId));
+
+        Assert.NotEqual(SettlementKind.Complete, decision.Kind);
+        var record = (await orders.LoadAsync(orderId))!;
+        Assert.Equal("null", System.Text.Encoding.UTF8.GetString(record.State.Span));
+    }
+
+    [Fact]
+    public async Task Register_refuses_a_saga_with_a_timeout_when_the_timeout_contract_is_not_registered()
+    {
+        await using var shop = new ShopHarness();
+        var consumer = new MessageConsumer(shop.Store, shop.Serializer, shop.Stager, shop.Time, new MessageConsumerOptions { Name = "orders" }, shop.Meters);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => new SagaHost(shop.Time).Add(CheckoutSaga.Definition()).Register(consumer));
+
+        Assert.Contains("AddSagaTimeouts", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(CheckoutSaga.Name, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Register_refuses_a_saga_with_a_timeout_and_no_timeout_handler()
+    {
+        await using var shop = new ShopHarness(contracts: CheckoutContracts.Registry());
+        var consumer = new MessageConsumer(shop.Store, shop.Serializer, shop.Stager, shop.Time, new MessageConsumerOptions { Name = "orders" }, shop.Meters);
+        var definition = new SagaDefinition<CheckoutSaga, CheckoutState>("quiet", static () => new CheckoutSaga(), CheckoutJsonContext.Default.CheckoutState)
+        {
+            Timeout = TimeSpan.FromMinutes(1),
+        }
+        .StartedBy<OrderPlaced>(static m => m.OrderId.ToString("D"), static (saga, m) => saga.Handle(m));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => new SagaHost(shop.Time).Add(definition).Register(consumer));
+
+        Assert.Contains("OnTimeout", ex.Message, StringComparison.Ordinal);
+    }
+
     private static ValueTask<SettlementDecision> Deliver<T>(MessageConsumer consumer, ShopHarness shop, T message)
         where T : notnull
     {

@@ -194,6 +194,9 @@ public sealed class MessageSerializer
         return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
     }
 
+    /// <summary>Whether this serializer can encode a message of the type: it has a contract that this service owns.</summary>
+    internal bool CanSend(Type type) => _contracts.TryGetByType(type, out var entry) && !entry.InboundOnly;
+
     private (ContractEntry Entry, EnvelopeHeader Header, byte[] Payload, DateTimeOffset Due) Prepare<T>(T message, StageOptions? options)
         where T : notnull
     {
