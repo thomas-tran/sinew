@@ -44,44 +44,7 @@ Trace context travels in the message headers; see [Messaging telemetry](/guide/m
 
 ### Metrics
 
-| Name | Type | Unit | Tags | Meaning |
-|---|---|---|---|---|
-| `sinew.dispatch.duration` | Histogram | `s` | `sinew.route`, `sinew.outcome` | Dispatch time |
-| `sinew.outbox.publish` | Counter | `{message}` | `sinew.staging` | Events staged |
-| `sinew.outbox.backlog` | Gauge | `{message}` | none | Due, unsent outbox rows at the last sample. Take the max across instances |
-| `sinew.outbox.oldest_age` | Gauge | `s` | none | Age past due of the oldest unsent row; 0 when none |
-| `sinew.relay.sent` | Counter | `{message}` | `sinew.shard` | Accepted by the broker |
-| `sinew.relay.resent` | Counter | `{message}` | `sinew.shard` | Sent after an earlier failed attempt |
-| `sinew.relay.batch.size` | Histogram | `{message}` | | Batch size |
-| `sinew.relay.send.duration` | Histogram | `s` | | Broker accept time |
-| `sinew.relay.latency` | Histogram | `s` | | Staging to broker accept |
-| `sinew.relay.lease.lost` | Counter | `{lease}` | `sinew.shard` | Lease lost or fenced |
-| `sinew.relay.shard.failures` | Counter | `{failure}` | `sinew.shard` | A claimed row could not be prepared |
-| `sinew.relay.leases.held` | Gauge | `{lease}` | | Shard leases held by this relay |
-| `sinew.relay.shards.backing_off` | Gauge | `{shard}` | | Shards skipped after a failed send |
-| `sinew.relay.shards.failing` | Gauge | `{shard}` | | Shards blocked on an unpreparable row; above 0 needs an operator |
-| `sinew.relay.cycle.age` | Gauge | `s` | | Seconds since the last completed cycle |
-| `sinew.consumer.handled` | Counter | | `sinew.consumer`, `sinew.outcome` | Messages settled |
-| `sinew.consumer.duration` | Histogram | `s` | | Delivery time |
-| `sinew.consumer.in_flight` | UpDownCounter | `{message}` | `sinew.consumer` | Deliveries being handled |
-| `sinew.consumer.backlog` | Gauge | `{message}` | `sinew.consumer` | Messages waiting; only for transports with `IBacklogReportingReceiver` (Storage Queues, RabbitMQ) |
-| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system`, `messaging.destination.name` | Lock lost mid-handler (Service Bus, Storage Queues, RabbitMQ, Functions) |
-| `sinew.consumer.hook.failures` | Counter | `{failure}` | `sinew.hook` | A lifecycle hook threw |
-| `sinew.duplicates` | Counter | `{message}` | `sinew.layer`, `sinew.consumer` | Duplicates caught |
-| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` | Messages quarantined |
-| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` | Replayed or discarded |
-| `sinew.receiver.running` | Gauge | `{receiver}` | `sinew.consumer` | 1 while delivering |
-| `sinew.receiver.restarts` | Counter | `{restart}` | `sinew.consumer` | Receiver replaced after a fault |
-| `sinew.ordered.retries`, `sinew.ordered.interrupted`, `sinew.ordered.wait` | Counter, Counter, Histogram | `{message}`, `{message}`, `s` | | Ordered subscriptions |
-| `sinew.batch.size`, `sinew.batch.wait`, `sinew.batch.duration`, `sinew.batch.isolations` | Histogram and Counter | | | Batch handlers |
-| `sinew.saga.started`, `completed`, `timeouts`, `timeout.stale`, `conflicts`, `late_messages`, `not_found` | Counter | | | Saga activity |
-| `sinew.schedule.scheduled`, `sinew.schedule.cancelled`, `sinew.recurring.runs`, `sinew.idempotency.requests` | Counter | | | Scheduling and idempotency |
-| `sinew.direct.publish` | Counter | `{message}` | `messaging.destination.name`, `sinew.outcome` | Direct publishes |
-| `sinew.retention.deleted`, `sinew.retention.failures` | Counter | | `sinew.kind` | Retention loop |
-| `sinew.keyvault.calls`, `sinew.keyvault.cache.hits` | Counter | | | Key Vault provider |
-| `sinew.entra.app_only.denied` | Counter | `{request}` | `sinew.mode`, `sinew.reason` | App-only tokens denied, or that would be in report-only mode ([Entra app-only callers](/guide/security/entra-app-only)) |
-
-Units not shown above are in the instrument description. A reference page with generated checks is the metrics reference's job: [Metrics reference](/reference/metrics).
+Every metric is on the meter `Sinew`. Names, instruments, units, tags and what each one means are in the [metrics reference](/reference/metrics), which is checked against the instruments registered in code. This page does not repeat that table. Alerts built on them are in [Suggested alerts](#suggested-alerts) below.
 
 ### Health checks
 
