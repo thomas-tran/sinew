@@ -44,7 +44,7 @@ public class QuarantineCommandTests
     {
         var output = new StringWriter { NewLine = "\n" };
         var error = new StringWriter { NewLine = "\n" };
-        var exitCode = SinewCli.Run(args, output, error, new NoDotNetHost(), server, name => environment is not null && environment.TryGetValue(name, out var value) ? value : null);
+        var exitCode = SinewCli.RunAsync(args, output, error, new NoDotNetHost(), server, name => environment is not null && environment.TryGetValue(name, out var value) ? value : null).GetAwaiter().GetResult();
         return new CliResult(exitCode, output.ToString(), error.ToString());
     }
 
@@ -455,13 +455,13 @@ public class QuarantineCommandTests
     }
 
     [Fact]
-    public void The_command_does_not_run_any_build()
+    public async Task The_command_does_not_run_any_build()
     {
         var host = new RecordingHost();
         var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, "[]"));
         var output = new StringWriter();
 
-        SinewCli.Run(["quarantine", "list", "--url", Url], output, new StringWriter(), host, server, _ => null);
+        await SinewCli.RunAsync(["quarantine", "list", "--url", Url], output, new StringWriter(), host, server, _ => null);
 
         Assert.Empty(host.Calls);
     }

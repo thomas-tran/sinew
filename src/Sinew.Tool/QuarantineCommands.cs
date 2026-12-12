@@ -25,12 +25,16 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
     private static readonly string[] ValueOptions = ["--url", "--consumer", "--reason", "--tenant", "--status", "--max", "--note", "--token-env"];
     private static readonly string[] FlagOptions = ["--json"];
 
-    internal const string Usage = """
-        Usage:
+    internal const string CommandSummary = """
           sinew quarantine list [--consumer <name>] [--reason <code>] [--tenant <id>] [--status active|replayed|discarded|all] [--max <n>] [--json] --url <endpoint>
           sinew quarantine show <id> [--json] --url <endpoint>
           sinew quarantine replay <id> --url <endpoint>
           sinew quarantine discard <id> [--note <text>] --url <endpoint>
+        """;
+
+    internal const string Usage = $"""
+        Usage:
+        {CommandSummary}
         """;
 
     private sealed record Response(HttpStatusCode Status, string Body, string? MediaType, Uri? Location)
@@ -40,7 +44,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         public bool IsProblem => string.Equals(MediaType, "application/problem+json", StringComparison.OrdinalIgnoreCase);
     }
 
-    public int Run(string[] args, TextWriter output, TextWriter error)
+    public async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
     {
         if (args.Length == 0)
         {
@@ -70,10 +74,10 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         var service = new Endpoint(url, token, this);
         return command switch
         {
-            "list" => service.List(arguments, output),
-            "show" => service.Show(arguments.Positional[0], arguments.Flag("--json"), output, error),
-            "replay" => service.Replay(arguments.Positional[0], output, error),
-            _ => service.Discard(arguments.Positional[0], arguments.Value("--note"), output, error),
+            "list" => await service.ListAsync(arguments, output).ConfigureAwait(false),
+            "show" => await service.ShowAsync(arguments.Positional[0], arguments.Flag("--json"), output, error).ConfigureAwait(false),
+            "replay" => await service.ReplayAsync(arguments.Positional[0], output, error).ConfigureAwait(false),
+            _ => await service.DiscardAsync(arguments.Positional[0], arguments.Value("--note"), output, error).ConfigureAwait(false),
         };
     }
 
@@ -109,7 +113,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
     {
         private readonly string _root = $"{url.Scheme}://{url.Authority}{url.AbsolutePath}".TrimEnd('/');
 
-        public int List(CliArguments arguments, TextWriter output)
+        public async Task<int> ListAsync(CliArguments arguments, TextWriter output)
         {
             var query = new List<string>();
             foreach (var (option, name) in new[] { ("--consumer", "consumer"), ("--reason", "reason"), ("--tenant", "tenant"), ("--status", "status"), ("--max", "max") })
@@ -120,7 +124,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                 }
             }
 
-            var response = Send(HttpMethod.Get, query.Count == 0 ? _root : $"{_root}?{string.Join('&', query)}", null);
+            var response = await SendAsync(HttpMethod.Get, query.Count == 0 ? _root : $"{_root}?{string.Join('&', query)}", null).ConfigureAwait(false);
             if (response.Status != HttpStatusCode.OK)
             {
                 throw Failure(response);
@@ -137,9 +141,9 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             return 0;
         }
 
-        public int Show(string id, bool json, TextWriter output, TextWriter error)
+        public async Task<int> ShowAsync(string id, bool json, TextWriter output, TextWriter error)
         {
-            var response = Send(HttpMethod.Get, Path(id), null);
+            var response = await SendAsync(HttpMethod.Get, Path(id), null).ConfigureAwait(false);
             if (response is { Status: HttpStatusCode.NotFound, IsProblem: true })
             {
                 error.WriteLine(Detail(response) ?? $"There is no quarantined message '{id}'.");
@@ -161,9 +165,9 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             return 0;
         }
 
-        public int Replay(string id, TextWriter output, TextWriter error)
+        public async Task<int> ReplayAsync(string id, TextWriter output, TextWriter error)
         {
-            var response = Send(HttpMethod.Post, $"{Path(id)}/replay", null);
+            var response = await SendAsync(HttpMethod.Post, $"{Path(id)}/replay", null).ConfigureAwait(false);
             if (response.Code is not (200 or 404 or 409) || ReadOutcome(response) is not { } outcome)
             {
                 throw Failure(response);
@@ -194,10 +198,10 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             }
         }
 
-        public int Discard(string id, string? note, TextWriter output, TextWriter error)
+        public async Task<int> DiscardAsync(string id, string? note, TextWriter output, TextWriter error)
         {
             var body = note is null ? null : JsonSerializer.Serialize(new DiscardBody(note), JsonOptions);
-            var response = Send(HttpMethod.Post, $"{Path(id)}/discard", body);
+            var response = await SendAsync(HttpMethod.Post, $"{Path(id)}/discard", body).ConfigureAwait(false);
             if (response.Status == HttpStatusCode.NoContent)
             {
                 output.WriteLine($"Discarded {id}.");
@@ -215,7 +219,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
         private string Path(string id) => $"{_root}/{Uri.EscapeDataString(id)}";
 
-        private Response Send(HttpMethod method, string address, string? jsonBody)
+        private async Task<Response> SendAsync(HttpMethod method, string address, string? jsonBody)
         {
             using var request = new HttpRequestMessage(method, address);
             if (token is not null)
@@ -230,7 +234,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
             try
             {
-                return SendAsync(request).GetAwaiter().GetResult();
+                return await TransmitAsync(request).ConfigureAwait(false);
             }
             catch (HttpRequestException ex)
             {
@@ -242,7 +246,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             }
         }
 
-        private async Task<Response> SendAsync(HttpRequestMessage request)
+        private async Task<Response> TransmitAsync(HttpRequestMessage request)
         {
             // Redirects are not followed: a redirect to a sign-in page would otherwise look like a success, and the token would follow it.
             using var client = owner.CreateClient();

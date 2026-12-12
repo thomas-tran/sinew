@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Sinew.Infrastructure;
 using Sinew.Tool.Tests.Support;
 
@@ -15,7 +16,7 @@ public class CliTests
     {
         var output = new StringWriter { NewLine = "\n" };
         var error = new StringWriter { NewLine = "\n" };
-        var exitCode = SinewCli.Run(args, output, error, new NoDotNetHost());
+        var exitCode = SinewCli.RunAsync(args, output, error, new NoDotNetHost()).GetAwaiter().GetResult();
         return new CliResult(exitCode, output.ToString(), error.ToString());
     }
 
@@ -412,7 +413,7 @@ public class CliTests
     }
 
     [Fact]
-    public void A_project_target_prints_the_build_notice_to_standard_error_and_keeps_standard_output_clean()
+    public async Task A_project_target_prints_the_build_notice_to_standard_error_and_keeps_standard_output_clean()
     {
         using var temp = new TestAssembly.TempDirectory();
         var project = temp.File("Shop.csproj");
@@ -420,7 +421,7 @@ public class CliTests
         var output = new StringWriter { NewLine = "\n" };
         var error = new StringWriter { NewLine = "\n" };
 
-        var exitCode = SinewCli.Run(["manifest", project], output, error, new BuiltAssemblyHost());
+        var exitCode = await SinewCli.RunAsync(["manifest", project], output, error, new BuiltAssemblyHost());
 
         Assert.Equal(0, exitCode);
         Assert.Contains("runs the project's build code", error.ToString(), StringComparison.Ordinal);
