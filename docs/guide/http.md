@@ -69,7 +69,7 @@ Where each property of the message comes from depends on the HTTP method.
 | Source | Applies to | Rule |
 |---|---|---|
 | Route values | All methods | A route parameter binds to the property with the same name, ignoring case (`{orderId}` binds `OrderId`). A parameter with no matching property throws when the endpoint is mapped |
-| Query string | `GET`, `DELETE` | Properties the route did not bind and that are simple values bind from the query string: strings, numbers, `bool`, `Guid`, enums, date and time types, and arrays of those. A complex property stays unbound. Several values for a property that holds one are a 400 |
+| Query string | `GET`, `DELETE` | Properties the route did not bind and that are simple values bind from the query string: strings, numbers, `bool`, `Guid`, enums, date and time types, and arrays of those. `bool` is read in any case (`true`, `True`), and an enum is read from its number (`state=1`); an enum name needs a string enum converter. A complex property stays unbound. Several values for a property that holds one are a 400 |
 | JSON body | `POST`, `PUT`, `PATCH` | The body is read as a JSON object and combined with the route values. A body that is not `application/json` is a 415, and one that is not a JSON object is a 400 |
 | Headers | | Not bound to message properties. The `Idempotency-Key` header is read only by `WithIdempotency()` |
 | Caller | All methods | Never bound from the request. Inject `ICallerContext` into the handler |

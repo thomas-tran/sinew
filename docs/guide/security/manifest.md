@@ -167,7 +167,7 @@ sinew explain <message full name> (<target>... | --manifest <file>)
 |---|---|---|
 | `--out` | standard output | Where `manifest` writes the file |
 | `--baseline` | required for `check` | The committed manifest |
-| `--fail-on` | `any` | Comma-separated change classes that give exit code 1: `widening`, `narrowing`, `changed`, or `any` |
+| `--fail-on` | `any` | Comma-separated change classes that give exit code 1: `widening`, `narrowing`, `changed`, or `any`. An empty list is an error (exit code 2), not a pass |
 | `--configuration` | `Release` | Build configuration when a project is built |
 | `--framework` | none | Required when the project targets several frameworks |
 | `--manifest` | none | `explain` reads a manifest file instead of an assembly |
