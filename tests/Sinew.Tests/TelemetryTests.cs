@@ -46,6 +46,24 @@ public class TelemetryTests
     }
 
     [Fact]
+    public async Task StreamAsync_abandoned_early_is_tagged_cancelled_and_is_not_an_error()
+    {
+        await using var harness = Harness.Create();
+        using var listener = new Capture();
+        const string route = "Sinew.Tests.Shop.MeasureStockFeed";
+
+        await foreach (var _ in harness.Dispatcher.StreamAsync(new MeasureStockFeed("SKU-1"), TestContext.Current.CancellationToken).WithCancellation(TestContext.Current.CancellationToken))
+        {
+            break;
+        }
+
+        var activity = Assert.Single(listener.Activities, a => IsRoute(a, route, "cancelled"));
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
+        Assert.Contains(listener.Measurements, m => m.Route == route && m.Outcome == "cancelled");
+        Assert.DoesNotContain(listener.Measurements, m => m.Route == route && m.Outcome == "error");
+    }
+
+    [Fact]
     public async Task TrySend_when_the_handler_throws_marks_the_activity_as_an_error()
     {
         await using var harness = Harness.Create();
