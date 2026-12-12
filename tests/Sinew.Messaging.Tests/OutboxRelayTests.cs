@@ -499,6 +499,55 @@ public class OutboxRelayTests
         Assert.Single(sink.Deliveries);
     }
 
+    [Fact]
+    public async Task RunAsync_when_a_lease_release_fails_at_shutdown_still_releases_the_other_shards_and_completes_without_throwing()
+    {
+        await using var shop = new ShopHarness(shards: 2);
+        var leases = new ScriptedLeaseStore(shop.InnerStore.Leases) { OnRelease = (lease, _) => lease.Resource == "relay:0" ? throw new InvalidOperationException("store down") : default };
+        shop.Store.LeasesOverride = leases;
+        using var stop = new CancellationTokenSource();
+        var relay = shop.CreateRelay();
+        var running = relay.RunAsync(stop.Token);
+        while (relay.GetStatus().LeasesHeld < 2)
+        {
+            await Task.Yield();
+        }
+
+        await stop.CancelAsync();
+        await running;
+
+        Assert.Equal(["relay:0", "relay:1"], leases.Released);
+    }
+
+    [Fact]
+    public async Task RunAsync_when_a_lease_release_hangs_at_shutdown_gives_up_after_a_bounded_wait()
+    {
+        await using var shop = new ShopHarness();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leases = new ScriptedLeaseStore(shop.InnerStore.Leases)
+        {
+            OnRelease = async (_, _) =>
+            {
+                entered.TrySetResult();
+                await new TaskCompletionSource().Task;
+            },
+        };
+        shop.Store.LeasesOverride = leases;
+        using var stop = new CancellationTokenSource();
+        var relay = shop.CreateRelay();
+        var running = relay.RunAsync(stop.Token);
+        while (relay.GetStatus().LeasesHeld < 1)
+        {
+            await Task.Yield();
+        }
+
+        await stop.CancelAsync();
+        await entered.Task;
+        shop.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await running.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData(1, 100)]
     [InlineData(2, 200)]

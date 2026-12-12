@@ -331,7 +331,7 @@ What it does not cover:
 | A row whose envelope cannot be read | Exception while preparing the claim | The shard is blocked and backs off (event 102, `sinew.relay.shard.failures`); other shards continue | Order of the blocked shard is kept; an operator repairs or removes the row |
 | Store outage | The cycle throws | The run loop backs off and retries (event 101) | Committed rows survive |
 | Store outage after the claim (mark or release throws) | The cycle throws | The shard waits one lease time, so the stranded claims lapse, then the next claim starts at the lowest unsent row | A later row of a key is never sent ahead of a stranded earlier one |
-| Shutdown during a send | Cancellation | Unmarked rows are released and the lease is released | No wait for the claim time |
+| Shutdown during a send | Cancellation | Unmarked rows are released and the lease is released, each within 5 seconds; a release that fails or times out is logged (event 105) and the claim and lease lapse on their own | No wait for the claim time; stopping does not throw |
 
 Not built: failures that belong to CDC mode (replication slot loss, slot WAL retention, DynamoDB stream expiry), the circuit breaker, a missed `NOTIFY`, resharding while traffic flows and per-tenant database failure. The design rows were:
 

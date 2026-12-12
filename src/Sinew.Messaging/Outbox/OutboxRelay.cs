@@ -98,6 +98,8 @@ public sealed class OutboxRelay : IDisposable
     private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    private static readonly TimeSpan ShutdownReleaseLimit = TimeSpan.FromSeconds(5);
+
     // The run loop writes these and a health check reads them from another thread, so every access is atomic.
     private long _lastCycleTicks;
     private int _consecutiveFailures;
@@ -360,7 +362,7 @@ public sealed class OutboxRelay : IDisposable
             if (unsettled.Count > 0)
             {
                 var rows = claimed.Where(c => unsettled.Contains(c.Sequence)).ToArray();
-                await _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", CancellationToken.None).ConfigureAwait(false);
+                await TryBoundedAsync(token => _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", token).AsTask(), "release the claimed rows").ConfigureAwait(false);
             }
 
             await ReleaseLeaseAsync(shard).ConfigureAwait(false);
@@ -611,7 +613,27 @@ public sealed class OutboxRelay : IDisposable
         if (_leases[shard] is { } lease)
         {
             _leases[shard] = null;
-            await _store.Leases.ReleaseAsync(lease, CancellationToken.None).ConfigureAwait(false);
+            await TryBoundedAsync(token => _store.Leases.ReleaseAsync(lease, token).AsTask(), "release a shard lease").ConfigureAwait(false);
+        }
+    }
+
+    // Runs while the relay stops, after its token is cancelled, so it needs its own limit. A release that fails or hangs only delays
+    // the next owner until the lease or claim lapses; it must not stop the remaining releases or fail the stop.
+    private async Task TryBoundedAsync(Func<CancellationToken, Task> release, string what)
+    {
+        using var timeout = new CancellationTokenSource(ShutdownReleaseLimit, _time);
+        try
+        {
+            await release(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Best effort: the claim and lease lapse on their own.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (_logger is not null)
+            {
+                Log.ReleaseFailed(_logger, ex, _options.Instance, what);
+            }
         }
     }
 
