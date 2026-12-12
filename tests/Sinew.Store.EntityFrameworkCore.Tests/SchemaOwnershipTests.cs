@@ -2,7 +2,10 @@ using System;
 using System.Globalization;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Sinew.Store.PostgreSql;
 using Xunit;
 
 namespace Sinew.Store.EntityFrameworkCore.Tests;
@@ -81,3 +84,31 @@ public sealed class PostgreSqlSchemaOwnershipTests(PostgresFixture database) : S
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerSchemaOwnershipTests(SqlServerFixture database) : SchemaOwnershipTests(database);
+
+/// <summary>The ADO store's layout has no <c>stage_ordinal</c>, so the EF Core script cannot run on it and the refusal has to come first.</summary>
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlAdoSchemaTests(PostgresFixture database)
+{
+    [Fact]
+    public async Task Ensure_names_the_PostgreSQL_ADO_store_on_a_schema_that_store_created_and_changes_nothing()
+    {
+        if (database.Unavailable is { } reason)
+        {
+            Assert.Skip(reason);
+        }
+
+        var schema = "t_" + Guid.NewGuid().ToString("N")[..16];
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        await PostgreSqlSchema.EnsureAsync(dataSource, schema, TimeProvider.System, TestEnvironment.Ct);
+        var options = new DbContextOptionsBuilder<TestDb>();
+        database.Use(options).UseSinewMessaging().ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>();
+        await using var db = new TestDb(options.Options, new TestSchema(schema));
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await EfCoreSchema.EnsureAsync(db, TimeProvider.System, TestEnvironment.Ct));
+
+        Assert.Contains("PostgreSQL store", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(schema, failure.Message, StringComparison.Ordinal);
+        await using var command = dataSource.CreateCommand($"SELECT count(*) FROM \"{schema}\".schema_version WHERE component = 'store.efcore'");
+        Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(TestEnvironment.Ct), CultureInfo.InvariantCulture));
+    }
+}

@@ -109,6 +109,8 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     public override string StampVersion { get; }
 
+    public override string SchemaVersionTableExists => $"SELECT to_regclass('{S}.schema_version') IS NOT NULL";
+
     private string Claim { get; }
 
     // Serializes concurrent starters: two CREATE TABLE IF NOT EXISTS statements can still race on the catalog.

@@ -1,5 +1,7 @@
 using System;
 using System.Data;
+using System.Data.Common;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +62,12 @@ public static class EfCoreSchema
                     await gate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
 
+                // Before the script: it cannot run on the other store's layout, and its own error would hide the reason.
+                if (await IsOwnedByAdoStoreAsync(connection, transaction, dialect, ct).ConfigureAwait(false))
+                {
+                    throw AdoOwned(dialect);
+                }
+
                 var create = Db.Command(connection, transaction, dialect.Script());
                 await using (create.ConfigureAwait(false))
                 {
@@ -72,14 +80,11 @@ public static class EfCoreSchema
                     await stamp.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 }
 
-                var other = Db.Command(connection, transaction, dialect.CountAdoOwner);
-                await using (other.ConfigureAwait(false))
+                // The two stores take different locks, so the other store can have created the schema since the check above. The script ran in this
+                // transaction; leaving it uncommitted keeps the other store's trigger function as it was.
+                if (await IsOwnedByAdoStoreAsync(connection, transaction, dialect, ct).ConfigureAwait(false))
                 {
-                    if (Convert.ToInt64(await other.ExecuteScalarAsync(ct).ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) > 0)
-                    {
-                        // The script above ran in this transaction; leaving it uncommitted keeps the other store's trigger function as it was.
-                        throw new InvalidOperationException($"The '{dialect.Schema}' schema belongs to the Sinew PostgreSQL store (Sinew.Store.PostgreSql), whose tables and outbox trigger differ from this store's. Use a different schema name for the EF Core store.");
-                    }
+                    throw AdoOwned(dialect);
                 }
 
                 var read = Db.Command(connection, transaction, dialect.ReadVersion);
@@ -100,4 +105,25 @@ public static class EfCoreSchema
             await context.Database.CloseConnectionAsync().ConfigureAwait(false);
         }
     }
+
+    private static async Task<bool> IsOwnedByAdoStoreAsync(DbConnection connection, DbTransaction transaction, StoreDialect dialect, CancellationToken ct)
+    {
+        var exists = Db.Command(connection, transaction, dialect.SchemaVersionTableExists);
+        await using (exists.ConfigureAwait(false))
+        {
+            if (!Convert.ToBoolean(await exists.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture))
+            {
+                return false;
+            }
+        }
+
+        var count = Db.Command(connection, transaction, dialect.CountAdoOwner);
+        await using (count.ConfigureAwait(false))
+        {
+            return Convert.ToInt64(await count.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture) > 0;
+        }
+    }
+
+    private static InvalidOperationException AdoOwned(StoreDialect dialect) =>
+        new($"The '{dialect.Schema}' schema belongs to the Sinew PostgreSQL store (Sinew.Store.PostgreSql), whose tables and outbox trigger differ from this store's. Use a different schema name for the EF Core store.");
 }

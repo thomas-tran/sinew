@@ -565,6 +565,13 @@
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
+      "sinew.store.postgresql": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql": "[10.0.4, )",
+          "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
       "sinew.testing.conformance": {
         "type": "Project",
         "dependencies": {
@@ -1176,6 +1183,13 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, )",
+          "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
+      "sinew.store.postgresql": {
+        "type": "Project",
+        "dependencies": {
+          "Npgsql": "[11.0.0, )",
           "Sinew.Messaging": "[1.0.0, )"
         }
       },

@@ -124,6 +124,9 @@ internal abstract partial class StoreDialect
     public string ReadVersion => $"SELECT version FROM {S}.schema_version WHERE component = 'messaging'";
 
     /// <summary>Counts the owner rows of the PostgreSQL ADO.NET store in this schema, which the EF Core store must not share.</summary>
+    /// <summary>A scalar that is true when the schema already has its version table, so a query on it is safe.</summary>
+    public abstract string SchemaVersionTableExists { get; }
+
     public string CountAdoOwner => $"SELECT count(*) FROM {S}.schema_version WHERE component = '{AdoOwnerComponent}'";
 
     protected string S { get; }

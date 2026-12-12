@@ -147,6 +147,8 @@ internal sealed class SqlServerDialect : StoreDialect
 
     public override string StampVersion { get; }
 
+    public override string SchemaVersionTableExists => $"SELECT CASE WHEN OBJECT_ID(N'{S}.schema_version', N'U') IS NULL THEN 0 ELSE 1 END";
+
     private string LockName { get; }
 
     private string SequenceName { get; }
