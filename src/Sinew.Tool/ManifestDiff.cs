@@ -39,19 +39,17 @@ internal static class ManifestDiff
         var changes = new List<ManifestChange>();
         foreach (var id in before.Keys.Union(after.Keys).OrderBy(id => id, StringComparer.Ordinal))
         {
-            var hasBefore = before.TryGetValue(id, out var was);
-            var hasAfter = after.TryGetValue(id, out var now);
-            if (hasBefore && hasAfter)
+            if (before.TryGetValue(id, out var was) && after.TryGetValue(id, out var now))
             {
-                CompareRoute(was!, now!, changes);
+                CompareRoute(was, now, changes);
             }
-            else if (hasAfter)
+            else if (after.TryGetValue(id, out var added))
             {
-                changes.Add(RouteAdded(now!));
+                changes.Add(RouteAdded(added));
             }
             else
             {
-                changes.Add(RouteRemoved(was!));
+                changes.Add(RouteRemoved(before[id]));
             }
         }
 

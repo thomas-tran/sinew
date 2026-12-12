@@ -155,6 +155,7 @@ internal static class QuarantineEndpoints
 
     private static QuarantineService Service(HttpContext context) => context.RequestServices.GetRequiredService<QuarantineService>();
 
+    // Every endpoint of this group has an {id} segment.
     private static string Id(HttpContext context) => (string)context.Request.RouteValues["id"]!;
 
     // The subject is what Sinew records as the actor. A caller with no subject is refused instead of recorded as "unknown": an audit

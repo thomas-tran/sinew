@@ -57,6 +57,7 @@ internal static class AssemblyRouteReader
             throw new ToolException($"Assembly not found: {target}");
         }
 
+        // A full path to a file always has a directory.
         var folder = Path.GetDirectoryName(Path.GetFullPath(target))!;
         var reached = new List<string>();
         var pending = new Stack<string>([target]);
