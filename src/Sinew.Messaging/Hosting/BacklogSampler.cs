@@ -22,8 +22,7 @@ internal sealed class OutboxBacklogSampler(
     TimeProvider time,
     ILogger<OutboxBacklogSampler>? logger = null) : IHostedService, IDisposable
 {
-    private CancellationTokenSource? _stop;
-    private Task? _loop;
+    private readonly PeriodicLoop _loop = new();
     private OutboxBacklogSample? _last;
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -35,57 +34,34 @@ internal sealed class OutboxBacklogSampler(
         }
 
         telemetry.ObserveOutboxBacklog(() => _last);
-        _stop = new CancellationTokenSource();
-        var stop = _stop.Token;
-        _loop = Task.Run(() => RunAsync(backlog, stop), CancellationToken.None);
+        _loop.Start(time, stop => SampleAsync(backlog, stop), () => options.BacklogSampleInterval);
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        if (_loop is null || _stop is null)
-        {
-            return;
-        }
+    public Task StopAsync(CancellationToken cancellationToken) => _loop.StopAsync(cancellationToken);
 
-        await _stop.CancelAsync().ConfigureAwait(false);
-        await _loop.WaitAsync(cancellationToken).ConfigureAwait(false);
-    }
+    public void Dispose() => _loop.Dispose();
 
-    public void Dispose() => _stop?.Dispose();
-
-    private async Task RunAsync(IOutboxBacklogStore backlog, CancellationToken stop)
+    private async Task SampleAsync(IOutboxBacklogStore backlog, CancellationToken stop)
     {
         try
         {
-            while (!stop.IsCancellationRequested)
-            {
-                try
-                {
-                    var result = await backlog.GetOutboxBacklogAsync(stop).ConfigureAwait(false);
-                    var age = result.OldestDueAt is { } due ? Math.Max(0, (time.GetUtcNow() - due).TotalSeconds) : 0;
-                    _last = new OutboxBacklogSample(result.Pending, age);
-                }
-                catch (OperationCanceledException) when (stop.IsCancellationRequested)
-                {
-                    throw;
-                }
-#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
-                catch (Exception ex)
-#pragma warning restore CA1031
-                {
-                    if (logger is not null)
-                    {
-                        BacklogLog.SampleFailed(logger, ex);
-                    }
-                }
-
-                await Task.Delay(options.BacklogSampleInterval, time, stop).ConfigureAwait(false);
-            }
+            var result = await backlog.GetOutboxBacklogAsync(stop).ConfigureAwait(false);
+            var age = result.OldestDueAt is { } due ? Math.Max(0, (time.GetUtcNow() - due).TotalSeconds) : 0;
+            _last = new OutboxBacklogSample(result.Pending, age);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            // Stopping is the normal end of the loop.
+            throw;
+        }
+#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (logger is not null)
+            {
+                BacklogLog.SampleFailed(logger, ex);
+            }
         }
     }
 }
