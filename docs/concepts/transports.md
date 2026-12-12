@@ -9,10 +9,10 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Storage Queues and Azure Service Bus transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client and the Service Bus emulator 2.0.1. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host. Not built: Kafka, SQS, Pub/Sub and Event Hubs transports, claim check, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client, the Service Bus emulator 2.0.1 and a RabbitMQ 4.1.8 container. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host, a RabbitMQ cluster. Not built: Kafka, SQS, Pub/Sub and Event Hubs transports, claim check, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
-A transport is the adapter between Sinew and a message broker. You choose one per host. It moves envelopes and says what the broker does natively.
+A transport is the adapter between Sinew and a message broker. You choose one per host. It moves envelopes and says what the broker does natively. See also [Transports](/guide/transports/), the guide page that lists each built transport and what it declares.
 
 ## Definition
 
@@ -46,15 +46,15 @@ The framework owns it; a native feature only saves work. The inbox removes dupli
 
 ### What the built transports declare
 
-| Capability | Service Bus | Storage Queues | In-memory |
-|---|---|---|---|
-| Settlement | Per message | Per message | Per message |
-| Ordering | `MessageGroup`, only for a destination mapped with sessions; otherwise `None` | `None` | `SingleActiveConsumer` |
-| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No |
-| Native delay | Yes | Yes, up to 7 days | No |
-| Lease renewal | Yes | Yes | No |
-| Message size | 256 KiB by default option | 49152 bytes | 1 MiB by default option |
-| Topics | Topics, one subscription per consumer | No | No |
+| Capability | Service Bus | Storage Queues | RabbitMQ | In-memory |
+|---|---|---|---|---|
+| Settlement | Per message | Per message | Per message | Per message |
+| Ordering | `MessageGroup`, only for a destination mapped with sessions; otherwise `None` | `None` | `SingleActiveConsumer` | `SingleActiveConsumer` |
+| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No | No |
+| Native delay | Yes | Yes, up to 7 days | No (retries use TTL queues) | No |
+| Lease renewal | Yes | Yes | No | No |
+| Message size | 256 KiB by default option | 49152 bytes | 16 MiB by default option | 1 MiB by default option |
+| Topics and fan-out | Topics, one subscription per consumer | No | Fan-out exchange, one queue per consumer | No |
 
 ## How it works
 
@@ -121,11 +121,11 @@ Each transport page lists every option: [Service Bus](/guide/transports/azure-se
 
 ## Security considerations
 
-Use workload identity: `UseAzureServiceBus` takes a namespace and a `TokenCredential` and defaults to `DefaultAzureCredential`. Give the relay send rights only and each consumer receive rights only on its entities. The envelope is plaintext on the broker unless the contract is encrypted. Storage Queues and the in-memory transport cannot record a dead-letter reason.
+Use workload identity: `UseAzureServiceBus` takes a namespace and a `TokenCredential` and defaults to `DefaultAzureCredential`. Give the relay send rights only and each consumer receive rights only on its entities. The envelope is plaintext on the broker unless the contract is encrypted. Storage Queues deletes a rejected message and keeps no reason; the in-memory transport keeps it in `Rejected` with its reason (`RejectedMessage.Reason`). The consumer's quarantine can keep a copy in the database.
 
 ## Limits and non-goals
 
-A host has one transport. Storage Queues cannot order, deduplicate or dead-letter, and a message above 49152 bytes fails. Service Bus ordering needs a session destination and the relay does not mark routes as ordered. Native AOT is not claimed for the Azure transports. Not verified: any real Azure service.
+A host has one transport. Storage Queues cannot order, deduplicate or dead-letter, and a message above 49152 bytes fails. Service Bus ordering needs a session destination and the relay does not mark routes as ordered. Native AOT is claimed for the in-memory and Azure Storage Queues transports and not for Service Bus, Functions or RabbitMQ; see [Supported .NET versions](/introduction/target-frameworks#native-aot-and-trimming). Not verified: any real Azure service.
 
 ## Operations
 
@@ -145,6 +145,7 @@ Names are in the [metrics reference](/reference/metrics).
 | Tests and local development | In-memory |
 | Cheap queues, no ordering or topics | Azure Storage Queues |
 | Topics, dead-letter reasons, sessions for ordering | Azure Service Bus |
+| RabbitMQ is the broker you run, or you need a cloud-neutral one | RabbitMQ |
 | Functions with a Service Bus trigger | The Functions adapter |
 | Kafka, SQS, Pub/Sub | Not built |
 
