@@ -139,11 +139,11 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Feature | Sinew | Wo | Others |
 |---|---|---|---|
 | Minimal API endpoints from messages | **Built**: `MapCommand`, `MapQuery` (`AspNetCore/SinewEndpointRouteBuilderExtensions.cs`) | Y (`WolverineFx.Http`) | MN: no |
-| Stream endpoint (SSE) | **Designed**: `MapStream` (`guide/http.md`: not built) | - | |
+| Stream endpoint (SSE) | **Designed**: `MapStream` (`design/http-adapter.md`: not built) | - | |
 | ProblemDetails mapping | **Built**: `ProblemWriter`, `HttpFailure` | Y | |
 | Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator` | - | |
 | Idempotency keys on HTTP | **Designed** | - | |
-| HTTP rate limiting (429) | **Designed**, not built (`guide/http.md`) | - | |
+| HTTP rate limiting (429) | **Designed**, not built (`design/http-adapter.md`) | - | |
 | OpenAPI metadata | **Designed** (compile-time OpenAPI) | Y (inferred) | |
 | API versioning helpers | **Gap** (delegated to ASP.NET Core) | Y | |
 | Dead-letter admin endpoints | **Designed** | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
