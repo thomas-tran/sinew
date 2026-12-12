@@ -22,6 +22,39 @@ public class CloudEventsHeadersTests
         Assert.Equal("web", headers["x-channel"]);
     }
 
+    [Theory]
+    [InlineData("ce_id")]
+    [InlineData("CE_TENANT")]
+    [InlineData("content-type")]
+    [InlineData("Content-Type")]
+    public void Write_does_not_let_a_propagated_header_replace_an_envelope_attribute(string name)
+    {
+        var sample = Samples.FullHeader();
+        var header = sample with { Headers = new Dictionary<string, string> { [name] = "forged" } };
+
+        var headers = CloudEventsHeaders.Write(header);
+
+        Assert.Equal(sample.Id, headers["ce_id"]);
+        Assert.Equal(sample.Tenant, headers["ce_tenant"]);
+        Assert.Equal(sample.ContentType, headers["content-type"]);
+        Assert.DoesNotContain("forged", headers.Values);
+    }
+
+    [Theory]
+    [InlineData("ce_id")]
+    [InlineData("CE_TENANT")]
+    [InlineData("content-type")]
+    [InlineData("Content-Type")]
+    public void The_cloudevents_profile_refuses_a_propagated_header_named_like_an_envelope_attribute(string name)
+    {
+        var header = Samples.FullHeader() with { Headers = new Dictionary<string, string> { [name] = "forged" } };
+
+        var problem = CloudEventsWireProfile.Instance.Validate(header, new byte[] { 1 });
+
+        Assert.NotNull(problem);
+        Assert.Contains(name, problem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Write_then_TryRead_round_trips_every_field()
     {

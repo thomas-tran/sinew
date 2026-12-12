@@ -39,7 +39,7 @@ A message staged by a consumer's handler through `ConsumeContext.StageAsync` get
 
 ## Propagated headers
 
-Any header on the broker message that is not a `ce_` attribute, not `content-type`, and not reserved is read into `EnvelopeHeader.Headers`. Names `traceparent`, `tracestate` and `baggage` are reserved for trace context, see [telemetry](/guide/messaging/telemetry). On the wire the envelope attributes travel as `ce_*` headers.
+Any header on the broker message that is not a `ce_` attribute, not `content-type`, and not reserved is read into `EnvelopeHeader.Headers`. Names `traceparent`, `tracestate` and `baggage` are reserved for trace context, see [telemetry](/guide/messaging/telemetry). On the wire the envelope attributes travel as `ce_*` headers. With the default CloudEvents wire profile, staging a message whose `Headers` contain a name starting with `ce_` or equal to `content-type` (in any case) throws `InvalidOperationException`: such a header would replace an envelope attribute on the wire.
 
 ## Limits
 

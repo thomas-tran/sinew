@@ -186,6 +186,18 @@ public class WireProfileTests
     }
 
     [Fact]
+    public async Task Staging_a_message_with_a_header_that_collides_with_an_envelope_attribute_is_refused_and_stores_nothing()
+    {
+        await using var shop = new ShopHarness();
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await shop.StageAsync(new OrderPlaced(Guid.NewGuid(), "SKU-1", 1), new StageOptions { Headers = new Dictionary<string, string> { ["ce_id"] = "forged" } }));
+
+        Assert.Contains("ce_id", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, (await shop.CreateRelay().RunOnceAsync(TestContext.Current.CancellationToken)).Sent);
+    }
+
+    [Fact]
     public void A_route_without_a_profile_uses_the_default()
     {
         var profiles = new WireProfiles(CloudEventsWireProfile.Instance, new Dictionary<string, IWireProfile> { ["orders"] = new XHeaderProfile() });
