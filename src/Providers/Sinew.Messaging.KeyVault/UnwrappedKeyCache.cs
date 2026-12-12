@@ -14,17 +14,6 @@ internal sealed class UnwrappedKeyCache(int capacity, TimeSpan lifetime, TimePro
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
 
-    public int Count
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _entries.Count;
-            }
-        }
-    }
-
     /// <summary>Returns the key when it is fresh and was unwrapped from this exact catalog value.</summary>
     public MessageKey? TryGet(string keyId, string token)
     {
@@ -42,14 +31,6 @@ internal sealed class UnwrappedKeyCache(int capacity, TimeSpan lifetime, TimePro
             }
 
             return entry.Key;
-        }
-    }
-
-    public void Remove(string keyId)
-    {
-        lock (_gate)
-        {
-            _entries.Remove(keyId);
         }
     }
 

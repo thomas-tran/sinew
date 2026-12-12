@@ -270,7 +270,7 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         byte[]? material = null;
         try
         {
-            var client = _clients(token!.VersionedKeyId);
+            var client = _clients(token.VersionedKeyId);
             var result = await client.UnwrapKeyAsync(KeyWrapAlgorithm.RsaOaep256, token.Wrapped, ct).ConfigureAwait(false);
             material = result.Key;
             if (material.Length != MessageKey.SizeInBytes)
