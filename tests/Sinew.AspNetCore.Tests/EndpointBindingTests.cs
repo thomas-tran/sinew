@@ -231,6 +231,25 @@ public class EndpointBindingTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("{\"cartId\":5,\"sku\":\"SKU-1\"}")]
+    [InlineData("{\"cartId\":\"" + "7b1d2c3e-0000-4000-8000-000000000001" + "\"}")]
+    public async Task A_body_the_serializer_rejects_answers_400_without_serializer_internals(string body)
+    {
+        await using var app = await StartAsync();
+
+        var response = await PostRawAsync(app, "/cart/items", body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var text = (await ErrorsAsync(response)).GetRawText();
+        Assert.DoesNotContain("System.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sinew.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("LineNumber", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("BytePositionInLine", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("JSON deserialization", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Json_array_instead_of_an_object_answers_400()
     {

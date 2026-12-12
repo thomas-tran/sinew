@@ -106,7 +106,9 @@ internal sealed class MessageBinder<TMessage>
         }
         catch (JsonException ex)
         {
-            return BindResult<TMessage>.Fail(HttpFailure.BadRequest(ex.Path ?? "$", ex.Message));
+            // The serializer's message names CLR types and byte positions, so the client gets a fixed one; the key stays the JSON path.
+            var path = ex.Path ?? "$";
+            return BindResult<TMessage>.Fail(HttpFailure.BadRequest(path, path == "$" ? "The request body is not valid." : "The value is not valid."));
         }
         finally
         {
