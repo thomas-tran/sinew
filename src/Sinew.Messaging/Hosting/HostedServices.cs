@@ -225,7 +225,7 @@ internal sealed class ReceiverHostedService(
     }
 }
 
-/// <summary>Deletes what the store keeps only for a while. Today that is completed saga tombstones past their purge time.</summary>
+/// <summary>Deletes completed saga tombstones past their purge time. The retention loop (<see cref="RetentionHostedService"/>) deletes the other kinds.</summary>
 internal sealed class MaintenanceHostedService(
     IMessageStore store,
     MessagingHostOptions options,

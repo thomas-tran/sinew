@@ -67,7 +67,7 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
             var accessor = services.GetRequiredService<StoreTransactionAccessor>();
             using var binding = batch.HasTransaction
                 ? accessor.Use(batch.Transaction)
-                : accessor.UseNoStore($"Consumer '{consumer}' is store-less (UseMessageStore is false), so a handler cannot publish, schedule or run idempotent work: each needs a store transaction. Set UseMessageStore to true for this subscription.");
+                : accessor.UseNoStore(consumer);
             await services.GetRequiredService<IBatchHandler<T>>().HandleAsync(batch, ct).ConfigureAwait(false);
         }
     }

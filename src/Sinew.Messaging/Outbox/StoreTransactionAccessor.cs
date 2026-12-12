@@ -36,10 +36,11 @@ public sealed class StoreTransactionAccessor
 
     /// <summary>
     /// Marks this scope as one that has no message store (a store-less consumer's delivery), so that work which needs one fails
-    /// with <paramref name="message"/> instead of quietly opening a transaction of its own.
+    /// with a message naming <paramref name="consumer"/> instead of quietly opening a transaction of its own.
     /// </summary>
-    internal IDisposable UseNoStore(string message)
+    internal IDisposable UseNoStore(string consumer)
     {
+        var message = $"Consumer '{consumer}' is store-less (UseMessageStore is false), so a handler cannot publish, schedule or run idempotent work: each needs a store transaction. Set UseMessageStore to true for this subscription.";
         var previous = Interlocked.Exchange(ref _noStore, message);
         return new NoStoreBinding(this, message, previous);
     }

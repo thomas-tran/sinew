@@ -11,7 +11,7 @@ public sealed class MessagingHostOptions
     /// <summary>Runs a receiver for every subscription in this host. Turn it off for an instance that only relays. Default <see langword="true"/>.</summary>
     public bool RunReceivers { get; set; } = true;
 
-    /// <summary>Runs the maintenance loop (saga tombstone purge) in this host. Default <see langword="true"/>.</summary>
+    /// <summary>Runs the maintenance loops in this host: the saga tombstone purge and, when <see cref="SinewMessagingBuilder.UseRetention"/> is called, the retention loop. Default <see langword="true"/>.</summary>
     public bool RunMaintenance { get; set; } = true;
 
     /// <summary>

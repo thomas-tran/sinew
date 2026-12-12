@@ -10,6 +10,8 @@ namespace Sinew.Messaging;
 /// <summary>Reports whether this process's outbox relay is running and what it holds. Register with <c>AddCheck&lt;OutboxRelayHealthCheck&gt;</c>.</summary>
 public sealed class OutboxRelayHealthCheck : IHealthCheck
 {
+    private readonly OutboxRelay _relay;
+
     /// <summary>Creates the check.</summary>
     /// <param name="relay">The relay of this process.</param>
     public OutboxRelayHealthCheck(OutboxRelay relay)
@@ -17,8 +19,6 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
         ArgumentNullException.ThrowIfNull(relay);
         _relay = relay;
     }
-
-    private readonly OutboxRelay _relay;
 
     /// <inheritdoc />
     /// <remarks>
@@ -79,6 +79,9 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
 /// <summary>Reports whether the message store can be reached. Register with <c>AddCheck&lt;MessageStoreHealthCheck&gt;</c>.</summary>
 public sealed class MessageStoreHealthCheck : IHealthCheck
 {
+    private readonly IMessageStore _store;
+    private readonly ILogger<MessageStoreHealthCheck>? _logger;
+
     /// <summary>Creates the check.</summary>
     /// <param name="store">The message store.</param>
     /// <param name="logger">Receives the exception when the store cannot be reached. Resolved from dependency injection. Without one the exception is not recorded anywhere.</param>
@@ -88,9 +91,6 @@ public sealed class MessageStoreHealthCheck : IHealthCheck
         _store = store;
         _logger = logger;
     }
-
-    private readonly IMessageStore _store;
-    private readonly ILogger<MessageStoreHealthCheck>? _logger;
 
     /// <inheritdoc />
     /// <remarks>

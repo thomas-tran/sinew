@@ -364,7 +364,6 @@ public sealed partial class MessageConsumer : IMessageSink
 
     private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, ReplayClaim? claim, CancellationToken ct)
     {
-
         var started = _time.GetTimestamp();
         if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
         {
@@ -373,7 +372,7 @@ public sealed partial class MessageConsumer : IMessageSink
 
         var header = received.Header;
 
-        // The span starts before any check that can refuse, so a refused message is visible in the trace too.
+        // An envelope that cannot be read has no header to trace; every later refusal is inside the span.
         using var activity = MessagingActivities.StartProcess(_options.Name, envelope.Headers, header, envelope.DeliveryCount, _options.PropagateBaggage);
         var decoded = await _serializer.DeserializeAsync(header, received.Payload, ct).ConfigureAwait(false);
         if (!decoded.IsSuccess)
@@ -624,7 +623,7 @@ public sealed partial class MessageConsumer : IMessageSink
 
         var entry = new QuarantineEntry
         {
-            QuarantineId = "q-" + Guid.NewGuid().ToString("N"),
+            QuarantineId = "q-" + Guid.CreateVersion7(_time.GetUtcNow()).ToString("N"),
             Tenant = header?.Tenant,
             Consumer = _options.Name,
             MessageId = header?.Id,

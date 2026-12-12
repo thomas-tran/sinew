@@ -71,6 +71,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     private readonly Func<TSaga> _factory;
     private readonly JsonTypeInfo<TState> _stateInfo;
     private readonly List<Action<MessageConsumer, SagaHost>> _registrations = [];
+    private readonly Dictionary<Type, Action<object, SagaNotFoundContext>> _notFound = [];
     private Action<TSaga>? _onTimeout;
 
     /// <summary>Creates a definition.</summary>
@@ -95,8 +96,6 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
 
     /// <summary>How long a completed instance stays as a tombstone so late messages are handled. Keep it at least as long as the consumer's dedupe retention.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
-
-    private readonly Dictionary<Type, Action<object, SagaNotFoundContext>> _notFound = [];
 
     /// <summary>Declares a message that starts an instance when none exists, and handles it on existing ones.</summary>
     /// <typeparam name="TMessage">The message type.</typeparam>
@@ -393,7 +392,6 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         // Only the length: the correlation ID may be a business identifier, and this text becomes a dead-letter reason (threat model F6).
         throw new RejectMessageException("SagaNotFound", $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) does not exist and the message cannot start one.");
     }
-
 }
 
 /// <summary>Registers sagas with a <see cref="MessageConsumer"/> and owns what they share: clock, options and metrics.</summary>

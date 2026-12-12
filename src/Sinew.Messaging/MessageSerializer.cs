@@ -300,14 +300,11 @@ public sealed class MessageSerializer
 
         var encryption = new PayloadEncryption(keyId, PayloadEncryption.AesGcm256, PayloadEncryption.CurrentVersion);
         var encrypted = header with { Encryption = encryption };
-        var aad = PayloadAad.Build(IdText(encrypted), entry.Key, encrypted.Tenant, encrypted.ExpiresAt, encryption);
+        var aad = PayloadAad.Build(encrypted.Id, entry.Key, encrypted.Tenant, encrypted.ExpiresAt, encryption);
         var sealedPayload = PayloadCipher.Encrypt(key.Material.Span, plaintext, aad);
         CryptographicOperations.ZeroMemory(plaintext);
         return (encrypted, sealedPayload);
     }
-
-    // The canonical text form of the id. The encryption layer binds the id as text, so it does not depend on the id being a Guid.
-    private static string IdText(EnvelopeHeader header) => header.Id;
 
     /// <summary>
     /// Checks and decodes a received payload that is not encrypted. It cannot call the asynchronous key provider, so an
@@ -426,7 +423,7 @@ public sealed class MessageSerializer
                     : $"Message {header.Id} is encrypted with key '{encryption.KeyId}', which the key provider does not know.");
         }
 
-        var aad = PayloadAad.Build(IdText(header), header.Contract, header.Tenant, header.ExpiresAt, encryption);
+        var aad = PayloadAad.Build(header.Id, header.Contract, header.Tenant, header.ExpiresAt, encryption);
         if (!PayloadCipher.TryDecrypt(key.Material.Span, payload.Span, aad, out var plaintext))
         {
             return new DeserializeResult(RejectReason.DecryptFailed,

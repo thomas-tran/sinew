@@ -237,14 +237,7 @@ internal static class MessagingActivities
                 continue;
             }
 
-            try
-            {
-                activity.AddBaggage(Uri.UnescapeDataString(member[..equals].Trim()), Uri.UnescapeDataString(member[(equals + 1)..].Trim()));
-            }
-            catch (UriFormatException)
-            {
-                // Skipped, as above.
-            }
+            activity.AddBaggage(Uri.UnescapeDataString(member[..equals].Trim()), Uri.UnescapeDataString(member[(equals + 1)..].Trim()));
         }
     }
 

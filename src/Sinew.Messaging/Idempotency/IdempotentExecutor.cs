@@ -166,7 +166,7 @@ public sealed class IdempotentExecutor
 
     /// <summary>
     /// Deletes receipts whose window has passed. Correctness does not depend on it, because a claim ignores an expired receipt; it only
-    /// bounds storage. A host should call it on a timer.
+    /// bounds storage. The retention loop calls it when <see cref="RetentionOptions.ExpiredReceipts"/> is set.
     /// </summary>
     /// <param name="maxRecords">The most receipts to delete in one call.</param>
     /// <param name="ct">Cancels the call.</param>

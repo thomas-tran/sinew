@@ -8,8 +8,8 @@ namespace Sinew.Messaging;
 /// scheduled. Store it next to the entity the message belongs to; its string form is the value itself.
 /// </summary>
 /// <remarks>
-/// The value is text, not a GUID: message IDs are becoming opaque strings end to end, and a stored schedule ID must not need
-/// a migration when that happens. Today every ID is a GUID in its hyphenated form; an ID that is not a GUID matches no message.
+/// The value is text, not a GUID, because a message ID is an opaque string: the caller can choose it with
+/// <see cref="StageOptions.MessageId"/>. When it does not, the ID is a GUID in its hyphenated form.
 /// </remarks>
 public readonly record struct ScheduledMessageId
 {
