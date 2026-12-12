@@ -86,12 +86,12 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 - **Receive.** Prefetch equals `MaxInFlight`, so a message never waits at the client for a free handler slot. A message is acknowledged after the consumer decides.
 - **Retry.** The adapter has no per-message delay, so a retry waits in a queue `<queue>.retry.<ms>`: its messages expire after the step and return to the main queue. The delay is rounded **up** to the next step, and a delay longer than the last step waits the last step. The message is republished to the step queue and the original is acknowledged. A crash between the two duplicates the message; the inbox absorbs it. If the republish fails, the message goes back to the queue at once.
 - **Reject.** A copy goes to `<queue>.dead` with the reason, the description and the settlement properties as `sinew.reject-*` headers, and the original is acknowledged. The quarantine of the message store still applies first when `QuarantineRejected` is on.
-- **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A route and a subscription that disagree about ordering fail with a message that says they must agree.
-- **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering.
+- **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A sender accepts a queue that already exists as it is. A subscription whose ordering differs from the queue on the broker fails with a message that says they must agree, so start an ordered subscription before the first send, or create the queue with a single active consumer beforehand.
+- **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering. The broker drops a message published to an exchange that has no queue bound yet, so start the consumers, or create and bind their queues, before the first send.
 - **Deferred messages.** A message whose settlement the host does later stays unacknowledged until the host settles it.
 - **Stop.** The consumer is cancelled, handlers get the drain time, and unfinished messages return to the queue.
 - **Backlog.** The receiver reports the queue's message count to `sinew.consumer.backlog`.
-- **Faults.** If the broker cancels the consumer (the queue was deleted) or closes the channel for a reason that a retry cannot fix (access refused, queue not found, a precondition failed), the receiver reports a fault, and receiver supervision restarts it. A lost network connection is not a fault: the client reconnects and the consumer resumes, and a message that was in flight is delivered again.
+- **Faults.** If the broker cancels the consumer (the queue was deleted) or closes the channel for a reason that a retry cannot fix (access refused, queue not found, a precondition failed), the receiver reports a fault, and receiver supervision restarts it. A lost network connection is not a fault: the client reconnects and the consumer resumes, and a message that was in flight is delivered again. While it reconnects, a send or a new receiver fails at once and can be tried again; nothing replaces the connection under the running consumers. A connection that the application closed is a fault.
 - **Headers.** Names starting `sinew.` are reserved and refused on send. The broker's own `x-` headers are not delivered to handlers.
 
 ## What fails at startup
@@ -103,7 +103,7 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 | A name starting `amq.` | `ArgumentException` |
 | A connection factory with automatic or topology recovery off | `InvalidOperationException` at registration |
 | `Existing` mode and a missing queue, exchange or retry queue | `InvalidOperationException` naming it |
-| An ordered route with an unordered subscription on one queue, or the reverse | `InvalidOperationException` that says "agree on ordering" |
+| A subscription whose ordering differs from a queue that exists | `InvalidOperationException` that says "agree on ordering" |
 
 ## Testing
 

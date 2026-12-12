@@ -230,6 +230,46 @@ public sealed class RabbitMqBehaviourTests(RabbitMqFixture broker)
     }
 
     [Fact]
+    public async Task A_sender_that_declares_without_ordering_accepts_a_queue_an_ordered_subscription_created()
+    {
+        await using var harness = new RabbitMqHarness(broker);
+        var queue = RabbitMqFixture.NewQueueName();
+        var listener = await harness.ListenAsync(queue, ordered: true);
+        var id = NewId();
+
+        await harness.SendAsync(queue, Envelope(id));
+
+        Assert.Equal(id, IdOf(await listener.NextAsync()));
+    }
+
+    [Fact]
+    public async Task A_message_with_a_timestamp_outside_the_date_range_is_delivered_and_does_not_hold_its_place()
+    {
+        await using var harness = new RabbitMqHarness(broker);
+        var queue = RabbitMqFixture.NewQueueName();
+        var listener = await harness.ListenAsync(queue);
+        var (connection, channel) = await broker.OpenRawAsync();
+        await using var _ = connection;
+        var odd = new BasicProperties
+        {
+            MessageId = "odd",
+            Timestamp = new AmqpTimestamp(long.MaxValue),
+            Headers = new Dictionary<string, object?> { ["stamp"] = new AmqpTimestamp(long.MaxValue) },
+        };
+        await channel.BasicPublishAsync(string.Empty, queue, mandatory: false, odd, new byte[] { 1 }, Ct);
+        var next = NewId();
+        await harness.SendAsync(queue, Envelope(next));
+
+        var first = await listener.NextAsync();
+        var second = await listener.NextAsync();
+
+        Assert.Equal("odd", first.NativeMessageId);
+        Assert.Null(first.EnqueuedAt);
+        Assert.True(first.Headers.ContainsKey("stamp"));
+        Assert.Equal(next, IdOf(second));
+    }
+
+    [Fact]
     public async Task A_deferred_message_stays_unsettled_until_the_host_completes_it()
     {
         await using var harness = new RabbitMqHarness(broker);
