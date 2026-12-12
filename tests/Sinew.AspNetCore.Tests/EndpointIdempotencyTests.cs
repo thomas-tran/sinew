@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -245,9 +246,17 @@ public class EndpointIdempotencyTests
         var first = PostAsync(app, "/reservations", new { Sku = "A", Quantity = 1 }, "key-1");
         await counter.Entered.Task;
         var duplicate = PostAsync(app, "/reservations", new { Sku = "A", Quantity = 1 }, "key-1");
-        await Task.Delay(100, TestContext.Current.CancellationToken);
+        // The duplicate arms its wait on the fake clock when its request first runs, and an Advance before that fires nothing.
+        // Advance in small steps until it gives up; the guard turns a hang into a failure.
+        using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        guard.CancelAfter(TimeSpan.FromSeconds(30));
+        using var ticker = new PeriodicTimer(TimeSpan.FromMilliseconds(2));
+        while (!duplicate.IsCompleted)
+        {
+            await ticker.WaitForNextTickAsync(guard.Token);
+            app.Time.Advance(TimeSpan.FromSeconds(1));
+        }
 
-        app.Time.Advance(TimeSpan.FromSeconds(11));
         var timedOut = await duplicate;
         counter.Gate.SetResult();
         var completed = await first;
