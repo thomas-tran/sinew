@@ -29,7 +29,7 @@ This project uses Sinew for in-process dispatch. Do not add MediatR.
 - A message without `[Access]` is internal: only in-process code can send it. Do not widen `[Access]` to make a test pass; use `TestCaller` from `Sinew.Testing`.
 - Test with `TestHost` and `FakeDispatcher` from `Sinew.Testing`.
 - A build error `SNW0001` means a message has no handler; `SNW0002` means two handlers.
-- Sinew is a release candidate on NuGet (`1.0.0-rc.2`). Check `docs/engineering/stages.md` in the Sinew repository for what is built; there is no `Sinew.AI` or Aspire package, no Cosmos DB or DynamoDB store, and no Kafka, AWS or Google Cloud transport. A RabbitMQ transport (`Sinew.Transport.RabbitMq`) is in the repository for 1.0 and is not in `1.0.0-rc.2`.
+- Sinew is a release candidate on NuGet (`1.0.0-rc.2`). Check `docs/engineering/stages.md` in the Sinew repository for what is built; there is no `Sinew.AI` or Aspire package, no Cosmos DB or DynamoDB store, and no Kafka, AWS or Google Cloud transport. The RabbitMQ transport (`Sinew.Transport.RabbitMq`) is new in `1.0.0-rc.2`.
 ```
 
 ## Point the assistant at the docs index
@@ -38,7 +38,7 @@ The documentation site publishes [`/llms.txt`](/llms.txt), a plain-text index of
 
 ## Keep the docs honest
 
-Assistants repeat what the docs say, so a doc that describes a planned feature as available produces code that does not compile. The Sinew repository checks every code sample on these pages by compiling it, and keeps unbuilt features out of the guides, listing them in the stage status and roadmap. If you find a page that disagrees with the released package, open an issue: it is a bug.
+Assistants repeat what the docs say, so a doc that describes a planned feature as available produces code that does not compile. The Sinew repository checks every code sample on these pages by compiling it, and the rule is that a guide page describes only what is built; unbuilt features are listed in the stage status and in the design pages, which carry a "Design target, not built" notice. Some guide pages still mention a feature that is not built in a limits note. If you find a page that disagrees with the released package, open an issue: it is a bug.
 
 ## Limits
 
