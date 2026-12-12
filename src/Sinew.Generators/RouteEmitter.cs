@@ -224,7 +224,7 @@ internal static class RouteEmitter
             w.Line();
         }
 
-        w.Line($"await foreach (var item in {call})");
+        w.Line($"await foreach (var item in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({call}, false))");
         w.Line("{");
         w.Line("    yield return item;");
         w.Line("}");

@@ -35,7 +35,7 @@ internal sealed class Shop_Orders_WatchStock_Route : global::Sinew.Infrastructur
             yield break;
         }
 
-        await foreach (var item in scope.GetRequiredService<global::Shop.Orders.WatchStockHandler>().HandleAsync(message, ct))
+        await foreach (var item in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(scope.GetRequiredService<global::Shop.Orders.WatchStockHandler>().HandleAsync(message, ct), false))
         {
             yield return item;
         }
