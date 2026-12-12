@@ -46,6 +46,8 @@ internal sealed partial class QuarantineJson : JsonSerializerContext;
 /// <summary>The handlers behind <see cref="SinewQuarantineEndpointRouteBuilderExtensions.MapSinewQuarantine"/>.</summary>
 internal static class QuarantineEndpoints
 {
+    private const string RouteName = "Sinew.Quarantine";
+
     internal const int DefaultMax = 100;
     internal const int MaxMax = 1000;
     internal const int MaxNoteLength = 1000;
@@ -72,7 +74,7 @@ internal static class QuarantineEndpoints
             return;
         }
 
-        context.Response.StatusCode = HttpCaller.IsAuthenticated(context.User) ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized;
+        await ProblemWriter.WriteAsync(context, HttpFailure.Denied(HttpCaller.IsAuthenticated(context.User)), RouteName).ConfigureAwait(false);
     };
 
     /// <summary>The HTTP status of a replay outcome. A replay that ran but did not succeed is still a 200: the body says what happened.</summary>
@@ -159,8 +161,21 @@ internal static class QuarantineEndpoints
     // trail that cannot say who replayed a message is worse than a refusal.
     private static string? Actor(ClaimsPrincipal user)
     {
-        var subject = user.FindFirst("sub")?.Value ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return string.IsNullOrWhiteSpace(subject) ? null : subject;
+        foreach (var identity in user.Identities)
+        {
+            if (!identity.IsAuthenticated)
+            {
+                continue;
+            }
+
+            var subject = identity.FindFirst("sub")?.Value ?? identity.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!string.IsNullOrWhiteSpace(subject))
+            {
+                return subject;
+            }
+        }
+
+        return null;
     }
 
     private static Task NoActorAsync(HttpContext context) =>
@@ -192,7 +207,7 @@ internal static class QuarantineEndpoints
             {
                 status = null;
             }
-            else if (Enum.TryParse<QuarantineStatus>(rawStatus, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+            else if (ParseStatus(rawStatus.ToString()) is { } parsed)
             {
                 status = parsed;
             }
@@ -221,6 +236,20 @@ internal static class QuarantineEndpoints
             IncludeEnvelopeAndPayload = false,
         };
         return errors.Count == 0;
+    }
+
+    // Enum.TryParse would also take a number or a comma list, which are not statuses.
+    private static QuarantineStatus? ParseStatus(string text)
+    {
+        foreach (var status in Enum.GetValues<QuarantineStatus>())
+        {
+            if (string.Equals(status.ToString(), text, StringComparison.OrdinalIgnoreCase))
+            {
+                return status;
+            }
+        }
+
+        return null;
     }
 
     private static string? Text(IQueryCollection query, string name) =>

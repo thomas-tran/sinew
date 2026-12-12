@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -94,6 +95,90 @@ public class QuarantineEndpointTests
         var response = await app.SendAsync(new HttpMethod(method), path);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    // Under AllowAnonymous the authorization middleware steps aside, so the refusal is the endpoints' own and must read like the rest of Sinew.
+    private static Task<ShopApp> StartUnderAllowAnonymousAsync() => ShopApp.StartAsync(
+        map => map.MapGroup("/ops").AllowAnonymous().MapSinewQuarantine(Policy),
+        services =>
+        {
+            services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireAuthenticatedUser().RequireClaim("role", "quarantine-admin"));
+            services.AddSinewMessaging(m =>
+            {
+                m.ServiceName = "shop";
+                m.UseInMemoryStore();
+                m.UseInMemoryTransport();
+            });
+        });
+
+    [Fact]
+    public async Task The_endpoints_own_401_carries_the_challenge_of_the_authentication_handler_and_a_problem_body()
+    {
+        await using var app = await StartUnderAllowAnonymousAsync();
+
+        var response = await app.GetAsync("/ops/sinew/quarantine");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Test", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task The_endpoints_own_403_carries_a_problem_body_that_does_not_name_the_policy()
+    {
+        await using var app = await StartUnderAllowAnonymousAsync();
+
+        var response = await app.GetAsync("/ops/sinew/quarantine", NotAnOperator);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain(Policy, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("0")]
+    [InlineData("active,replayed")]
+    public async Task A_status_given_as_a_number_or_a_list_is_refused(string status)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetAsync($"/sinew/quarantine?status={Uri.EscapeDataString(status)}", Operator);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/sinew/quarantine/q-1/discard")]
+    [InlineData("/sinew/quarantine/q-1/replay")]
+    public async Task A_subject_on_an_identity_that_was_not_verified_is_not_recorded_as_the_actor(string path)
+    {
+        await using var app = await ShopApp.StartAsync(
+            app =>
+            {
+                app.Use((context, next) =>
+                {
+                    context.User.AddIdentity(new ClaimsIdentity([new Claim("sub", "mallory")]));
+                    return next(context);
+                });
+                app.MapSinewQuarantine(Policy);
+            },
+            services =>
+            {
+                services.AddAuthorizationBuilder().AddPolicy(Policy, p => p.RequireClaim("role", "quarantine-admin"));
+                services.AddSinewMessaging(m =>
+                {
+                    m.ServiceName = "shop";
+                    m.UseInMemoryStore();
+                    m.UseInMemoryTransport();
+                });
+            });
+        await AddAsync(app, "q-1");
+
+        var response = await app.PostAsync(path, new { }, OperatorWithoutSubject);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("active", (await JsonAsync(await app.GetAsync("/sinew/quarantine/q-1", OperatorWithoutSubject))).GetProperty("status").GetString());
     }
 
     [Theory]
