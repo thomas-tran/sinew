@@ -10,7 +10,7 @@
     <ToolCommandName>sinew</ToolCommandName>
     <!-- A tool built for .NET 10 runs on a later runtime when .NET 10 is not installed (the CI image and developer machines vary). -->
     <RollForward>Major</RollForward>
-    <Description>The sinew command line tool: writes the route manifest of a Sinew application, fails a build when access to a route widens, and explains the pipeline of a route.</Description>
+    <Description>The sinew command line tool: writes the route manifest of a Sinew application, fails a build when access to a route widens, explains the pipeline of a route, and lists, replays or discards the messages a service parked in quarantine.</Description>
     <!-- Nothing here is public API: the package is a tool, not a library. -->
     <SinewTrackPublicApi>false</SinewTrackPublicApi>
   </PropertyGroup>

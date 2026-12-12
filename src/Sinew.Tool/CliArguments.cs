@@ -34,7 +34,7 @@ internal sealed record CliArguments(IReadOnlyList<string> Positional, IReadOnlyD
             }
             else if (!valueOptions.Contains(arg))
             {
-                throw new ToolException($"Unknown option '{arg}'.{Environment.NewLine}{usage}");
+                throw new ToolException($"Unknown option '{OptionName(arg)}'.{Environment.NewLine}{usage}");
             }
             else if (i + 1 >= args.Length)
             {
@@ -48,4 +48,7 @@ internal sealed record CliArguments(IReadOnlyList<string> Positional, IReadOnlyD
 
         return new CliArguments(positional, values, flags);
     }
+
+    // An option written as --name=value may carry a secret; only the name is echoed.
+    private static string OptionName(string arg) => arg.Split('=', 2)[0];
 }

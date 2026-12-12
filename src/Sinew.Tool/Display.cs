@@ -13,4 +13,30 @@ internal static class Display
             .Where(kind => kind is not (CallerKinds.None or CallerKinds.All) && kinds.HasFlag(kind))
             .Select(kind => kind.ToString())
             .Order(StringComparer.Ordinal));
+
+    /// <summary>Replaces control characters with <c>?</c>, so text from a server cannot move the cursor, recolour the terminal or fake a line.</summary>
+    public static string Safe(string? text) =>
+        text is null ? string.Empty : string.Create(text.Length, text, static (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                span[i] = char.IsControl(source[i]) ? '?' : source[i];
+            }
+        });
+
+    /// <summary>Removes <c>user:password@</c> from an address as typed, so a credential in <c>--url</c> never reaches the terminal or a CI log.</summary>
+    public static string WithoutUserInfo(string address)
+    {
+        var authority = address.IndexOf("://", StringComparison.Ordinal);
+        if (authority < 0)
+        {
+            return address;
+        }
+
+        var start = authority + 3;
+        var end = address.AsSpan(start).IndexOfAny('/', '?', '#');
+        var authorityEnd = end < 0 ? address.Length : start + end;
+        var at = address.LastIndexOf('@', authorityEnd - 1, authorityEnd - start);
+        return at < 0 ? address : address.Remove(start, at - start + 1);
+    }
 }

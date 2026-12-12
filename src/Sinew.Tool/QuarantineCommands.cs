@@ -83,12 +83,12 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         var text = arguments.Value("--url") ?? throw new ToolException(hint);
         if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
         {
-            throw new ToolException($"--url '{text}' is not an http or https address. {hint}");
+            throw new ToolException($"--url '{Display.WithoutUserInfo(text)}' is not an http or https address. {hint}");
         }
 
         // The token is a credential. Plain http is allowed only to this machine, where nothing crosses a network.
         return url.Scheme == "http" && !url.IsLoopback
-            ? throw new ToolException($"--url '{text}' uses plain http to another machine, which would send the token in clear text. Use https.")
+            ? throw new ToolException($"--url '{Display.WithoutUserInfo(text)}' uses plain http to another machine, which would send the token in clear text. Use https.")
             : url;
     }
 
@@ -107,7 +107,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
     /// <summary>One service's endpoints: builds the requests, sends them, and turns the answers into output and an exit code.</summary>
     private sealed class Endpoint(Uri url, string? token, QuarantineCommands owner)
     {
-        private readonly string _root = url.GetLeftPart(UriPartial.Path).TrimEnd('/');
+        private readonly string _root = $"{url.Scheme}://{url.Authority}{url.AbsolutePath}".TrimEnd('/');
 
         public int List(CliArguments arguments, TextWriter output)
         {
@@ -190,7 +190,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                     error.WriteLine($"This version of the service cannot read the stored message '{id}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service.");
                     return 1;
                 default:
-                    throw new ToolException($"The service answered with the outcome '{outcome}', which this version of the tool does not know. Upgrade the tool.");
+                    throw new ToolException($"The service answered with the outcome '{Display.Safe(outcome)}', which this version of the tool does not know. Upgrade the tool.");
             }
         }
 
@@ -257,7 +257,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             var reason = detail is null ? string.Empty : $" {detail}";
             return response.Code switch
             {
-                >= 300 and < 400 => new ToolException($"{_root} redirected to {response.Location}. It expects a browser sign-in; send a bearer token in {DefaultTokenVariable} or call the address the service maps.{reason}"),
+                >= 300 and < 400 => new ToolException($"{_root} redirected to {Display.Safe(response.Location?.ToString())}. It expects a browser sign-in; send a bearer token in {DefaultTokenVariable} or call the address the service maps.{reason}"),
                 401 => new ToolException($"{_root} refused the credentials (401). Set {DefaultTokenVariable} to a bearer token the service accepts, or name another variable with --token-env.{reason}"),
                 403 => new ToolException($"{_root} refused this caller (403).{reason}"),
                 400 => new ToolException($"{_root} refused the request (400).{reason}"),
@@ -321,7 +321,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                     }
                 }
 
-                return parts.Count == 0 ? null : Truncate(string.Join(' ', parts));
+                return parts.Count == 0 ? null : Truncate(Display.Safe(string.Join(' ', parts)));
             }
             catch (JsonException)
             {
@@ -367,7 +367,8 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
         string[] header = ["ID", "CONSUMER", "REASON", "TENANT", "DELIVERIES", "STATUS", "QUARANTINED"];
         var rows = items
-            .Select(i => new[] { i.QuarantineId, i.Consumer, i.Reason, i.Tenant is { Length: > 0 } ? i.Tenant : "-", i.DeliveryCount.ToString(CultureInfo.InvariantCulture), i.Status, Time(i.QuarantinedAt) })
+            .Select(i => new[] { i.QuarantineId, i.Consumer, i.Reason, i.Tenant is { Length: > 0 } ? i.Tenant : "-", i.DeliveryCount.ToString(CultureInfo.InvariantCulture), i.Status, Time(i.QuarantinedAt) }
+                .Select(Display.Safe).ToArray())
             .Prepend(header)
             .ToList();
         var widths = Enumerable.Range(0, header.Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
@@ -381,20 +382,20 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
     private static void WriteDetails(QuarantineItem item, TextWriter output)
     {
-        output.WriteLine($"{item.QuarantineId} ({item.Status})");
-        output.WriteLine($"  Consumer:     {item.Consumer}");
-        output.WriteLine($"  Reason:       {item.Reason}");
-        output.WriteLine($"  Description:  {item.Description ?? "-"}");
-        output.WriteLine($"  Tenant:       {(item.Tenant is { Length: > 0 } ? item.Tenant : "-")}");
-        output.WriteLine($"  Message ID:   {item.MessageId ?? "-"}");
+        output.WriteLine($"{Display.Safe(item.QuarantineId)} ({Display.Safe(item.Status)})");
+        output.WriteLine($"  Consumer:     {Display.Safe(item.Consumer)}");
+        output.WriteLine($"  Reason:       {Display.Safe(item.Reason)}");
+        output.WriteLine($"  Description:  {Display.Safe(item.Description ?? "-")}");
+        output.WriteLine($"  Tenant:       {Display.Safe(item.Tenant is { Length: > 0 } ? item.Tenant : "-")}");
+        output.WriteLine($"  Message ID:   {Display.Safe(item.MessageId ?? "-")}");
         output.WriteLine($"  Deliveries:   {item.DeliveryCount.ToString(CultureInfo.InvariantCulture)}");
         output.WriteLine($"  Quarantined:  {Time(item.QuarantinedAt)}");
         output.WriteLine(item.ResolvedAt is { } resolvedAt
-            ? $"  Resolved:     {Time(resolvedAt)} by {item.ResolvedBy ?? "-"}"
+            ? $"  Resolved:     {Time(resolvedAt)} by {Display.Safe(item.ResolvedBy ?? "-")}"
             : "  Resolved:     -");
         if (item.ResolutionNote is not null)
         {
-            output.WriteLine($"  Note:         {item.ResolutionNote}");
+            output.WriteLine($"  Note:         {Display.Safe(item.ResolutionNote)}");
         }
     }
 }
