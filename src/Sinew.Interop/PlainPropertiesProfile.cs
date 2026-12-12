@@ -96,6 +96,11 @@ public sealed class PlainPropertiesProfile : IWireProfile
         Add(properties, _o.ContractVersionProperty, header.Contract.Version.ToString(CultureInfo.InvariantCulture));
         Add(properties, _o.TenantProperty, header.Tenant);
         Add(properties, _o.ClaimCheckProperty, header.ClaimCheck);
+        foreach (var name in _businessKeyProperties)
+        {
+            properties.Remove(name);
+        }
+
         if (header.BusinessKey is { } key)
         {
             properties[key.Name] = key.Value;
@@ -309,18 +314,47 @@ public sealed class PlainPropertiesProfile : IWireProfile
 
     private static bool IsEmptyObject(ReadOnlySpan<byte> body)
     {
-        var trimmed = body.Trim((byte)' ').Trim((byte)'\n').Trim((byte)'\r').Trim((byte)'\t');
-        return trimmed.Length == 2 && trimmed[0] == (byte)'{' && trimmed[1] == (byte)'}';
+        var trimmed = TrimJsonWhitespace(body);
+        return trimmed.Length >= 2 && trimmed[0] == (byte)'{' && trimmed[^1] == (byte)'}' && TrimJsonWhitespace(trimmed[1..^1]).IsEmpty;
     }
+
+    private static ReadOnlySpan<byte> TrimJsonWhitespace(ReadOnlySpan<byte> span)
+    {
+        var start = 0;
+        var end = span.Length;
+        while (start < end && IsJsonWhitespace(span[start]))
+        {
+            start++;
+        }
+
+        while (end > start && IsJsonWhitespace(span[end - 1]))
+        {
+            end--;
+        }
+
+        return span[start..end];
+    }
+
+    private static bool IsJsonWhitespace(byte value) => value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
 
     private static string? Get(IReadOnlyDictionary<string, string> headers, string? name) =>
         name is not null && headers.TryGetValue(name, out var value) ? NonEmpty(value) : null;
 
     private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
+    // An absent value removes the name too, so a propagated header spelled like a configured property is not read back as that value.
     private static void Add(Dictionary<string, string> properties, string? name, string? value)
     {
-        if (name is not null && value is not null)
+        if (name is null)
+        {
+            return;
+        }
+
+        if (value is null)
+        {
+            properties.Remove(name);
+        }
+        else
         {
             properties[name] = value;
         }
