@@ -6,6 +6,24 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Fixed
+
+- A stream that the caller abandons before the end is tagged `cancelled` in telemetry. Before, it was tagged `error` unless the cancellation token was set.
+- A `DispatchFailedException` thrown by a validator, authorizer or policy is an expected failure, as it already was from a handler. Before, `TrySendAsync` reported it as an `unhandled-exception` error.
+- `TestHost` services resolve `ILocalEventDelivery` and `IAccessCheck`. Before, `AddSinew` threw when `RecordingDispatcher` was registered. `TestCaller.WithDeadline` keeps the entry and the audited reason.
+- The generator emits negative enum constants and distinct route names for identifiers that differ only by an underscore. It configures the `await foreach` of a generated stream route with `ConfigureAwait(false)`. It checks the result constraints and the argument order of a behavior, and reports a partial type once. `SNW0201` covers stream handlers and stream behaviors.
+- `sinew manifest check` fails closed. An empty `--fail-on` is an error, and I/O errors, bad arguments and a malformed manifest exit with code 2. The tool no longer prints control characters from a server, URL credentials or option values.
+- A request body without `Content-Length` (HTTP/2) is read. A request with no caller is denied before its body is read. The server no longer sends serializer error text to the client. An enum binds from a number and a `bool` in any case. Policies see the caller identity's name and role claim types.
+- The quarantine endpoints write their own refusals as problems, read the actor from verified identities only, and accept status names only.
+- `AddBehavior` of the MediatR compatibility package rejects an implementation type that does not implement the service type.
+- The outbox relay holds a shard for one lease TTL after a store failure that leaves claimed rows, so per-key order survives. Shutdown releases rows best effort within 5 seconds, and a receiver whose stop times out is disposed.
+- A propagated header cannot overwrite a `ce_*` attribute or `content-type`; staging refuses it. An envelope with a tenant or free-text value that breaks the ID rules, a duplicate attribute or trailing JSON data is refused and quarantined, not retried.
+- The recurring scheduler no longer starves later schedules and retries its startup. A lease renewal is bounded, and one message's token no longer cancels a batch. A batch of one is tagged `duplicate` when it is one. The trace-context callbacks run once.
+- A saga with a timeout needs its timeout handler at registration, a stored `null` state fails, and `SagaTimeout` and `SagaLate` are counted once. The in-memory saga transaction sees its own writes and no longer puts a correlation ID in a conflict message.
+- On SQL Server, the EF Core store keeps an outbox row's sequence step until the transaction has committed, so a failed COMMIT and a retried save no longer leave a row without a sequence. It also clears the step for a pooled context and after a rollback.
+- The EF Core and PostgreSQL stores reject a saga purge batch size below one. The EF Core store makes no database call to settle an empty list and releases its scope when a dispose fails.
+- Docs: the configuration, HTTP, saga and workflow guides describe only what is built; the designs moved to `docs/design`. RabbitMQ and `Sinew.Interop` are named wherever the built transports and packages are listed, and the README example runs as written.
+
 ## [1.0.0-rc.2] - 2026-12-11
 
 This release adds `Sinew.Transport.RabbitMq`, the 18th package, and fixes the security findings of the outside reviews of `1.0.0-rc.1.3`. Use it instead of `1.0.0-rc.1.3`.
