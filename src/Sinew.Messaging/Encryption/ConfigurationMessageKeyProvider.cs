@@ -56,7 +56,9 @@ public sealed class ConfigurationMessageKeyProvider : IMessageKeyProvider
     {
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(keyId);
-        return new ValueTask<MessageKey?>(Lookup(keyId));
+
+        // A ':' would otherwise walk into a nested section instead of naming one key.
+        return new ValueTask<MessageKey?>(MessageKey.IsValidId(keyId) ? Lookup(keyId) : null);
     }
 
     private MessageKey? Lookup(string keyId)
@@ -81,15 +83,20 @@ public sealed class ConfigurationMessageKeyProvider : IMessageKeyProvider
     private static MessageKey Parse(string keyId, string raw)
     {
         Span<byte> material = stackalloc byte[MessageKey.SizeInBytes + 1];
-        if (!Convert.TryFromBase64String(raw, material, out var written) || written != MessageKey.SizeInBytes)
+        try
         {
-            // The value is key material, so the message names the setting and never repeats the value.
-            throw new InvalidOperationException(
-                string.Create(CultureInfo.InvariantCulture, $"The encryption key 'Keys:{keyId}' is not {MessageKey.SizeInBytes} bytes in base64. Generate 32 random bytes and encode them with base64."));
-        }
+            if (!Convert.TryFromBase64String(raw, material, out var written) || written != MessageKey.SizeInBytes)
+            {
+                // The value is key material, so the message names the setting and never repeats the value.
+                throw new InvalidOperationException(
+                    string.Create(CultureInfo.InvariantCulture, $"The encryption key 'Keys:{keyId}' is not {MessageKey.SizeInBytes} bytes in base64. Generate 32 random bytes and encode them with base64."));
+            }
 
-        var key = new MessageKey(keyId, material[..written]);
-        System.Security.Cryptography.CryptographicOperations.ZeroMemory(material);
-        return key;
+            return new MessageKey(keyId, material[..written]);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(material);
+        }
     }
 }
