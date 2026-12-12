@@ -190,7 +190,11 @@ internal sealed class FakeSqlServer
 
             if (CommandText.Contains("INSERT", StringComparison.OrdinalIgnoreCase))
             {
-                ((Transaction)DbTransaction!).Insert(Key(_parameters, CommandText));
+                if (CommandText.Contains("[outbox]", StringComparison.Ordinal))
+                {
+                    ((Transaction)DbTransaction!).Insert(Key(_parameters, CommandText));
+                }
+
                 return new Reader([[1]]);
             }
 
