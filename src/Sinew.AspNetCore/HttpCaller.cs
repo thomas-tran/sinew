@@ -37,7 +37,7 @@ internal static class HttpCaller
     /// </summary>
     public static CallerContext? From(ClaimsPrincipal user, DateTimeOffset? deadline, EntraAppOnlyPolicy? entra = null, string routeId = "")
     {
-        var claims = VerifiedClaims(user);
+        var claims = VerifiedClaimsOf(user);
         if (claims.Count == 0)
         {
             return null;
@@ -72,9 +72,10 @@ internal static class HttpCaller
     }
 
     // Claims are copied: a Claim keeps a reference to its identity, and the caller must not change when the principal does.
-    private static List<Claim> VerifiedClaims(ClaimsPrincipal user)
+    // The first verified identity decides the name and role claim types when several differ.
+    private static List<Claim> VerifiedClaimsOf(ClaimsPrincipal user)
     {
-        var claims = new List<Claim>();
+        VerifiedClaims? claims = null;
         foreach (var identity in user.Identities)
         {
             if (!identity.IsAuthenticated)
@@ -82,13 +83,14 @@ internal static class HttpCaller
                 continue;
             }
 
+            claims ??= new VerifiedClaims(identity.NameClaimType, identity.RoleClaimType);
             foreach (var claim in identity.Claims)
             {
                 claims.Add(new Claim(claim.Type, claim.Value, claim.ValueType, claim.Issuer));
             }
         }
 
-        return claims;
+        return claims ?? new List<Claim>();
     }
 
     private static string? First(List<Claim> claims, params string[] types)
