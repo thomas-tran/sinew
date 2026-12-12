@@ -285,3 +285,4 @@ ADR-001 to ADR-006 are the early design decisions, kept in the historical archit
 - [Durability guide](/guide/durability/)
 - [Security design](/design/security)
 - [Testing strategy](/design/testing-strategy)
+- [Configuration design](/design/configuration) (not built)
