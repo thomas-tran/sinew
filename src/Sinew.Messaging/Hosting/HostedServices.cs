@@ -211,13 +211,17 @@ internal sealed class ReceiverHostedService(
             _sampler = null;
         }
 
+        // The list is emptied only after every receiver stopped. When a stop fails or runs out of time the receivers stay listed, so the
+        // second call that StopAsync makes with no wait reaches them again.
         var receivers = _receivers.ToArray();
-        _receivers.Clear();
-        await Task.WhenAll(receivers.Select(async receiver =>
+        var drain = new DrainOptions(timeout, RetryUnfinished: true);
+        await Task.WhenAll(receivers.Select(receiver => receiver.StopAsync(drain, ct).AsTask())).ConfigureAwait(false);
+        foreach (var receiver in receivers)
         {
-            await receiver.StopAsync(new DrainOptions(timeout, RetryUnfinished: true), ct).ConfigureAwait(false);
             receiver.Dispose();
-        })).ConfigureAwait(false);
+        }
+
+        _receivers.Clear();
     }
 }
 
