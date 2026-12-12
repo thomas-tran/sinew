@@ -164,17 +164,23 @@ internal static class AssemblyRouteReader
                 $"A SinewRoute attribute has {arguments.Length} arguments, expected {ArgumentCount}. The assembly was built with a different version of Sinew; rebuild it, or use the Sinew.Tool version that matches.");
         }
 
-        var pipeline = (ImmutableArray<CustomAttributeTypedArgument<string>>)arguments[7].Value!;
+        var pipeline = Argument<ImmutableArray<CustomAttributeTypedArgument<string>>>(arguments, 7);
         return new RouteDescriptor(
-            (string)arguments[0].Value!,
-            (RouteKind)(int)arguments[1].Value!,
-            (AccessLevel)(int)arguments[2].Value!,
+            Argument<string>(arguments, 0),
+            (RouteKind)Argument<int>(arguments, 1),
+            (AccessLevel)Argument<int>(arguments, 2),
             (string?)arguments[3].Value,
-            (CallerKinds)(int)arguments[4].Value!,
-            (bool)arguments[5].Value!,
-            (bool)arguments[6].Value!,
-            [.. pipeline.Select(stage => (string)stage.Value!)]);
+            (CallerKinds)Argument<int>(arguments, 4),
+            Argument<bool>(arguments, 5),
+            Argument<bool>(arguments, 6),
+            [.. pipeline.Select(stage => stage.Value as string ?? throw Malformed(7))]);
     }
+
+    private static T Argument<T>(ImmutableArray<CustomAttributeTypedArgument<string>> arguments, int index) =>
+        arguments[index].Value is T value ? value : throw Malformed(index);
+
+    private static ToolException Malformed(int index) => new(
+        $"A SinewRoute attribute has an argument at position {index} of an unexpected type. The assembly was built with a different version of Sinew; rebuild it, or use the Sinew.Tool version that matches.");
 
     /// <summary>Names types as strings; the decoder only needs to tell enums (all <c>int</c>) from primitives and arrays.</summary>
     private sealed class AttributeTypes : ICustomAttributeTypeProvider<string>

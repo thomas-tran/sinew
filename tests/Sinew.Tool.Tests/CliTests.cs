@@ -267,6 +267,56 @@ public class CliTests
         Assert.Contains("widening", result.Error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(",")]
+    [InlineData(" , ")]
+    public void Manifest_check_with_an_empty_fail_on_exits_2_instead_of_passing_every_difference(string failOn)
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var baseline = BaselineFile(temp, routes => routes.Skip(1));
+
+        var result = Run("manifest", "check", TestAssembly.Path, "--baseline", baseline, "--fail-on", failOn);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--fail-on", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_check_when_the_baseline_repeats_a_route_id_exits_2_naming_it()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var baseline = BaselineFile(temp, routes => routes.Concat(routes.Take(1)));
+
+        var result = Run("manifest", "check", TestAssembly.Path, "--baseline", baseline);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(TestAssembly.Runtime().Routes[0].Id, result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_with_an_out_path_that_cannot_be_written_exits_2_with_a_message()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var file = Path.Combine(temp.DirectoryPath, "missing-folder", "manifest.json");
+
+        var result = Run("manifest", TestAssembly.Path, "--out", file);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("error:", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_check_when_the_baseline_path_is_a_folder_exits_2_with_a_message()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+
+        var result = Run("manifest", "check", TestAssembly.Path, "--baseline", temp.DirectoryPath);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("error:", result.Error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Explain_prints_every_stage_of_the_route_in_order_with_what_it_does()
     {

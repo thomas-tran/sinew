@@ -54,7 +54,7 @@ internal static class SinewCli
         {
             return Dispatch(args, output, error, new TargetResolver(host, error), new QuarantineCommands(http, environment ?? Environment.GetEnvironmentVariable));
         }
-        catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             error.WriteLine($"error: {ex.Message}");
             return 2;
@@ -287,7 +287,9 @@ internal static class SinewCli
             }
         }
 
-        return result;
+        return result.Count > 0
+            ? result
+            : throw new ToolException("--fail-on names no class. Use widening, narrowing, changed or any, separated by commas; leave the option out to fail on every class.");
     }
 
     private static CliArguments Parse(string[] args) => CliArguments.Parse(args, ValueOptions, [], Usage);

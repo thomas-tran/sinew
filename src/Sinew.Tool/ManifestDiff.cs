@@ -33,8 +33,8 @@ internal static class ManifestDiff
 {
     public static IReadOnlyList<ManifestChange> Compare(IReadOnlyList<RouteDescriptor> baseline, IReadOnlyList<RouteDescriptor> current)
     {
-        var before = baseline.ToDictionary(r => r.Id, StringComparer.Ordinal);
-        var after = current.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var before = ById(baseline, "baseline");
+        var after = ById(current, "current");
 
         var changes = new List<ManifestChange>();
         foreach (var id in before.Keys.Union(after.Keys).OrderBy(id => id, StringComparer.Ordinal))
@@ -56,6 +56,20 @@ internal static class ManifestDiff
         }
 
         return changes;
+    }
+
+    private static Dictionary<string, RouteDescriptor> ById(IReadOnlyList<RouteDescriptor> routes, string what)
+    {
+        var byId = new Dictionary<string, RouteDescriptor>(routes.Count, StringComparer.Ordinal);
+        foreach (var route in routes)
+        {
+            if (!byId.TryAdd(route.Id, route))
+            {
+                throw new ToolException($"The {what} manifest lists the route '{route.Id}' more than once. Each route ID must be unique; regenerate the file with 'sinew manifest'.");
+            }
+        }
+
+        return byId;
     }
 
     private static ManifestChange RouteAdded(RouteDescriptor route) => route.Access == AccessLevel.Protected
