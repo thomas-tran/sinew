@@ -316,6 +316,48 @@ public class OutboxRelayTests
     }
 
     [Fact]
+    public async Task RunOnce_after_a_store_failure_following_the_claim_resends_the_stranded_row_before_a_later_row_of_its_key()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var first = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var second = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var relay = shop.CreateRelay(configure: o => o.BatchSize = 1);
+        var failures = 0;
+        shop.Transport.BeforeSend = _ => failures++ == 0 ? new InvalidOperationException("broker unavailable") : null;
+        shop.Store.FailNextRelease = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await relay.RunOnceAsync(TestContext.Current.CancellationToken));
+        for (var cycle = 0; cycle < 4; cycle++)
+        {
+            await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+            shop.Time.Advance(TimeSpan.FromSeconds(31));
+        }
+
+        await sink.NextAsync(2);
+
+        Assert.Equal([first, second], sink.Ids);
+    }
+
+    [Fact]
+    public async Task RunOnce_after_a_store_failure_following_the_claim_does_not_claim_the_shard_again_until_the_claim_lapses()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var relay = shop.CreateRelay(configure: o => o.BatchSize = 1);
+        shop.Store.CrashOnNextMark = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await relay.RunOnceAsync(TestContext.Current.CancellationToken));
+        var whileClaimed = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        Assert.Equal(0, whileClaimed.Sent);
+        Assert.Single(sink.Deliveries);
+    }
+
+    [Fact]
     public async Task RunOnce_by_two_relays_at_once_sends_each_message_exactly_once()
     {
         await using var shop = new ShopHarness();

@@ -295,6 +295,22 @@ public sealed class OutboxRelay : IDisposable
             return default;
         }
 
+        try
+        {
+            return await SendClaimedAsync(shard, lease, claimed, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // A store failure while settling can leave rows claimed under the fence this relay still holds. A claim under the same fence
+            // skips them and takes later rows of their keys, so the shard waits until the claims lapse and the next claim starts at
+            // the lowest unsent row.
+            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _options.LeaseTtl).UtcTicks);
+            throw;
+        }
+    }
+
+    private async Task<RelayCycleResult> SendClaimedAsync(int shard, Lease lease, IReadOnlyList<ClaimedOutboxMessage> claimed, CancellationToken ct)
+    {
         // Preparing rows reads data only this shard owns. A row that cannot be prepared must block this shard (a later row of the same
         // key must not overtake it) but not the other shards, so the failure stops here instead of leaving the cycle.
         List<List<Prepared>> groups;
@@ -358,8 +374,7 @@ public sealed class OutboxRelay : IDisposable
 
         if (failed)
         {
-            _failures[shard]++;
-            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
+            BackOff(shard);
         }
         else if (lost == 0)
         {
@@ -381,9 +396,14 @@ public sealed class OutboxRelay : IDisposable
         // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
         // after the operator repairs the bad one.
         var released = await _store.ReleaseOutboxAsync(claimed, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
+        BackOff(shard);
+        return new RelayCycleResult(0, released, 0);
+    }
+
+    private void BackOff(int shard)
+    {
         _failures[shard]++;
         Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
-        return new RelayCycleResult(0, released, 0);
     }
 
     private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<long> unsettled, CancellationToken ct)

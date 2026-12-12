@@ -229,6 +229,9 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 {
     public bool CrashOnNextMark { get; set; }
 
+    /// <summary>Makes the next release of outbox rows throw, as a store that goes down after a failed send would.</summary>
+    public bool FailNextRelease { get; set; }
+
     /// <summary>Makes the next transaction fail at commit, after its work, as a database that drops the connection would.</summary>
     public bool FailNextCommit { get; set; }
 
@@ -260,11 +263,26 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
         return inner.MarkSentAsync(rows, fence, ct);
     }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
-        inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        FailIfAsked();
+        return inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+    }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct) =>
-        inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        FailIfAsked();
+        return inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+    }
+
+    private void FailIfAsked()
+    {
+        if (FailNextRelease)
+        {
+            FailNextRelease = false;
+            throw new InvalidOperationException("simulated store outage while releasing rows");
+        }
+    }
 
     private void CrashIfAsked()
     {
