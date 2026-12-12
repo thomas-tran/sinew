@@ -15,7 +15,7 @@ internal static class BehaviorFactory
         }
 
         var definition = type.OriginalDefinition;
-        if (definition.TypeParameters.Length != 2 || ContractOf(definition) is not { } contract)
+        if (definition.TypeParameters.Length != 2 || ContractOf(definition) is not { } contract || !TakesParametersInOrder(contract, definition))
         {
             return Invalid(definition.Name);
         }
@@ -40,6 +40,11 @@ internal static class BehaviorFactory
     // A behavior serves commands and queries (IBehavior) or stream queries (IStreamBehavior), never both.
     private static INamedTypeSymbol? ContractOf(INamedTypeSymbol definition) =>
         definition.AllInterfaces.FirstOrDefault(i => SymbolMatching.IsSinew(i, "IBehavior", 2) || SymbolMatching.IsSinew(i, "IStreamBehavior", 2));
+
+    // Generated code closes the behavior as Behavior<Message, Result>, so the contract must be implemented over exactly those parameters.
+    private static bool TakesParametersInOrder(INamedTypeSymbol contract, INamedTypeSymbol definition) =>
+        SymbolEqualityComparer.Default.Equals(contract.TypeArguments[0], definition.TypeParameters[0])
+        && SymbolEqualityComparer.Default.Equals(contract.TypeArguments[1], definition.TypeParameters[1]);
 
     internal static ConstraintFact Constraint(ITypeParameterSymbol parameter, IReadOnlyList<ITypeParameterSymbol> parameters) =>
         new(

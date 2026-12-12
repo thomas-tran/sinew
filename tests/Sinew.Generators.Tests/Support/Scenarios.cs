@@ -403,6 +403,75 @@ internal static class Scenarios
         }
         """;
 
+    public const string UseWithUnsatisfiedResultConstraint = Usings + """
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        [Use(typeof(AuditResult<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class AuditResult<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : IAuditableResult
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string ApplyBehaviorWithResultConstraint = Usings + """
+        [assembly: ApplyBehavior(typeof(Shop.Orders.AuditResult<,>))]
+
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        public sealed record Receipt(string Id) : IAuditableResult;
+
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed record GetReceipt(string Id) : IQuery<Receipt>;
+
+        public sealed class GetReceiptHandler : IQueryHandler<GetReceipt, Receipt>
+        {
+            public ValueTask<Receipt> HandleAsync(GetReceipt query, CancellationToken ct) => new(new Receipt(query.Id));
+        }
+
+        public sealed class AuditResult<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : IAuditableResult
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string UseWithSwappedContractArguments = Usings + """
+        namespace Shop.Orders;
+
+        [Use(typeof(Swapped<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Swapped<TResult, TMessage> : IBehavior<TMessage, TResult> where TMessage : IMessage
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
     public const string UseWithNewConstraint = Usings + """
         namespace Shop.Orders;
 
