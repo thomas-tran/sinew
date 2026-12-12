@@ -27,7 +27,7 @@ All diagnostics use the category `Sinew`.
 | `SNW0007` | Error | Generic handler cannot be closed | A generic handler cannot be used, for example its constraints cannot be satisfied | None | Generator |
 | `SNW0008` | Warning | Generic handler is never used | No closed message type the handler can handle appears in the project source | None | Generator |
 | `SNW0009` | Warning | Transient handler is disposable | A transient handler implements `IDisposable` or `IAsyncDisposable`, so a long-lived scope collects one instance per dispatch | None | Generator |
-| `SNW0011` | Error | Behavior type is not valid | A type named as a behavior is not an open generic with two type parameters implementing `IBehavior<TMessage, TResult>` | None | Generator |
+| `SNW0011` | Error | Behavior type is not valid | A type named as a behavior is not an open generic with two type parameters implementing `IBehavior<TMessage, TResult>` or `IStreamBehavior<TQuery, TItem>` over its own parameters in that order | None | Generator |
 | `SNW0012` | Error | Behavior cannot be applied to this message | A behavior named by `[Use]` has constraints that the message does not satisfy | None | Generator |
 | `SNW0201` | Warning | Blocking on async in a handler | A handler, behavior or hook blocks a thread on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`). A task known to be complete is still reported | Convert to await | Analyzer `BlockingOnAsyncAnalyzer` |
 

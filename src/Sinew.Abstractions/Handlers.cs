@@ -52,7 +52,7 @@ public interface IStreamQueryHandler<in TQuery, TItem>
 }
 
 /// <summary>Handles an event. Any number of handlers may handle one event type.</summary>
-/// <typeparam name="TEvent">The event type. Handlers of a base type or interface also receive derived events.</typeparam>
+/// <typeparam name="TEvent">The event type. A handler of a base type or interface also receives the derived events that the project of the handler can see: its own events and the public events of the Sinew assemblies it references.</typeparam>
 public interface IEventHandler<in TEvent>
     where TEvent : IEvent
 {

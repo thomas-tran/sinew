@@ -33,7 +33,7 @@ internal sealed class SinewTelemetry : IDisposable
 
     public Observation Begin(RouteDescriptor route)
     {
-        var activity = Source.HasListeners() ? Source.StartActivity("dispatch " + route.Id) : null;
+        var activity = Source.HasListeners() ? Source.StartActivity(route.ActivityName) : null;
         var started = _duration.Enabled ? Stopwatch.GetTimestamp() : 0;
         return new Observation(activity, started);
     }
@@ -93,7 +93,7 @@ internal static class Outcomes
     // The caller left; nothing failed, so it is neither an error status nor an expected failure kind.
     public const string Cancelled = "cancelled";
 
-    public static string ForException(Exception exception, CancellationToken ct) =>
+    private static string ForException(Exception exception, CancellationToken ct) =>
         exception is OperationCanceledException && ct.IsCancellationRequested ? Cancelled : Error;
 
     /// <summary>The tag for an exception that ended a dispatch: an expected failure keeps its kind, a cancellation by the caller is not an error.</summary>

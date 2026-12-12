@@ -166,7 +166,7 @@ public abstract class Route<TMessage, TResult> : Route<TMessage>, IPipeline<TMes
         }
         catch (Exception ex)
         {
-            Finish(scope, observation, entered, Outcomes.ForException(ex, ct));
+            Finish(scope, observation, entered, Outcomes.ForThrown(ex, ct));
             return ValueTask.FromException<Outcome<TResult>>(ex);
         }
 

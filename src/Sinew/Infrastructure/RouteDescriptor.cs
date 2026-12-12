@@ -59,7 +59,10 @@ public sealed class RouteDescriptor
         HasValidation = hasValidation;
         HasResourceAuthorizer = hasResourceAuthorizer;
         Pipeline = pipeline ?? [];
+        ActivityName = "dispatch " + id;
     }
+
+    internal string ActivityName { get; }
 
     /// <summary>The route ID.</summary>
     public string Id { get; }
