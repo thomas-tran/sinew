@@ -17,8 +17,9 @@ namespace Sinew.Transport.RabbitMq;
 /// persistent and published with confirms, so a send that returns is on the queue. Retries wait in TTL queues, rejected messages are kept in a
 /// <c>.dead</c> queue with their reason, and an ordered queue allows one active consumer. <see cref="Capabilities"/> declares what the broker does
 /// not do for Sinew (no per-key ordering across consumers, no native scheduling, no lease renewal), and configuration that asks for more is refused
-/// when the sender or receiver is created, never degraded silently. An ordered route and its ordered subscription declare the queue with a single
-/// active consumer and one message in flight; both sides must agree, or the broker refuses the second declaration.
+/// when the sender or receiver is created, never degraded silently. An ordered subscription declares its queue with a single
+/// active consumer and one message in flight. A sender accepts a queue that already exists as it is, and a subscription that disagrees with
+/// the queue on the broker is refused, so start an ordered subscription before the first send, or create the queue with it beforehand.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,6 +34,10 @@ namespace Sinew.Transport.RabbitMq;
 /// </remarks>
 public sealed class RabbitMqTransport : ITransport
 {
+    // How long the client may spend recovering a connection before a caller replaces it. A connection the broker closed for a reason that
+    // recovery does not handle never comes back, and without this limit every caller would fail until the process restarted.
+    private static readonly TimeSpan RecoveryPatience = TimeSpan.FromMinutes(1);
+
     private readonly RabbitMqOptions _options;
     private readonly IConnectionFactory _factory;
     private readonly TimeProvider _time;
@@ -42,6 +47,7 @@ public sealed class RabbitMqTransport : ITransport
     private readonly HashSet<string> _declared = [];
     private readonly TimeSpan[] _retrySteps;
     private IConnection? _connection;
+    private long _lostAt;
 
     /// <summary>Creates the transport. Internal: the registration method is the supported path, and a public constructor would freeze RabbitMQ client types in a 1.0 signature.</summary>
     /// <param name="name">The configured transport name.</param>
@@ -108,7 +114,7 @@ public sealed class RabbitMqTransport : ITransport
             return new RabbitMqSender(this, destination.EntityName, string.Empty, mandatory: false, _options.MaxMessageBytes);
         }
 
-        await EnsureQueueAsync(destination.EntityName, route.Ordered, ct).ConfigureAwait(false);
+        await EnsureSenderQueueAsync(destination.EntityName, route.Ordered, ct).ConfigureAwait(false);
         return new RabbitMqSender(this, string.Empty, destination.EntityName, mandatory: true, _options.MaxMessageBytes);
     }
 
@@ -218,17 +224,76 @@ public sealed class RabbitMqTransport : ITransport
                 return current;
             }
 
-            if (_connection is not null)
+            // A connection that is not open is usually recovering, with the consumers and channels of every receiver on it. Replacing it would end them,
+            // so the caller fails and tries again, and the connection is replaced only when it was closed on purpose or has not come back for a long time.
+            if (_connection is { } lost && !IsGone(lost))
             {
-                await _connection.DisposeAsync().ConfigureAwait(false);
+                throw new InvalidOperationException("The RabbitMQ connection is down and is being recovered by the client. Try again when it is back.");
             }
 
-            _connection = await _factory.CreateConnectionAsync("sinew", ct).ConfigureAwait(false);
-            return _connection;
+            var created = await _factory.CreateConnectionAsync("sinew", ct).ConfigureAwait(false);
+            Track(created);
+            var previous = _connection;
+            _connection = created;
+            if (previous is not null)
+            {
+                await DisposeQuietlyAsync(previous).ConfigureAwait(false);
+            }
+
+            return created;
         }
         finally
         {
             _connectionGate.Release();
+        }
+    }
+
+    private void Track(IConnection connection)
+    {
+        connection.ConnectionShutdownAsync += (_, args) =>
+        {
+            if (args.Initiator != ShutdownInitiator.Application)
+            {
+                Volatile.Write(ref _lostAt, _time.GetTimestamp());
+            }
+
+            return Task.CompletedTask;
+        };
+        connection.RecoverySucceededAsync += (_, _) =>
+        {
+            Volatile.Write(ref _lostAt, 0);
+            return Task.CompletedTask;
+        };
+        Volatile.Write(ref _lostAt, 0);
+    }
+
+    private bool IsGone(IConnection connection)
+    {
+        if (connection.CloseReason?.Initiator == ShutdownInitiator.Application)
+        {
+            return true;
+        }
+
+        var lostAt = Volatile.Read(ref _lostAt);
+        if (lostAt == 0)
+        {
+            Volatile.Write(ref _lostAt, _time.GetTimestamp());
+            return false;
+        }
+
+        return _time.GetElapsedTime(lostAt) >= RecoveryPatience;
+    }
+
+    private static async ValueTask DisposeQuietlyAsync(IConnection connection)
+    {
+        try
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The connection being replaced is already unusable; nothing is gained by failing the caller that replaced it.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
         }
     }
 
@@ -262,6 +327,31 @@ public sealed class RabbitMqTransport : ITransport
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(subscription.MaxInFlight, 1, nameof(subscription));
+    }
+
+    // A sender only needs the queue to exist. Nothing on the route says whether the subscription that reads it is ordered, so a queue that is
+    // already there is taken as it is, whatever its arguments, instead of being declared again with a guess that the broker may refuse.
+    private async ValueTask EnsureSenderQueueAsync(string queue, bool ordered, CancellationToken ct)
+    {
+        if (_options.Topology == RabbitMqTopologyMode.CreateMissing && await QueueExistsAsync(queue, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await EnsureQueueAsync(queue, ordered, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> QueueExistsAsync(string queue, CancellationToken ct)
+    {
+        try
+        {
+            await WithChannelAsync(async channel => await channel.QueueDeclarePassiveAsync(queue, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (RabbitMQ.Client.Exceptions.OperationInterruptedException ex) when (ex.ShutdownReason?.ReplyCode == 404)
+        {
+            return false;
+        }
     }
 
     private ValueTask EnsureQueueAsync(string queue, bool ordered, CancellationToken ct) =>

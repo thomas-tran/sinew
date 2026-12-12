@@ -222,7 +222,17 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
     {
         // A connection that drops is recovered by the client, with the consumer and its prefetch. A channel the broker closes for an error is not:
         // 404 queue deleted, 403 access refused, 405 resource locked, 406 precondition failed (including a message held past consumer_timeout).
-        if (!_stopping.IsCancellationRequested && args.Initiator == ShutdownInitiator.Peer && args.ReplyCode is 311 or 312 or 313 or 403 or 404 or 405 or 406)
+        if (_stopping.IsCancellationRequested)
+        {
+            return Task.CompletedTask;
+        }
+
+        // A channel the application closes while the receiver runs is closed for good: the client does not recover what it was told to close.
+        if (args.Initiator == ShutdownInitiator.Application)
+        {
+            Fault("the connection or the channel was closed by the application");
+        }
+        else if (args.Initiator == ShutdownInitiator.Peer && args.ReplyCode is 311 or 312 or 313 or 403 or 404 or 405 or 406)
         {
             Fault($"the broker closed the channel: {args.ReplyCode} {args.ReplyText}");
         }
