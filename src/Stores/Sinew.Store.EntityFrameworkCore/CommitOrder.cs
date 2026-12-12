@@ -19,9 +19,15 @@ internal readonly record struct OutboxKey(string Tenant, string MessageId);
 /// COMMIT. Only SQL Server needs this (PostgreSQL's trigger does it inside the database). The list is the identity of "this
 /// transaction's rows": nothing else in the table says which uncommitted rows belong to the committing transaction.
 /// </summary>
-internal sealed class PendingSequence(SqlServerDialect dialect)
+/// <remarks>
+/// A key stays in the list until its transaction has committed: a COMMIT can fail after the step ran (the step's update is then
+/// rolled back with the transaction), and a retried save inserts the same rows again, which need the step again.
+/// </remarks>
+internal sealed class PendingSequence(SqlServerDialect dialect, int lease = 0)
 {
     private readonly List<OutboxKey> _keys = [];
+    private HashSet<OutboxKey> _sequenced = [];
+    private int _lease = lease;
 
     public bool IsEmpty => _keys.Count == 0;
 
@@ -29,6 +35,19 @@ internal sealed class PendingSequence(SqlServerDialect dialect)
 
     public void Remove(string tenant, string messageId) =>
         _keys.RemoveAll(k => k.Tenant == tenant && k.MessageId == messageId);
+
+    // A pooled context keeps its entry across leases, and the application's state from an earlier lease is gone by the next.
+    public void Lease(int lease)
+    {
+        if (lease == _lease)
+        {
+            return;
+        }
+
+        _lease = lease;
+        _keys.Clear();
+        _sequenced = [];
+    }
 
     public async ValueTask AssignAsync(DbConnection connection, DbTransaction transaction, CancellationToken ct)
     {
@@ -49,7 +68,7 @@ internal sealed class PendingSequence(SqlServerDialect dialect)
             }
         }
 
-        Forget(assigned);
+        _sequenced = Keys(assigned);
     }
 
     public void Assign(DbConnection connection, DbTransaction transaction)
@@ -65,8 +84,23 @@ internal sealed class PendingSequence(SqlServerDialect dialect)
             }
         }
 
-        Forget(assigned);
+        _sequenced = Keys(assigned);
     }
+
+    public void Committed(DbContext context)
+    {
+        _keys.RemoveAll(_sequenced.Contains);
+        _sequenced = [];
+        ForgetUnsaved(context);
+    }
+
+    public void RolledBack(DbContext context)
+    {
+        _sequenced = [];
+        ForgetUnsaved(context);
+    }
+
+    private HashSet<OutboxKey> Keys(HashSet<int> positions) => _keys.Where((_, i) => positions.Contains(i)).ToHashSet();
 
     private IEnumerable<(int Start, int Count)> Chunks()
     {
@@ -76,31 +110,46 @@ internal sealed class PendingSequence(SqlServerDialect dialect)
         }
     }
 
-    // A key whose row was not found stays: its row may still be waiting for SaveChanges, and an update of an already-sequenced
-    // row matches nothing (the step only touches rows without a sequence), so keeping a key is harmless.
-    private void Forget(HashSet<int> assigned)
+    // What is left was not sequenced by this commit. Its row is still to be saved if the context tracks it as added; otherwise the
+    // save failed and the application dropped the row, or its transaction was rolled back, and no later commit will find it.
+    private void ForgetUnsaved(DbContext context)
     {
-        for (var i = _keys.Count - 1; i >= 0; i--)
+        if (_keys.Count == 0)
         {
-            if (assigned.Contains(i))
-            {
-                _keys.RemoveAt(i);
-            }
+            return;
         }
+
+        var added = context.ChangeTracker.Entries<OutboxRow>()
+            .Where(e => e.State == EntityState.Added)
+            .Select(e => new OutboxKey(e.Entity.Tenant, e.Entity.MessageId))
+            .ToHashSet();
+        _keys.RemoveAll(k => !added.Contains(k));
     }
 }
 
 /// <summary>Keeps the pending sequence step of each <see cref="DbContext"/>, for the commit interceptor to find.</summary>
 internal static class CommitOrder
 {
-    // Weak, so a context that is disposed without committing takes its list with it.
+    // Weak, so a context that is disposed takes its list with it.
     private static readonly ConditionalWeakTable<DbContext, PendingSequence> Table = [];
 
-    public static PendingSequence For(DbContext context, SqlServerDialect dialect) =>
-        Table.GetValue(context, _ => new PendingSequence(dialect));
+    public static PendingSequence For(DbContext context, SqlServerDialect dialect)
+    {
+        var pending = Table.GetValue(context, _ => new PendingSequence(dialect, context.ContextId.Lease));
+        pending.Lease(context.ContextId.Lease);
+        return pending;
+    }
 
-    public static PendingSequence? Find(DbContext? context) =>
-        context is not null && Table.TryGetValue(context, out var pending) && !pending.IsEmpty ? pending : null;
+    public static PendingSequence? Find(DbContext? context)
+    {
+        if (context is null || !Table.TryGetValue(context, out var pending))
+        {
+            return null;
+        }
+
+        pending.Lease(context.ContextId.Lease);
+        return pending.IsEmpty ? null : pending;
+    }
 
     /// <summary>Fails a join on SQL Server when the context cannot run the sequence step at commit, instead of staging rows that would never be sent.</summary>
     public static void RequireInterceptor(DbContext context)
@@ -136,6 +185,24 @@ internal sealed class CommitOrderInterceptor : DbTransactionInterceptor
         }
 
         return result;
+    }
+
+    public override void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData) =>
+        CommitOrder.Find(eventData.Context)?.Committed(eventData.Context!);
+
+    public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        TransactionCommitted(transaction, eventData);
+        return Task.CompletedTask;
+    }
+
+    public override void TransactionRolledBack(DbTransaction transaction, TransactionEndEventData eventData) =>
+        CommitOrder.Find(eventData.Context)?.RolledBack(eventData.Context!);
+
+    public override Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        TransactionRolledBack(transaction, eventData);
+        return Task.CompletedTask;
     }
 
     private static DbConnection Connection(DbTransaction transaction) =>

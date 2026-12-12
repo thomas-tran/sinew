@@ -115,6 +115,9 @@ public abstract class ReceiptStoreConformanceTests : IAsyncLifetime
         await using var second = await Store.BeginTransactionAsync(guard.Token);
 
         var waiting = Task.Run(async () => await Receipts(second).ClaimReceiptAsync(Key(), HashA, Retention, guard.Token), guard.Token);
+
+        // Blocking can only be shown over time. A store that releases the duplicate later than this still passes this assertion;
+        // the outcome assertions below catch a wrong result.
         var finishedEarly = await Task.WhenAny(waiting, Task.Delay(TimeSpan.FromMilliseconds(300), guard.Token)) == waiting;
         await Receipts(first).CompleteReceiptAsync(Key(), [4, 2], guard.Token);
         await first.CommitAsync(guard.Token);

@@ -196,6 +196,7 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
     /// <inheritdoc />
     public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRecords, 1);
         using var command = _dataSource.CreateCommand(_sql.PurgeSagas);
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRecords);
@@ -320,7 +321,6 @@ internal sealed class Sql
 {
     public Sql(string schema)
     {
-        Schema = schema;
         Claim = $"""
             WITH due AS (
                 SELECT tenant, message_id FROM {schema}.outbox
@@ -444,8 +444,6 @@ internal sealed class Sql
         RenewLease = $"UPDATE {schema}.lease SET expires_at = @expires WHERE resource = @resource AND owner = @owner AND fence = @fence AND expires_at > @now";
         ReleaseLease = $"UPDATE {schema}.lease SET expires_at = @now WHERE resource = @resource AND owner = @owner AND fence = @fence";
     }
-
-    public string Schema { get; }
 
     public string Claim { get; }
 
@@ -721,7 +719,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
             if (storedHash.AsSpan().SequenceEqual(requestHash))
             {
                 return reader.IsDBNull(1)
-                    ? throw new InvalidOperationException($"Receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters) was committed without a result. The transaction that claimed it must call CompleteReceiptAsync before it commits.")
+                    ? throw new InvalidOperationException($"Receipt (key of {key.Key.Length} characters, scope of {key.Scope.Length} characters) has no result. Either this transaction already claimed it and has not called CompleteReceiptAsync, or the transaction that claimed it committed without calling it. Call CompleteReceiptAsync before the claiming transaction commits.")
                     : new ReceiptClaim(ReceiptOutcome.Replay, reader.GetFieldValue<byte[]>(1));
             }
 

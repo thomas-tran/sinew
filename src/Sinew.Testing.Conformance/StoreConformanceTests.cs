@@ -10,13 +10,16 @@ using Xunit;
 namespace Sinew.Testing.Conformance;
 
 /// <summary>
-/// Conformance cases for a message store (design cases CK-S01 to CK-S06, CK-S09, CK-S10, CK-S18, commit-order claims, and
-/// cancel-before-claim from CK-S11). Derive a test class and implement <see cref="CreateStoreAsync"/>. The store must take its time from the
-/// supplied <see cref="FakeTimeProvider"/>, so the kit controls lease expiry, claim expiry and due times.
+/// Conformance cases for a message store: the outbox (CK-S01 to CK-S04, commit order CK-S19, cancel CK-S11, settling CK-S24 and
+/// CK-S25), the inbox (CK-S05, CK-S06, CK-S22, CK-S23), sagas (CK-S09, CK-S10) and leases (CK-S18). Derive a test class and
+/// implement <see cref="CreateStoreAsync"/>. The store must take its time from the supplied <see cref="FakeTimeProvider"/>, so the
+/// kit controls lease expiry, claim expiry and due times.
 /// </summary>
 /// <remarks>
-/// Not covered yet: offset checkpoints, idempotency receipts, quarantine, tenant isolation (CK-S13), retention cleanup
-/// (CK-S14), CDC, transaction limits and bulk dedupe (CK-S17).
+/// Idempotency receipts, quarantine, retention with the outbox backlog, and recurring schedules have kits of their own
+/// (<see cref="ReceiptStoreConformanceTests"/>, <see cref="QuarantineStoreConformanceTests"/>,
+/// <see cref="RetentionStoreConformanceTests"/>, <see cref="RecurringStoreConformanceTests"/>). Not covered yet: offset checkpoints,
+/// tenant isolation beyond the cancel and settle cases (CK-S13), CDC, transaction limits and bulk dedupe (CK-S17).
 /// </remarks>
 public abstract class StoreConformanceTests : IAsyncLifetime
 {

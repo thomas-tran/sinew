@@ -61,6 +61,8 @@ Two things to know:
 
 A `MessageConsumer` handler receives an `EfCoreStoreTransaction<TContext>` as `context.Transaction`. Its `Context` property is a context with the database transaction already open. What you save through it commits with the inbox record, so a redelivered message is skipped before your handler runs and the reservation is written once.
 
+This needs a context without a retrying execution strategy. EF Core refuses reads and saves through a context that has `EnableRetryOnFailure` while a transaction it did not start inside the strategy is open, and the store holds this transaction open across calls, so such a `SaveChangesAsync` throws `InvalidOperationException`. The store itself is not affected, because it writes with raw SQL. Give the store a context type that is configured without the retry strategy, or write the handler's data with ADO.NET commands on `Context.Database.GetDbConnection()` and the current transaction.
+
 ## Create the tables
 
 The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, a sequence object and filtered indexes on SQL Server, binary collations on key columns. The model therefore maps them but excludes them from migrations, and the package owns the DDL. Pick one:
@@ -115,7 +117,7 @@ The login that creates the tables (with `EnsureAsync` or a migration) needs the 
 
 ## Behaviour to know about
 
-- **Execution strategies.** The store's own writes use raw SQL on a connection from a context of its own, outside your retry strategy. A transient failure in a claim or a mark-sent fails that call, and the relay retries on its next cycle. Your `SaveChangesAsync` keeps your strategy.
+- **Execution strategies.** The store's own writes use raw SQL on a connection from a context of its own, outside your retry strategy. A transient failure in a claim or a mark-sent fails that call, and the relay retries on its next cycle. Your `SaveChangesAsync` keeps your strategy. Inside a consumer handler the owned context cannot use a retrying strategy for its own saves (see [consume with the same context](#consume-with-the-same-context)).
 - **Settling claimed rows.** The relay marks and releases the rows it claimed by `sequence` and fence, so a row of another tenant with the same message ID is never touched. The message-ID overloads of `MarkSentAsync` and `ReleaseOutboxAsync` on this store match on message ID and fence alone.
 - **Time.** All decisions use the `TimeProvider` you registered, sent as a parameter. Timestamps are stored in UTC.
 - **Providers.** Only Npgsql and SQL Server are accepted. Another provider throws with a message that lists the supported ones.
