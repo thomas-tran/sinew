@@ -100,7 +100,7 @@ The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 | Item | Rule |
 |---|---|
 | Version | MinVer from git tags with the prefix `v`; all packages in a release share one version |
-| API compatibility | `PublicAPI.Shipped.txt` per package; package validation against a baseline version once one is published (`SinewApiBaselineVersion` in `build/Packaging.props`) |
+| API compatibility | `PublicAPI.Shipped.txt` per package; package validation against the latest published release candidate, set by `SinewApiBaselineVersion` in `build/Packaging.props` (`1.0.0-rc.2` today) |
 | Licence | Apache-2.0 |
 
 ## Related

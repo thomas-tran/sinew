@@ -29,7 +29,7 @@ A concept page answers "what is this and why does it exist". It does not tell yo
 | 5 | Relay | The worker that sends committed outbox rows to the transport, at least once | [Relay](/concepts/relay) | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | 6 | Inbox | A record, written with the handler's effects, that a message was handled | [Inbox and idempotency](/concepts/inbox-and-idempotency) | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | 7 | Idempotency | Making a repeat of the same request or message have the effect of one | [Inbox and idempotency](/concepts/inbox-and-idempotency) | [Idempotent delivery](/guide/durability/idempotency), [quarantine](/guide/durability/quarantine) |
-| 8 | Sagas | A process across services with stored state, replies and a timeout | [Sagas](/concepts/sagas) | [Sagas](/guide/sagas), [lightweight sagas](/guide/messaging/lightweight-sagas) |
+| 8 | Sagas | A process across services with stored state and a timeout | [Sagas](/concepts/sagas) | [Sagas](/guide/sagas), [lightweight sagas](/guide/messaging/lightweight-sagas) |
 | 9 | Ordering and batching | Processing messages with the same key in order, and many messages in one transaction | [Ordering and batching](/concepts/ordering-and-batching) | [Ordered processing](/guide/messaging/ordered-processing), [batch processing](/guide/messaging/batch-processing) |
 | 10 | Transports | The plug-in boundary to a broker | [Transports](/concepts/transports) | [Choosing a transport](/guide/transports/) |
 | 11 | Stores | The database component that commits outbox, inbox and quarantine with your data | [Stores](/concepts/stores) | [Choosing a store](/guide/stores/), [store contract](/guide/stores/message-store) |

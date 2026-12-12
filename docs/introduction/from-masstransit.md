@@ -106,7 +106,7 @@ Then list and replay it with `sinew quarantine` (see [quarantine](/guide/durabil
 
 The guide was followed once on an open-source MassTransit sample, an order saga across Order, Stock and Payment services on RabbitMQ and MongoDB, with five consumers and one state machine. It was moved to Sinew `1.0.0-rc.1.3` with Azure Service Bus configured for the real run and the in-memory transport in the tests. The result builds with no warnings, and its 8 tests pass: three end-to-end order flows (completed, payment failure with stock rollback, short stock) against a real SQL Server, three handler tests with `FakeDispatcher`, and two for the messaging database.
 
-The limits: nothing ran against Service Bus, MongoDB or RabbitMQ, and the four service entry points were compiled but not started. MongoDB stayed, outside the inbox transaction. A finished saga is kept instead of deleted, a stage-guarded event is ignored where MassTransit faults it, and no saga timeout was added. The tried sample is one small solution; a larger one will meet more of the differences above.
+The limits: the trial used `1.0.0-rc.1.3`, which has no RabbitMQ transport (it is new in `1.0.0-rc.2`), and it was not repeated on RabbitMQ. Nothing ran against Service Bus, MongoDB or RabbitMQ, and the four service entry points were compiled but not started. MongoDB stayed, outside the inbox transaction. A finished saga is kept instead of deleted, a stage-guarded event is ignored where MassTransit faults it, and no saga timeout was added. The tried sample is one small solution; a larger one will meet more of the differences above.
 
 ## Behavioural differences to check
 

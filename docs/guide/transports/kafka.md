@@ -18,7 +18,7 @@ A transport is the adapter between Sinew and a broker ([glossary](/reference/glo
 
 ## Context
 
-Kafka may come earlier than the other clouds if a user needs it. Stream ingestion (roadmap 3.2) depends on it. The delivery order and what is not built are in the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md) and [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Kafka may come earlier than the other clouds if a user needs it. Stream ingestion depends on it. The delivery order and what is not built are in the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md) and [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 
 ## What to do today
 

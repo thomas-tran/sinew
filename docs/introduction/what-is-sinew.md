@@ -39,7 +39,7 @@ Sinew is for .NET teams that build several services, know ASP.NET Core and EF Co
 
 1. **Core** (`Sinew`, `Sinew.Abstractions`). Source-generated in-process dispatch with `ICommand`, `IQuery`, `IStreamQuery` and `IEvent`, a pipeline of behaviors and hooks, and an admission stage.
 2. **Policy.** A route without `[Access]` is internal. The dispatcher checks the caller kind at run time, and `Sinew.Tool` prints and checks a route manifest. See [access](/guide/security/access) and [manifest](/guide/security/manifest).
-3. **Messaging** (`Sinew.Messaging` and adapters). Outbox, relay, consumer host, inbox, sagas, scheduling and idempotency receipts. Stores and transports are separate packages chosen in configuration.
+3. **Messaging** (`Sinew.Messaging` and adapters). Outbox, relay, consumer host, inbox, sagas, scheduling and idempotency receipts. Stores and transports are separate packages chosen in code.
 
 A service can use layer 1 alone. Layers 2 and 3 are opt-in.
 

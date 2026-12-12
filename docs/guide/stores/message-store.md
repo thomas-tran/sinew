@@ -31,7 +31,7 @@ This page describes the store contract in `Sinew.Messaging` and the in-memory st
 
 A store takes every time decision (due rows, claim expiry, lease expiry, purge) from the `TimeProvider` it was created with, so tests control it.
 
-Saga records are keyed by tenant, saga type and correlation ID, and keep completed instances as tombstones. The design's `ISagaStore` is folded into `IStoreTransaction` here, so saga writes join the same transaction as the outbox and inbox without an ambient unit of work.
+Saga records are keyed by tenant, saga type and correlation ID, and keep completed instances as tombstones. The saga design named a separate `ISagaStore`; in the built code its methods are part of `IStoreTransaction`, so saga writes join the same transaction as the outbox and inbox without an ambient unit of work.
 
 ## The SPI and how it may change
 
