@@ -77,6 +77,20 @@ public class TelemetryTests
     }
 
     [Fact]
+    public async Task A_DispatchFailedException_thrown_by_a_validator_is_tagged_with_its_failure_kind_and_is_not_an_error()
+    {
+        await using var harness = Harness.Create();
+        using var listener = new Capture();
+        const string route = "Sinew.Tests.Shop.LookUpGhostStock";
+
+        var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Send(new LookUpGhostStock("SKU-1")));
+
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        var activity = Assert.Single(listener.Activities, a => IsRoute(a, route, "not_found"));
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
+    }
+
+    [Fact]
     public async Task Send_records_a_duration_measurement_with_the_same_route_and_outcome_tags_as_the_activity()
     {
         await using var harness = Harness.Create();

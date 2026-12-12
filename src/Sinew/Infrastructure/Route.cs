@@ -64,27 +64,43 @@ public abstract class Route<TMessage> : Route
             return Gate.FailureFor(verdict, Descriptor, scope);
         }
 
-        return await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false)
-            ?? await CheckResourceAsync((TMessage)message, scope, ct).ConfigureAwait(false);
+        try
+        {
+            return await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false)
+                ?? await CheckResourceAsync((TMessage)message, scope, ct).ConfigureAwait(false);
+        }
+        catch (DispatchFailedException ex)
+        {
+            return Failure.From(ex.Problem);
+        }
     }
 
+    // A policy evaluator, validator or authorizer may dispatch nested work, and an expected failure of that work is the failure of this
+    // dispatch, as it is when the handler throws it.
     private protected async ValueTask<Failure?> CheckPreconditionsAsync(Verdict verdict, TMessage message, DispatchScope scope, CancellationToken ct)
     {
-        if (await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false) is { } denied)
+        try
         {
-            return denied;
-        }
-
-        if (Descriptor.HasValidation)
-        {
-            var validation = await ValidateAsync(message, scope, ct).ConfigureAwait(false);
-            if (!validation.IsValid)
+            if (await CheckPolicyAsync(verdict, scope, ct).ConfigureAwait(false) is { } denied)
             {
-                return new Failure(FailureKind.Invalid, "validation-failed", "The message is invalid.", validation.Errors);
+                return denied;
             }
-        }
 
-        return await CheckResourceAsync(message, scope, ct).ConfigureAwait(false);
+            if (Descriptor.HasValidation)
+            {
+                var validation = await ValidateAsync(message, scope, ct).ConfigureAwait(false);
+                if (!validation.IsValid)
+                {
+                    return new Failure(FailureKind.Invalid, "validation-failed", "The message is invalid.", validation.Errors);
+                }
+            }
+
+            return await CheckResourceAsync(message, scope, ct).ConfigureAwait(false);
+        }
+        catch (DispatchFailedException ex)
+        {
+            return Failure.From(ex.Problem);
+        }
     }
 
     private async ValueTask<Failure?> CheckPolicyAsync(Verdict verdict, DispatchScope scope, CancellationToken ct) =>
