@@ -191,7 +191,10 @@ internal sealed class BatchingMessageSink : IMessageSink
     // Never throws: every outcome is delivered through the pending messages' tasks.
     private async Task RunAsync(Pending[] members)
     {
-        var token = members[0].Token;
+        // The batch stops when every member's token has been cancelled (the receiver is stopping), not when one is: a member that lost
+        // its lease leaves a batch the others can still finish, and its message is redelivered.
+        using var stop = new AllCancelled(members.Select(m => m.Token).ToArray());
+        var token = stop.Token;
         Interlocked.Increment(ref _waiting);
         try
         {
@@ -220,7 +223,7 @@ internal sealed class BatchingMessageSink : IMessageSink
                 return;
             }
 
-            var decisions = await _consumer.OnBatchAsync(live.Select(m => m.Envelope).ToArray(), live[0].Token).ConfigureAwait(false);
+            var decisions = await _consumer.OnBatchAsync(live.Select(m => m.Envelope).ToArray(), token).ConfigureAwait(false);
             for (var i = 0; i < live.Length; i++)
             {
                 live[i].Done.TrySetResult(decisions[i]);
@@ -245,6 +248,45 @@ internal sealed class BatchingMessageSink : IMessageSink
         finally
         {
             _slots.Release();
+        }
+    }
+
+    // Cancelled once every token it was given is cancelled. A token that cannot be cancelled keeps it from ever being cancelled.
+    private sealed class AllCancelled : IDisposable
+    {
+        private readonly CancellationTokenSource _source = new();
+        private readonly CancellationTokenRegistration[] _registrations;
+        private int _remaining;
+
+        public AllCancelled(CancellationToken[] tokens)
+        {
+            _remaining = tokens.Length;
+            _registrations = new CancellationTokenRegistration[tokens.Length];
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                _registrations[i] = tokens[i].Register(static state => ((AllCancelled)state!).OneCancelled(), this);
+            }
+        }
+
+        public CancellationToken Token => _source.Token;
+
+        public void Dispose()
+        {
+            // The registrations go first: a callback that is running finishes before they are disposed, and none starts afterwards.
+            foreach (var registration in _registrations)
+            {
+                registration.Dispose();
+            }
+
+            _source.Dispose();
+        }
+
+        private void OneCancelled()
+        {
+            if (Interlocked.Decrement(ref _remaining) == 0)
+            {
+                _source.Cancel();
+            }
         }
     }
 

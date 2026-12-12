@@ -225,6 +225,53 @@ public class BatchingMessageSinkTests
     }
 
     [Fact]
+    public async Task One_member_whose_token_is_cancelled_while_the_batch_runs_does_not_cancel_the_handler_for_the_others()
+    {
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handlerWasCancelled = false;
+        await using var rig = new Rig(o => o.MaxSize = 2, async (_, ct) =>
+        {
+            running.SetResult();
+            await release.Task;
+            handlerWasCancelled = ct.IsCancellationRequested;
+        });
+        using var firstLeaves = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var first = rig.Sink.OnMessageAsync(rig.Message("a"), firstLeaves.Token).AsTask();
+        var second = rig.Sink.OnMessageAsync(rig.Message("b"), Ct).AsTask();
+        await running.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await firstLeaves.CancelAsync();
+        release.SetResult();
+        var decision = await second;
+
+        Assert.False(handlerWasCancelled);
+        Assert.Equal(SettlementKind.Complete, decision.Kind);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+    }
+
+    [Fact]
+    public async Task A_batch_whose_every_member_token_is_cancelled_cancels_the_handler()
+    {
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var rig = new Rig(o => o.MaxSize = 2, async (_, ct) =>
+        {
+            running.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var calls = new[] { "a", "b" }.Select(sku => rig.Sink.OnMessageAsync(rig.Message(sku), stopping.Token).AsTask()).ToArray();
+        await running.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await stopping.CancelAsync();
+
+        foreach (var call in calls)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        }
+    }
+
+    [Fact]
     public async Task A_second_batch_waits_for_the_first_when_only_one_may_run()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
