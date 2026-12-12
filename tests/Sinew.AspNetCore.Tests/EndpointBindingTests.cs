@@ -7,6 +7,7 @@ using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http.Features;
@@ -309,5 +310,65 @@ public class EndpointBindingTests
             length = 0;
             return false;
         }
+    }
+
+    [Fact]
+    public async Task Unauthenticated_request_is_denied_without_reading_its_body()
+    {
+        var body = new ReadCountingStream();
+        await using var app = await ShopApp.StartAsync(app =>
+        {
+            app.Use((context, next) =>
+            {
+                body.Inner = context.Request.Body;
+                context.Request.Body = body;
+                return next(context);
+            });
+            app.MapCommand<AddToCart>("/cart/items");
+        });
+
+        var response = await app.PostAsync("/cart/items", new { CartId = Order, Sku = "SKU-1" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0, body.Reads);
+    }
+
+    private sealed class ReadCountingStream : Stream
+    {
+        public Stream Inner { get; set; } = Null;
+
+        public int Reads { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Reads++;
+            return Inner.Read(buffer, offset, count);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Inner.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
