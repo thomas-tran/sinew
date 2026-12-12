@@ -411,6 +411,31 @@ Only the route subset and its rules are tested. Schema, containment and startup-
 - **Containment property tests:** random patterns and topics; `covers(A, B)` must agree with brute-force matching over generated topics.
 - **Startup enforcement:** a host with an extra binding must fail to start.
 
+## Not built: Startup reports
+
+::: warning Not built
+The host writes no startup report and reads no `Diagnostics:*` key. This section was moved from the diagnostics guide. A few single checks do exist and stop the start with their own message: the consumer host refuses an ordered subscription on a transport that cannot order, and the Service Bus transport checks that its entities exist ([transports overview](/guide/transports/#startup-checks)). The table names types and options that do not exist (a `ScaleTier`, Kafka, claim check, a Cosmos DB store); they are examples of the design.
+:::
+
+At startup the host would validate its configuration against the manifest and the transports, and write a report to the `Sinew.Startup` log category. Errors would stop the host; warnings would not.
+
+| Check | Severity | Example message |
+|---|---|---|
+| Transport capability versus route needs | Error | `Route 'orders.*' requires per-key ordering by OrderId, but transport 'events' (RabbitMq, classic queue) cannot order across competing consumers. Fix: .Sharded(n) on the route, or use a quorum queue with single active consumer.` |
+| Runtime bindings versus manifest | Error | `Endpoint POST /orders/bulk is bound to Shop.Orders.PlaceOrder but is not in the embedded manifest. Rebuild, or regenerate the manifest.` |
+| Missing store for durable routes | Error | `Shop.Orders.OrderPlaced is Durable but no message store is configured.` |
+| Dedupe retention versus redelivery horizon | Warning | `Kafka topic 'orders' retains 14 days; dedupe retention is 7 days. Replays older than 7 days can apply effects twice.` |
+| Non-atomic dedupe | Warning | `ReserveStock writes outside the dedupe record's transaction (Cosmos DB, different partition). Declared HandlerIsIdempotent.` |
+| Claim check without encryption key | Error in Production | `Claim check is enabled but no key provider is configured.` |
+| Tier defaults that cannot apply | Warning | `ScaleTier T3 selects OffsetCheckpoint, but route 'payments.*' uses AzureServiceBus. Using Inbox.` |
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Diagnostics:StartupReport` | `Log` | `Log`, `File` (writes `sinew-startup.json`) or `None` |
+| `Diagnostics:FailOnWarnings` | `false` | Treat startup warnings as errors; recommended in CI and staging |
+
+Every message would name the route, say what is wrong and say how to fix it.
+
 ## Open questions
 
 - A central contract registry that checks a producer's change against every consumer's compiled schema across repositories.

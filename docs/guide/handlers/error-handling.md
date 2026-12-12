@@ -37,7 +37,7 @@ The handler contains no retry code and no `try`/`catch`. A decline is thrown as 
 | Any other exception from a behavior, hook or handler | Throws it unchanged | `Failure = FailureKind.Error`, `Problem.Code = "unhandled-exception"`; the message of the exception is not copied into `Problem.Detail` |
 | The caller's token is cancelled | `OperationCanceledException` | `OperationCanceledException` (never mapped to a failure) |
 
-`DispatchProblem.Status` gives an HTTP-style status for each kind (400 for `Invalid`, 409 for `Conflict`). Use `TrySendAsync` when failure is common and `SendAsync` when it is exceptional. A caller can turn a result into a message for the shopper:
+`DispatchProblem.Status` gives an HTTP-style status for each kind (400 for `Invalid`, 409 for `Conflict`, 429 for `Shed`). It is a hint for hosts that map failures themselves: `Sinew.AspNetCore` uses its own table, which answers `Shed` with 503, or 504 for an expired deadline ([HTTP endpoints](/guide/http#status-codes-and-problemdetails)). Use `TrySendAsync` when failure is common and `SendAsync` when it is exceptional. A caller can turn a result into a message for the shopper:
 
 <<< @/../samples/DocSamples/ErrorHandling.cs#describe{csharp}
 

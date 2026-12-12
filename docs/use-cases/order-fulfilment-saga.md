@@ -9,7 +9,7 @@ verified: 5457b84
 # Use case: Order fulfilment saga
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 with PostgreSQL and Azurite in `samples/AspireShop`. The scenarios run in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. Not built: subscribing a saga through the consumer host (the sample hosts it with its own receiver). Not verified: any real Azure service. Design record: [saga design](/design/sagas).
+Built. Tested on .NET 10 with PostgreSQL and Azurite in `samples/AspireShop`, which targets `net10.0` only and references the `1.0.0-rc.2` packages. The scenarios run in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. Not built: subscribing a saga through the consumer host (the sample hosts it with its own receiver). Not verified: any real Azure service. Design record: [saga design](/design/sagas).
 :::
 
 ## Understand the use case

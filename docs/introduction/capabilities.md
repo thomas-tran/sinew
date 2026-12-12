@@ -9,7 +9,7 @@ verified: 5457b84
 # Key capabilities
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.2, a pre-release on NuGet; 1.0.0 is not released. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
+Built. Tested on .NET 10 and .NET 11 for every row marked Built. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, a RabbitMQ container, Azurite and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.2, a pre-release on NuGet; 1.0.0 is not released. The list of record is [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md); where it differs from the code, the code decides.
 :::
 
 This page lists what Sinew can do, so you can decide whether to read on. It marks each capability Built or Not built. A capability that is not built is not documented as a feature anywhere on this site.
@@ -52,7 +52,7 @@ A capability is something you can use today with the packages in this repository
 | Idempotency receipts | Built | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 | Plain-properties wire profile for partner systems (`Sinew.Interop`) | Built | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | Stores: in-memory, PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built | [Stores](/guide/stores/) |
-| Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built | [Transports](/guide/transports/) |
+| Transports: in-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ, Azure Functions trigger adapter | Built | [Transports](/guide/transports/) |
 | Kafka, AWS and Google Cloud adapters | Not built | [Transports](/guide/transports/) |
 | Cosmos DB and DynamoDB stores | Not built | [Stores](/guide/stores/) |
 | Claim check, request/reply, `PublishToTopicAsync` | Not built | |

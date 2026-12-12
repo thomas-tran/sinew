@@ -3,12 +3,12 @@ title: "Diagnostics and the sinew CLI"
 description: "The sinew command line tool and the diagnostics Sinew reports at build time and startup."
 type: guide
 area: tooling
-verified: af13b92
+verified: 3a2d6c4
 ---
 
 # Diagnostics
 
-Sinew moves as many mistakes as possible to build time, and makes the rest visible from the command line. This page covers the `sinew` CLI, the planned startup reports, and an overview of the analyzers. Use it when you want to know what a route actually does, or what is sitting in quarantine.
+Sinew moves as many mistakes as possible to build time, and makes the rest visible from the command line. This page covers the `sinew` CLI, the startup checks and an overview of the analyzers. Use it when you want to know what a route actually does, or what is sitting in quarantine.
 
 ::: warning What is built
 The tool has four commands: `manifest`, `manifest check`, `explain` and `quarantine`. The first three take a target: a built assembly, a project, or a folder that holds one project. `quarantine` takes the address of a running service (`--url`). Installed as a global tool, the command is `sinew`; installed as a local tool, run it as `dotnet sinew`. Planned, not yet available: `diff`, `topology`, `schedule` and `store` commands, and the `--project`, `--environment` and `--format` options.
@@ -71,30 +71,9 @@ q-0193a1f2  inventory  unknown-sku  -       3           active  2026-12-09 08:15
 
 Not built, and not accepted by the tool: `--since`, `--group-by`, `--rate`, `--fingerprint`. Replay goes through the consumer's inbox, so deduplication still applies.
 
-## Startup reports
+## Startup checks
 
-::: warning Planned, not yet available
-The host writes no startup report and reads no `Diagnostics:*` key. This section is the design. A few single checks do exist and stop the start with their own message, for example the consumer host refuses an ordered subscription on a transport that cannot order, and the Service Bus transport checks that its entities exist ([transports overview](/guide/transports/#startup-checks)).
-:::
-
-At startup the host validates its configuration against the manifest and the transports, and writes a report to the `Sinew.Startup` log category. Errors stop the host; warnings do not.
-
-| Check | Severity | Example message |
-|---|---|---|
-| Transport capability versus route needs | Error | `Route 'orders.*' requires per-key ordering by OrderId, but transport 'events' (RabbitMq, classic queue) cannot order across competing consumers. Fix: .Sharded(n) on the route, or use a quorum queue with single active consumer.` |
-| Runtime bindings versus manifest | Error | `Endpoint POST /orders/bulk is bound to Shop.Orders.PlaceOrder but is not in the embedded manifest. Rebuild, or regenerate the manifest.` |
-| Missing store for durable routes | Error | `Shop.Orders.OrderPlaced is Durable but no message store is configured.` |
-| Dedupe retention versus redelivery horizon | Warning | `Kafka topic 'orders' retains 14 days; dedupe retention is 7 days. Replays older than 7 days can apply effects twice.` |
-| Non-atomic dedupe | Warning | `ReserveStock writes outside the dedupe record's transaction (Cosmos DB, different partition). Declared HandlerIsIdempotent.` |
-| Claim check without encryption key | Error in Production | `Claim check is enabled but no key provider is configured.` |
-| Tier defaults that cannot apply | Warning | `ScaleTier T3 selects OffsetCheckpoint, but route 'payments.*' uses AzureServiceBus. Using Inbox.` |
-
-| Key | Default | Meaning |
-|---|---|---|
-| `Diagnostics:StartupReport` | `Log` | `Log`, `File` (writes `sinew-startup.json`) or `None` |
-| `Diagnostics:FailOnWarnings` | `false` | Treat startup warnings as errors; recommended in CI and staging |
-
-Every message names the route, says what is wrong and says how to fix it.
+The host writes no startup report and reads no `Diagnostics:*` key. What exists are single checks that stop the start with their own message, for example the consumer host refuses an ordered subscription on a transport that cannot order, and the Service Bus transport checks that its entities exist. The built checks are listed on [configuration](/guide/configuration#startup-validation) and in the [transports overview](/guide/transports/#startup-checks). A report that lists every problem at once, checked against the manifest, is not built; it is kept in the [manifest design](/design/manifest#not-built-startup-reports).
 
 ## Analyzers overview
 

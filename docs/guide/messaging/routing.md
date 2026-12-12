@@ -9,7 +9,7 @@ verified: 5457b84
 # Routing
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: a destination chosen per contract with `AddContract`, one transport per service, and a wire profile per destination. Not built: route patterns, several transports in one service, route options, startup capability checks, `explain`, and topic templates. Verified against: the in-memory transport, the Service Bus fake client and the Storage Queues behaviour tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built. Tested on .NET 10 and .NET 11: a destination chosen per contract with `AddContract`, one transport per service, and a wire profile per destination. Not built: route patterns, several transports in one service, route options, per-route capability checks at startup, printing the resolved transport route, and topic templates. The built `sinew explain` prints a route's access and pipeline stages, not its transport. Verified against: the in-memory transport, the Service Bus fake client and the Storage Queues behaviour tests. Decision record: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 Routing decides which queue or topic a message is sent to. Today the answer is fixed when you register the contract. This page says exactly what exists, so you do not look for options that are not there.
@@ -34,7 +34,7 @@ The relay and the direct publisher create a sender per destination, with `Route`
 
 - Patterns such as `payments.*`, and routing by message name.
 - More than one transport in a service (for example Kafka for streams and Service Bus for commands).
-- Per-route options, startup capability checks and a way to print the resolved route.
+- Per-route options, per-route capability checks at startup and a way to print the resolved transport route. The built `sinew explain` prints a route's access and pipeline stages only.
 - Topic templates and runtime topics: see [topics and broadcast](/guide/messaging/topics-and-broadcast).
 
 These are listed in the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md). Do not rely on them.

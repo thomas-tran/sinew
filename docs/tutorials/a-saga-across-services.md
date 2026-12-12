@@ -9,7 +9,7 @@ verified: 5457b84
 # Tutorial 5: A saga across services
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 with PostgreSQL and Azurite in the Aspire shop sample. The timeout scenario runs in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. Not built: the consumer host does not subscribe sagas, so the sample hosts the saga with its own receiver. Not verified: any real Azure service. See [sagas](/guide/sagas).
+Built. Tested on .NET 10 with PostgreSQL and Azurite in the Aspire shop sample, which targets `net10.0` only and references the `1.0.0-rc.2` packages. The timeout scenario runs in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. Not built: the consumer host does not subscribe sagas, so the sample hosts the saga with its own receiver. Not verified: any real Azure service. See [sagas](/guide/sagas).
 :::
 
 An order spans services. Orders places it, Inventory reserves stock, and something must decide the outcome. A saga holds that state and reacts to each event. It takes about 25 minutes.

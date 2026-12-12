@@ -46,7 +46,7 @@ Key scoping prevents collisions, not access. Any code that holds a store transac
 
 ## Limits and non-goals
 
-See Not built above. The `Sinew:Tenancy` configuration, tenant catalog and per-tenant contexts described in earlier drafts of this page do not exist.
+See Not built above. There is no `Sinew:Tenancy` configuration, no tenant catalog and no per-tenant context.
 
 ## Related
 

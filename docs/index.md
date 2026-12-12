@@ -131,7 +131,7 @@ Each of these exists in Sinew's code today. The [feature parity notes](https://g
 
 ### Adoption
 
-Apache-2.0. The runtime packages depend on Microsoft packages, plus Npgsql for the PostgreSQL store; the conformance kit depends on xUnit. You can adopt it one service at a time. It has no production history yet: read [choosing Sinew](/introduction/choosing) before you commit.
+Apache-2.0. The runtime packages depend on Microsoft packages, plus Npgsql for the PostgreSQL store and `RabbitMQ.Client` for the RabbitMQ transport; the conformance kit depends on xUnit. You can adopt it one service at a time. It has no production history yet: read [choosing Sinew](/introduction/choosing) before you commit.
 
 </div>
 <div class="problem">
@@ -165,7 +165,7 @@ The latest published version is 1.0.0-rc.2, a release candidate on NuGet as a pr
 | ASP.NET Core endpoints, idempotent POST | Built and tested |
 | Outbox, relay, consumer host, inbox, sagas, scheduling, batching, ordered consumption, encryption, quarantine, retention | Built and tested against in-memory, PostgreSQL and SQL Server |
 | Stores: PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built and tested |
-| Transports: in-memory, Azure Storage Queues, Azure Service Bus, Azure Functions trigger | Built; tested against fakes, Azurite and the Service Bus emulator, not against a real Azure service |
+| Transports: in-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ, Azure Functions trigger adapter | Built; tested against fakes, Azurite, the Service Bus emulator and a RabbitMQ container, not against a real Azure service |
 | Aspire shop sample | Built and run locally |
 | Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
 

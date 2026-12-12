@@ -12,6 +12,8 @@ verified: 5457b84
 Built. Tested on .NET 10 and .NET 11: `Sinew.Compat.MediatR`, with tests in `tests/Sinew.Compat.MediatR.Tests` and the program in `samples/Migration.FromMediatR`, whose `Shop.cs` was built against MediatR 12.5.0 and against Sinew with the same output. Not built: `Send(object)`, streaming, pre- and post-processors, exception handlers and actions, custom notification publishers, Native AOT for the compatibility package. Statements about MediatR come from its public documentation and were not re-checked here.
 :::
 
+See also [Migrating from MediatR](/introduction/from-mediatr), which has the complete list of what compiles and what does not; this page is the short walkthrough.
+
 ## Understand the use case
 
 You have a service where requests, handlers, notifications and behaviors run through MediatR. You want Sinew's build-time wiring, access rules and, later, the outbox, without rewriting every handler on day one.

@@ -328,6 +328,60 @@ Generator tests for SNW0401 and SNW0402 and the test-host calls shown here (`hos
 - **Store conformance:** unique start, version conflict on concurrent update (CK-S09) and tombstone retention until purge (CK-S10, built in [testing strategy](/design/testing-strategy)). Unknown-member preservation is not built.
 - **Deterministic simulation** of checkout: random delivery order across the three transports, duplicate and late replies, timeouts racing replies. Invariants: no instance in two states, every authorized payment is either confirmed or voided, stock is released exactly once per cancelled order, and no stock stays reserved for a cancelled order even when `ReleaseStock` overtakes the reservation.
 
+## Not built: the checkout process and analyzer messages
+
+::: warning Not built
+This section was moved from the saga guide. It describes a checkout saga with payment and shipping steps that the Aspire shop sample does not have (its `OrderSaga` stops at Confirmed or Cancelled), and analyzers that do not exist. The built saga is in the [sagas guide](/guide/sagas).
+:::
+
+### The checkout states
+
+| State | Meaning | Leaves by |
+|---|---|---|
+| Placed | Order and `OrderPlaced` committed; 15-minute timeout started | `StockReserved` to Stock reserved; `StockReservationFailed` to Cancelled |
+| Stock reserved | Inventory decremented per SKU | `PaymentAuthorized` to Confirmed; declined or timeout to Compensating |
+| Payment retry | Payments is retrying the gateway with backoff (inside Payments; the saga just waits) | Retry to Stock reserved |
+| Confirmed | `OrderConfirmed` published to Shipping | `OrderShipped` to Shipped |
+| Compensating | `ReleaseStock` sent | `StockReleased` to Cancelled |
+| Shipped | Saga complete | Terminal |
+| Cancelled | `OrderCancelled` published with the reason | Terminal |
+
+A `PaymentAuthorized` that arrives in Compensating or Cancelled triggers `VoidPayment`.
+
+### Compensation and late replies
+
+Compensation: payment is declined, or the 15-minute timeout passes; the saga records the reason and sends `ReleaseStock`; Inventory releases the stock and publishes `StockReleased`; the saga completes with `OrderCancelled` carrying the reason. `ReleaseStock` is idempotent at the receiver: it releases only what the order still holds and records that the order was released, so a reservation that arrives afterwards is refused rather than applied.
+
+| Late message | Arrives in | Correct reaction |
+|---|---|---|
+| `PaymentAuthorized` | Compensating or Cancelled | `VoidPayment`: money is held for an order that will not ship |
+| `StockReserved` | Compensating or Cancelled | `ReleaseStock` again: stock is held for a cancelled order |
+| `StockReservationFailed` | Compensating | Complete with the existing reason |
+| `PaymentDeclined` | Compensating | Nothing new: already compensating |
+
+In checkout the timeout only matters until payment is confirmed. After that the saga waits for `OrderShipped`, which can take days, so `OnTimeout` returns early when the stage is `Confirmed`. A retention longer than the payment provider's authorization window keeps a late `PaymentAuthorized` reachable.
+
+### Analyzer messages
+
+SNW0402 would fail the build when a message the saga handles has no property named by `[Saga(CorrelateBy = "OrderId")]`:
+
+```text
+error SNW0402: CheckoutSaga.ShipmentDispatched has no 'OrderId' property.
+  Add an OrderId property to ShipmentDispatched, or stop handling it in CheckoutSaga.
+```
+
+SNW0401 would fail the build when a saga handler is `async` or performs I/O:
+
+```text
+error SNW0401: CheckoutSaga.Handle(StockReserved) calls IPaymentGateway.AuthorizeAsync.
+  Saga handlers must not do I/O. Send a command (for example AuthorizePayment) and
+  handle its result event in the saga instead.
+```
+
+### Designed handler shapes
+
+The design had handlers as methods on the saga class: `public void Handle(TMessage m)`, an optional `public void OnTimeout()`, an optional `public static void NotFound(TMessage m)` or `NotFound(TMessage m, SagaNotFoundContext ctx)`, and `Reply(reply)` to answer the sender of the current message (see [request/reply](/guide/messaging/request-reply), not built). The built shapes are `SagaDefinition.OnTimeout(Action<TSaga>)` and `NotFound<T>(Action<T, SagaNotFoundContext>)`.
+
 ## Open questions
 
 - Lightweight sagas in the framework, or workflow engines only (architecture section 19); the checkout pilot decides.

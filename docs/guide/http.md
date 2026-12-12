@@ -1,35 +1,20 @@
 ---
 title: "HTTP endpoints"
-description: "Mapping commands and queries to ASP.NET Core endpoints with Sinew.AspNetCore."
+description: "Mapping commands and queries to ASP.NET Core endpoints with Sinew.AspNetCore: binding, status codes, ProblemDetails and idempotency keys."
 type: guide
 area: http
-verified: 7e4c371
+verified: 3a2d6c4
 ---
 
 # HTTP endpoints
 
-`Sinew.AspNetCore` exposes routes as ASP.NET Core minimal API endpoints. `MapCommand`, `MapQuery` and `MapStream` bind a message to an HTTP path, run the full dispatch pipeline (admission, access, rate limit, validation, behaviors, unit of work) and translate every result and failure into a consistent HTTP response. Use them when a route has to be reachable from a browser, a mobile app, an API gateway or another service over HTTP.
-
-The bindings are thin by design. They do not replace minimal APIs or MVC: you can mix them freely in one host, and every builder method you know (`RequireAuthorization`, `WithTags`, `RequireRateLimiting`, `CacheOutput`) still works.
-
-::: warning Stage 1 status
-Part of this page is built, in the `Sinew.AspNetCore` package, and the code differs from the examples below in the ways listed here. The rest of the page is the design target.
-
-**Built and tested:** `MapCommand` and `MapQuery`; the caller from the authenticated `HttpContext.User` (`User` or `Service`); the access check, with `AddSinewAspNetCore()` supplying the `IAuthorizationService` policy evaluator; route, query and JSON body binding; the status table and ProblemDetails (without 429); `.WithIdempotency()` for the `Idempotency-Key` header ([receipts](/guide/durability/idempotency-receipts)); the deadline from the endpoint's request timeout; response metadata for the success and problem statuses, which does not reach an OpenAPI document ([OpenAPI](#openapi)).
-
-**Differences from the examples:**
-
-- Calls take the result type explicitly: `MapCommand<PlaceOrder, OrderReceipt>("/orders")`, `MapQuery<GetOrderStatus, OrderStatusDto>(...)`, and `MapCommand<CancelOrder>(...)` for a command with no result. Without the generator a call cannot infer the result from the command's interface; the single-type-argument form needs the generator.
-- The extension methods are in the `Sinew.AspNetCore` namespace.
-- Binding is done at run time from `System.Text.Json` metadata, not from generated code. The message and result types must be in the serializer's context (reflection-based serialization also works). Properties are matched by their JSON name, and the JSON depth limit is the serializer's `MaxDepth` (64 by default, not 32). Non-nullable constructor parameters are enforced only when the serializer option `RespectRequiredConstructorParameters` is on; `required` members always are.
-- A route without `[Access]`, one that only workloads may call, a policy with no evaluator, and a route parameter with no matching property throw while the endpoints are mapped, instead of failing the build ([SNW0101](/reference/analyzers) is not built).
-- A request with no verified identity has no caller, so the route denies it with 401. Anonymous `User` callers, which the design allows for public routes, are not built.
-- The `Service` rule is fixed: `idtyp = app`, or a token with no subject claim. It is not replaceable per host yet, but [`AddSinewEntraAppOnly`](/guide/security/entra-app-only) adds an allowlist rule for Entra app-only tokens that have a subject and no `idtyp` claim. The tenant is not set, and the propagated deadline header is not read.
-- A client that disconnects gets the status 499 (the handler's token is cancelled); it is not a `FailureKind`.
-- A failure with kind `Shed` is 504 for an expired deadline and 503 otherwise, without `Retry-After`.
-
-**Not built:** `MapStream`, `.Created(...)` and `.Accepted()`, the `[Idempotent]` attribute (use `.WithIdempotency()`), `Idempotency:*` configuration keys, `[FromHeader]` binding, rate limiting (429), 202 for a remote command, OpenAPI operations for the mapped routes, the manifest entry, the decision cache, admin endpoints, and the SignalR helpers.
+::: info Status
+Built. Tested on .NET 10 and .NET 11: `MapCommand`, `MapQuery`, the caller taken from the authenticated `HttpContext.User`, the access check through `AddSinewAspNetCore()`, route, query and JSON body binding, the status table and ProblemDetails, `WithIdempotency()`, the deadline from the endpoint's request timeout and the Entra app-only caller check. Verified against: an in-memory ASP.NET Core test server (`tests/Sinew.AspNetCore.Tests`). Not verified: a real identity provider, a reverse proxy or gateway. Not built: `MapStream` and Server-Sent Events, `.Created(...)` and `.Accepted()`, 202 for a remote command, `[FromHeader]` binding, rate limiting and 429, a compile-time check that a bound route has `[Access]`, OpenAPI operations for the mapped routes, anonymous callers, SignalR helpers and after-commit hooks. The design for these is in [HTTP adapter design](/design/http-adapter).
 :::
+
+`Sinew.AspNetCore` exposes commands and queries as ASP.NET Core minimal API endpoints. `MapCommand` and `MapQuery` bind a message to an HTTP path, set the caller from the authenticated user, dispatch the message through the normal pipeline and write the result or a ProblemDetails response. Use them when a route has to be reachable from a browser, a mobile app, an API gateway or another service over HTTP.
+
+The bindings are thin. They do not replace minimal APIs or MVC: you can mix them in one host, and the `RouteHandlerBuilder` they return takes the builder methods you already use, such as `RequireAuthorization`, `WithTags` and `WithRequestTimeout`.
 
 ## Quick start
 
@@ -39,119 +24,123 @@ Part of this page is built, in the `Sinew.AspNetCore` package, and the code diff
 
 <<< @/../samples/DocSamples/HttpPage.cs#map-routes{csharp}
 
-The handlers are the same handlers you call in-process with `IDispatcher`. No controller, no mapping code.
+The handlers are the same handlers you call in-process with `IDispatcher`. There is no controller and no mapping code.
 
 ::: tip
-A route bound to HTTP without `[Access]` fails the build with [SNW0101](/reference/analyzers). Unbound routes stay internal, so adding `MapCommand` is the moment you decide who may call it. See [access policy](/guide/security/access).
+A message needs `[Access]` before it can be mapped. `MapCommand` and `MapQuery` throw `InvalidOperationException` while the endpoints are mapped, so the host fails at startup, not on the first request, when:
+
+- the message has no `[Access]` attribute (it is internal);
+- `[Access]` allows neither `CallerKinds.User` nor `CallerKinds.Service`, because an HTTP request is always one of those;
+- `[Access]` names a policy and no `IAccessPolicyEvaluator` is registered (call `AddSinewAspNetCore()`);
+- a route parameter has no property of the same name on the message;
+- Sinew or the generated module is not registered.
+
+See [access policy](/guide/security/access). A compile-time check of the same rules is not built.
 :::
 
 ## How it works
 
-`MapCommand` and `MapQuery` check the route when the endpoints are mapped and register a request delegate for it. For each request the delegate binds the message, calls `IDispatcher.TrySendAsync` and maps the `DispatchResult<T>` to a response, with no exceptions on the expected failure paths. Each endpoint also carries response metadata; see [OpenAPI](#openapi) for what that does and does not give you.
+For each request the endpoint:
 
-The endpoint sets the `CallerContext` from the authenticated `HttpContext.User` before dispatch: kind `User` for user tokens, `Service` for client-credential tokens (see [caller kind](/guide/security/access#caller-kind)). The deadline comes from the endpoint's ASP.NET Core request timeout, when one is configured. The pipeline order is fixed; see [middleware](/guide/handlers/middleware).
+1. Reads the authenticated `HttpContext.User` and sets the `CallerContext` from it. A request with no verified identity has no caller, so the route denies it.
+2. Binds the message from route values, the query string or the JSON body.
+3. Calls `IDispatcher.TrySendAsync` and maps the `DispatchResult<T>` to a response. Expected failures do not throw.
+
+The caller has kind `User` for a token with a subject, and `Service` for a token with `idtyp = app` or with no subject (identified by `client_id`, `azp`, `appid` or `sub`). See [caller kind](/guide/security/access#caller-kind). The deadline comes from the endpoint's ASP.NET Core request timeout, when one applies; see [deadlines](#deadlines). The pipeline order is fixed; see [middleware](/guide/handlers/middleware).
 
 ## Mapping methods
 
-| Method | Message types | Default HTTP method | Success response |
+| Method | Message types | HTTP method | Success response |
 |---|---|---|---|
-| `MapCommand<T>(pattern)` | `ICommand`, `ICommand<TResult>` | POST | 200 OK with the result; 204 for `ICommand`; 202 for a remote command |
-| `MapQuery<T>(pattern)` | `IQuery<TResult>` | GET | 200 OK with the result |
-| `MapStream<T>(pattern)` | `IStreamQuery<TItem>` | GET | 200 OK, `text/event-stream` |
+| `MapCommand<TCommand>(pattern, method)` | `ICommand` | `POST` by default | 204 No Content |
+| `MapCommand<TCommand, TResult>(pattern, method)` | `ICommand<TResult>` | `POST` by default | 200 OK with the result as JSON |
+| `MapQuery<TQuery, TResult>(pattern)` | `IQuery<TResult>` | `GET` | 200 OK with the result as JSON |
 
-All three return an ASP.NET Core `RouteHandlerBuilder`, so they work on route groups:
+The result type is a type argument: without it the call cannot infer the result from the command's interface. `method` accepts `POST`, `PUT`, `PATCH`, `DELETE` or `GET`; any other value throws `ArgumentException`. All three return a `RouteHandlerBuilder`, so they work on route groups:
 
 <<< @/../samples/DocSamples/HttpPage.cs#route-group{csharp}
 
-> `RequireRateLimiting` is not built.
-
-`MapCommand` and `MapStream` accept an optional `method` argument for the cases where POST or GET is not the right verb:
-
-> No compiled example is available for this step yet, so none is shown.
-
-### Choosing the success status
-
-A command with a local handler has finished when the response is sent: its transaction committed, and the result describes what was stored. So the default is 200 with the result, or 204 for a command with no result. `PlaceOrder` returns 200 with the receipt even though the checkout saga carries on afterwards; the order itself exists. A remote command (one with no local handler) is only staged in the outbox, so it returns 202 Accepted.
-
-Change it per endpoint when a different status describes the outcome better:
-
-> No compiled example is available for this step yet, so none is shown.
-
-| Message | Builder | Status |
-|---|---|---|
-| `ICommand<TResult>` | default | 200 with the result |
-| `ICommand` (no result) | default | 204, empty body |
-| Remote command (no local handler) | default | 202, empty body |
-| any command | `.Created(location)` | 201 with `Location` |
-| any command | `.Accepted()` | 202 (body is the result, if any) |
-| `IQuery<TResult>` | default | 200 |
-
-A before hook that returns `HookResult.Stop(result)` short-circuits with the same success status and the supplied result.
+A command that finishes returns 200 with its result, or 204 without one, even when work continues afterwards through an outbox message. There is no builder for another success status. A before hook that returns `HookResult.Stop(result)` short-circuits with the same success status and the supplied result.
 
 ## Binding rules
 
-Where each property of the message comes from is fixed by the HTTP method, so clients never guess.
+Where each property of the message comes from depends on the HTTP method.
 
 | Source | Applies to | Rule |
 |---|---|---|
-| Route values | All methods | A route parameter binds to the property with the same name, case-insensitive (`{orderId}` → `OrderId`). A route parameter with no matching property is a build error |
-| Query string | GET, DELETE | Remaining simple properties (string, numbers, `Guid`, enums, `DateTimeOffset`, and arrays of those) bind from the query string |
-| JSON body | POST, PUT, PATCH | The body deserializes into the message using the generated System.Text.Json context. Route values are then applied |
-| Headers | All methods | Only through `[FromHeader]` on a property. Allowlisted propagated headers are not bound to messages |
-| Caller | All methods | Never bound from the request. Inject `ICallerContext` into the handler instead |
+| Route values | All methods | A route parameter binds to the property with the same name, ignoring case (`{orderId}` binds `OrderId`). A parameter with no matching property throws when the endpoint is mapped |
+| Query string | `GET`, `DELETE` | Properties the route did not bind and that are simple values bind from the query string: strings, numbers, `bool`, `Guid`, enums, date and time types, and arrays of those. A complex property stays unbound. Several values for a property that holds one are a 400 |
+| JSON body | `POST`, `PUT`, `PATCH` | The body is read as a JSON object and combined with the route values. A body that is not `application/json` is a 415, and one that is not a JSON object is a 400 |
+| Headers | | Not bound to message properties. The `Idempotency-Key` header is read only by `WithIdempotency()` |
+| Caller | All methods | Never bound from the request. Inject `ICallerContext` into the handler |
 
-When a property is present in both the route and the body with different values, the request fails with 400 rather than picking one silently:
+Binding assembles one JSON object and deserializes it with the message's `System.Text.Json` metadata, so the message and its result must be in the serializer's context (reflection-based serialization also works). Properties match by JSON name, ignoring case. The JSON depth limit is the serializer's `MaxDepth` (64 when it is not set). `required` members always are enforced; non-nullable constructor parameters are enforced only when the serializer option `RespectRequiredConstructorParameters` is on. Unknown JSON properties follow the serializer's setting, which ignores them by default. The request body size limit is ASP.NET Core's.
 
-> No compiled example is available for this step yet, so none is shown.
-
-Size and depth limits apply before deserialization (the defaults are ASP.NET Core's request body limit and a JSON depth of 32). Unknown JSON properties are ignored. Required properties (`required` members or non-nullable constructor parameters) that are missing produce a 400 validation problem, not a `null` in your handler.
+When a property is present in both the route and the body with different values, the request fails with 400 rather than picking one. A value that is not valid for a number or boolean property is a 400 with the property name.
 
 ## Status codes and ProblemDetails
 
-Every failure is an RFC 9457 ProblemDetails response (`application/problem+json`). The binding uses `TrySendAsync`, so shed, denied and invalid requests do not throw.
+Every failure is an RFC 9457 ProblemDetails response (`application/problem+json`), written through `IProblemDetailsService` so `AddProblemDetails(...)` customization applies. When the application did not call `AddProblemDetails()`, the endpoint still writes the problem.
 
-| Outcome | Source | Status | Notes |
-|---|---|---|---|
-| Success | Handler | 200 / 201 / 202 / 204 | See above |
-| `HookResult.Invalid(...)`, validator errors | Before hook, validation stage | 400 | `HttpValidationProblemDetails` with an `errors` map |
-| Missing or malformed `Idempotency-Key` on a `.WithIdempotency()` route | The route | 400 | A missing key only when the route was mapped with `requireKey: true` (default `false`) |
-| Not authenticated | Access guard | 401 | `WWW-Authenticate` set by the authentication handler |
-| `HookResult.Forbidden(...)`, policy denied, `AuthorizationOutcome.Deny` | Access guard, hooks, resource authorizer | 403 | The detail never reveals the policy expression |
-| `HookResult.NotFound(...)`, `AuthorizationOutcome.NotFound`, unknown or suspended tenant | Hooks, resource authorizer, tenant resolver | 404 | |
-| `FailureKind.Conflict`, idempotency key reused with a different request, or a duplicate still in flight past the wait | Handler, the route | 409 | The in-flight case sets `Retry-After: 1` |
-| Rate limit exceeded | Rate-limit stage | 429 | `Retry-After` set from the limiter |
-| `FailureKind.Shed` (overload) | Admission | 503 | `Retry-After` set; see [admission](/guide/hyperscale/admission) |
-| Deadline already expired | Admission | 504 | The request is dropped before the handler runs |
-| `FailureKind.Error`, unhandled exception | Handler | 500 | Exception details only in Development |
+| Outcome | Status | Notes |
+|---|---|---|
+| Success | 200, or 204 for a command with no result | |
+| `FailureKind.Invalid`: validation errors, `HookResult.Invalid(...)`, a binding error, a missing, repeated or malformed `Idempotency-Key` | 400 | `HttpValidationProblemDetails` with an `errors` map. A missing key is an error only when the route was mapped with `requireKey: true` |
+| Request has no verified caller | 401 | The authentication handler's challenge decides the headers (for example `WWW-Authenticate`); a handler that redirects keeps its redirect |
+| `FailureKind.Denied` for an authenticated caller | 403 | The detail never names the policy |
+| `FailureKind.NotFound`, `HookResult.NotFound(...)`, `AuthorizationOutcome.NotFound` | 404 | |
+| `FailureKind.Conflict`; an idempotency key reused with a different request; a duplicate still running past the wait | 409 | The still-running case sets `Retry-After: 1` |
+| Body is not `application/json` | 415 | |
+| Client disconnected | 499 | The handler's token is cancelled. Nobody reads the response; the code labels logs and metrics |
+| `FailureKind.Shed` with code `deadline-expired` | 504 | The deadline passed before the handler ran |
+| Any other `FailureKind.Shed` | 503 | No `Retry-After` header is set |
+| `FailureKind.Error`, an unhandled exception in a handler | 500 | The detail is shown only when the host environment is Development |
 
-Each problem carries the standard members plus three extensions: `traceId` (W3C trace ID), `route` (the route ID from the manifest) and `failure` (the `FailureKind` name). A handler reports a domain failure by throwing `DispatchException` with the matching kind, for example `throw new DispatchException(FailureKind.Conflict, "Cart already checked out")`; the binding maps it like any other failure. An `IExceptionHandler` can turn other exceptions into a fallback result before they become a 500.
+`DispatchProblem.Status` is a hint for hosts without an HTTP mapping of their own and differs from this table (for example it maps `Shed` to 429). The HTTP binding uses its own table, shown above. See [error handling](/guide/handlers/error-handling).
+
+Each problem has the standard members plus three extensions: `traceId` (the W3C trace ID of the current activity, else the request's trace identifier), `route` (the route ID from the manifest) and `failure` (the `FailureKind` name). The members that ASP.NET Core fills in by default, such as `type` and `title`, are not set by Sinew. A validation failure looks like this (illustrative):
 
 ```text
 HTTP/1.1 400 Bad Request
 Content-Type: application/problem+json
 
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
   "title": "One or more validation errors occurred.",
   "status": 400,
-  "detail": "Shipped orders are returned, not cancelled",
-  "route": "Shop.Orders.CancelOrder",
+  "errors": { "City": ["City is required."] },
+  "route": "Shop.Orders.PlaceOrder",
   "failure": "Invalid",
   "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 }
 ```
 
-To customise the shape, use ASP.NET Core's `AddProblemDetails(o => o.CustomizeProblemDetails = ...)`. Sinew writes through `IProblemDetailsService`, so the customisation applies.
+A handler reports a domain failure by throwing `DispatchFailedException` with a `DispatchProblem` of the matching kind. The endpoint maps it like any other failure:
+
+<<< @/../samples/DocSamples/HttpPage.cs#domain-failure{csharp}
+
+To change the shape of every problem, use ASP.NET Core's `CustomizeProblemDetails`:
+
+<<< @/../samples/DocSamples/HttpPage.cs#customise-problem{csharp}
+
+The `code` of a `DispatchProblem` is not written to the response; only `detail`, the per-field errors and the three extensions are.
+
+## Deadlines
+
+The caller's deadline is taken from the ASP.NET Core request timeout that applies to the endpoint. Dispatch refuses a request whose deadline has already passed with a 504, and handlers see the deadline on `ICallerContext`:
+
+<<< @/../samples/DocSamples/HttpPage.cs#request-timeout{csharp}
+
+The timer starts only when `UseRequestTimeouts()` is in the pipeline. A propagated deadline header from another service is not read. See [admission and deadlines](/guide/hyperscale/admission).
 
 ## Idempotency keys
 
 <<< @/../samples/DocSamples/HttpIdempotency.cs#idempotent-route{csharp}
 
-A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, caller, route, key) with a hash of the request. The key comes from the `Idempotency-Key` request header. The built behaviour, with its limits and tests, is on [idempotency receipts](/guide/durability/idempotency-receipts); in short:
+A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, caller, route, key) with a hash of the request. The key comes from the `Idempotency-Key` header: 1 to 255 printable ASCII characters without spaces, sent once. The route needs `AddSinewMessaging()`, whose store keeps the receipts; without it a request that carries a key fails with 500. The built behaviour, with its limits, is on [idempotency receipts](/guide/durability/idempotency-receipts). In short:
 
 | Request | Response |
 |---|---|
-| First request with key K | Runs the handler. Only a success (200 with the JSON body, or 204) is stored |
+| First request with key K | Runs the handler. Only a success (200 with the JSON body, or 204) is stored; a failed request leaves the key free |
 | Retry with K and the same request | The stored status, content type and body, with `Idempotent-Replayed: true`. The handler does not run |
 | Retry with K while the first is still running | Waits for the first result, up to `ConcurrentWait` (10 s by default), then 409 with `Retry-After: 1` |
 | K with a different request | 409 Conflict |
@@ -160,14 +149,16 @@ A route mapped with `.WithIdempotency()` stores a receipt for each (tenant, call
 ::: info A replay checks access, then answers from the receipt
 A repeat with the same key and the same request gets the stored response, and validation, behaviors and the handler do not run again. The route's access steps run first, as for a dispatch: the caller, the caller kinds, the `[Access]` policy and any `IResourceAuthorizer`. A caller who lost access after the first request gets the denial, not the stored response. ASP.NET Core authorization on the endpoint (`RequireAuthorization`, or a fallback policy) runs too, before the endpoint.
 
-The receipt is scoped to the route and the caller: another caller who sends the same key gets an execution of its own and cannot read the stored response. The window is the receipt lifetime, 24 hours by default (`IdempotencyOptions.DefaultWindow`); set it per route with `window:` or for all routes with `ConfigureIdempotency`.
+The receipt is scoped to the route and the caller: another caller who sends the same key gets an execution of its own and cannot read the stored response. The window is the receipt lifetime, 24 hours by default (`IdempotencyOptions.DefaultWindow`); set it per route with `window:` or for all routes with `ConfigureIdempotency`:
+
+<<< @/../samples/DocSamples/HttpIdempotency.cs#idempotency-options{csharp}
 :::
 
-There is no `[Idempotent]` attribute and no `Idempotency:*` configuration section. See [end-to-end idempotency](/guide/durability/idempotency) for the other six layers.
+There is no `[Idempotent]` attribute and no configuration section for it. See [end-to-end idempotency](/guide/durability/idempotency) for the other layers.
 
 ## OpenAPI
 
-Each endpoint carries ASP.NET Core response metadata: 200 with the result type (204 for a command with no result), a validation problem for 400, and a problem for 401, 403, 404, 409, 500, 503 and 504. Sinew adds nothing else: no request body or parameter metadata, no operation ID, no `Idempotency-Key` header parameter, no `x-sinew` extension and no summary from XML doc comments.
+Each endpoint carries ASP.NET Core response metadata: 200 with the result type (204 for a command with no result), a validation problem for 400, and a problem for 401, 403, 404, 409, 500, 503 and 504. Sinew adds nothing else: no request body or parameter metadata, no operation ID, no `Idempotency-Key` header parameter and no summary from XML doc comments.
 
 ::: warning Mapped routes are not in an OpenAPI document
 `MapCommand` and `MapQuery` register each endpoint with a `RequestDelegate`. ASP.NET Core's API explorer, which `Microsoft.AspNetCore.OpenApi` and Swashbuckle read, skips endpoints registered that way, so the mapped routes do not appear in the generated document. The response metadata is visible only to code that reads the endpoint metadata directly.
@@ -175,41 +166,16 @@ Each endpoint carries ASP.NET Core response metadata: 200 with the result type (
 
 ## Authorization integration
 
-`[Access(Policy = "...")]` names a standard ASP.NET Core authorization policy. The access guard evaluates it with `IAuthorizationService` on every dispatch, so policy handlers, requirements and claims transformations you already have keep working. Decisions are not cached.
+`[Access(Policy = "...")]` names a standard ASP.NET Core authorization policy. `AddSinewAspNetCore()` registers an `IAccessPolicyEvaluator` that evaluates it with `IAuthorizationService` on every dispatch, so the policy handlers, requirements and claims transformations you already have keep working. Decisions are not cached.
 
-Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.NET Core authorization middleware. The dispatcher enforces the route's access on every dispatch, so a route without `RequireAuthorization` is still protected. On a route with `.WithIdempotency()`, a replay runs the route's access steps before it sends the stored response ([idempotency keys](#idempotency-keys)). Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
-
-## Streaming with Server-Sent Events
-
-`MapStream` writes each item of an `IAsyncEnumerable<TItem>` as one Server-Sent Event, using ASP.NET Core's `TypedResults.ServerSentEvents`.
-
-> Not built: no compiled example exists, so none is shown.
-
-- Strings are written as-is in the `data:` field; other item types as JSON.
-- Pipeline failures that happen before the first item (denied, invalid, shed) are normal ProblemDetails responses with the status codes above.
-- A failure after the first item cannot change the status code. The binding sends a final `event: error` whose data is the ProblemDetails JSON, then closes the stream.
-- Client disconnect cancels the `CancellationToken` passed to the handler.
-- Stream behaviors such as a token budget apply; see [streaming](/guide/handlers/streaming) and [AI](/guide/ai).
-
-## Pushing updates with SignalR
-
-To tell the shopper's browser that the order went through, push from an after-commit hook. It runs only after the transaction and outbox hand-off committed, so the browser never sees an order that later rolled back.
-
-> Not built: no compiled example exists, so none is shown.
-
-For status changes that happen later (confirmed, shipped), handle the integration event in the web host and push from that handler:
-
-> Not built: no compiled example exists, so none is shown.
-
-After-commit failures are logged and never roll back. Do not write through the unit of work in an after-commit hook ([SNW0403](/reference/analyzers)).
+Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.NET Core authorization middleware. The dispatcher enforces the route's access on every dispatch, so a route without `RequireAuthorization` is still protected. Ownership checks that need data belong in an `IResourceAuthorizer<TMessage>`; see [resource authorization](/guide/security/access#resource-authorization).
 
 ## Failure behaviour
 
-- **Database down:** the command fails with 500 before anything is staged; the client retries with the same `Idempotency-Key`.
-- **Overload:** 503 with `Retry-After`. `Critical` routes are shed last.
-- **Deny path:** 401/403 with no handler code run and no exception allocated.
-- **Mid-stream errors:** the SSE stream ends with an `error` event; the HTTP status stays 200.
-- **Binding mismatch:** a route parameter without a matching property, or a message type bound twice to conflicting patterns, fails the build.
+- **A handler that throws** (for example because the database is down) answers 500 with no detail outside Development. The client retries, with the same `Idempotency-Key` on an idempotent route.
+- **Deny path:** 401 or 403 with no handler code run.
+- **Overload:** a `Shed` failure is 503, or 504 for an expired deadline. Neither sets `Retry-After`. Adaptive load shedding is not built.
+- **Binding problems:** a route parameter without a matching property fails when the endpoints are mapped; a bad value in a request is a 400.
 
 ## Testing
 
@@ -217,13 +183,14 @@ Test the pipeline without HTTP using the test host, which applies the same acces
 
 <<< @/../tests/DocSamples.Tests/GettingStartedTests.cs#test-place-order{csharp}
 
-For the HTTP mapping itself (status codes, headers, ProblemDetails), use `WebApplicationFactory<Program>` and replace the store and transports with in-memory ones through `AddSinew` overrides. See [testing](/guide/testing).
+For the HTTP mapping itself (status codes, headers, ProblemDetails), start a `WebApplication` on `Microsoft.AspNetCore.TestHost`, as the package's own tests do, and call it with an `HttpClient`. See [testing](/guide/testing).
 
 ## Limits and security considerations
 
 - **Caller kind is decided by a fixed rule.** For a token that the Entra app-only policy does not handle, a token with a `sub` claim and no `idtyp=app` claim becomes a `User`. Anything else becomes a `Service`, identified by `client_id`, `azp`, `appid` or `sub`. So a service token from another identity provider that carries `sub` is treated as a user. If a route allows only services, or treats users differently, that token is treated as a user.
-- **There is no public mapper.** The mapping class is internal, and the endpoint helper sets the caller itself from the validated token, replacing one set earlier. If your provider issues service tokens with `sub`, add an `idtyp` claim with the value `app` to them (in an authentication handler or a claims transformation). A public hook may be added in a later minor release.
-- **Only an authenticated principal counts.** Headers, the body and route values never set the caller. A request with no usable token has no caller, and the route denies it.
+- **There is no public mapper.** The mapping class is internal, and the endpoint sets the caller itself from the validated token, replacing one set earlier. If your provider issues service tokens with `sub`, add an `idtyp` claim with the value `app` to them (in an authentication handler or a claims transformation), or use [`AddSinewEntraAppOnly`](/guide/security/entra-app-only) for Entra app-only tokens.
+- **Only an authenticated principal counts.** Headers, the body and route values never set the caller. A request with no usable token has no caller, and the route denies it with 401. Anonymous `User` callers for public routes are not built, and the tenant is not set.
+- **No rate limit.** There is no 429 and no rate-limit stage in Sinew. Whether ASP.NET Core's rate limiting works on the mapped endpoints is not tested.
 
 ## Related
 
@@ -231,5 +198,5 @@ For the HTTP mapping itself (status codes, headers, ProblemDetails), use `WebApp
 - [Middleware: behaviors and hooks](/guide/handlers/middleware)
 - [Validation](/guide/handlers/validation)
 - [End-to-end idempotency](/guide/durability/idempotency)
-- [Admission and load shedding](/guide/hyperscale/admission)
-- [Streaming queries](/guide/handlers/streaming)
+- [Admission and deadlines](/guide/hyperscale/admission)
+- [HTTP adapter design](/design/http-adapter)

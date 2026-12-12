@@ -40,7 +40,7 @@ A guide answers "how do I do X". If you do not yet know the idea behind X, read 
 ## Choose and connect infrastructure
 
 - [Stores](/guide/stores/): [PostgreSQL](/guide/stores/postgresql-message-store), [Entity Framework Core](/guide/stores/entity-framework-core), [SQL Server](/guide/stores/sql-server)
-- [Transports](/guide/transports/): [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [Azure Functions](/guide/transports/azure-functions), [in-memory](/guide/transports/in-memory)
+- [Transports](/guide/transports/): [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [RabbitMQ](/guide/transports/rabbitmq), [Azure Functions](/guide/transports/azure-functions), [in-memory](/guide/transports/in-memory)
 - [Azure](/guide/cloud/azure)
 - [Aspire shop sample](/guide/samples/aspire-shop)
 

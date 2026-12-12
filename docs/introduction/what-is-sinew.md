@@ -9,7 +9,7 @@ verified: 5457b84
 # What is Sinew?
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Storage Queues and Azure Service Bus transports. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.2, a pre-release on NuGet; 1.0.0 is not released. Not built: Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
+Built. Tested on .NET 10 and .NET 11: local dispatch, access policy, the source generator, the testing kit, the ASP.NET Core adapter, MediatR compatibility, and the messaging core (outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption) with in-memory and PostgreSQL stores, an EF Core store (SQL Server and PostgreSQL), and in-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ transports with an Azure Functions trigger adapter. Verified against: in-process fakes, PostgreSQL 17.6 and SQL Server 2022 in containers, a RabbitMQ container, Azurite, and the Service Bus emulator. Not verified: any real Azure service, any production use. The latest published version is 1.0.0-rc.2, a pre-release on NuGet; 1.0.0 is not released. Not built: Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. The full list is in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md).
 :::
 
 Sinew is a .NET 10 or later library for sending commands, queries and events inside one process, and for sending integration events between services through a transactional outbox. It keeps the MediatR programming model (`SendAsync`, `PublishAsync`, handlers, behaviors), wires handlers at build time with a source generator, and adds access control on every route.
@@ -39,7 +39,7 @@ Sinew is for .NET teams that build several services, know ASP.NET Core and EF Co
 
 1. **Core** (`Sinew`, `Sinew.Abstractions`). Source-generated in-process dispatch with `ICommand`, `IQuery`, `IStreamQuery` and `IEvent`, a pipeline of behaviors and hooks, and an admission stage.
 2. **Policy.** A route without `[Access]` is internal. The dispatcher checks the caller kind at run time, and `Sinew.Tool` prints and checks a route manifest. See [access](/guide/security/access) and [manifest](/guide/security/manifest).
-3. **Messaging** (`Sinew.Messaging` and adapters). Outbox, relay, consumer host, inbox, sagas, scheduling and idempotency receipts. Stores and transports are separate packages chosen in configuration.
+3. **Messaging** (`Sinew.Messaging` and adapters). Outbox, relay, consumer host, inbox, sagas, scheduling and idempotency receipts. Stores and transports are separate packages chosen in code.
 
 A service can use layer 1 alone. Layers 2 and 3 are opt-in.
 

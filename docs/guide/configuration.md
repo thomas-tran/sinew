@@ -1,216 +1,40 @@
 ---
 title: "Configuration"
-description: "How Sinew is configured with AddSinew, AddSinewMessaging and the Sinew configuration section."
+description: "How Sinew is configured in code with AddSinew and AddSinewMessaging, where each option is listed, and what the host checks at startup."
 type: guide
 area: dispatch
-verified: af13b92
+verified: 3a2d6c4
 ---
 
 # Configuration
 
-::: warning Status: partly built
-This page has not yet been verified against the code. The shipped entry points are `AddSinew()`, the generated `Add{Name}Module()` and `AddSinewMessaging(...)`; the store, transport and contract options are on the messaging pages ([publishing integration events](/guide/messaging/publishing-integration-events), [message messaging reference](/reference/configuration)). Treat the `o.Errors`, `o.Ordering`, `o.Behaviors`, `o.Topics`, `o.Recurring`, `o.Propagate`, `ScaleTier` and string-provider examples below as design targets that are not built.
+::: info Status
+Built. Tested on .NET 10 and .NET 11. Checked against `SinewOptions`, `AddSinew`, `AddSinewMessaging` and the startup checks in `src/` at 3a2d6c4. Sinew has no `Sinew` configuration section: every option is set in code. The designed section, scale tiers and route options are not built; they are kept in [Configuration design](/design/configuration).
 :::
 
+Sinew is configured in code, in `Program.cs` or in the project that registers it. `AddSinew()` takes an optional callback for `SinewOptions`. `AddSinewMessaging(...)` takes a callback on `SinewMessagingBuilder`, which registers contracts, the store, the transport, the host, subscriptions and the options of each feature. Sinew binds nothing from `appsettings.json` on its own. If you want a value from configuration, read it with `IConfiguration` in your own code and pass it to the option.
 
-Sinew has one configuration entry point, `AddSinew`, and one configuration section, `Sinew`. Feature code never configures infrastructure: the store, transports, routes and scale tier live in `Program.cs` or `appsettings.json`, and changing them does not touch handlers or messages.
-
-This page covers both styles, every top-level option and its default, how environments override settings, and how to read the errors the host reports at startup when the configuration cannot work. For the full list of keys, see the [configuration reference](/reference/configuration).
+For every option, its type and its default, see the [configuration reference](/reference/configuration). The two places that read an `IConfiguration` section you pass in are the encryption key providers ([encryption](/guide/security/encryption), [Key Vault](/guide/security/key-vault)).
 
 ## Quick start
 
-The smallest configuration is no configuration. A service that only dispatches in-process needs nothing else:
+The smallest configuration is no configuration. A service that only dispatches in-process needs `AddSinew()` and the generated module registration:
 
 <<< @/../samples/DocSamples/GettingStarted.cs#wiring{csharp}
 
-With no `Sinew` section, the host runs local dispatch only: no store, no transports, scale tier `T1`. Publishing an `IIntegrationEvent` or sending a remote command in that state is a startup error, because there is nowhere to stage the message (see [Startup validation](#startup-validation)).
+`AddSinew()` registers local dispatch only: no store, no transport, no outbox. A service that publishes or consumes messages also calls `AddSinewMessaging(...)` and registers a store and a transport; see [Publishing integration events](/guide/messaging/publishing-integration-events) and the [consumer host](/guide/messaging/consumer-host).
 
-A service that publishes and consumes messages adds a store, at least one transport and routes. The Orders service:
+## Where each option is set
 
-```json
-{
-  "ConnectionStrings": {
-    "Orders": "Host=orders-db;Database=orders;Username=orders_app",
-    "Kafka": "kafka-1:9092,kafka-2:9092",
-    "ServiceBus": "Endpoint=sb://shop-prod.servicebus.windows.net/"
-  },
-  "Sinew": {
-    "Store": { "Provider": "PostgreSql", "ConnectionStringName": "Orders" },
-    "Transports": {
-      "events":   { "Provider": "Kafka",           "ConnectionStringName": "Kafka" },
-      "commands": { "Provider": "AzureServiceBus", "ConnectionStringName": "ServiceBus" }
-    },
-    "Routes": {
-      "orders.*":    "events",
-      "inventory.*": "events",
-      "payments.*":  "commands"
-    },
-    "ScaleTier": "T2"
-  }
-}
-```
-
-> Not built: no compiled example exists, so none is shown.
-
-`OrderPlaced` has the wire name `orders.order-placed`, so it matches `orders.*` and goes to Kafka. `AuthorizePayment` is named `payments.authorize-payment`, so it goes to Service Bus. The handler code is the same either way.
-
-## Code or appsettings
-
-Everything in the `Sinew` section can also be written in code. The same Orders configuration in C#:
-
-> No compiled example is available for this step yet, so none is shown.
-
-Some options exist only in code, because they reference types or lambdas:
-
-> No compiled example is available for this step yet, so none is shown.
-
-### Which to use
-
-| Put it in | When | E-commerce example |
+| What | Set with | Listed in |
 |---|---|---|
-| `appsettings.json` | The value changes between environments, or operators need to change it without a build | Store provider and connection, transport providers, `ScaleTier`, relay batch size |
-| Code | The value is part of the service's design and should be reviewed with the code | Ordering rules, error policies, topic patterns, behaviors, recurring schedules |
+| Nesting depth, default event publish strategy | `AddSinew(o => ...)` (`SinewOptions`) | [Configuration reference](/reference/configuration#sinewoptions-addsinew) |
+| Contracts, destinations, store, transport | `AddSinewMessaging(m => ...)` | [Publishing integration events](/guide/messaging/publishing-integration-events), [stores](/guide/stores/), [transports](/guide/transports/) |
+| Relay, host, retention, idempotency, recurring, trace context | `Configure...`, `UseHost`, `UseRetention` on the messaging builder | [Configuration reference](/reference/configuration) |
+| Subscriptions and batches | `Subscribe(...)`, `SubscribeBatch<T>(...)` | [Consumer host](/guide/messaging/consumer-host), [batch processing](/guide/messaging/batch-processing) |
+| Transport options | The callback of the transport's `Use...` method | [Configuration reference](/reference/configuration) |
 
-### Precedence
-
-`AddSinew` binds the `Sinew` section first, then runs your delegate. A value set in code therefore wins over the same value from configuration. If you set `o.ScaleTier = ScaleTier.T2` in code, an environment variable cannot raise it to `T3`. Keep environment-dependent values out of the delegate.
-
-::: tip
-A common split: routes and transports in `appsettings.json` so a developer laptop can swap Kafka for the in-memory transport, and everything that describes behaviour (ordering, errors, behaviors) in code.
-:::
-
-### Build-time options
-
-A few options are read by the source generator from your source code, not at runtime, because they change the code it emits:
-
-- `o.Behaviors.Add(typeof(...), order: ...)`: the type and order must be compile-time constants.
-- `o.Ordering.ByMessage<T>(e => e.Property)`: the lambda must be a simple property access, so the generator can emit an accessor without reflection.
-
-If the generator cannot read one of these (for example, the behavior type comes from a variable), the build fails with an error that points at the call. These options cannot come from `appsettings.json`.
-
-## Top-level options
-
-Each row is a top-level key under `Sinew` or a member of the options object in code.
-
-| Option | Code | Default | What it does |
-|---|---|---|---|
-| `Store` | `o.UsePostgreSql(...)` and others | None (local dispatch only) | Message store for the outbox, inbox, idempotency receipts, saga state and quarantine |
-| `Transports` | `o.AddTransport(name, t => ...)` | None | Named broker connections |
-| `Routes` | `o.Route(pattern).To(name)` | None | Maps message-name patterns to transports |
-| `ScaleTier` | `o.ScaleTier` | `T1` | Turns on a set of high-volume features |
-| `Relay` | `o.Relay` | `Mode`: `Signal` (T1–T2), `Cdc` (T3–T4); `BatchSize`: 100 | How committed outbox rows reach the transport |
-| `Dedupe` | `o.Dedupe` | `Default`: `Inbox` (T1–T2), `OffsetCheckpoint` on ordered logs at T3–T4; `RetentionDays`: 7 | Consumer duplicate handling |
-| `Idempotency` | `o.Idempotency` | `DefaultWindow`: `24:00:00` | How long API idempotency receipts are kept |
-| `Admission` | `o.Admission` | `Enabled`: `false` at T1–T2, `true` at T3–T4 | Adaptive concurrency and priority shedding. Deadline checks run whether it is on or not |
-| `Telemetry` | `o.Telemetry` | `SampleRatio`: 1.0 (T1–T2), 0.1 (T3–T4) | Trace sampling per route |
-| `Serialization` | `o.Serialization` | `Codec`: `Json`; `MaxDepth`: 64 | Default codec and deserialization limits |
-| `Consumers` | `o.Consumers` | `MaxConcurrency`: 2 × processor count; `DefaultTimeout`: none | Defaults for every consumer listener |
-| `Startup` | `o.Startup` | `FailOnWarnings`: `false` | Whether startup warnings stop the host |
-| Topics | `o.Topics.Allow(...)` | No patterns (topic publish rejected) | Allowed topic patterns |
-| Ordering | `o.Ordering.ByMessage<T>(...)` | No global rules | Ordering keys beyond `[OrderingKey]` |
-| Errors | `o.Errors.For<T>()`, `o.Errors.Listener(...)` | Durable routes: `ThenSchedule(5, Backoff.Exponential(1 s).WithJitter())`, then `Quarantine()`. Local routes: exceptions propagate | Error policies |
-| Behaviors | `o.Behaviors.Add(...)` | None | Global behaviors |
-| Recurring | `o.Recurring<T>(...)` | None | Cron-scheduled messages |
-| Tenancy | `o.Tenancy(t => ...)` | Single tenant | Tenant resolution and isolation |
-| Propagate | `o.Propagate.Headers(...)` | W3C trace context and baggage only | Allowlisted headers copied to outgoing messages |
-
-### Store
-
-```json
-"Store": { "Provider": "PostgreSql", "ConnectionStringName": "Orders" }
-```
-
-Providers: `SqlServer`, `PostgreSql`, `EntityFrameworkCore`, `CosmosDb`, `DynamoDb`, `MongoDb`, `Sqlite`, `InMemory`. Each provider is a NuGet package (`Sinew.Store.PostgreSql` and so on) that must be referenced at build time. There is no runtime assembly loading, so naming a provider whose package is not referenced is a startup error.
-
-`EntityFrameworkCore` needs a `DbContext` type and is configured in code: `o.UseEntityFrameworkCore<OrdersDbContext>()`. See [stores](/guide/stores/) for how each store scopes the outbox transaction.
-
-### Transports and routes
-
-```json
-"Transports": {
-  "events": { "Provider": "Kafka", "ConnectionStringName": "Kafka" }
-},
-"Routes": { "orders.*": "events" }
-```
-
-The transport name (`events`) is yours to choose. Routes map `[Message]` name patterns to it. When two patterns match, the more specific one wins: `orders.order-placed` beats `orders.*`. A message whose name matches no route is either delivered through the durable-local transport (integration events with handlers in this service) or rejected at startup (remote commands). Route options that need code, such as `.Sharded(16)`, `.Ordered()` and `.OnPoison(...)`, are covered in [routing](/guide/messaging/routing) and [partitioning](/guide/messaging/partitioning).
-
-Transport providers: `AzureServiceBus`, `EventHubs`, `RabbitMq`, `Kafka`, `AmazonSqs`, `GooglePubSub`, `Mqtt`, `Dapr`, `PostgreSqlQueue`, `SqlServerQueue`, `InMemory`, `DurableLocal`. Provider names are matched case-insensitively.
-
-### ScaleTier
-
-| Tier | Turns on |
-|---|---|
-| `T1` | Signal relay with sweeper, inbox dedupe, JSON |
-| `T2` | Partitioned outbox, sharded relays, batch consumers |
-| `T3` | CDC relay, offset-checkpoint dedupe on ordered logs, key-parallel consumers, admission, sampled tracing |
-| `T4` | T3 plus cells, compact envelope, claim check by default |
-
-The tier sets defaults. An explicit value always wins: `"ScaleTier": "T3"` with `"Relay": { "Mode": "Signal" }` runs T3 with a signal relay. See [scale tiers](/guide/hyperscale/scale-tiers).
-
-### Relay, Dedupe, Idempotency
-
-```json
-"Relay":       { "Mode": "Signal", "BatchSize": 100 },
-"Dedupe":      { "Default": "Inbox", "RetentionDays": 7 },
-"Idempotency": { "DefaultWindow": "24:00:00" }
-```
-
-- `Relay.Mode`: `Signal` or `Cdc`. `Cdc` needs a store that supports it; see [CDC relay](/guide/hyperscale/cdc-relay).
-- `Dedupe.Default` applies to every consumer that does not declare `[Dedupe(...)]`. `RetentionDays` must cover the broker's redelivery and replay horizon. The host warns at startup when it does not (for example, Kafka retention of 14 days with 7 days of dedupe records).
-- `Idempotency.DefaultWindow` applies to `[Idempotent]` commands without their own `Window`. See [idempotency](/guide/durability/idempotency).
-
-### Admission and Telemetry
-
-```json
-"Admission": { "Enabled": true },
-"Telemetry": { "SampleRatio": 0.1 }
-```
-
-Admission adds an adaptive concurrency limit and priority shedding to every route; see [admission](/guide/hyperscale/admission). `SampleRatio` is the fraction of dispatches that record a trace when a listener is attached; see [observability](/guide/observability).
-
-### Serialization and Consumers
-
-```json
-"Serialization": { "Codec": "Json", "MaxDepth": 64 },
-"Consumers":     { "MaxConcurrency": 32, "DefaultTimeout": "00:01:00" }
-```
-
-`Serialization` is described on the [messages page](/guide/messages#configuration). `Consumers.MaxConcurrency` caps concurrent handler executions per listener. `Consumers.DefaultTimeout` applies to message handlers that have no `[Timeout]`; with no value, a handler runs until it completes or the transport's lease is lost.
-
-## Environment overrides
-
-The section binds through the standard .NET configuration system, so every provider works: `appsettings.{Environment}.json`, environment variables, user secrets, Azure App Configuration, Key Vault.
-
-A developer laptop with no brokers:
-
-```json
-// appsettings.Development.json
-{
-  "Sinew": {
-    "Store": { "Provider": "Sqlite", "ConnectionStringName": "Local" },
-    "Transports": {
-      "events":   { "Provider": "InMemory" },
-      "commands": { "Provider": "InMemory" }
-    }
-  }
-}
-```
-
-A production override through environment variables (double underscore separates levels):
-
-```bash
-Sinew__ScaleTier=T3
-Sinew__Relay__BatchSize=500
-Sinew__Transports__commands__Provider=RabbitMq
-Sinew__Transports__commands__ConnectionStringName=RabbitOnPrem
-```
-
-Route patterns contain characters that some shells and orchestrators reject in variable names. Override routes in a JSON file per environment rather than through environment variables.
-
-::: warning
-Never put credentials in the `Sinew` section. It holds connection string **names**; the values come from `ConnectionStrings`, which you can source from Key Vault, user secrets or your orchestrator. Identity-based connections (managed identity, workload identity) are covered on each [transport page](/guide/transports/).
-:::
+Options that change generated code, such as behaviors and ordering, are not options at all: they are attributes and interfaces on your types, read by the source generator at build time. Rebuild to change them.
 
 ## Startup validation
 
@@ -236,7 +60,7 @@ When the host starts:
 | `QuarantineRejected` and `UseRetention()` have a store that supports them | `UseRetention()` with a store that does not implement `IRetentionStore` |
 
 ::: info Not built
-A report that lists every problem at once, warnings and `Startup:FailOnWarnings`, `SinewConfigurationException`, and checks of providers, connection-string names, routes and dedupe retention against the manifest. These are design targets.
+A report that lists every problem at once, warnings that can stop the host, and checks of routes and dedupe retention against the manifest. The first problem found is the only one reported. See [Configuration design](/design/configuration).
 :::
 
 ### Catching errors before deployment
@@ -254,11 +78,12 @@ sinew explain Shop.Orders.PlaceOrder src/Orders.Api
 
 `sinew explain` prints one route's access and pipeline stages. See the [manifest guide](/guide/security/manifest) for the commands and their options.
 
+
 ## Limits
 
-- Options that change generated code (behaviors, ordering accessors) cannot be changed by configuration at runtime. Rebuild to change them.
-- Configuration reload is not supported for the `Sinew` section. Store, transports and routes are fixed for the life of the host; restart to change them.
-- Provider packages must be referenced at build time. You cannot add a transport by dropping a DLL next to the app.
+- There is no configuration reload. The store, transport and subscriptions are fixed for the life of the host; restart to change them.
+- Provider packages are referenced at build time. You cannot add a transport by dropping an assembly next to the app.
+- Not built: a `Sinew` configuration section, scale tiers, route patterns, error policies set through options, and tenancy options. See [Configuration design](/design/configuration).
 
 ## Related
 
@@ -266,5 +91,4 @@ sinew explain Shop.Orders.PlaceOrder src/Orders.Api
 - [Routing](/guide/messaging/routing)
 - [Transports](/guide/transports/)
 - [Stores](/guide/stores/)
-- [Scale tiers](/guide/hyperscale/scale-tiers)
 - [Diagnostics and `explain`](/guide/diagnostics)

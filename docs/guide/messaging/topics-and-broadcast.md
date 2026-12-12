@@ -9,10 +9,10 @@ verified: 5457b84
 # Topics and broadcast
 
 ::: info Status
-Not built as a feature. The transport contracts carry fields for topics and for a broadcast consumer mode, and the topic field is written on the wire envelope type, but no transport routes by a topic and none accepts a broadcast subscription. Verified against: the source of `TransportContracts.cs` and the three transports.
+Not built: publishing to a topic, subscribing by topic pattern, and broadcast to every instance. The transport contracts carry fields for topics and for a broadcast consumer mode, and the topic field is written on the wire envelope type, but no transport routes by a topic and none accepts a broadcast subscription. Built: a fan-out destination, where each consumer of one destination gets its own copy, on Azure Service Bus (a topic with a subscription per consumer) and RabbitMQ (a fan-out exchange with a queue per consumer); see [transports](/guide/transports/). Verified against: the source of `TransportContracts.cs` and the four transports (in-memory, Service Bus, Storage Queues, RabbitMQ).
 :::
 
-A topic would let a subscriber receive part of a stream, and broadcast would let every running instance of a service receive a control message. Neither works today. This page records what is in the code so you can tell it from a feature.
+A topic would let a subscriber receive part of a stream by pattern, and broadcast would let every running instance of a service receive a control message. Neither works today. A fan-out destination, which gives each consumer service a copy of every message sent to the destination, does work on two transports. This page records what is in the code so you can tell a feature from a field.
 
 ## What exists in the code
 
@@ -29,7 +29,7 @@ A topic would let a subscriber receive part of a stream, and broadcast would let
 - Subscribing to topic patterns, and broker-side filtering through topics.
 - `BroadcastToInstancesAsync` and per-instance subscriptions.
 
-See the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md). To fan an event out to several services today, use the Service Bus transport and map the destination to a topic with `Topic(...)`: each consumer name then reads its own subscription of that topic. On the in-memory and Storage Queues transports, every consumer of a destination reads the same queue and the consumers compete for its messages.
+See the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md). To fan an event out to several services today, map the destination to a Service Bus topic with `Topic(...)`, or to a RabbitMQ fan-out exchange with `Exchange(...)`: each consumer name then reads its own subscription or queue. On the in-memory and Storage Queues transports, every consumer of a destination reads the same queue and the consumers compete for its messages.
 
 ## Related
 

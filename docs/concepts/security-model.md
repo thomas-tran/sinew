@@ -49,7 +49,7 @@ A contract registered with `encrypt: true` has its payload encrypted with AES-25
 
 ## How it works
 
-For each dispatch the guard checks in this order and stops at the first failure:
+For each dispatch the guard checks in this order and stops at the first failure (the order of all pipeline stages is on [middleware](/guide/handlers/middleware#the-pipeline)):
 
 1. The call is not nested too deep and the caller deadline has not passed.
 2. A caller context is set, else denied with `no-caller-context`. This holds on internal routes too.

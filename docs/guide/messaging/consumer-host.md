@@ -79,7 +79,7 @@ A message carries the W3C `traceparent` and `tracestate` of the span that staged
 - The host was run against the in-process transport and fake or in-process broker clients, not against a real broker (Azure Service Bus, Azure Storage Queues and RabbitMQ transports exist; see [transports](/guide/messaging/transports-and-conformance)).
 - The host starts one receiver per subscription. A receiver that reports its own death (`IFaultReportingReceiver`) is replaced with backoff; see [Receiver restart](#receiver-restart). A first start that fails still fails the host, because a wrong queue name or credential is a configuration error. A transport whose receiver does not implement the interface is started once and not watched.
 - `Subscribe` takes no handler: the handlers are the `IEventHandler<T>` types the generator found. Commands and queries are not delivered through it.
-- Access denial of messages the caller may not receive is not built (roadmap 0.3). A message the consumer rejects can be kept with `QuarantineRejected`.
+- Access denial of messages the caller may not receive is not built. A message the consumer rejects can be kept with `QuarantineRejected`.
 - Native AOT and trimming of the messaging, in-memory, PostgreSQL and Storage Queues packages were checked on the paths listed in [Production hardening](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#production-hardening). The consumer host and the hosted relay ran under Native AOT in `samples/ShopApi` (in-memory store and transport) and in `samples/MessagingAot` (the PostgreSQL store, and the Storage Queues transport against Azurite).
 
 ## Receiver restart
