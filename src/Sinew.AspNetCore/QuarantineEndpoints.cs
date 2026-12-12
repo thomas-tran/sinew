@@ -168,7 +168,7 @@ internal static class QuarantineEndpoints
                 continue;
             }
 
-            var subject = identity.FindFirst("sub")?.Value ?? identity.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var subject = identity.FindFirst(ClaimNames.Subject)?.Value ?? identity.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (!string.IsNullOrWhiteSpace(subject))
             {
                 return subject;

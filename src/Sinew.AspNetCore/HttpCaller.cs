@@ -10,10 +10,6 @@ namespace Sinew.AspNetCore;
 /// </summary>
 internal static class HttpCaller
 {
-    private const string Subject = "sub";
-    private const string IdentityType = "idtyp";
-    private const string ApplicationToken = "app";
-
     // Order matters: client_id is the OAuth claim, azp the OpenID Connect and Entra v2 one, appid Entra v1.
     private static readonly string[] ClientIdClaims = ["client_id", "azp", "appid"];
 
@@ -49,7 +45,7 @@ internal static class HttpCaller
             return appOnly;
         }
 
-        var subject = First(claims, Subject, ClaimTypes.NameIdentifier);
+        var subject = First(claims, ClaimNames.Subject, ClaimTypes.NameIdentifier);
         return subject is not null && !IsApplicationToken(claims)
             ? UserCaller(claims, subject, deadline)
             : ServiceCaller(claims, subject, deadline);
@@ -58,7 +54,7 @@ internal static class HttpCaller
     // A token with a user subject is a user token, unless it says it is an application token: Entra gives application
     // tokens a subject too (the service principal), which must not be mistaken for a person.
     private static bool IsApplicationToken(List<Claim> claims) =>
-        string.Equals(First(claims, IdentityType), ApplicationToken, StringComparison.OrdinalIgnoreCase);
+        string.Equals(First(claims, ClaimNames.IdentityType), ClaimNames.ApplicationToken, StringComparison.OrdinalIgnoreCase);
 
     private static CallerContext UserCaller(List<Claim> claims, string subject, DateTimeOffset? deadline) =>
         CallerContext.Create(CallerKind.User, "http", userId: subject, deadline: deadline, claims: claims);

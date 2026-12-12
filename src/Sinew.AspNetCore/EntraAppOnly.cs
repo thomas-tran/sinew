@@ -39,8 +39,6 @@ internal sealed class EntraAppOnlyPolicy
 
     // The JWT bearer handler renames scp to this URI unless MapInboundClaims is off, so either spelling means "delegated".
     private const string MappedScope = "http://schemas.microsoft.com/identity/claims/scope";
-    private const string IdentityType = "idtyp";
-    private const string Subject = "sub";
     private const string NotAllowed = "not_allowed";
     private const string NoClientId = "no_client_id";
 
@@ -88,7 +86,7 @@ internal sealed class EntraAppOnlyPolicy
         var reason = applications.Count == 0 ? NoClientId : NotAllowed;
 
         // Without a client claim the subject (the service principal) is the only name the call can have, as for other service tokens.
-        var name = applications.Count > 0 ? applications[0] : Values(claims, [Subject]).FirstOrDefault();
+        var name = applications.Count > 0 ? applications[0] : Values(claims, [ClaimNames.Subject]).FirstOrDefault();
         Record(reason, name, routeId);
         if (_reportOnly && name is not null)
         {
@@ -128,8 +126,8 @@ internal sealed class EntraAppOnlyPolicy
         }
 
         // idtyp is an optional claim. When present and not "app", the token says it was issued for a person.
-        var identityType = Values(claims, [IdentityType]).FirstOrDefault();
-        return identityType is null || string.Equals(identityType, "app", StringComparison.OrdinalIgnoreCase);
+        var identityType = Values(claims, [ClaimNames.IdentityType]).FirstOrDefault();
+        return identityType is null || string.Equals(identityType, ClaimNames.ApplicationToken, StringComparison.OrdinalIgnoreCase);
     }
 
     private static CallerContext ServiceCaller(string application, List<Claim> claims, DateTimeOffset? deadline) =>
