@@ -446,8 +446,10 @@ public sealed class MessageSerializer
         {
             return new DeserializeResult(entry.Decode(payload));
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException or FormatException or OverflowException)
         {
+            // The argument, format and overflow cases are what a validating constructor or a converter throws for a bad value. They are
+            // the payload's fault, so the message is refused instead of retried for ever.
             return new DeserializeResult(RejectReason.DecodeFailed, $"The payload is not a valid '{entry.Key}': {ex.GetType().Name}.");
         }
     }

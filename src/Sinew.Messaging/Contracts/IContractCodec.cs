@@ -18,7 +18,7 @@ public interface IContractCodec<T>
     /// <param name="output">The destination buffer.</param>
     void Encode(T message, IBufferWriter<byte> output);
 
-    /// <summary>Reads a message. Throws <see cref="System.Text.Json.JsonException"/> or <see cref="System.IO.InvalidDataException"/> when the bytes are not a valid payload.</summary>
+    /// <summary>Reads a message. Throws <see cref="System.Text.Json.JsonException"/> or <see cref="System.IO.InvalidDataException"/> when the bytes are not a valid payload. An <see cref="System.ArgumentException"/>, <see cref="System.FormatException"/> or <see cref="System.OverflowException"/> is read the same way; any other exception is treated as a fault and the message is redelivered.</summary>
     /// <param name="payload">The payload bytes.</param>
     /// <returns>The decoded message.</returns>
     T Decode(ReadOnlySequence<byte> payload);

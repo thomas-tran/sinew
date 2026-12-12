@@ -16,12 +16,21 @@ internal sealed class JsonContractCodec<T> : IContractCodec<T>
 {
     private readonly JsonTypeInfo<T> _typeInfo;
 
+    // The reader a caller passes to Deserialize ignores the serializer options, so the context's own are applied here.
+    private readonly JsonReaderOptions _readerOptions;
+
     /// <summary>Creates a codec over generated metadata.</summary>
     /// <param name="typeInfo">The metadata from a <c>JsonSerializerContext</c>.</param>
     public JsonContractCodec(JsonTypeInfo<T> typeInfo)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
         _typeInfo = typeInfo;
+        _readerOptions = new JsonReaderOptions
+        {
+            AllowTrailingCommas = typeInfo.Options.AllowTrailingCommas,
+            CommentHandling = typeInfo.Options.ReadCommentHandling,
+            MaxDepth = typeInfo.Options.MaxDepth,
+        };
     }
 
     /// <inheritdoc />
@@ -37,8 +46,16 @@ internal sealed class JsonContractCodec<T> : IContractCodec<T>
     /// <inheritdoc />
     public T Decode(ReadOnlySequence<byte> payload)
     {
-        var reader = new Utf8JsonReader(payload);
-        return JsonSerializer.Deserialize(ref reader, _typeInfo)
+        var reader = new Utf8JsonReader(payload, _readerOptions);
+        var message = JsonSerializer.Deserialize(ref reader, _typeInfo)
             ?? throw new JsonException("The payload is the JSON value null, which is not a valid message.");
+
+        // Reading one value stops after it; a second value or other bytes behind it would be accepted unread. Whitespace is fine.
+        if (reader.Read())
+        {
+            throw new JsonException("The payload has data after the JSON value.");
+        }
+
+        return message;
     }
 }
