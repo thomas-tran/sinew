@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace Sinew.AspNetCore.Tests;
 
@@ -183,6 +184,32 @@ public class EndpointBindingTests
     }
 
     [Fact]
+    public async Task Body_sent_without_a_content_length_or_a_transfer_encoding_is_still_read()
+    {
+        await using var app = await ShopApp.StartAsync(app =>
+        {
+            app.Use((context, next) =>
+            {
+                context.Request.Headers.Remove("Transfer-Encoding");
+                context.Request.ContentLength = null;
+                context.Features.Set<IHttpRequestBodyDetectionFeature>(new StreamedBody());
+                return next(context);
+            });
+            app.MapCommand<AddToCart>("/cart/items");
+        });
+        var request = new HttpRequestMessage(HttpMethod.Post, "/cart/items")
+        {
+            Content = new UnknownLengthContent($$"""{"cartId":"{{Order}}","sku":"SKU-1"}"""),
+        };
+        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
+        request.Headers.Add(TestAuthHandler.Header, ShopApp.Shopper);
+
+        var response = await app.Client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Unknown_json_properties_are_ignored()
     {
         await using var app = await StartAsync();
@@ -264,5 +291,23 @@ public class EndpointBindingTests
         var response = await app.PostAsync("/cart/items", new { Sku = "SKU-1" });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private sealed class StreamedBody : IHttpRequestBodyDetectionFeature
+    {
+        public bool CanHaveBody => true;
+    }
+
+    // What an HTTP/2 or HTTP/3 client sends for a streamed body: neither Content-Length nor Transfer-Encoding.
+    private sealed class UnknownLengthContent(string json) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            stream.WriteAsync(Encoding.UTF8.GetBytes(json)).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 }
