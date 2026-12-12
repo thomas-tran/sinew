@@ -279,6 +279,90 @@ public class RecurringSchedulerTests
         Assert.Equal(1, at);
     }
 
+    // Refuses a payload that contains "bad", so a schedule of such a message fails at every tick.
+    private sealed class RefusingProfile : IWireProfile
+    {
+        public string Name => "refusing";
+
+        public string? Validate(EnvelopeHeader header, ReadOnlyMemory<byte> payload) =>
+            System.Text.Encoding.UTF8.GetString(payload.Span).Contains("bad", StringComparison.Ordinal) ? "refused" : null;
+
+        public WireOutput Write(EnvelopeHeader header, ReadOnlyMemory<byte> payload) => CloudEventsWireProfile.Instance.Write(header, payload);
+
+        public bool TryRead(IncomingEnvelope envelope, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ReceivedWire? received, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? failure) =>
+            CloudEventsWireProfile.Instance.TryRead(envelope, out received, out failure);
+    }
+
+    [Fact]
+    public async Task A_schedule_that_keeps_failing_does_not_keep_the_other_schedules_from_running()
+    {
+        await using var app = OutboxApp.Create(b =>
+        {
+            b.UseWireProfile(new RefusingProfile());
+            b.Recurring("failing", RecurringSchedule.Every(TimeSpan.FromMinutes(5)), new OrderShipped(Guid.Empty, "bad"));
+            b.Recurring("healthy", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), new OrderShipped(Guid.Empty, "ok"));
+            b.ConfigureRecurring(o => o.MaxSchedulesPerTick = 1);
+        });
+        var scheduler = NewScheduler(app);
+        await scheduler.SyncAsync(Ct);
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+
+        var staged = 0;
+        for (var tick = 0; tick < 5 && staged == 0; tick++)
+        {
+            staged = await scheduler.TickAsync(Ct);
+        }
+
+        Assert.Equal(1, staged);
+    }
+
+    [Fact]
+    public async Task A_schedule_that_fails_again_is_held_back_so_it_does_not_fail_on_every_tick()
+    {
+        await using var app = App();
+        var scheduler = NewScheduler(app);
+        await scheduler.SyncAsync(Ct);
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            app.Store.FailNextCommit = true;
+            await scheduler.TickAsync(Ct);
+        }
+
+        Assert.Equal(2, app.Measure.Sum("sinew.recurring.runs", "outcome", "failed"));
+    }
+
+    [Fact]
+    public async Task RunAsync_when_the_store_is_down_at_start_keeps_retrying_instead_of_stopping_the_host()
+    {
+        await using var app = App();
+        var scheduler = NewScheduler(app);
+        app.Store.FailBeginTransactions = 3;
+        using var stop = new CancellationTokenSource();
+
+        var running = scheduler.RunAsync(stop.Token);
+        var rounds = 0;
+        while (app.Store.FailBeginTransactions > 0 && !running.IsCompleted && rounds++ < 1000)
+        {
+            app.Time.Advance(TimeSpan.FromSeconds(31));
+            await Task.Yield();
+        }
+
+        Assert.False(running.IsCompleted, "RunAsync ended while the store was down.");
+        await stop.CancelAsync();
+        await running;
+        Assert.Equal(0, app.Store.FailBeginTransactions);
+    }
+
+    [Fact]
+    public async Task RunAsync_refuses_an_unusable_definition_at_once()
+    {
+        await using var app = OutboxApp.Create(b => b.Recurring("bad", RecurringSchedule.Every(TimeSpan.FromMinutes(1)), new NeverRegistered(Guid.Empty)));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await NewScheduler(app).RunAsync(Ct));
+    }
+
     [Fact]
     public async Task A_store_failure_while_staging_leaves_the_occurrence_due_for_the_next_tick()
     {

@@ -84,7 +84,19 @@ public sealed class CloudEventsWireProfile : IWireProfile
     public string Name => "cloudevents";
 
     /// <inheritdoc />
-    public string? Validate(EnvelopeHeader header, ReadOnlyMemory<byte> payload) => null;
+    public string? Validate(EnvelopeHeader header, ReadOnlyMemory<byte> payload)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        foreach (var name in header.Headers.Keys)
+        {
+            if (CloudEventsHeaders.ClashesWithAttribute(name))
+            {
+                return $"the propagated header '{name}' would replace an envelope attribute on the wire. Rename it: names starting with 'ce_' and 'content-type' are reserved.";
+            }
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
     public WireOutput Write(EnvelopeHeader header, ReadOnlyMemory<byte> payload)

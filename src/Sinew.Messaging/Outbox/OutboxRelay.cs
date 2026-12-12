@@ -98,6 +98,8 @@ public sealed class OutboxRelay : IDisposable
     private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    private static readonly TimeSpan ShutdownReleaseLimit = TimeSpan.FromSeconds(5);
+
     // The run loop writes these and a health check reads them from another thread, so every access is atomic.
     private long _lastCycleTicks;
     private int _consecutiveFailures;
@@ -295,6 +297,22 @@ public sealed class OutboxRelay : IDisposable
             return default;
         }
 
+        try
+        {
+            return await SendClaimedAsync(shard, lease, claimed, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // A store failure while settling can leave rows claimed under the fence this relay still holds. A claim under the same fence
+            // skips them and takes later rows of their keys, so the shard waits until the claims lapse and the next claim starts at
+            // the lowest unsent row.
+            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _options.LeaseTtl).UtcTicks);
+            throw;
+        }
+    }
+
+    private async Task<RelayCycleResult> SendClaimedAsync(int shard, Lease lease, IReadOnlyList<ClaimedOutboxMessage> claimed, CancellationToken ct)
+    {
         // Preparing rows reads data only this shard owns. A row that cannot be prepared must block this shard (a later row of the same
         // key must not overtake it) but not the other shards, so the failure stops here instead of leaving the cycle.
         List<List<Prepared>> groups;
@@ -344,7 +362,7 @@ public sealed class OutboxRelay : IDisposable
             if (unsettled.Count > 0)
             {
                 var rows = claimed.Where(c => unsettled.Contains(c.Sequence)).ToArray();
-                await _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", CancellationToken.None).ConfigureAwait(false);
+                await TryBoundedAsync(token => _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", token).AsTask(), "release the claimed rows").ConfigureAwait(false);
             }
 
             await ReleaseLeaseAsync(shard).ConfigureAwait(false);
@@ -358,8 +376,7 @@ public sealed class OutboxRelay : IDisposable
 
         if (failed)
         {
-            _failures[shard]++;
-            Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
+            BackOff(shard);
         }
         else if (lost == 0)
         {
@@ -381,9 +398,14 @@ public sealed class OutboxRelay : IDisposable
         // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
         // after the operator repairs the bad one.
         var released = await _store.ReleaseOutboxAsync(claimed, fence, "unpreparable-row", CancellationToken.None).ConfigureAwait(false);
+        BackOff(shard);
+        return new RelayCycleResult(0, released, 0);
+    }
+
+    private void BackOff(int shard)
+    {
         _failures[shard]++;
         Interlocked.Exchange(ref _notBeforeTicks[shard], (_time.GetUtcNow() + _backoff.DelayAfter(_failures[shard])).UtcTicks);
-        return new RelayCycleResult(0, released, 0);
     }
 
     private async Task<GroupOutcome> SendGroupAsync(List<Prepared> group, long fence, int shard, HashSet<long> unsettled, CancellationToken ct)
@@ -591,7 +613,27 @@ public sealed class OutboxRelay : IDisposable
         if (_leases[shard] is { } lease)
         {
             _leases[shard] = null;
-            await _store.Leases.ReleaseAsync(lease, CancellationToken.None).ConfigureAwait(false);
+            await TryBoundedAsync(token => _store.Leases.ReleaseAsync(lease, token).AsTask(), "release a shard lease").ConfigureAwait(false);
+        }
+    }
+
+    // Runs while the relay stops, after its token is cancelled, so it needs its own limit. A release that fails or hangs only delays
+    // the next owner until the lease or claim lapses; it must not stop the remaining releases or fail the stop.
+    private async Task TryBoundedAsync(Func<CancellationToken, Task> release, string what)
+    {
+        using var timeout = new CancellationTokenSource(ShutdownReleaseLimit, _time);
+        try
+        {
+            await release(timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Best effort: the claim and lease lapse on their own.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (_logger is not null)
+            {
+                Log.ReleaseFailed(_logger, ex, _options.Instance, what);
+            }
         }
     }
 

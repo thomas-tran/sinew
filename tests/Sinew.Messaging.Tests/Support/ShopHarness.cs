@@ -229,13 +229,28 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 {
     public bool CrashOnNextMark { get; set; }
 
+    /// <summary>Makes the next release of outbox rows throw, as a store that goes down after a failed send would.</summary>
+    public bool FailNextRelease { get; set; }
+
+    /// <summary>How many of the next transactions fail to begin, as a store that is down at start-up does.</summary>
+    public int FailBeginTransactions { get; set; }
+
     /// <summary>Makes the next transaction fail at commit, after its work, as a database that drops the connection would.</summary>
     public bool FailNextCommit { get; set; }
 
-    public ILeaseStore Leases => inner.Leases;
+    /// <summary>Replaces the lease store the relay sees, so a test can fail or stall lease calls.</summary>
+    public ILeaseStore? LeasesOverride { get; set; }
+
+    public ILeaseStore Leases => LeasesOverride ?? inner.Leases;
 
     public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
     {
+        if (FailBeginTransactions > 0)
+        {
+            FailBeginTransactions--;
+            throw new System.IO.IOException("simulated store outage");
+        }
+
         var transaction = await inner.BeginTransactionAsync(ct);
         if (!FailNextCommit)
         {
@@ -260,11 +275,26 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
         return inner.MarkSentAsync(rows, fence, ct);
     }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct) =>
-        inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
+    {
+        FailIfAsked();
+        return inner.ReleaseOutboxAsync(messageIds, fence, failure, ct);
+    }
 
-    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct) =>
-        inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+    public ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
+    {
+        FailIfAsked();
+        return inner.ReleaseOutboxAsync(rows, fence, failure, ct);
+    }
+
+    private void FailIfAsked()
+    {
+        if (FailNextRelease)
+        {
+            FailNextRelease = false;
+            throw new InvalidOperationException("simulated store outage while releasing rows");
+        }
+    }
 
     private void CrashIfAsked()
     {
@@ -391,4 +421,27 @@ internal sealed class FailingCommitTransaction(IStoreTransaction inner, Action o
 
     public ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct) =>
         ((IReceiptTransaction)inner).PurgeReceiptsAsync(maxRecords, ct);
+}
+
+/// <summary>A lease store whose release can be made to throw or to stall, as a database that goes down while a relay stops.</summary>
+internal sealed class ScriptedLeaseStore(ILeaseStore inner) : ILeaseStore
+{
+    public Func<Lease, CancellationToken, ValueTask>? OnRelease { get; set; }
+
+    public List<string> Released { get; } = [];
+
+    public ValueTask<Lease?> TryAcquireAsync(string resource, string owner, TimeSpan ttl, CancellationToken ct) => inner.TryAcquireAsync(resource, owner, ttl, ct);
+
+    public ValueTask<Lease?> RenewAsync(Lease lease, TimeSpan ttl, CancellationToken ct) => inner.RenewAsync(lease, ttl, ct);
+
+    public async ValueTask ReleaseAsync(Lease lease, CancellationToken ct)
+    {
+        Released.Add(lease.Resource);
+        if (OnRelease is { } script)
+        {
+            await script(lease, ct);
+        }
+
+        await inner.ReleaseAsync(lease, ct);
+    }
 }

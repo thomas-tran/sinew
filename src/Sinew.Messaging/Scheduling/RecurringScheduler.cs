@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -70,6 +71,13 @@ public sealed class RecurringScheduler
     private readonly string[] _names;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
+    private readonly BackoffPolicy _backoff = new(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30), () => 1.0);
+
+    // Schedules whose last occurrence failed to stage, with when each may be tried again. Kept in memory: after a restart every schedule is
+    // tried at once. Guards the dictionary only; a tick may run on several threads.
+    private readonly Dictionary<string, (int Failures, DateTimeOffset RetryAt)> _failing = new(StringComparer.Ordinal);
+    private readonly Lock _failingGate = new();
+    private volatile bool _storeLacksRecurring;
 
     internal RecurringScheduler(
         IMessageStore store,
@@ -134,10 +142,27 @@ public sealed class RecurringScheduler
     /// <exception cref="InvalidOperationException">A definition is unusable, or the store has no recurring support.</exception>
     public async Task SyncAsync(CancellationToken ct = default)
     {
+        await WriteDefinitionsAsync(PlanDefinitions(), ct).ConfigureAwait(false);
+    }
+
+    // Checks every definition before anything is written, so a mistake of the service is found without touching the store.
+    private List<(RecurringDefinition Definition, DateTimeOffset FirstDue)> PlanDefinitions()
+    {
         var now = _time.GetUtcNow();
+        var plan = new List<(RecurringDefinition, DateTimeOffset)>(_definitions.Count);
         foreach (var definition in _definitions.Values)
         {
             Validate(definition, now, out var firstDue);
+            plan.Add((definition, firstDue));
+        }
+
+        return plan;
+    }
+
+    private async Task WriteDefinitionsAsync(List<(RecurringDefinition Definition, DateTimeOffset FirstDue)> plan, CancellationToken ct)
+    {
+        foreach (var (definition, firstDue) in plan)
+        {
             var transaction = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
             await using (transaction.ConfigureAwait(false))
             {
@@ -150,17 +175,24 @@ public sealed class RecurringScheduler
     /// <summary>
     /// Stages every occurrence of this service's schedules that is due now. Safe to call from many instances at once. Stored schedules the
     /// service no longer defines are not read. A schedule whose occurrence fails to stage is logged and counted, stays due, and is retried
-    /// at the next tick; the others still run.
+    /// at the next tick; the others still run. A schedule that fails again is held back for a growing time, up to 30 seconds, so it neither
+    /// fills the tick nor logs on every tick.
     /// </summary>
     /// <param name="ct">Cancels the call.</param>
     /// <returns>How many occurrences this call staged.</returns>
     public async Task<int> TickAsync(CancellationToken ct = default)
     {
+        var names = NamesNotHeldBack();
+        if (names.Count == 0)
+        {
+            return 0;
+        }
+
         IReadOnlyList<RecurringRecord> due;
         var read = await _store.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using (read.ConfigureAwait(false))
         {
-            due = await Recurring(read).ListDueRecurringAsync(_names, _options.MaxSchedulesPerTick, ct).ConfigureAwait(false);
+            due = await Recurring(read).ListDueRecurringAsync(names, _options.MaxSchedulesPerTick, ct).ConfigureAwait(false);
         }
 
         var staged = 0;
@@ -175,12 +207,24 @@ public sealed class RecurringScheduler
         return staged;
     }
 
-    /// <summary>Syncs, then ticks every <see cref="RecurringOptions.TickInterval"/> until cancelled. A failed tick is logged and retried at the next one.</summary>
+    /// <summary>
+    /// Syncs, then ticks every <see cref="RecurringOptions.TickInterval"/> until cancelled. A failed tick is logged and retried at the next one.
+    /// An unusable definition ends the call at once; a store that is down at start is retried with a growing delay, up to 30 seconds, so a
+    /// slow database does not stop the host.
+    /// </summary>
     /// <param name="ct">Stops the loop.</param>
     /// <returns>A task that completes when the token is cancelled.</returns>
     public async Task RunAsync(CancellationToken ct)
     {
-        await SyncAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await SyncWithRetryAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!ct.IsCancellationRequested)
         {
             try
@@ -212,6 +256,30 @@ public sealed class RecurringScheduler
         }
     }
 
+    private async Task SyncWithRetryAsync(CancellationToken ct)
+    {
+        for (var failures = 1; ; failures++)
+        {
+            // Planned again on each attempt so a schedule created after a long outage starts from the time the store came back, and
+            // outside the try so that an unusable definition ends the call instead of being retried.
+            var plan = PlanDefinitions();
+            try
+            {
+                await WriteDefinitionsAsync(plan, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && !_storeLacksRecurring)
+            {
+                if (_logger is not null)
+                {
+                    RecurringLog.SyncFailed(_logger, ex);
+                }
+            }
+
+            await Task.Delay(_backoff.DelayAfter(failures), _time, ct).ConfigureAwait(false);
+        }
+    }
+
     private void Validate(RecurringDefinition definition, DateTimeOffset now, out DateTimeOffset firstDue)
     {
         try
@@ -231,7 +299,9 @@ public sealed class RecurringScheduler
     {
         try
         {
-            return await FireAsync(definition, row, ct).ConfigureAwait(false);
+            var fired = await FireAsync(definition, row, ct).ConfigureAwait(false);
+            ClearFailure(row.Name);
+            return fired;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -242,12 +312,42 @@ public sealed class RecurringScheduler
 #pragma warning restore CA1031
         {
             _telemetry.RecurringRun(row.Name, "failed");
+            RecordFailure(row.Name);
             if (_logger is not null)
             {
                 RecurringLog.FireFailed(_logger, ex, row.Name);
             }
 
             return false;
+        }
+    }
+
+    private List<string> NamesNotHeldBack()
+    {
+        var now = _time.GetUtcNow();
+        lock (_failingGate)
+        {
+            return _names.Where(name => !_failing.TryGetValue(name, out var failing) || failing.RetryAt <= now).ToList();
+        }
+    }
+
+    // The first failure is retried at the next tick; a repeated one waits, so a schedule that can never stage does not use up a tick's
+    // slots, starving the schedules behind it, or log an error every tick.
+    private void RecordFailure(string name)
+    {
+        var now = _time.GetUtcNow();
+        lock (_failingGate)
+        {
+            var failures = _failing.TryGetValue(name, out var failing) ? failing.Failures + 1 : 1;
+            _failing[name] = (failures, failures < 2 ? now : now + _backoff.DelayAfter(failures - 1));
+        }
+    }
+
+    private void ClearFailure(string name)
+    {
+        lock (_failingGate)
+        {
+            _failing.Remove(name);
         }
     }
 
@@ -298,7 +398,15 @@ public sealed class RecurringScheduler
         return latest;
     }
 
-    private IRecurringTransaction Recurring(IStoreTransaction transaction) =>
-        transaction as IRecurringTransaction
-        ?? throw new InvalidOperationException($"The message store ({_store.GetType().Name}) does not support recurring schedules: its transactions do not implement IRecurringTransaction.");
+    private IRecurringTransaction Recurring(IStoreTransaction transaction)
+    {
+        if (transaction is IRecurringTransaction recurring)
+        {
+            return recurring;
+        }
+
+        // A store outage can also surface as an InvalidOperationException, so the start-up retry cannot tell the two apart by type.
+        _storeLacksRecurring = true;
+        throw new InvalidOperationException($"The message store ({_store.GetType().Name}) does not support recurring schedules: its transactions do not implement IRecurringTransaction.");
+    }
 }

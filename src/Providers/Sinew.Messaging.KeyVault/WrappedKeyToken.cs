@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Sinew.Messaging.KeyVault;
@@ -22,7 +23,7 @@ internal sealed record WrappedKeyToken(Uri VersionedKeyId, byte[] Wrapped)
     /// Reads a token and checks it names a version of the configured key. A token that names another vault or another key is refused
     /// before any call is made, so a changed catalog value cannot make the provider send its Entra ID token to another host.
     /// </summary>
-    public static bool TryParse(string text, Uri keyEncryptionKeyId, out WrappedKeyToken? token, out string problem)
+    public static bool TryParse(string text, Uri keyEncryptionKeyId, [NotNullWhen(true)] out WrappedKeyToken? token, out string problem)
     {
         token = null;
         problem = string.Empty;

@@ -264,6 +264,75 @@ public class ReceiverRestartTests
     /// Wraps the in-memory broker. <see cref="Kill"/> stops the current receiver and reports the fault, as a transport whose loop crashed
     /// would; <see cref="FailCreates"/> makes the next creations throw, as a broker that is still down would.
     /// </summary>
+    private sealed class StubReceiver : IFaultReportingReceiver
+    {
+        private readonly Task<Exception> _faulted = new TaskCompletionSource<Exception>().Task;
+
+        public Task<Exception> Faulted
+        {
+            get
+            {
+                FaultedRead.TrySetResult();
+                return FaultedOverride ?? _faulted;
+            }
+        }
+
+        public Task<Exception>? FaultedOverride { get; init; }
+
+        public TaskCompletionSource FaultedRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Exception? StopFailure { get; init; }
+
+        public int Stops { get; private set; }
+
+        public int Disposals { get; private set; }
+
+        public ValueTask StartAsync(CancellationToken ct) => default;
+
+        public ValueTask StopAsync(DrainOptions drain, CancellationToken ct)
+        {
+            Stops++;
+            return StopFailure is null ? default : ValueTask.FromException(StopFailure);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposals++;
+            return default;
+        }
+    }
+
+    private static SupervisedReceiver Supervise(StubReceiver receiver, TimeProvider time)
+    {
+        var telemetry = new MessagingTelemetry(null);
+        return new SupervisedReceiver("stub", _ => new ValueTask<IReceiver>(receiver), new MessagingHostOptions(), new ReceiverMonitor(telemetry), telemetry, time, null);
+    }
+
+    [Fact]
+    public async Task A_receiver_whose_stop_throws_is_still_disposed()
+    {
+        var receiver = new StubReceiver { StopFailure = new OperationCanceledException() };
+        using var supervised = Supervise(receiver, new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        await supervised.StartAsync(Ct);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () => await supervised.StopAsync(new DrainOptions(TimeSpan.Zero), Ct));
+
+        Assert.Equal(1, receiver.Disposals);
+    }
+
+    [Fact]
+    public async Task Stop_stops_and_disposes_the_receiver_when_supervision_ended_with_an_error()
+    {
+        var receiver = new StubReceiver { FaultedOverride = Task.FromException<Exception>(new InvalidOperationException("a receiver that breaks the Faulted contract")) };
+        using var supervised = Supervise(receiver, new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        await supervised.StartAsync(Ct);
+        await receiver.FaultedRead.Task.WaitAsync(Ct);
+
+        await supervised.StopAsync(new DrainOptions(TimeSpan.Zero), Ct);
+
+        Assert.Equal((1, 1), (receiver.Stops, receiver.Disposals));
+    }
+
     private sealed class FaultInjectingTransport(InMemoryTransport inner, TimeProvider time) : ITransport
     {
         private readonly object _gate = new();

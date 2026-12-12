@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -6,7 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Sinew.Messaging.Tests;
 
-public class MessageSerializerTests
+public partial class MessageSerializerTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 5, 10, 15, 30, 123, TimeSpan.Zero);
 
@@ -252,6 +253,79 @@ public class MessageSerializerTests
         var result = serializer.Deserialize(header, Encoding.UTF8.GetBytes("{\"OrderId\": \"not a guid\"}"));
 
         Assert.Equal(RejectReason.DecodeFailed, result.Reason);
+    }
+
+    private sealed record Probe(string Value);
+
+    private sealed class FailingCodec(Exception failure) : IContractCodec<Probe>
+    {
+        public string ContentType => "application/json";
+
+        public void Encode(Probe message, System.Buffers.IBufferWriter<byte> output) => BuffersExtensions.Write(output, "{}"u8);
+
+        public Probe Decode(System.Buffers.ReadOnlySequence<byte> payload) => throw failure;
+    }
+
+    public static TheoryData<Exception> DecodeFailures => new()
+    {
+        new ArgumentException("rejected by a validating constructor"),
+        new ArgumentOutOfRangeException("quantity"),
+        new FormatException("a custom converter could not parse the value"),
+        new OverflowException("a custom converter overflowed"),
+    };
+
+    [Theory]
+    [MemberData(nameof(DecodeFailures))]
+    public void Deserialize_when_the_codec_rejects_the_payload_with_any_value_exception_returns_DecodeFailed(Exception failure)
+    {
+        var serializer = Create(new ContractRegistryBuilder().Add("probe.checked", 1, new FailingCodec(failure), destination: "probe").Build());
+        var header = serializer.Serialize(new Probe("x")).Header;
+
+        var result = serializer.Deserialize(header, "{}"u8.ToArray());
+
+        Assert.Equal(RejectReason.DecodeFailed, result.Reason);
+    }
+
+    [Fact]
+    public void Deserialize_when_bytes_follow_the_json_value_rejects_it()
+    {
+        var serializer = Create();
+        var message = serializer.Serialize(new OrderPlaced(Samples.OrderId, "SKU-1", 2));
+        var payload = message.Payload.ToArray().Concat(Encoding.UTF8.GetBytes("{\"OrderId\":\"" + Guid.Empty + "\",\"Sku\":\"x\",\"Quantity\":1}")).ToArray();
+
+        var result = serializer.Deserialize(message.Header, payload);
+
+        Assert.Equal(RejectReason.DecodeFailed, result.Reason);
+    }
+
+    [Fact]
+    public void Deserialize_accepts_whitespace_after_the_json_value()
+    {
+        var serializer = Create();
+        var message = serializer.Serialize(new OrderPlaced(Samples.OrderId, "SKU-1", 2));
+        var payload = message.Payload.ToArray().Concat(" \r\n"u8.ToArray()).ToArray();
+
+        var result = serializer.Deserialize(message.Header, payload);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public void Deserialize_applies_the_reader_options_of_the_json_context()
+    {
+        var lenient = new ContractRegistryBuilder().Add(Contracts.OrderPlacedName, 1, LenientJsonContext.Default.OrderPlaced, destination: "orders").Build();
+        var serializer = Create(lenient);
+        var header = serializer.Serialize(new OrderPlaced(Samples.OrderId, "SKU-1", 2)).Header;
+        var payload = Encoding.UTF8.GetBytes("{\"OrderId\":\"" + Samples.OrderId + "\",\"Sku\":\"x\",\"Quantity\":1,}");
+
+        Assert.True(serializer.Deserialize(header, payload).IsSuccess);
+        Assert.Equal(RejectReason.DecodeFailed, Create().Deserialize(header, payload).Reason);
+    }
+
+    [System.Text.Json.Serialization.JsonSourceGenerationOptions(AllowTrailingCommas = true)]
+    [System.Text.Json.Serialization.JsonSerializable(typeof(OrderPlaced))]
+    private sealed partial class LenientJsonContext : System.Text.Json.Serialization.JsonSerializerContext
+    {
     }
 
     [Fact]

@@ -16,4 +16,7 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 104, Level = LogLevel.Error, Message = "Relay {Instance}: the sender for {Destination} reported batch indexes {Failed} of {Count} as not accepted, but not every index after the first of them, so it accepted a message after one it did not. The relay resends from the first failed index, and a key's order in this batch may be broken. A sender must accept a prefix of the batch.")]
     public static partial void SenderAcceptedAfterAFailure(ILogger logger, string instance, string destination, string failed, int count);
+
+    [LoggerMessage(EventId = 105, Level = LogLevel.Warning, Message = "Relay {Instance} could not {Action} while stopping or cancelling. The claim or lease lapses on its own and the next owner then takes the rows.")]
+    public static partial void ReleaseFailed(ILogger logger, Exception exception, string instance, string action);
 }

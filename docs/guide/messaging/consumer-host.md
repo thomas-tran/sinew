@@ -46,7 +46,7 @@ The call goes through the route the source generator emitted for the event, so h
 The services start in the order maintenance, relay, receivers, and stop in the reverse order:
 
 1. The receivers stop first. They accept nothing new and wait for deliveries in flight, up to `ShutdownTimeout`. A handler still running after that is cancelled. Its transaction rolls back and the broker redelivers the message.
-2. The relay stops next. It finishes the cycle in progress and runs one more, so a message that a handler staged during the drain is still sent. Its leases are released, so another instance takes the shards over at once instead of after the lease time.
+2. The relay stops next. It finishes the cycle in progress and runs one more, so a message that a handler staged during the drain is still sent. Its leases are released, so another instance takes the shards over at once instead of after the lease time. Each release waits at most 5 seconds, and one that fails or times out is logged (event 105) and skipped: the stop does not throw, and the lease lapses on its own.
 3. Maintenance stops last. The [retention](/guide/messaging/retention) loop, when you turn it on, runs with maintenance.
 
 <<< @/../samples/OutboxShop/Program.cs#stop-host{csharp}

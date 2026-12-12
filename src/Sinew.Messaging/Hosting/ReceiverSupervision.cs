@@ -137,13 +137,35 @@ internal sealed class SupervisedReceiver(
         {
             if (receiver is not null)
             {
-                await receiver.StopAsync(drain, ct).ConfigureAwait(false);
-                await receiver.DisposeAsync().ConfigureAwait(false);
+                await StopAndDisposeAsync(receiver, drain, ct).ConfigureAwait(false);
             }
         }
         finally
         {
             Report(ReceiverState.Stopped);
+        }
+    }
+
+    // A stop that ran out of time or failed must still dispose the receiver: disposing is what cancels the handlers still running, and a
+    // second stop finds no receiver, because it was taken out above.
+    private static async Task StopAndDisposeAsync(IReceiver receiver, DrainOptions drain, CancellationToken ct)
+    {
+        var stopped = false;
+        try
+        {
+            await receiver.StopAsync(drain, ct).ConfigureAwait(false);
+            stopped = true;
+        }
+        finally
+        {
+            if (stopped)
+            {
+                await receiver.DisposeAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await DisposeQuietlyAsync(receiver).ConfigureAwait(false);
+            }
         }
     }
 
@@ -193,6 +215,15 @@ internal sealed class SupervisedReceiver(
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
             // Stopping is the normal end of supervision.
+        }
+#pragma warning disable CA1031 // Anything else ends supervision for good. It is logged here because StopAsync, which awaits this task, must still stop and dispose the receiver.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (logger is not null)
+            {
+                ReceiverLog.SupervisionFailed(logger, ex, consumer);
+            }
         }
     }
 
@@ -277,6 +308,9 @@ internal static partial class ReceiverLog
 
     [LoggerMessage(EventId = 321, Level = LogLevel.Warning, Message = "Replacing the receiver of consumer {Consumer} failed; it is tried again after a longer wait.")]
     public static partial void RestartFailed(ILogger logger, Exception exception, string consumer);
+
+    [LoggerMessage(EventId = 323, Level = LogLevel.Error, Message = "Supervision of the receiver of consumer {Consumer} ended with an error. The receiver is no longer replaced if its delivery loop dies.")]
+    public static partial void SupervisionFailed(ILogger logger, Exception exception, string consumer);
 
     [LoggerMessage(EventId = 322, Level = LogLevel.Warning, Message = "Disposing the dead receiver of consumer {Consumer} failed.")]
     public static partial void DisposeFailed(ILogger logger, Exception exception, string consumer);

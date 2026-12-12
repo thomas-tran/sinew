@@ -60,11 +60,18 @@ public static class CloudEventsHeaders
 
         foreach (var (name, value) in header.Headers)
         {
-            headers[name] = value;
+            if (!ClashesWithAttribute(name))
+            {
+                headers[name] = value;
+            }
         }
 
         return headers;
     }
+
+    /// <summary>Whether a propagated header would overwrite an envelope attribute on the wire, or be read back as one: <c>ce_*</c> and <c>content-type</c>, in any case.</summary>
+    internal static bool ClashesWithAttribute(string name) =>
+        name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) || string.Equals(name, ContentType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Parses an envelope from received headers with the <see cref="EnvelopeLimits.Default"/> limits. Unknown <c>ce_</c> extensions and broker headers are ignored.</summary>
     /// <param name="headers">The raw headers of a received message.</param>

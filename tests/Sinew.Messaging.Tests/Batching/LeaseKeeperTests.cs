@@ -36,6 +36,31 @@ public class LeaseKeeperTests
         }
     }
 
+    // Its first renewal never completes and ignores the token, as a broker call that hangs without noticing a cancellation.
+    private sealed class HangingReceived : IReceivedMessage
+    {
+        private int _calls;
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ValueTask CompleteAsync(CancellationToken ct) => default;
+
+        public ValueTask RetryLaterAsync(TimeSpan? delay, CancellationToken ct) => default;
+
+        public ValueTask RejectAsync(string reason, CancellationToken ct) => default;
+
+        public ValueTask RenewLeaseAsync(CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _calls) > 1)
+            {
+                return default;
+            }
+
+            Entered.SetResult();
+            return new ValueTask(new TaskCompletionSource().Task);
+        }
+    }
+
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
     [Fact]
@@ -111,5 +136,43 @@ public class LeaseKeeperTests
         await healthy.NextAsync();
 
         Assert.Equal(2, failing.Renewals);
+    }
+
+    [Fact]
+    public async Task A_renewal_that_hangs_is_abandoned_after_one_interval_so_the_other_messages_are_still_renewed()
+    {
+        var time = new FakeTimeProvider();
+        var keeper = new LeaseKeeper(time, Interval, null, "c");
+        var hanging = new HangingReceived();
+        var healthy = new CountingReceived();
+        keeper.Add(hanging);
+        keeper.Add(healthy);
+
+        time.Advance(Interval);
+        await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        time.Advance(Interval);
+        await healthy.NextAsync();
+
+        Assert.True(healthy.Renewals >= 1);
+    }
+
+    [Fact]
+    public async Task A_message_removed_while_an_earlier_renewal_hangs_is_not_renewed_afterwards()
+    {
+        var time = new FakeTimeProvider();
+        var keeper = new LeaseKeeper(time, Interval, null, "c");
+        var hanging = new HangingReceived();
+        var settled = new CountingReceived();
+        keeper.Add(hanging);
+        keeper.Add(settled);
+
+        time.Advance(Interval);
+        await hanging.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        keeper.Remove(settled);
+        keeper.Remove(hanging);
+        time.Advance(Interval);
+        await keeper.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, settled.Renewals);
     }
 }

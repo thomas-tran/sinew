@@ -77,8 +77,7 @@ internal sealed class ReceiverHostedService(
 {
     private readonly List<SupervisedReceiver> _receivers = [];
     private readonly ConsumerBacklogs _backlogs = new();
-    private CancellationTokenSource? _sampling;
-    private Task? _sampler;
+    private readonly PeriodicLoop _sampling = new();
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -116,9 +115,7 @@ internal sealed class ReceiverHostedService(
             if (options.BacklogSampleInterval > TimeSpan.Zero)
             {
                 telemetry.ObserveConsumerBacklog(_backlogs.Snapshot);
-                _sampling = new CancellationTokenSource();
-                var stopSampling = _sampling.Token;
-                _sampler = Task.Run(() => SampleBacklogsAsync(time, logger, stopSampling), CancellationToken.None);
+                _sampling.Start(time, stop => SampleBacklogsAsync(logger, stop), () => options.BacklogSampleInterval);
             }
         }
         catch
@@ -145,7 +142,7 @@ internal sealed class ReceiverHostedService(
         }
     }
 
-    public void Dispose() => _sampling?.Dispose();
+    public void Dispose() => _sampling.Dispose();
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -161,112 +158,70 @@ internal sealed class ReceiverHostedService(
     }
 
     // One query per receiver per interval, and only for transports that implement IBacklogReportingReceiver.
-    private async Task SampleBacklogsAsync(TimeProvider time, ILogger? logger, CancellationToken stop)
+    private async Task SampleBacklogsAsync(ILogger? logger, CancellationToken stop)
     {
-        try
+        foreach (var receiver in _receivers.ToArray())
         {
-            while (!stop.IsCancellationRequested)
+            try
             {
-                foreach (var receiver in _receivers.ToArray())
+                if (await receiver.GetBacklogAsync(stop).ConfigureAwait(false) is { } backlog)
                 {
-                    try
-                    {
-                        if (await receiver.GetBacklogAsync(stop).ConfigureAwait(false) is { } backlog)
-                        {
-                            _backlogs.Set(receiver.Consumer, backlog);
-                        }
-                    }
-                    catch (OperationCanceledException) when (stop.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
-                    catch (Exception ex)
-#pragma warning restore CA1031
-                    {
-                        if (logger is not null)
-                        {
-                            BacklogLog.ConsumerSampleFailed(logger, ex, receiver.Consumer);
-                        }
-                    }
+                    _backlogs.Set(receiver.Consumer, backlog);
                 }
-
-                await Task.Delay(options.BacklogSampleInterval, time, stop).ConfigureAwait(false);
             }
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            // Stopping is the normal end of the loop.
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                throw;
+            }
+#pragma warning disable CA1031 // The gauge keeps its last value; the next interval asks again.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                if (logger is not null)
+                {
+                    BacklogLog.ConsumerSampleFailed(logger, ex, receiver.Consumer);
+                }
+            }
         }
     }
 
     private async Task StopReceiversAsync(TimeSpan timeout, CancellationToken ct)
     {
-        if (_sampling is not null && _sampler is not null)
+        await _sampling.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        _sampling.Dispose();
+
+        // The list is emptied only after every receiver stopped. When a stop fails or runs out of time the receivers stay listed, so the
+        // second call that StopAsync makes with no wait reaches them again.
+        var receivers = _receivers.ToArray();
+        var drain = new DrainOptions(timeout, RetryUnfinished: true);
+        await Task.WhenAll(receivers.Select(receiver => receiver.StopAsync(drain, ct).AsTask())).ConfigureAwait(false);
+        foreach (var receiver in receivers)
         {
-            await _sampling.CancelAsync().ConfigureAwait(false);
-            await _sampler.ConfigureAwait(false);
-            _sampling.Dispose();
-            _sampling = null;
-            _sampler = null;
+            receiver.Dispose();
         }
 
-        var receivers = _receivers.ToArray();
         _receivers.Clear();
-        await Task.WhenAll(receivers.Select(async receiver =>
-        {
-            await receiver.StopAsync(new DrainOptions(timeout, RetryUnfinished: true), ct).ConfigureAwait(false);
-            receiver.Dispose();
-        })).ConfigureAwait(false);
     }
 }
 
-/// <summary>Deletes what the store keeps only for a while. Today that is completed saga tombstones past their purge time.</summary>
+/// <summary>Deletes completed saga tombstones past their purge time. The retention loop (<see cref="RetentionHostedService"/>) deletes the other kinds.</summary>
 internal sealed class MaintenanceHostedService(
     IMessageStore store,
     MessagingHostOptions options,
     TimeProvider time,
     ILogger<MaintenanceHostedService>? logger = null) : IHostedService, IDisposable
 {
-    private CancellationTokenSource? _stop;
-    private Task? _loop;
+    private readonly PeriodicLoop _loop = new();
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _stop = new CancellationTokenSource();
-        var stop = _stop.Token;
-        _loop = Task.Run(() => RunAsync(stop), CancellationToken.None);
+        _loop.Start(time, PurgeAsync, () => options.MaintenanceInterval);
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        if (_loop is null || _stop is null)
-        {
-            return;
-        }
+    public Task StopAsync(CancellationToken cancellationToken) => _loop.StopAsync(cancellationToken);
 
-        await _stop.CancelAsync().ConfigureAwait(false);
-        await _loop.WaitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public void Dispose() => _stop?.Dispose();
-
-    private async Task RunAsync(CancellationToken stop)
-    {
-        try
-        {
-            while (!stop.IsCancellationRequested)
-            {
-                await PurgeAsync(stop).ConfigureAwait(false);
-                await Task.Delay(options.MaintenanceInterval, time, stop).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            // Stopping is the normal end of the loop.
-        }
-    }
+    public void Dispose() => _loop.Dispose();
 
     private async Task PurgeAsync(CancellationToken stop)
     {

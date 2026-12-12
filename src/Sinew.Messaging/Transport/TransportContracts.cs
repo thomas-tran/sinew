@@ -101,7 +101,8 @@ public interface IMessageSink
 }
 
 /// <summary>
-/// Settles one delivered message. Used when the sink returned <see cref="SettlementDecision.Deferred"/>.
+/// Settles one delivered message, and renews its lease while it is held. Settling is for a message the sink answered with
+/// <see cref="SettlementDecision.Deferred"/>.
 /// </summary>
 /// <remarks>
 /// A broker lock that is already lost when settlement is attempted (another receiver holds the message, or the lease ran out) is not an

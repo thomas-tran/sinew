@@ -10,6 +10,9 @@ internal sealed class MessagingTelemetry
 {
     public const string MeterName = "Sinew";
 
+    // Without a meter factory every instance would otherwise create a meter that nothing disposes.
+    private static readonly Meter FallbackMeter = new(MeterName);
+
     private readonly Meter _meter;
     private readonly Counter<long> _staged;
     private readonly Counter<long> _scheduled;
@@ -51,8 +54,7 @@ internal sealed class MessagingTelemetry
 
     public MessagingTelemetry(IMeterFactory? meterFactory)
     {
-        // Without a factory the meter lives as long as the process, like any static meter.
-        var meter = _meter = meterFactory?.Create(MeterName) ?? new Meter(MeterName);
+        var meter = _meter = meterFactory?.Create(MeterName) ?? FallbackMeter;
         _staged = meter.CreateCounter<long>("sinew.outbox.publish", "{message}", "Integration events PublishAsync staged, per staging mode. Counted at staging: a transaction that later rolls back still counted its events.");
         _scheduled = meter.CreateCounter<long>("sinew.schedule.scheduled", "{message}", "Messages scheduled, per staging mode. Counted at staging, like sinew.outbox.publish.");
         _scheduleCancelled = meter.CreateCounter<long>("sinew.schedule.cancelled", "{message}", "Cancel calls, per result: cancelled, or not-cancellable (unknown, already cancelled or already claimed).");

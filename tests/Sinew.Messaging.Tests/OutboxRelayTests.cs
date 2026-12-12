@@ -316,6 +316,48 @@ public class OutboxRelayTests
     }
 
     [Fact]
+    public async Task RunOnce_after_a_store_failure_following_the_claim_resends_the_stranded_row_before_a_later_row_of_its_key()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        var first = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var second = await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var relay = shop.CreateRelay(configure: o => o.BatchSize = 1);
+        var failures = 0;
+        shop.Transport.BeforeSend = _ => failures++ == 0 ? new InvalidOperationException("broker unavailable") : null;
+        shop.Store.FailNextRelease = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await relay.RunOnceAsync(TestContext.Current.CancellationToken));
+        for (var cycle = 0; cycle < 4; cycle++)
+        {
+            await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+            shop.Time.Advance(TimeSpan.FromSeconds(31));
+        }
+
+        await sink.NextAsync(2);
+
+        Assert.Equal([first, second], sink.Ids);
+    }
+
+    [Fact]
+    public async Task RunOnce_after_a_store_failure_following_the_claim_does_not_claim_the_shard_again_until_the_claim_lapses()
+    {
+        await using var shop = new ShopHarness();
+        var sink = await shop.ListenAsync("orders");
+        await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        await shop.StageAsync(Order(), new StageOptions { OrderingKey = "k" });
+        var relay = shop.CreateRelay(configure: o => o.BatchSize = 1);
+        shop.Store.CrashOnNextMark = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await relay.RunOnceAsync(TestContext.Current.CancellationToken));
+        var whileClaimed = await relay.RunOnceAsync(TestContext.Current.CancellationToken);
+        await sink.NextAsync();
+
+        Assert.Equal(0, whileClaimed.Sent);
+        Assert.Single(sink.Deliveries);
+    }
+
+    [Fact]
     public async Task RunOnce_by_two_relays_at_once_sends_each_message_exactly_once()
     {
         await using var shop = new ShopHarness();
@@ -455,6 +497,55 @@ public class OutboxRelayTests
         await stop.CancelAsync();
         await running;
         Assert.Single(sink.Deliveries);
+    }
+
+    [Fact]
+    public async Task RunAsync_when_a_lease_release_fails_at_shutdown_still_releases_the_other_shards_and_completes_without_throwing()
+    {
+        await using var shop = new ShopHarness(shards: 2);
+        var leases = new ScriptedLeaseStore(shop.InnerStore.Leases) { OnRelease = (lease, _) => lease.Resource == "relay:0" ? throw new InvalidOperationException("store down") : default };
+        shop.Store.LeasesOverride = leases;
+        using var stop = new CancellationTokenSource();
+        var relay = shop.CreateRelay();
+        var running = relay.RunAsync(stop.Token);
+        while (relay.GetStatus().LeasesHeld < 2)
+        {
+            await Task.Yield();
+        }
+
+        await stop.CancelAsync();
+        await running;
+
+        Assert.Equal(["relay:0", "relay:1"], leases.Released);
+    }
+
+    [Fact]
+    public async Task RunAsync_when_a_lease_release_hangs_at_shutdown_gives_up_after_a_bounded_wait()
+    {
+        await using var shop = new ShopHarness();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leases = new ScriptedLeaseStore(shop.InnerStore.Leases)
+        {
+            OnRelease = async (_, _) =>
+            {
+                entered.TrySetResult();
+                await new TaskCompletionSource().Task;
+            },
+        };
+        shop.Store.LeasesOverride = leases;
+        using var stop = new CancellationTokenSource();
+        var relay = shop.CreateRelay();
+        var running = relay.RunAsync(stop.Token);
+        while (relay.GetStatus().LeasesHeld < 1)
+        {
+            await Task.Yield();
+        }
+
+        await stop.CancelAsync();
+        await entered.Task;
+        shop.Time.Advance(TimeSpan.FromMinutes(1));
+
+        await running.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     }
 
     [Theory]

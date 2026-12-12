@@ -102,7 +102,7 @@ The handler runs again, and the new payload's hash replaces the stored one in th
 
 | Situation | Result |
 |---|---|
-| ID empty, longer than 128 characters or with a control character | At staging: `ArgumentException` naming the limit. On receive: the message is rejected as `InvalidEnvelope` |
+| ID or tenant empty, longer than 128 characters or with a control character; ordering key or subject with a control character | At staging: `ArgumentException` naming the limit. On receive: the message is rejected as `InvalidEnvelope` |
 | The profile cannot write the message (body and pointer, encrypted contract, tenant without a property) | At staging: `InvalidOperationException` with the profile, destination and reason. Nothing is staged |
 | The profile cannot read the message | Rejected as `InvalidEnvelope`; the handler does not run |
 | Two type sources disagree | Rejected as `InvalidEnvelope` |

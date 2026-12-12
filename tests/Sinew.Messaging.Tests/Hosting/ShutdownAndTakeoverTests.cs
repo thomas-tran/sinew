@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Sinew.Messaging.Tests.Hosting;
 
@@ -71,6 +73,36 @@ public class ShutdownAndTakeoverTests
 
         Assert.Equal(2, shared.Probe.Entered.Count);
         Assert.Empty(shared.Broker.Rejected);
+    }
+
+    [Fact]
+    public async Task Stop_whose_token_runs_out_while_draining_still_cancels_the_handler_and_disposes_the_receiver()
+    {
+        await using var shared = new SharedInfrastructure();
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        shared.Probe.Script = async (_, _, ct) =>
+        {
+            try
+            {
+                await NeverFinishAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled.TrySetResult();
+                throw;
+            }
+        };
+        await using var app = HostedApp.Create(shared);
+        await app.StartAsync(Ct);
+        await app.PublishAsync(new ShipmentBooked(Guid.NewGuid(), "post"), Ct);
+        await shared.WithClockAsync(shared.Probe.WaitForEnteredAsync(1, Ct));
+        var receivers = app.Services.GetServices<IHostedService>().OfType<ReceiverHostedService>().Single();
+        using var hostStopped = new CancellationTokenSource();
+        await hostStopped.CancelAsync();
+
+        await receivers.StopAsync(hostStopped.Token);
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     [Fact]

@@ -10,8 +10,7 @@ namespace Sinew.Messaging;
 /// <summary>
 /// Hands a received message to the <c>IEventHandler</c>s of this service through the generated event routes. Each delivery gets its own
 /// DI scope with a workload caller, and the consumer's store transaction is current in that scope, so a handler that publishes
-/// stages the follow-up in the transaction that also holds the inbox record. All knowledge of how a delivery maps to a scope lives
-/// here, so the lifecycle (hooks, a mode without a store transaction) can change without touching the public surface.
+/// stages the follow-up in the transaction that also holds the inbox record.
 /// </summary>
 internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer, ILogger? logger = null)
 {
@@ -34,7 +33,7 @@ internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer
             // quietly give the consumer the store it was configured not to have.
             using var binding = context.HasTransaction
                 ? accessor.Use(context.Transaction)
-                : accessor.UseNoStore($"Consumer '{consumer}' is store-less (UseMessageStore is false), so a handler cannot publish, schedule or run idempotent work: each needs a store transaction. Set UseMessageStore to true for this subscription.");
+                : accessor.UseNoStore(consumer);
             await services.GetRequiredService<ILocalEventDelivery>().DeliverAsync((IEvent)message, ct).ConfigureAwait(false);
         }
     }

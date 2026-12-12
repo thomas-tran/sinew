@@ -52,6 +52,17 @@ public class ConfigurationMessageKeyProviderTests
         Assert.Equal("k1", k1.Id);
     }
 
+    [Theory]
+    [InlineData("a:b")]
+    [InlineData("")]
+    [InlineData("a b")]
+    public async Task GetKeyAsync_for_an_id_that_is_not_a_valid_key_id_returns_null_even_when_a_value_is_configured_at_that_path(string id)
+    {
+        var provider = Provider(Config(("CurrentKeyId", "k1"), ("Keys:k1", Convert.ToBase64String(Material1)), ("Keys:a:b", Convert.ToBase64String(Material1)), ("Keys:a b", Convert.ToBase64String(Material1))));
+
+        Assert.Null(await provider.GetKeyAsync(id, Ct));
+    }
+
     [Fact]
     public async Task GetKeyAsync_for_an_id_that_is_not_configured_returns_null()
     {

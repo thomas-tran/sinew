@@ -71,6 +71,7 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     private readonly Func<TSaga> _factory;
     private readonly JsonTypeInfo<TState> _stateInfo;
     private readonly List<Action<MessageConsumer, SagaHost>> _registrations = [];
+    private readonly Dictionary<Type, Action<object, SagaNotFoundContext>> _notFound = [];
     private Action<TSaga>? _onTimeout;
 
     /// <summary>Creates a definition.</summary>
@@ -95,8 +96,6 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
 
     /// <summary>How long a completed instance stays as a tombstone so late messages are handled. Keep it at least as long as the consumer's dedupe retention.</summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
-
-    private readonly Dictionary<Type, Action<object, SagaNotFoundContext>> _notFound = [];
 
     /// <summary>Declares a message that starts an instance when none exists, and handles it on existing ones.</summary>
     /// <typeparam name="TMessage">The message type.</typeparam>
@@ -155,9 +154,29 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     /// <inheritdoc />
     void ISagaDefinition.Register(MessageConsumer consumer, SagaHost host)
     {
+        RequireTimeoutSetup(consumer);
         foreach (var registration in _registrations)
         {
             registration(consumer, host);
+        }
+    }
+
+    // Both mistakes would otherwise show only at run time: the first start of an instance fails to stage its timeout, or the timeout fires and nothing handles it.
+    private void RequireTimeoutSetup(MessageConsumer consumer)
+    {
+        if (Timeout is null)
+        {
+            return;
+        }
+
+        if (_onTimeout is null)
+        {
+            throw new InvalidOperationException($"Saga '{Name}' has a Timeout but no OnTimeout handler, so its timeout would fire and do nothing. Declare OnTimeout, or remove Timeout.");
+        }
+
+        if (!consumer.CanStage(typeof(SagaTimeout)))
+        {
+            throw new InvalidOperationException($"Saga '{Name}' has a Timeout, but the saga timeout message has no contract, so no instance could start. Register it with AddSagaTimeouts(destination).");
         }
     }
 
@@ -243,18 +262,11 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
                 return;
             }
 
-            state = JsonSerializer.Deserialize(record.State.Span, _stateInfo) ?? new TState();
+            // Replacing a stored null with a fresh state would let the handler run as if the instance had just started.
+            state = JsonSerializer.Deserialize(record.State.Span, _stateInfo)
+                ?? throw new InvalidOperationException($"The stored state of saga '{Name}' (instance {record.Id}) is the JSON value null. It was not replaced; repair or remove the record.");
             state.Id = record.Id;
             state.Version = record.Version;
-            if (record.Status == SagaStatus.Completed)
-            {
-                runtime.Telemetry.SagaLate(Name);
-            }
-        }
-
-        if (isTimeout)
-        {
-            runtime.Telemetry.SagaTimeout(Name);
         }
 
         var saga = _factory();
@@ -313,6 +325,17 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
             await transaction.UpdateSagaAsync(next, record.Version, ct).ConfigureAwait(false);
         }
 
+        // Counted once the write has won, so an inline retry after a conflict does not count the message again.
+        if (isTimeout)
+        {
+            runtime.Telemetry.SagaTimeout(Name);
+        }
+
+        if (record?.Status == SagaStatus.Completed)
+        {
+            runtime.Telemetry.SagaLate(Name);
+        }
+
         var effects = new SagaEffectContext(context, runtime.Time);
         foreach (var effect in saga.Effects)
         {
@@ -369,7 +392,6 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
         // Only the length: the correlation ID may be a business identifier, and this text becomes a dead-letter reason (threat model F6).
         throw new RejectMessageException("SagaNotFound", $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) does not exist and the message cannot start one.");
     }
-
 }
 
 /// <summary>Registers sagas with a <see cref="MessageConsumer"/> and owns what they share: clock, options and metrics.</summary>

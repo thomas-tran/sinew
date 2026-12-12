@@ -194,6 +194,9 @@ public sealed class MessageSerializer
         return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
     }
 
+    /// <summary>Whether this serializer can encode a message of the type: it has a contract that this service owns.</summary>
+    internal bool CanSend(Type type) => _contracts.TryGetByType(type, out var entry) && !entry.InboundOnly;
+
     private (ContractEntry Entry, EnvelopeHeader Header, byte[] Payload, DateTimeOffset Due) Prepare<T>(T message, StageOptions? options)
         where T : notnull
     {
@@ -218,6 +221,8 @@ public sealed class MessageSerializer
         var id = options?.MessageId ?? Guid.CreateVersion7(now).ToString("D", CultureInfo.InvariantCulture);
         var businessKey = options?.BusinessKey ?? entry.BusinessKeyOf(message) ?? options?.InheritedBusinessKey;
         CheckBusinessKey(businessKey);
+        var orderingKey = options?.OrderingKey ?? entry.OrderingKeyOf(message);
+        CheckText("ordering key", orderingKey, nameof(StageOptions.OrderingKey));
         var payload = entry.Encode(message);
 
         var header = new EnvelopeHeader
@@ -233,7 +238,7 @@ public sealed class MessageSerializer
             BusinessKey = businessKey,
             ClaimCheck = options?.ClaimCheck,
             Tenant = options?.Tenant,
-            OrderingKey = options?.OrderingKey ?? entry.OrderingKeyOf(message),
+            OrderingKey = orderingKey,
             ExpiresAt = options?.ExpiresIn is { } expiresIn ? Truncate(due + expiresIn) : null,
             OriginSubject = options?.OriginSubject,
             Headers = options?.Headers is { Count: > 0 } headers ? new Dictionary<string, string>(headers) : new Dictionary<string, string>(),
@@ -252,6 +257,8 @@ public sealed class MessageSerializer
         CheckId("message ID", options?.MessageId, nameof(StageOptions.MessageId));
         CheckId("correlation ID", options?.CorrelationId, nameof(StageOptions.CorrelationId));
         CheckId("causation ID", options?.CausationId, nameof(StageOptions.CausationId));
+        CheckId("tenant", options?.Tenant, nameof(StageOptions.Tenant));
+        CheckText("subject", options?.Subject, nameof(StageOptions.Subject));
     }
 
     private static void CheckBusinessKey(BusinessKey? key)
@@ -271,6 +278,14 @@ public sealed class MessageSerializer
         }
     }
 
+    private static void CheckText(string subject, string? value, string parameter)
+    {
+        if (value is not null && !IdRules.TryCheckText(subject, value, out var error))
+        {
+            throw new ArgumentException(error, parameter);
+        }
+    }
+
     private async ValueTask<(EnvelopeHeader Header, byte[] Payload)> EncryptAsync(ContractEntry entry, EnvelopeHeader header, byte[] plaintext, CancellationToken ct)
     {
         // The constructor guarantees a provider whenever a contract is encrypted.
@@ -285,14 +300,11 @@ public sealed class MessageSerializer
 
         var encryption = new PayloadEncryption(keyId, PayloadEncryption.AesGcm256, PayloadEncryption.CurrentVersion);
         var encrypted = header with { Encryption = encryption };
-        var aad = PayloadAad.Build(IdText(encrypted), entry.Key, encrypted.Tenant, encrypted.ExpiresAt, encryption);
+        var aad = PayloadAad.Build(encrypted.Id, entry.Key, encrypted.Tenant, encrypted.ExpiresAt, encryption);
         var sealedPayload = PayloadCipher.Encrypt(key.Material.Span, plaintext, aad);
         CryptographicOperations.ZeroMemory(plaintext);
         return (encrypted, sealedPayload);
     }
-
-    // The canonical text form of the id. The encryption layer binds the id as text, so it does not depend on the id being a Guid.
-    private static string IdText(EnvelopeHeader header) => header.Id;
 
     /// <summary>
     /// Checks and decodes a received payload that is not encrypted. It cannot call the asynchronous key provider, so an
@@ -411,7 +423,7 @@ public sealed class MessageSerializer
                     : $"Message {header.Id} is encrypted with key '{encryption.KeyId}', which the key provider does not know.");
         }
 
-        var aad = PayloadAad.Build(IdText(header), header.Contract, header.Tenant, header.ExpiresAt, encryption);
+        var aad = PayloadAad.Build(header.Id, header.Contract, header.Tenant, header.ExpiresAt, encryption);
         if (!PayloadCipher.TryDecrypt(key.Material.Span, payload.Span, aad, out var plaintext))
         {
             return new DeserializeResult(RejectReason.DecryptFailed,
@@ -434,8 +446,10 @@ public sealed class MessageSerializer
         {
             return new DeserializeResult(entry.Decode(payload));
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException)
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException or FormatException or OverflowException)
         {
+            // The argument, format and overflow cases are what a validating constructor or a converter throws for a bad value. They are
+            // the payload's fault, so the message is refused instead of retried for ever.
             return new DeserializeResult(RejectReason.DecodeFailed, $"The payload is not a valid '{entry.Key}': {ex.GetType().Name}.");
         }
     }

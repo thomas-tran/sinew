@@ -100,6 +100,46 @@ public class EnvelopeFormatTests
     }
 
     [Theory]
+    [InlineData("\"tenant\":\"a\",\"tenant\":\"b\"")]
+    [InlineData("\"id\":\"other\"")]
+    public void TryRead_refuses_a_duplicate_property(string extra)
+    {
+        var json = Encoding.UTF8.GetString(EnvelopeFormat.Write(Samples.MinimalHeader())).Replace("{", "{" + extra + ",", StringComparison.Ordinal);
+
+        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out var parsed, out _);
+
+        Assert.False(ok);
+        Assert.Null(parsed);
+    }
+
+    [Theory]
+    [InlineData("\"tenant\":5")]
+    [InlineData("\"orderingkey\":null")]
+    [InlineData("\"subject\":true")]
+    [InlineData("\"headers\":\"x\"")]
+    [InlineData("\"headers\":{\"x-channel\":1}")]
+    public void TryRead_refuses_a_known_attribute_that_is_not_a_string(string extra)
+    {
+        var json = Encoding.UTF8.GetString(EnvelopeFormat.Write(Samples.MinimalHeader())).Replace("{", "{" + extra + ",", StringComparison.Ordinal);
+
+        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out _, out var error);
+
+        Assert.False(ok);
+        Assert.False(string.IsNullOrEmpty(error));
+    }
+
+    [Fact]
+    public void TryRead_ignores_an_unknown_extension_that_is_not_a_string()
+    {
+        var json = Encoding.UTF8.GetString(EnvelopeFormat.Write(Samples.MinimalHeader())).Replace("{", "{\"futureextension\":5,", StringComparison.Ordinal);
+
+        var ok = EnvelopeFormat.TryRead(Encoding.UTF8.GetBytes(json), out var parsed, out var error);
+
+        Assert.True(ok, error);
+        Assert.Equal(Samples.MinimalHeader(), parsed);
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("not json")]
     [InlineData("[]")]

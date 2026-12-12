@@ -79,8 +79,7 @@ internal sealed class RetentionHostedService(
     TimeProvider time,
     ILogger<RetentionHostedService>? logger = null) : IHostedService, IDisposable
 {
-    private CancellationTokenSource? _stop;
-    private Task? _loop;
+    private readonly PeriodicLoop _loop = new();
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -92,40 +91,13 @@ internal sealed class RetentionHostedService(
         }
 
         var runner = new RetentionRunner(retention, options, telemetry, logger);
-        _stop = new CancellationTokenSource();
-        var stop = _stop.Token;
-        _loop = Task.Run(() => RunAsync(runner, stop), CancellationToken.None);
+        _loop.Start(time, runner.RunCycleAsync, () => options.Interval);
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
-    {
-        if (_loop is null || _stop is null)
-        {
-            return;
-        }
+    public Task StopAsync(CancellationToken cancellationToken) => _loop.StopAsync(cancellationToken);
 
-        await _stop.CancelAsync().ConfigureAwait(false);
-        await _loop.WaitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public void Dispose() => _stop?.Dispose();
-
-    private async Task RunAsync(RetentionRunner runner, CancellationToken stop)
-    {
-        try
-        {
-            while (!stop.IsCancellationRequested)
-            {
-                await runner.RunCycleAsync(stop).ConfigureAwait(false);
-                await Task.Delay(options.Interval, time, stop).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            // Stopping is the normal end of the loop.
-        }
-    }
+    public void Dispose() => _loop.Dispose();
 }
 
 internal static partial class RetentionLog

@@ -22,6 +22,70 @@ public class CloudEventsHeadersTests
         Assert.Equal("web", headers["x-channel"]);
     }
 
+    [Theory]
+    [InlineData("ce_id")]
+    [InlineData("CE_TENANT")]
+    [InlineData("content-type")]
+    [InlineData("Content-Type")]
+    public void Write_does_not_let_a_propagated_header_replace_an_envelope_attribute(string name)
+    {
+        var sample = Samples.FullHeader();
+        var header = sample with { Headers = new Dictionary<string, string> { [name] = "forged" } };
+
+        var headers = CloudEventsHeaders.Write(header);
+
+        Assert.Equal(sample.Id, headers["ce_id"]);
+        Assert.Equal(sample.Tenant, headers["ce_tenant"]);
+        Assert.Equal(sample.ContentType, headers["content-type"]);
+        Assert.DoesNotContain("forged", headers.Values);
+    }
+
+    [Theory]
+    [InlineData("ce_id")]
+    [InlineData("CE_TENANT")]
+    [InlineData("content-type")]
+    [InlineData("Content-Type")]
+    public void The_cloudevents_profile_refuses_a_propagated_header_named_like_an_envelope_attribute(string name)
+    {
+        var header = Samples.FullHeader() with { Headers = new Dictionary<string, string> { [name] = "forged" } };
+
+        var problem = CloudEventsWireProfile.Instance.Validate(header, new byte[] { 1 });
+
+        Assert.NotNull(problem);
+        Assert.Contains(name, problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ce_tenant", "seller\0-42")]
+    [InlineData("ce_orderingkey", "key\0")]
+    [InlineData("ce_subject", "orders\u0007.au")]
+    [InlineData("ce_source", "/services/\0orders")]
+    [InlineData("ce_type", "orders.\0order-placed")]
+    public void TryRead_refuses_a_control_character_in_a_free_text_attribute(string name, string value)
+    {
+        var headers = new Dictionary<string, string>(CloudEventsHeaders.Write(Samples.FullHeader())) { [name] = value };
+        if (name == "ce_type")
+        {
+            headers.Remove("ce_dataschema");
+        }
+
+        var ok = CloudEventsHeaders.TryRead(headers, out _, out var error);
+
+        Assert.False(ok);
+        Assert.DoesNotContain(value, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TryRead_refuses_a_tenant_longer_than_the_id_limit()
+    {
+        var headers = new Dictionary<string, string>(CloudEventsHeaders.Write(Samples.FullHeader())) { ["ce_tenant"] = new string('t', EnvelopeFormat.MaxIdLength + 1) };
+
+        var ok = CloudEventsHeaders.TryRead(headers, out _, out var error);
+
+        Assert.False(ok);
+        Assert.Contains("tenant", error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Write_then_TryRead_round_trips_every_field()
     {

@@ -72,18 +72,33 @@ internal sealed class LeaseKeeper(TimeProvider time, TimeSpan interval, ILogger?
 
                 foreach (var message in snapshot)
                 {
-                    await RenewAsync(message).ConfigureAwait(false);
+                    // A message settled while an earlier renewal ran has no lease left to extend.
+                    if (IsHeld(message))
+                    {
+                        await RenewAsync(message).ConfigureAwait(false);
+                    }
                 }
             }
         }
     }
 
+    private bool IsHeld(IReceivedMessage message)
+    {
+        lock (_gate)
+        {
+            return _held.Contains(message);
+        }
+    }
+
+    // One renewal gets one interval. The renewals run one after another, so a call that hangs would otherwise keep every other held
+    // message from being renewed until its lease lapsed. WaitAsync bounds a transport that ignores the token.
     private async Task RenewAsync(IReceivedMessage message)
     {
+        using var timeout = new CancellationTokenSource(interval, time);
 #pragma warning disable CA1031 // A failed renewal must not stop the loop or fail the batch; it is logged and the next tick tries again.
         try
         {
-            await message.RenewLeaseAsync(CancellationToken.None).ConfigureAwait(false);
+            await message.RenewLeaseAsync(timeout.Token).AsTask().WaitAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
