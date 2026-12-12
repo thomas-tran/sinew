@@ -7,6 +7,7 @@ using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 
@@ -105,7 +106,9 @@ internal sealed class MessageBinder<TMessage>
         }
         catch (JsonException ex)
         {
-            return BindResult<TMessage>.Fail(HttpFailure.BadRequest(ex.Path ?? "$", ex.Message));
+            // The serializer's message names CLR types and byte positions, so the client gets a fixed one; the key stays the JSON path.
+            var path = ex.Path ?? "$";
+            return BindResult<TMessage>.Fail(HttpFailure.BadRequest(path, path == "$" ? "The request body is not valid." : "The value is not valid."));
         }
         finally
         {
@@ -113,8 +116,13 @@ internal sealed class MessageBinder<TMessage>
         }
     }
 
-    private static bool HasBody(HttpRequest request) =>
-        request.ContentLength > 0 || (request.ContentLength is null && request.Headers.ContainsKey("Transfer-Encoding"));
+    // HTTP/2 and HTTP/3 stream a body with neither Content-Length nor Transfer-Encoding, so the server's own detection decides when the length is unknown.
+    private static bool HasBody(HttpRequest request) => request.ContentLength switch
+    {
+        > 0 => true,
+        0 => false,
+        _ => request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? request.Headers.ContainsKey("Transfer-Encoding"),
+    };
 
     private BindResult<TMessage> Assemble(HttpRequest request, JsonDocument? body)
     {

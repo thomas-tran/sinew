@@ -10,10 +10,6 @@ namespace Sinew.AspNetCore;
 /// </summary>
 internal static class HttpCaller
 {
-    private const string Subject = "sub";
-    private const string IdentityType = "idtyp";
-    private const string ApplicationToken = "app";
-
     // Order matters: client_id is the OAuth claim, azp the OpenID Connect and Entra v2 one, appid Entra v1.
     private static readonly string[] ClientIdClaims = ["client_id", "azp", "appid"];
 
@@ -37,7 +33,7 @@ internal static class HttpCaller
     /// </summary>
     public static CallerContext? From(ClaimsPrincipal user, DateTimeOffset? deadline, EntraAppOnlyPolicy? entra = null, string routeId = "")
     {
-        var claims = VerifiedClaims(user);
+        var claims = VerifiedClaimsOf(user);
         if (claims.Count == 0)
         {
             return null;
@@ -49,7 +45,7 @@ internal static class HttpCaller
             return appOnly;
         }
 
-        var subject = First(claims, Subject, ClaimTypes.NameIdentifier);
+        var subject = First(claims, ClaimNames.Subject, ClaimTypes.NameIdentifier);
         return subject is not null && !IsApplicationToken(claims)
             ? UserCaller(claims, subject, deadline)
             : ServiceCaller(claims, subject, deadline);
@@ -58,7 +54,7 @@ internal static class HttpCaller
     // A token with a user subject is a user token, unless it says it is an application token: Entra gives application
     // tokens a subject too (the service principal), which must not be mistaken for a person.
     private static bool IsApplicationToken(List<Claim> claims) =>
-        string.Equals(First(claims, IdentityType), ApplicationToken, StringComparison.OrdinalIgnoreCase);
+        string.Equals(First(claims, ClaimNames.IdentityType), ClaimNames.ApplicationToken, StringComparison.OrdinalIgnoreCase);
 
     private static CallerContext UserCaller(List<Claim> claims, string subject, DateTimeOffset? deadline) =>
         CallerContext.Create(CallerKind.User, "http", userId: subject, deadline: deadline, claims: claims);
@@ -72,9 +68,10 @@ internal static class HttpCaller
     }
 
     // Claims are copied: a Claim keeps a reference to its identity, and the caller must not change when the principal does.
-    private static List<Claim> VerifiedClaims(ClaimsPrincipal user)
+    // The first verified identity decides the name and role claim types when several differ.
+    private static List<Claim> VerifiedClaimsOf(ClaimsPrincipal user)
     {
-        var claims = new List<Claim>();
+        VerifiedClaims? claims = null;
         foreach (var identity in user.Identities)
         {
             if (!identity.IsAuthenticated)
@@ -82,13 +79,14 @@ internal static class HttpCaller
                 continue;
             }
 
+            claims ??= new VerifiedClaims(identity.NameClaimType, identity.RoleClaimType);
             foreach (var claim in identity.Claims)
             {
                 claims.Add(new Claim(claim.Type, claim.Value, claim.ValueType, claim.Issuer));
             }
         }
 
-        return claims;
+        return claims ?? new List<Claim>();
     }
 
     private static string? First(List<Claim> claims, params string[] types)

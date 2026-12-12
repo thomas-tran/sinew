@@ -120,7 +120,7 @@ public class QuarantineEndToEndTests
         {
             var output = new StringWriter { NewLine = "\n" };
             var error = new StringWriter { NewLine = "\n" };
-            var exitCode = SinewCli.Run(args, output, error, new NoDotNetHost(), _app.GetTestServer().CreateHandler(), name => name == "SINEW_TOKEN" ? token : null);
+            var exitCode = SinewCli.RunAsync(args, output, error, new NoDotNetHost(), _app.GetTestServer().CreateHandler(), name => name == "SINEW_TOKEN" ? token : null).GetAwaiter().GetResult();
             return new CliResult(exitCode, output.ToString(), error.ToString());
         }
 

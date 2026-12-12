@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Sinew.Messaging;
 
@@ -350,6 +351,60 @@ public class PlainPropertiesProfileTests
 
         Assert.True(Profile(o => o.EmptyBodyAsObject = true).TryRead(Incoming(PartnerHeaders(), "{\"a\":1}"), out var kept, out _));
         Assert.Equal(7, kept!.Payload.Length);
+    }
+
+    [Theory]
+    [InlineData(" \n{}\n")]
+    [InlineData("\n {}")]
+    [InlineData("{}\r\n \t")]
+    [InlineData("{ }")]
+    [InlineData("\t{\r\n}\n")]
+    public void TryRead_reads_an_empty_object_as_no_payload_whatever_whitespace_surrounds_or_sits_inside_it(string body)
+    {
+        Assert.True(Profile(o => o.EmptyBodyAsObject = true).TryRead(Incoming(PartnerHeaders(), body), out var empty, out _));
+
+        Assert.Equal(0, empty!.Payload.Length);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{}x")]
+    [InlineData("{{}}")]
+    [InlineData("{ \"a\":1 }")]
+    [InlineData("[]")]
+    public void TryRead_keeps_a_body_that_is_not_an_empty_object(string body)
+    {
+        Assert.True(Profile(o => o.EmptyBodyAsObject = true).TryRead(Incoming(PartnerHeaders(), body), out var kept, out _));
+
+        Assert.Equal(body.Length, kept!.Payload.Length);
+    }
+
+    [Fact]
+    public void Write_does_not_let_a_propagated_header_stand_in_for_a_value_the_message_does_not_have()
+    {
+        var header = Header() with
+        {
+            CorrelationId = null,
+            BusinessKey = null,
+            Headers = new Dictionary<string, string>
+            {
+                ["CorrelationId"] = "forged",
+                ["CausationId"] = "forged",
+                ["Tenant"] = "forged",
+                ["ClaimCheck"] = "forged",
+                ["OrderNumber"] = "forged",
+                ["X-Region"] = "EU",
+            },
+        };
+
+        var profile = Profile(o =>
+        {
+            o.TenantProperty = "Tenant";
+            o.BusinessKeyProperties.Add("OrderNumber");
+        });
+        var output = profile.Write(header, default);
+
+        Assert.Equal(["ContractVersion", "MessageId", "MessageType", "Producer", "Timestamp", "X-Region"], output.Headers.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

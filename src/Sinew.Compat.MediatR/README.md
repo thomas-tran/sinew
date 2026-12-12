@@ -1,8 +1,8 @@
 # Sinew.Compat.MediatR
 
-MediatR-shaped types in the `MediatR` namespace, mapped onto [Sinew](https://github.com/thomas-tran/sinew). Swap the `MediatR` package for this one and existing request, handler, notification and behavior code compiles and runs on Sinew's generated, reflection-free dispatcher. It is a migration aid, not a permanent layer: move routes to native Sinew interfaces as you touch them, then remove the package. See the migration page, `docs/introduction/from-mediatr.md`.
+MediatR-shaped types in the `MediatR` namespace, mapped onto [Sinew](https://github.com/thomas-tran/sinew). Swap the `MediatR` package for this one and existing request, handler, notification and behavior code compiles and runs on Sinew's generated, reflection-free dispatcher. It is a migration aid, not a permanent layer: move routes to native Sinew interfaces as you touch them, then remove the package. The migration guide is `docs/introduction/from-mediatr.md`; the walk-through is `docs/use-cases/migrating-from-mediatr.md`.
 
-It does not reference MediatR, so it cannot be used in the same project as the real package. Stage 1 status: preview.
+It does not reference MediatR, so it cannot be used in the same project as the real package.
 
 ## Use
 
@@ -35,12 +35,12 @@ Every project that contains handlers gets the generator through the `Sinew` pack
 | Generic handlers (`IRequestHandler<Create<T>, R>`, `INotificationHandler<T> where T : ...`) | Closed by the generator over the closed request and notification types written in the project; see the limits under "Differences" |
 | `NotificationPublisherType` | `ForeachAwaitPublisher` is Sinew's sequential strategy, `TaskWhenAllPublisher` the parallel one |
 
-## Not provided in stage 1
+## Not provided
 
-Each item below has no public member in this package, so code that uses it fails to compile instead of misbehaving. The migration page lists some as compiling; stage 1 does not deliver them.
+Each item below has no public member in this package, so code that uses it fails to compile instead of misbehaving. The migration guide lists the same set under "What does not compile".
 
-- **Object dispatch.** `Send(object)` and `Publish(object)`. They need a generated route table keyed by runtime type; Sinew stage 1 has none.
-- **Streaming.** `IStreamRequest<T>`, `IStreamRequestHandler<,>`, `IStreamPipelineBehavior<,>`, `CreateStream`. Sinew stage 1 has no stream queries.
+- **Object dispatch.** `Send(object)` and `Publish(object)`. They need a generated route table keyed by runtime type, which the generator does not emit.
+- **Streaming.** `IStreamRequest<T>`, `IStreamRequestHandler<,>`, `IStreamPipelineBehavior<,>`, `CreateStream`. Move such a route to a native stream query (`IStreamQuery<T>`, `IDispatcher.StreamAsync`).
 - **Processors and exception handling.** `IRequestPreProcessor<>`, `IRequestPostProcessor<,>`, `IRequestExceptionHandler<,,>`, `IRequestExceptionAction<,>` and their `Add...` configuration calls. Use a behavior, or the native `IBeforeHandler<>` and `IAfterHandler<,>` hooks.
 - **Custom notification publishers.** `INotificationPublisher`, `NotificationHandlerExecutor` and `NotificationPublisher`. `NotificationPublisherType` accepts only the two built-in publishers and throws for anything else.
 - **MediatR registration and licensing members.** `AddMediatR`, `RegisterServicesFromAssembly*`, `LicenseKey`, `AutoRegisterRequestProcessors`, `TypeEvaluator`, `RequestExceptionActionProcessorStrategy`. Remove the calls; the first is replaced by `UseMediatRCompatibility`.

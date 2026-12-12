@@ -221,6 +221,32 @@ public class PipelineBehaviorTests
     }
 
     [Fact]
+    public void AddBehavior_rejects_an_implementation_that_does_not_implement_the_service_type()
+    {
+        var cfg = new MediatRServiceConfiguration();
+
+        var error = Assert.Throws<ArgumentException>(() => cfg.AddBehavior(typeof(IPipelineBehavior<GetProduct, Product?>), typeof(ShopLog)));
+
+        Assert.Contains(nameof(ShopLog), error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AddBehavior_rejects_an_implementation_that_belongs_to_another_request()
+    {
+        var cfg = new MediatRServiceConfiguration();
+
+        Assert.Throws<ArgumentException>(() => cfg.AddBehavior(typeof(IPipelineBehavior<GetProduct, string>), typeof(CachedProductBehavior)));
+    }
+
+    [Fact]
+    public void AddBehavior_rejects_an_implementation_that_cannot_be_constructed()
+    {
+        var cfg = new MediatRServiceConfiguration();
+
+        Assert.Throws<ArgumentException>(() => cfg.AddBehavior(typeof(IPipelineBehavior<GetProduct, Product?>), typeof(IPipelineBehavior<GetProduct, Product?>)));
+    }
+
+    [Fact]
     public async Task Lifetime_is_accepted_for_source_compatibility_and_changes_nothing()
     {
         await using var host = await ShopHost.StartAsync(cfg => cfg.Lifetime = ServiceLifetime.Singleton);

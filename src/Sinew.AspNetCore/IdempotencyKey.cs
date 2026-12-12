@@ -33,7 +33,7 @@ internal static class IdempotencyKey
             return null;
         }
 
-        var key = values[0]!;
+        var key = values.ToString();
 
         // Printable ASCII without spaces: the key is stored and compared as text, and control characters or look-alike
         // Unicode would make two keys that look the same differ.

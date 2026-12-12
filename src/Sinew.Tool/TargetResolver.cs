@@ -80,7 +80,7 @@ internal sealed class TargetResolver
     // With one property, msbuild prints the bare value (JSON appears only for several), so the last non-empty line is the path.
     private static string ReadTargetPath(string output)
     {
-        var path = output.Split((char)10, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+        var path = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
         return string.IsNullOrEmpty(path)
             ? throw new ToolException("The project did not report an output assembly. A project that targets several frameworks needs --framework <tfm>.")
             : path;

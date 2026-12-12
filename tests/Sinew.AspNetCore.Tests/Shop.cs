@@ -96,6 +96,21 @@ public sealed class SearchOrdersHandler : IQueryHandler<SearchOrders, string>
         new($"status={query.Status};page={query.Page};open={query.OpenOnly};tags={string.Join('|', query.Tags ?? [])}");
 }
 
+public enum OrderState
+{
+    Open = 0,
+    Packed = 1,
+}
+
+[Access(Callers = CallerKinds.User | CallerKinds.Service)]
+public sealed record FilterOrders(OrderState State, bool Express, OrderState[]? Also) : IQuery<string>;
+
+public sealed class FilterOrdersHandler : IQueryHandler<FilterOrders, string>
+{
+    public ValueTask<string> HandleAsync(FilterOrders query, CancellationToken ct) =>
+        new($"state={query.State};express={query.Express};also={string.Join('|', query.Also ?? [])}");
+}
+
 /// <summary>Echoes the caller the handler sees, so tests can check what the HTTP adapter established.</summary>
 [Access(Callers = CallerKinds.User | CallerKinds.Service)]
 public sealed record WhoAmI : IQuery<CallerDto>;

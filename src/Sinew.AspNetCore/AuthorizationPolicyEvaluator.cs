@@ -23,7 +23,7 @@ internal sealed class AuthorizationPolicyEvaluator(IAuthorizationService authori
         {
             // The principal is rebuilt from the caller's claims, not taken from HttpContext.User, so a policy sees
             // the same identity whichever entry adapter created the caller.
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(caller.Claims, AuthenticationType));
+            var principal = new ClaimsPrincipal(Identity(caller));
             var result = await authorization.AuthorizeAsync(principal, resource: null, policy).ConfigureAwait(false);
             return result.Succeeded ? AccessDecision.Allow : AccessDecision.Deny(DenyReason(result));
         }
@@ -34,6 +34,10 @@ internal sealed class AuthorizationPolicyEvaluator(IAuthorizationService authori
             return AccessDecision.Deny("policy-error");
         }
     }
+
+    private static ClaimsIdentity Identity(ICallerContext caller) => caller.Claims is VerifiedClaims verified
+        ? new ClaimsIdentity(verified, AuthenticationType, verified.NameClaimType, verified.RoleClaimType)
+        : new ClaimsIdentity(caller.Claims, AuthenticationType);
 
     private static string DenyReason(AuthorizationResult result) =>
         result.Failure?.FailureReasons.FirstOrDefault()?.Message ?? "policy-denied";

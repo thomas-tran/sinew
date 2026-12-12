@@ -25,6 +25,8 @@ public class PolicyEvaluatorTests
             {
                 o.AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
                 o.AddPolicy("Broken", p => p.RequireAssertion(ThrowPolicyStoreDown));
+                o.AddPolicy("Admins", p => p.RequireRole("Admin"));
+                o.AddPolicy("Alice", p => p.RequireAssertion(context => context.User.Identity?.Name == "alice"));
             })
             .AddLogging()
             .BuildServiceProvider();
@@ -40,6 +42,42 @@ public class PolicyEvaluatorTests
         var decision = await evaluator.EvaluateAsync("Orders.Place", Caller(("sub", "alice"), ("scope", "orders.write")), TestContext.Current.CancellationToken);
 
         Assert.True(decision.Allowed);
+    }
+
+    [Fact]
+    public async Task Role_policy_uses_the_role_claim_type_of_the_identity_the_caller_came_from()
+    {
+        var (evaluator, _) = Create();
+        var identity = new ClaimsIdentity([new Claim("sub", "alice"), new Claim("roles", "Admin")], "Test", nameType: "name", roleType: "roles");
+        var caller = HttpCaller.From(new ClaimsPrincipal(identity), deadline: null)!;
+
+        var decision = await evaluator.EvaluateAsync("Admins", caller, TestContext.Current.CancellationToken);
+
+        Assert.True(decision.Allowed);
+    }
+
+    [Fact]
+    public async Task Policy_sees_the_name_claim_type_of_the_identity_the_caller_came_from()
+    {
+        var (evaluator, _) = Create();
+        var identity = new ClaimsIdentity([new Claim("sub", "u-1"), new Claim("name", "alice")], "Test", nameType: "name", roleType: "roles");
+        var caller = HttpCaller.From(new ClaimsPrincipal(identity), deadline: null)!;
+
+        var decision = await evaluator.EvaluateAsync("Alice", caller, TestContext.Current.CancellationToken);
+
+        Assert.True(decision.Allowed);
+    }
+
+    [Fact]
+    public async Task Role_policy_still_denies_when_the_role_is_under_a_claim_type_the_identity_does_not_use_for_roles()
+    {
+        var (evaluator, _) = Create();
+        var identity = new ClaimsIdentity([new Claim("sub", "alice"), new Claim("roles", "Admin")], "Test", nameType: "name", roleType: "role");
+        var caller = HttpCaller.From(new ClaimsPrincipal(identity), deadline: null)!;
+
+        var decision = await evaluator.EvaluateAsync("Admins", caller, TestContext.Current.CancellationToken);
+
+        Assert.False(decision.Allowed);
     }
 
     [Fact]

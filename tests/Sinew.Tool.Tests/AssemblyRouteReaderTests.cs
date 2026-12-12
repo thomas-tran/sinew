@@ -53,6 +53,17 @@ public class AssemblyRouteReaderTests
     }
 
     [Fact]
+    public void Read_when_a_route_attribute_has_an_argument_of_the_wrong_type_throws_saying_the_build_does_not_match()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var assembly = HostAssembly.WriteWithMalformedRouteAttribute(temp.DirectoryPath, "Malformed.Module");
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.Read(assembly));
+
+        Assert.Contains("different version of Sinew", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Read_includes_the_routes_of_a_module_assembly_the_target_references_in_its_folder()
     {
         using var temp = new TestAssembly.TempDirectory();

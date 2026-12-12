@@ -1,4 +1,4 @@
 using System;
 using Sinew.Tool;
 
-return SinewCli.Run(args, Console.Out, Console.Error, new ProcessDotNetHost());
+return await SinewCli.RunAsync(args, Console.Out, Console.Error, new ProcessDotNetHost()).ConfigureAwait(false);

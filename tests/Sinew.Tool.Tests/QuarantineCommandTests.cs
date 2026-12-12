@@ -44,7 +44,7 @@ public class QuarantineCommandTests
     {
         var output = new StringWriter { NewLine = "\n" };
         var error = new StringWriter { NewLine = "\n" };
-        var exitCode = SinewCli.Run(args, output, error, new NoDotNetHost(), server, name => environment is not null && environment.TryGetValue(name, out var value) ? value : null);
+        var exitCode = SinewCli.RunAsync(args, output, error, new NoDotNetHost(), server, name => environment is not null && environment.TryGetValue(name, out var value) ? value : null).GetAwaiter().GetResult();
         return new CliResult(exitCode, output.ToString(), error.ToString());
     }
 
@@ -455,15 +455,84 @@ public class QuarantineCommandTests
     }
 
     [Fact]
-    public void The_command_does_not_run_any_build()
+    public async Task The_command_does_not_run_any_build()
     {
         var host = new RecordingHost();
         var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, "[]"));
         var output = new StringWriter();
 
-        SinewCli.Run(["quarantine", "list", "--url", Url], output, new StringWriter(), host, server, _ => null);
+        await SinewCli.RunAsync(["quarantine", "list", "--url", Url], output, new StringWriter(), host, server, _ => null);
 
         Assert.Empty(host.Calls);
+    }
+
+    [Fact]
+    public void Show_does_not_print_control_characters_a_server_put_in_a_field()
+    {
+        var item = Item("q-1").Replace("The SKU is not in the catalogue.", "\\u001b[2J\\u001b[31mfake\\u0007");
+        var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, item));
+
+        var result = Run(server, Token, "quarantine", "show", "q-1", "--url", Url);
+
+        Assert.DoesNotContain('\u001b', result.Output);
+        Assert.DoesNotContain('\u0007', result.Output);
+        Assert.Contains("fake", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void List_does_not_print_control_characters_a_server_put_in_a_cell()
+    {
+        var item = Item("q-1").Replace("\"inventory\"", "\"inv\\u001b[31mentory\"");
+        var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, $"[{item}]"));
+
+        var result = Run(server, Token, "quarantine", "list", "--url", Url);
+
+        Assert.DoesNotContain('\u001b', result.Output);
+    }
+
+    [Fact]
+    public void A_problem_detail_with_control_characters_is_printed_without_them()
+    {
+        var server = new FakeServer((_, _) => Problem(HttpStatusCode.NotFound, "gone\\u001b]0;pwned\\u0007"));
+
+        var result = Run(server, Token, "quarantine", "show", "q-1", "--url", Url);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.DoesNotContain('\u001b', result.Error);
+        Assert.DoesNotContain('\u0007', result.Error);
+    }
+
+    [Fact]
+    public void Credentials_in_the_url_are_not_printed_in_an_error()
+    {
+        var server = new FakeServer((_, _) => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+        var result = Run(server, Token, "quarantine", "list", "--url", "https://ops:hunter2@inventory.example.com/sinew/quarantine");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("hunter2", result.Error, StringComparison.Ordinal);
+        Assert.Contains("inventory.example.com", result.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://ops:hunter2@inventory.example.com/sinew/quarantine")]
+    [InlineData("ftp://ops:hunter2@inventory.example.com/sinew/quarantine")]
+    public void Credentials_in_a_refused_url_are_not_printed(string url)
+    {
+        var result = Run(null, Token, "quarantine", "list", "--url", url);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("hunter2", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unknown_option_given_as_name_equals_value_prints_only_the_name()
+    {
+        var result = Run(null, Token, "quarantine", "list", "--url", Url, "--token=hunter2");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.DoesNotContain("hunter2", result.Error, StringComparison.Ordinal);
+        Assert.Contains("--token", result.Error, StringComparison.Ordinal);
     }
 
     private sealed class NoDotNetHost : IDotNetHost

@@ -40,9 +40,16 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
             RequestDeadline.From(context, context.RequestServices.GetRequiredService<TimeProvider>()),
             context.RequestServices.GetService<EntraAppOnlyPolicy>(),
             routeId);
+        var accessor = context.RequestServices.GetRequiredService<ICallerContextAccessor>();
         if (caller is not null)
         {
-            context.RequestServices.GetRequiredService<ICallerContextAccessor>().Set(caller);
+            accessor.Set(caller);
+        }
+        else if (!accessor.HasCaller)
+        {
+            // The dispatcher would deny a request with no caller, so refuse it before spending work on its body.
+            await ProblemWriter.WriteAsync(context, HttpFailure.Denied(authenticated), routeId).ConfigureAwait(false);
+            return;
         }
 
         var bound = await binder.BindAsync(context, ct).ConfigureAwait(false);
