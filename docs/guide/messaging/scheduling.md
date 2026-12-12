@@ -60,7 +60,7 @@ The same message instance is sent at every due time, so it carries only what is 
 
 <<< @/../samples/OutboxShop/Scheduling.cs#run-recurring{csharp}
 
-`SyncAsync` writes the definitions to the store. It creates new schedules, gives a schedule whose expression changed a new next due time, and keeps the state of an unchanged one. It refuses, at start, a message with no registered contract and a schedule that can never fire. `RunAsync` then calls `TickAsync` every `TickInterval` and logs a failed tick (event 300) instead of stopping. Each tick stages every occurrence that is due.
+`SyncAsync` writes the definitions to the store. It creates new schedules, gives a schedule whose expression changed a new next due time, and keeps the state of an unchanged one. It refuses, at start, a message with no registered contract and a schedule that can never fire. `RunAsync` stops with that error, but when the store is down at start it logs event 301 and retries with a delay that grows to 30 seconds instead of stopping the host. It then calls `TickAsync` every `TickInterval` and logs a failed tick (event 300) instead of stopping. Each tick stages every occurrence that is due.
 
 Run it in every instance. An occurrence is staged in the same transaction that advances the schedule, guarded by a version compare-and-set, so two instances staging the same due time end with one message. The message ID is derived from the schedule name and the due time (`RecurringScheduler.OccurrenceId`), so even a repeated staging has one ID.
 
@@ -108,7 +108,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 | The process restarts before a scheduled message is due | The row is in the store; any relay sends it when due (PostgreSQL) |
 | One process cancels what another scheduled | Works: the row is the record (PostgreSQL) |
 | A transaction that scheduled a message rolls back | Nothing is stored |
-| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it. The tick goes on with the other due schedules, logs event 307 and counts `sinew.recurring.runs` with outcome `failed` |
+| The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it. The tick goes on with the other due schedules, logs event 307 and counts `sinew.recurring.runs` with outcome `failed`. A schedule that fails again is held back for a growing time, up to 30 seconds, so it neither fills the tick nor logs on every tick |
 | Two schedulers tick at one due time | One occurrence is staged (both stores) |
 | A schedule in the store that this service no longer defines | Not fired, and not read: a tick lists only the schedules the service defines, so removed ones that stay due cannot take the places of `MaxSchedulesPerTick`. It stays stored (both stores) |
 

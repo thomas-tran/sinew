@@ -232,6 +232,9 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
     /// <summary>Makes the next release of outbox rows throw, as a store that goes down after a failed send would.</summary>
     public bool FailNextRelease { get; set; }
 
+    /// <summary>How many of the next transactions fail to begin, as a store that is down at start-up does.</summary>
+    public int FailBeginTransactions { get; set; }
+
     /// <summary>Makes the next transaction fail at commit, after its work, as a database that drops the connection would.</summary>
     public bool FailNextCommit { get; set; }
 
@@ -242,6 +245,12 @@ internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
 
     public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
     {
+        if (FailBeginTransactions > 0)
+        {
+            FailBeginTransactions--;
+            throw new System.IO.IOException("simulated store outage");
+        }
+
         var transaction = await inner.BeginTransactionAsync(ct);
         if (!FailNextCommit)
         {
