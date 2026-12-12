@@ -78,6 +78,7 @@ public sealed class MediatRServiceConfiguration
     /// <param name="implementationType">The behavior class.</param>
     /// <param name="serviceLifetime">The lifetime of the behavior.</param>
     /// <returns>The same configuration.</returns>
+    /// <exception cref="ArgumentException"><paramref name="serviceType"/> is not a pipeline behavior, or <paramref name="implementationType"/> is not a class that implements it.</exception>
     public MediatRServiceConfiguration AddBehavior(Type serviceType, Type implementationType, ServiceLifetime serviceLifetime = ServiceLifetime.Transient)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -85,6 +86,13 @@ public sealed class MediatRServiceConfiguration
         if (!IsPipelineBehavior(serviceType))
         {
             throw new ArgumentException($"{serviceType} is not a closed IPipelineBehavior<TRequest, TResponse>.", nameof(serviceType));
+        }
+
+        if (implementationType.IsAbstract || !Implements(serviceType, implementationType))
+        {
+            throw new ArgumentException(
+                $"{implementationType} is not a class that implements {serviceType}, so the container could not create it as that behavior.",
+                nameof(implementationType));
         }
 
         _behaviors.Add(new ServiceDescriptor(serviceType, implementationType, serviceLifetime));
@@ -129,6 +137,11 @@ public sealed class MediatRServiceConfiguration
             services.TryAddEnumerable(behavior);
         }
     }
+
+    private static bool Implements(Type serviceType, Type implementationType) =>
+        serviceType.IsGenericTypeDefinition
+            ? implementationType.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == serviceType)
+            : serviceType.IsAssignableFrom(implementationType);
 
     private static bool IsPipelineBehavior(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IPipelineBehavior<,>);
