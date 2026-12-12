@@ -408,10 +408,16 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         }
 
         _done = true;
-        await _owned.DisposeAsync().ConfigureAwait(false);
-        if (_scope is { } scope)
+        try
         {
-            await scope.DisposeAsync().ConfigureAwait(false);
+            await _owned.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (_scope is { } scope)
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -449,7 +455,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
     private (DbConnection Connection, DbTransaction Transaction) Raw()
     {
         var current = _owned ?? Context.Database.CurrentTransaction
-            ?? throw new InvalidOperationException("This store operation writes immediately, so it needs a database transaction that is already open. Begin one with context.Database.BeginTransactionAsync() before staging inbox or saga writes, or use the store's own BeginTransactionAsync().");
+            ?? throw new InvalidOperationException("This store operation runs SQL at once, so it needs a database transaction that is already open. It applies to recording an inbox entry, writing a saga or a quarantine record, and cancelling a message that was already saved. Begin a transaction with context.Database.BeginTransactionAsync() before calling it, or use the store's own BeginTransactionAsync().");
         return (Context.Database.GetDbConnection(), current.GetDbTransaction());
     }
 }

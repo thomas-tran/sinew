@@ -1,8 +1,6 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Sinew.Messaging;
@@ -30,28 +28,6 @@ public sealed class CommitOrderTests
         DueAt = Time.GetUtcNow(),
     };
 
-    private static ServiceProvider Services(FakeSqlServer server, bool pooled)
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton(new TestSchema("sinew"));
-        void Configure(DbContextOptionsBuilder options) => options
-            .UseSqlServer(server.CreateConnection())
-            .UseSinewMessaging()
-            .ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>();
-        if (pooled)
-        {
-            services.AddDbContextPool<TestDb>(Configure);
-        }
-        else
-        {
-            services.AddDbContext<TestDb>(Configure);
-        }
-
-        services.AddSingleton<TimeProvider>(Time);
-        services.AddSingleton(sp => new EfCoreMessageStore<TestDb>(sp.GetRequiredService<IServiceScopeFactory>(), Time));
-        return services.BuildServiceProvider(validateScopes: true);
-    }
-
     private static async Task StageAsync(IServiceProvider services, TestDb db, string id) =>
         await services.GetRequiredService<EfCoreMessageStore<TestDb>>().Join(db).StageAsync(Message(id), TestContext.Current.CancellationToken);
 
@@ -61,7 +37,7 @@ public sealed class CommitOrderTests
     public async Task A_save_retried_after_the_commit_failed_still_gives_the_rows_a_sequence()
     {
         var server = new FakeSqlServer { FailingCommits = 1 };
-        await using var services = Services(server, pooled: false);
+        await using var services = server.Services(time: Time);
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TestDb>();
         await StageAsync(services, db, "m1");
@@ -77,7 +53,7 @@ public sealed class CommitOrderTests
     public async Task A_row_that_was_never_saved_is_not_sequenced_by_the_next_use_of_a_pooled_context()
     {
         var server = new FakeSqlServer { FailingInserts = 1 };
-        await using var services = Services(server, pooled: true);
+        await using var services = server.Services(pooled: true, time: Time);
         await using (var first = services.CreateAsyncScope())
         {
             var db = first.ServiceProvider.GetRequiredService<TestDb>();
@@ -99,7 +75,7 @@ public sealed class CommitOrderTests
     public async Task Rows_that_were_dropped_from_the_context_are_forgotten_after_the_next_commit()
     {
         var server = new FakeSqlServer { FailingInserts = 1 };
-        await using var services = Services(server, pooled: false);
+        await using var services = server.Services(time: Time);
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TestDb>();
         await StageAsync(services, db, "dropped");
@@ -118,7 +94,7 @@ public sealed class CommitOrderTests
     public async Task A_rolled_back_application_transaction_does_not_leave_its_rows_to_be_sequenced_later()
     {
         var server = new FakeSqlServer();
-        await using var services = Services(server, pooled: false);
+        await using var services = server.Services(time: Time);
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TestDb>();
         await using (var transaction = await db.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))

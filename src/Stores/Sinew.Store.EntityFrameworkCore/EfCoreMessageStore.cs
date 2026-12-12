@@ -100,6 +100,11 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public async ValueTask<int> MarkSentAsync(IReadOnlyList<string> messageIds, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
+        if (messageIds.Count == 0)
+        {
+            return 0;
+        }
+
         var now = _time.GetUtcNow();
         return await RunAsync(
             (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.MarkSent, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
@@ -110,6 +115,11 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<string> messageIds, long fence, string failure, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(messageIds);
+        if (messageIds.Count == 0)
+        {
+            return 0;
+        }
+
         var now = _time.GetUtcNow();
         return await RunAsync(
             (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.Release, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
@@ -120,6 +130,11 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public async ValueTask<int> MarkSentAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
         var now = _time.GetUtcNow();
         return await RunAsync(
             (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.MarkSentBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
@@ -130,6 +145,11 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public async ValueTask<int> ReleaseOutboxAsync(IReadOnlyList<ClaimedOutboxMessage> rows, long fence, string failure, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Count == 0)
+        {
+            return 0;
+        }
+
         var now = _time.GetUtcNow();
         return await RunAsync(
             (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.ReleaseBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
@@ -139,6 +159,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     /// <inheritdoc />
     public async ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRecords, 1);
         var now = _time.GetUtcNow();
         return await RunAsync(async (dialect, connection) =>
         {

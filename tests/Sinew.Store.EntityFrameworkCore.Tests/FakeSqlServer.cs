@@ -8,6 +8,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Sinew.Store.EntityFrameworkCore.Tests;
 
@@ -32,7 +35,33 @@ internal sealed class FakeSqlServer
 
     public int FailingInserts { get; set; }
 
+    public int FailingDisposals { get; set; }
+
     public int Commits { get; private set; }
+
+    public int Opens { get; private set; }
+
+    /// <summary>A service provider whose <see cref="TestDb"/> runs on this fake, with the store registered.</summary>
+    public ServiceProvider Services(bool pooled = false, bool retrying = false, TimeProvider? time = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(new TestSchema("sinew"));
+        void Configure(DbContextOptionsBuilder options) => options
+            .UseSqlServer(CreateConnection(), sql => { if (retrying) { sql.EnableRetryOnFailure(); } })
+            .UseSinewMessaging()
+            .ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>();
+        if (pooled)
+        {
+            services.AddDbContextPool<TestDb>(Configure);
+        }
+        else
+        {
+            services.AddDbContext<TestDb>(Configure);
+        }
+
+        services.AddSingleton(sp => new EfCoreMessageStore<TestDb>(sp.GetRequiredService<IServiceScopeFactory>(), time ?? TimeProvider.System));
+        return services.BuildServiceProvider(validateScopes: true);
+    }
 
     public DbConnection CreateConnection() => new Connection(this);
 
@@ -57,7 +86,11 @@ internal sealed class FakeSqlServer
 
         public override void Close() => _state = ConnectionState.Closed;
 
-        public override void Open() => _state = ConnectionState.Open;
+        public override void Open()
+        {
+            _state = ConnectionState.Open;
+            server.Opens++;
+        }
 
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => new Transaction(server, this, isolationLevel);
 
@@ -116,6 +149,11 @@ internal sealed class FakeSqlServer
         {
             Undo();
             base.Dispose(disposing);
+            if (disposing && server.FailingDisposals > 0)
+            {
+                server.FailingDisposals--;
+                throw new TimeoutException("Fake transaction disposal failure.");
+            }
         }
 
         private void Undo()
