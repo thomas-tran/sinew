@@ -306,7 +306,8 @@ function siteSidebar() {
         { text: 'Security and threat model', link: '/design/security' },
         { text: 'Versioning and compatibility', link: '/design/versioning-and-compatibility' },
         { text: 'Testing strategy', link: '/design/testing-strategy' },
-        { text: 'Configuration (not built)', link: '/design/configuration' }
+        { text: 'Configuration (not built)', link: '/design/configuration' },
+        { text: 'HTTP adapter (not built)', link: '/design/http-adapter' }
       ]
     },
     {
