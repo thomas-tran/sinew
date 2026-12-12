@@ -540,17 +540,32 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             ct.ThrowIfCancellationRequested();
             EnsureOpen();
             var key = Normalize(record.Key);
-            lock (store._gate)
+
+            // The version this transaction sees: its own earlier write, as on a database, else the committed one.
+            var hasEarlier = _sagaWrites.TryGetValue(key, out var earlier);
+            int? seen;
+            if (hasEarlier)
             {
-                if (!store._sagas.TryGetValue(key, out var current) || current.Version != expectedVersion)
+                seen = earlier.Record.Version;
+            }
+            else
+            {
+                lock (store._gate)
                 {
-                    throw new SagaConflictException(key,
-                        $"Saga {key.SagaType} '{key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
+                    seen = store._sagas.TryGetValue(key, out var current) ? current.Version : null;
                 }
             }
 
-            var isInsert = _sagaWrites.TryGetValue(key, out var earlier) && earlier.IsInsert;
-            _sagaWrites[key] = (record with { Key = key, Version = expectedVersion + 1 }, isInsert ? null : expectedVersion, isInsert);
+            if (seen != expectedVersion)
+            {
+                // Only the length: the correlation ID may be a business identifier (threat model F6).
+                throw new SagaConflictException(key,
+                    $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) is not at version {expectedVersion}. Reload and retry.");
+            }
+
+            var isInsert = hasEarlier && earlier.IsInsert;
+            var committedVersion = isInsert ? null : hasEarlier ? earlier.ExpectedVersion : expectedVersion;
+            _sagaWrites[key] = (record with { Key = key, Version = expectedVersion + 1 }, committedVersion, isInsert);
             return default;
         }
 
@@ -818,7 +833,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
                         if (!write.IsInsert && (!exists || current!.Version != write.ExpectedVersion))
                         {
                             throw new SagaConflictException(key,
-                                $"Saga {key.SagaType} '{key.CorrelationId}' changed since it was loaded. Reload and retry.");
+                                $"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) changed since it was loaded. Reload and retry.");
                         }
                     }
 
@@ -849,7 +864,7 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
 
                     foreach (var message in _staged)
                     {
-                        store._outbox.Add(new Row(message with { Tenant = message.Tenant }, ++store._sequence));
+                        store._outbox.Add(new Row(message, ++store._sequence));
                     }
 
                     foreach (var (key, pending) in _inbox)

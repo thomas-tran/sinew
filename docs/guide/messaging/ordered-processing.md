@@ -30,6 +30,7 @@ Built and tested in memory (unit, host and property tests). Not run against a re
 - **A retried message parks its key.** When the failure policy says retry, the message is retried in this process after the policy's delay, with a higher delivery count, and the messages behind it wait. It is not given back to the broker, because the broker could deliver the next message first. When the policy rejects the message, or it succeeds, the key moves on.
 - **A failure of the consumer itself.** If the consumer throws instead of deciding (the failure policy's store is down, the host is stopping), the message is not settled and the broker will redeliver it. The messages queued behind it are sent back unhandled, and any message of that key that arrives before the failed one returns is also sent back. The failed message goes first when it returns. This hold lasts until it returns or `RetryMaxDelay` has passed, so a message that never returns (dead-lettered by the broker) blocks its key for at most that long.
 - **Leases.** Waiting and parked messages have their lease renewed every `HookLeaseRenewInterval`.
+- **Not for a function trigger.** The ordering sink wraps the consumer only where the host runs the receiver. `SubscriptionSinks.For`, which the [Azure Functions adapter](/guide/transports/azure-functions) uses, returns the consumer without it, so `OrderedByKey` has no effect there and messages of one key can run at the same time.
 
 ## Fails at startup when the transport cannot order
 

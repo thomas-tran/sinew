@@ -71,4 +71,50 @@ public class KeysInExceptionMessagesTests
         Assert.Contains("OrderSaga", failure.Message, StringComparison.Ordinal);
         Assert.Equal(BusinessKey, failure.Key.CorrelationId);
     }
+
+    [Fact]
+    public async Task Updating_a_saga_at_the_wrong_version_names_no_correlation_id_but_keeps_it_on_the_exception()
+    {
+        var key = new SagaKey("tenant-77", "OrderSaga", BusinessKey);
+        var record = new SagaRecord { Key = key, Id = Guid.NewGuid(), Version = 0, State = new byte[] { 1 } };
+        var store = NewStore();
+        await using (var setup = await store.BeginTransactionAsync(Ct))
+        {
+            await setup.InsertSagaAsync(record, Ct);
+            await setup.CommitAsync(Ct);
+        }
+
+        await using var tx = await store.BeginTransactionAsync(Ct);
+        var failure = await Assert.ThrowsAsync<SagaConflictException>(async () => await tx.UpdateSagaAsync(record, 5, Ct));
+
+        AssertNoValues(failure);
+        Assert.Contains("OrderSaga", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(BusinessKey, failure.Key.CorrelationId);
+    }
+
+    [Fact]
+    public async Task A_saga_that_changed_before_commit_names_no_correlation_id_but_keeps_it_on_the_exception()
+    {
+        var key = new SagaKey("tenant-77", "OrderSaga", BusinessKey);
+        var record = new SagaRecord { Key = key, Id = Guid.NewGuid(), Version = 0, State = new byte[] { 1 } };
+        var store = NewStore();
+        await using (var setup = await store.BeginTransactionAsync(Ct))
+        {
+            await setup.InsertSagaAsync(record, Ct);
+            await setup.CommitAsync(Ct);
+        }
+
+        await using var slow = await store.BeginTransactionAsync(Ct);
+        await slow.UpdateSagaAsync(record with { State = new byte[] { 2 } }, 0, Ct);
+        await using (var fast = await store.BeginTransactionAsync(Ct))
+        {
+            await fast.UpdateSagaAsync(record with { State = new byte[] { 3 } }, 0, Ct);
+            await fast.CommitAsync(Ct);
+        }
+
+        var failure = await Assert.ThrowsAsync<SagaConflictException>(async () => await slow.CommitAsync(Ct));
+
+        AssertNoValues(failure);
+        Assert.Equal(BusinessKey, failure.Key.CorrelationId);
+    }
 }
