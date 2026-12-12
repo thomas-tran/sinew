@@ -44,7 +44,7 @@ The guard sits before validation. Without it, anything that can reach a dispatch
 
 ## How it works
 
-For each dispatch the guard checks in this order and stops at the first failure.
+For each dispatch the guard checks in this order and stops at the first failure. The order of all pipeline stages is on [middleware](/guide/handlers/middleware#the-pipeline).
 
 1. The nesting depth is below `SinewOptions.MaxNestingDepth`.
 2. The caller's deadline, if any, has not passed.

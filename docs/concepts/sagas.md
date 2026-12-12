@@ -12,6 +12,8 @@ verified: 5457b84
 Built and tested in memory and on PostgreSQL. Tested on .NET 10 and .NET 11. Not verified against a real broker. Not built: saga subscriptions through the consumer host (a saga is registered on a `MessageConsumer`), the `[Saga]` attribute and generator discovery, analyzers SNW0401 and SNW0402, `Reply`, preservation of unknown state members, `Supersedes`, the `sinew.saga.active` gauge, saga correlation as the ordering key. Decision records: [ADR M5](/adr/M5-scheduling-and-idempotency), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
 :::
 
+See also [Sagas](/guide/sagas) for how a saga handles each message and [Lightweight sagas](/guide/messaging/lightweight-sagas) for registering one; this page is the short concept summary.
+
 A saga is a small state machine that reacts to messages from several services and decides an outcome. You need one when a business process spans services and must compensate when a step fails, as checkout does.
 
 ## Definition
