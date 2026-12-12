@@ -30,6 +30,16 @@ internal static class IdRules
             return false;
         }
 
+        return TryCheckText(subject, value, out error);
+    }
+
+    /// <summary>Checks free text that has no length rule of its own (the ordering key, subject, source and type): only control characters are refused.</summary>
+    /// <param name="subject">What the value is, as it should read in a sentence.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="error">The sentence, when the method returns <see langword="false"/>. It never contains the value.</param>
+    /// <returns><see langword="true"/> when the value is acceptable.</returns>
+    public static bool TryCheckText(string subject, string value, [NotNullWhen(false)] out string? error)
+    {
         foreach (var c in value)
         {
             if (char.IsControl(c))

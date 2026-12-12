@@ -49,6 +49,31 @@ public class StringIdentityTests
     }
 
     [Theory]
+    [InlineData(129)]
+    [InlineData(200)]
+    public void Serialize_refuses_a_tenant_longer_than_the_id_limit(int length)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Serializer().Serialize(Order(), new StageOptions { Tenant = new string('t', length) }));
+
+        Assert.Equal("Tenant", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData("seller\0-42")]
+    [InlineData("")]
+    public void Serialize_refuses_an_empty_tenant_or_one_with_a_control_character(string tenant)
+    {
+        Assert.Throws<ArgumentException>(() => Serializer().Serialize(Order(), new StageOptions { Tenant = tenant }));
+    }
+
+    [Fact]
+    public void Serialize_refuses_an_ordering_key_or_subject_with_a_control_character()
+    {
+        Assert.Throws<ArgumentException>(() => Serializer().Serialize(Order(), new StageOptions { OrderingKey = "k\0" }));
+        Assert.Throws<ArgumentException>(() => Serializer().Serialize(Order(), new StageOptions { Subject = "orders\n.au" }));
+    }
+
+    [Theory]
     [InlineData(128, true)]
     [InlineData(129, false)]
     public void Serialize_accepts_an_id_up_to_the_limit_and_refuses_a_longer_one(int length, bool accepted)

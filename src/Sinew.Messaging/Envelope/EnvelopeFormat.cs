@@ -215,7 +215,9 @@ public static class EnvelopeFormat
 
         if (!TryGetId(attributes, Attributes.CorrelationId, out var correlation, out error)
             || !TryGetId(attributes, Attributes.CausationId, out var causation, out error)
-            || !TryGetBusinessKey(attributes, out var businessKey, out error))
+            || !TryGetId(attributes, Attributes.Tenant, out var tenant, out error)
+            || !TryGetBusinessKey(attributes, out var businessKey, out error)
+            || !TryCheckFreeText(attributes, out error))
         {
             return false;
         }
@@ -244,7 +246,7 @@ public static class EnvelopeFormat
             CausationId = causation,
             BusinessKey = businessKey,
             ClaimCheck = Optional(attributes, Attributes.ClaimCheck),
-            Tenant = Optional(attributes, Attributes.Tenant),
+            Tenant = tenant,
             OrderingKey = Optional(attributes, Attributes.OrderingKey),
             ExpiresAt = expiresAt,
             OriginSubject = Optional(attributes, Attributes.OriginSubject),
@@ -345,6 +347,22 @@ public static class EnvelopeFormat
         }
 
         value = text;
+        return true;
+    }
+
+    // Values with no length rule of their own still reach database columns and broker headers, where a control character breaks the write.
+    private static bool TryCheckFreeText(IReadOnlyDictionary<string, string> attributes, [NotNullWhen(false)] out string? error)
+    {
+        string[] names = [Attributes.Source, Attributes.Type, Attributes.Subject, Attributes.OrderingKey];
+        foreach (var name in names)
+        {
+            if (attributes.TryGetValue(name, out var text) && !IdRules.TryCheckText("envelope attribute '" + name + "'", text, out error))
+            {
+                return false;
+            }
+        }
+
+        error = null;
         return true;
     }
 

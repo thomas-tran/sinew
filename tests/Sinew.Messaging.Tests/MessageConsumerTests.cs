@@ -280,6 +280,20 @@ public class MessageConsumerTests
     }
 
     [Fact]
+    public async Task OnMessage_for_a_message_whose_tenant_no_store_column_can_hold_rejects_it_as_an_invalid_envelope()
+    {
+        await using var shop = new ShopHarness();
+        var consumer = Consumer(shop).Handle<OrderPlaced>((_, _, _) => throw new InvalidOperationException("must not run"));
+        var message = Placed(shop);
+        var headers = new Dictionary<string, string>(CloudEventsHeaders.Write(message.Header)) { ["ce_tenant"] = new string('t', 200) };
+        var envelope = new IncomingEnvelope { Headers = headers, Payload = message.Payload, DeliveryCount = 1, Received = new StubReceived() };
+
+        var decision = await consumer.OnMessageAsync(envelope, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RejectReason.InvalidEnvelope, decision.Reason);
+    }
+
+    [Fact]
     public async Task OnMessage_for_an_expired_message_rejects_it()
     {
         await using var shop = new ShopHarness();

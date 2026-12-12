@@ -218,6 +218,8 @@ public sealed class MessageSerializer
         var id = options?.MessageId ?? Guid.CreateVersion7(now).ToString("D", CultureInfo.InvariantCulture);
         var businessKey = options?.BusinessKey ?? entry.BusinessKeyOf(message) ?? options?.InheritedBusinessKey;
         CheckBusinessKey(businessKey);
+        var orderingKey = options?.OrderingKey ?? entry.OrderingKeyOf(message);
+        CheckText("ordering key", orderingKey, nameof(StageOptions.OrderingKey));
         var payload = entry.Encode(message);
 
         var header = new EnvelopeHeader
@@ -233,7 +235,7 @@ public sealed class MessageSerializer
             BusinessKey = businessKey,
             ClaimCheck = options?.ClaimCheck,
             Tenant = options?.Tenant,
-            OrderingKey = options?.OrderingKey ?? entry.OrderingKeyOf(message),
+            OrderingKey = orderingKey,
             ExpiresAt = options?.ExpiresIn is { } expiresIn ? Truncate(due + expiresIn) : null,
             OriginSubject = options?.OriginSubject,
             Headers = options?.Headers is { Count: > 0 } headers ? new Dictionary<string, string>(headers) : new Dictionary<string, string>(),
@@ -252,6 +254,8 @@ public sealed class MessageSerializer
         CheckId("message ID", options?.MessageId, nameof(StageOptions.MessageId));
         CheckId("correlation ID", options?.CorrelationId, nameof(StageOptions.CorrelationId));
         CheckId("causation ID", options?.CausationId, nameof(StageOptions.CausationId));
+        CheckId("tenant", options?.Tenant, nameof(StageOptions.Tenant));
+        CheckText("subject", options?.Subject, nameof(StageOptions.Subject));
     }
 
     private static void CheckBusinessKey(BusinessKey? key)
@@ -266,6 +270,14 @@ public sealed class MessageSerializer
     private static void CheckId(string subject, string? value, string parameter)
     {
         if (value is not null && !IdRules.TryCheck(subject, value, out var error))
+        {
+            throw new ArgumentException(error, parameter);
+        }
+    }
+
+    private static void CheckText(string subject, string? value, string parameter)
+    {
+        if (value is not null && !IdRules.TryCheckText(subject, value, out var error))
         {
             throw new ArgumentException(error, parameter);
         }

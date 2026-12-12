@@ -25,10 +25,10 @@ Used with `MessageStager.StageAsync`, `ConsumeContext.StageAsync` and `IDirectPu
 | `CausationId` | `string?` | none | The message that caused this one. |
 | `BusinessKey` | `BusinessKey?` | from `[BusinessKey]`, else inherited | Name and value people search by. |
 | `ClaimCheck` | `string?` | none | Pointer to a body stored elsewhere. Carried, never resolved. |
-| `Tenant` | `string?` | caller's tenant | Tenant, validated by the receiver. |
+| `Tenant` | `string?` | caller's tenant | Tenant, 1 to 128 characters, no control characters, like an ID. The receiver rejects a longer or malformed tenant as `InvalidEnvelope`. |
 | `OriginSubject` | `string?` | none | Originating user, for audit only. |
-| `OrderingKey` | `string?` | the contract's key function | Overrides the key for one message. |
-| `Subject` | `string?` | none | Resolved topic. Topics are not built; see [topics](/guide/messaging/topics-and-broadcast). |
+| `OrderingKey` | `string?` | the contract's key function | Overrides the key for one message. No control characters. |
+| `Subject` | `string?` | none | Resolved topic, no control characters. Topics are not built; see [topics](/guide/messaging/topics-and-broadcast). |
 | `ExpiresIn` | `TimeSpan?` | none | Validity counted from `DeliverAt`. |
 | `DeliverAt` | `DateTimeOffset?` | now | Delays the message until then. |
 | `Headers` | `IReadOnlyDictionary<string,string>?` | none | Propagated headers. |
@@ -48,7 +48,7 @@ Any header on the broker message that is not a `ce_` attribute, not `content-typ
 | `EnvelopeLimits.MaxHeaderCount` | 256 | All headers of the message |
 | `EnvelopeLimits.MaxHeaderNameLength` | 256 | Characters in one name |
 | `EnvelopeLimits.MaxHeaderValueLength` | 8192 | Characters in one value |
-| `EnvelopeFormat.MaxIdLength` | 128 | Message, correlation, causation ID and business key |
+| `EnvelopeFormat.MaxIdLength` | 128 | Message, correlation, causation ID, business key and tenant |
 
 All must be 1 or more. A receiver rejects an over-limit message as `InvalidEnvelope`; there is no separate metric. To change the limits, pass `CloudEventsWireProfile.Create(new EnvelopeLimits { ... })` to `UseWireProfile`.
 
