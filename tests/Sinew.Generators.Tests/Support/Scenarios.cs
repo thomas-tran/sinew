@@ -49,6 +49,32 @@ internal static class Scenarios
         }
         """;
 
+    public const string PartialPrivateValidator = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetSecret(string Id) : IQuery<string>;
+
+        public sealed class GetSecretHandler : IQueryHandler<GetSecret, string>
+        {
+            public ValueTask<string> HandleAsync(GetSecret query, CancellationToken ct) => new("secret");
+        }
+
+        public static partial class Guards
+        {
+            private sealed partial class DenyAll : IResourceAuthorizer<GetSecret>
+            {
+                public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetSecret message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Deny);
+            }
+
+            private sealed partial class DenyAll : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+        }
+        """;
+
     public const string GenericValidator = Usings + """
         namespace Shop.Orders;
 
@@ -85,6 +111,50 @@ internal static class Scenarios
             {
                 public ValueTask<string> HandleAsync(Ping query, CancellationToken ct) => new("b");
             }
+        }
+        """;
+
+    // A_.B and A._B both became A___B when "." was "_" and a literal "_" was "__".
+    public const string NamesWithUnderscoresNextToTheSeparator = Usings + """
+        namespace A_
+        {
+            public sealed record B : IQuery<string>;
+
+            public sealed class BHandler : IQueryHandler<B, string>
+            {
+                public ValueTask<string> HandleAsync(B query, CancellationToken ct) => new("a");
+            }
+        }
+
+        namespace A
+        {
+            public sealed record _B : IQuery<string>;
+
+            public sealed class _BHandler : IQueryHandler<_B, string>
+            {
+                public ValueTask<string> HandleAsync(_B query, CancellationToken ct) => new("b");
+            }
+        }
+        """;
+
+    // A negative constant such as ~CallerKinds.Agent is emitted as a cast, and "(T)-33" parses as a subtraction.
+    public const string CallersAsComplement = Usings + """
+        namespace Shop.Orders;
+
+        [Access(Callers = ~CallerKinds.Agent)]
+        public sealed record GetCatalog : IQuery<string>;
+
+        public sealed class GetCatalogHandler : IQueryHandler<GetCatalog, string>
+        {
+            public ValueTask<string> HandleAsync(GetCatalog query, CancellationToken ct) => new("catalog");
+        }
+
+        [Access(Callers = ~CallerKinds.Agent)]
+        public sealed record CatalogChanged : IEvent;
+
+        public sealed class CatalogChangedHandler : IEventHandler<CatalogChanged>
+        {
+            public ValueTask HandleAsync(CatalogChanged evt, CancellationToken ct) => default;
         }
         """;
 
@@ -354,6 +424,75 @@ internal static class Scenarios
         }
 
         public sealed class Audit<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IAuditable
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string UseWithUnsatisfiedResultConstraint = Usings + """
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        [Use(typeof(AuditResult<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class AuditResult<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : IAuditableResult
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string ApplyBehaviorWithResultConstraint = Usings + """
+        [assembly: ApplyBehavior(typeof(Shop.Orders.AuditResult<,>))]
+
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        public sealed record Receipt(string Id) : IAuditableResult;
+
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed record GetReceipt(string Id) : IQuery<Receipt>;
+
+        public sealed class GetReceiptHandler : IQueryHandler<GetReceipt, Receipt>
+        {
+            public ValueTask<Receipt> HandleAsync(GetReceipt query, CancellationToken ct) => new(new Receipt(query.Id));
+        }
+
+        public sealed class AuditResult<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : IAuditableResult
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    public const string UseWithSwappedContractArguments = Usings + """
+        namespace Shop.Orders;
+
+        [Use(typeof(Swapped<,>))]
+        public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Swapped<TResult, TMessage> : IBehavior<TMessage, TResult> where TMessage : IMessage
         {
             public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
         }

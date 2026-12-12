@@ -73,7 +73,8 @@ internal sealed record MessageFact(
     int? PublishStrategy,
     EquatableArray<string> Ancestors,
     EquatableArray<UseFact> Uses,
-    bool IsConcrete);
+    bool IsConcrete,
+    EquatableArray<string> ResultAncestors = default);
 
 /// <summary>The lifetime a type is registered with and the facts needed to check that choice at build time.</summary>
 /// <param name="Dependencies">Constructor parameter types of the constructor DI prefers (the one with most parameters). Read for singletons only, where a scoped dependency is an error.</param>

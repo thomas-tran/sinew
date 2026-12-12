@@ -42,7 +42,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor InvalidBehavior = new(
         "SNW0011",
         "Behavior type is not valid",
-        "'{0}' is not a behavior: use an open generic type with two type parameters that implements IBehavior<TMessage, TResult>",
+        "'{0}' is not a behavior: use an open generic type with two type parameters that implements IBehavior<TMessage, TResult> or IStreamBehavior<TQuery, TItem>, in that order",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);

@@ -84,6 +84,9 @@ public sealed class CallerContext : ICallerContext
         IReadOnlyList<Claim>? claims = null) =>
         new(kind, userId, serviceId, tenant, deadline, actingFor, claims, entry, null);
 
+    internal CallerContext WithDeadline(DateTimeOffset deadline) =>
+        new(Kind, UserId, ServiceId, Tenant, deadline, ActingFor, Claims, Entry, Reason);
+
     /// <inheritdoc />
     public override string ToString() => $"{Kind}:{UserId ?? ServiceId ?? "anonymous"}";
 }

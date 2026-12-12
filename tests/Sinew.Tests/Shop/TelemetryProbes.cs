@@ -36,3 +36,31 @@ public sealed class MeasureStockFeedHandler : IStreamQueryHandler<MeasureStockFe
         yield return 2;
     }
 }
+
+/// <summary>A query whose validator signals an expected failure by throwing, as a validator does that dispatches nested work.</summary>
+public sealed record LookUpGhostStock(string Sku) : IQuery<int>;
+
+public sealed class LookUpGhostStockHandler : IQueryHandler<LookUpGhostStock, int>
+{
+    public ValueTask<int> HandleAsync(LookUpGhostStock query, CancellationToken ct) => new(1);
+}
+
+public sealed class LookUpGhostStockValidator : IValidator<LookUpGhostStock>
+{
+    public ValueTask<ValidationResult> ValidateAsync(LookUpGhostStock message, CancellationToken ct) =>
+        throw new DispatchFailedException(new DispatchProblem(FailureKind.NotFound, "ghost-stock", "No such stock."));
+}
+
+/// <summary>A query whose resource authorizer throws an expected failure.</summary>
+public sealed record LookUpGhostBin(string Sku) : IQuery<int>;
+
+public sealed class LookUpGhostBinHandler : IQueryHandler<LookUpGhostBin, int>
+{
+    public ValueTask<int> HandleAsync(LookUpGhostBin query, CancellationToken ct) => new(1);
+}
+
+public sealed class LookUpGhostBinAuthorizer : IResourceAuthorizer<LookUpGhostBin>
+{
+    public ValueTask<AuthorizationOutcome> AuthorizeAsync(LookUpGhostBin message, ICallerContext caller, CancellationToken ct) =>
+        throw new DispatchFailedException(new DispatchProblem(FailureKind.Conflict, "ghost-bin", "Bin is locked."));
+}

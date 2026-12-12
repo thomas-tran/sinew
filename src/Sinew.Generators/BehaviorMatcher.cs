@@ -66,8 +66,11 @@ internal static class BehaviorMatcher
             && SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
             && SatisfiesKind(result1, message.ResultIsValueType, message.ResultHasDefaultConstructor)
             && message0.TypeTemplates
-                .Select(template => template.Replace("{0}", message.Fqn).Replace("{1}", message.ResultFqn))
-                .All(required => required == message.Fqn || message.Ancestors.Contains(required));
+                .Select(template => Fill(template, message))
+                .All(required => required == message.Fqn || message.Ancestors.Contains(required))
+            && result1.TypeTemplates
+                .Select(template => Fill(template, message))
+                .All(required => required == message.ResultFqn || message.ResultAncestors.Contains(required));
     }
 
     internal static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>

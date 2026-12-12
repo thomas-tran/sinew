@@ -39,9 +39,28 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void A_partial_type_declared_in_several_parts_with_base_lists_reports_SNW0003_once()
+    {
+        var run = GeneratorRun.Execute(Scenarios.PartialPrivateValidator);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0003", diagnostic.Id);
+    }
+
+    [Fact]
     public void Types_whose_names_differ_only_in_where_the_separators_are_get_distinct_routes()
     {
         var run = GeneratorRun.Execute(Scenarios.NamesThatLookAlike);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Equal(2, run.Result.Results[0].GeneratedSources.Count(s => s.HintName.EndsWith("_Route.g.cs", System.StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Underscores_next_to_the_separator_do_not_make_two_routes_collide()
+    {
+        var run = GeneratorRun.Execute(Scenarios.NamesWithUnderscoresNextToTheSeparator);
 
         Assert.Empty(run.Diagnostics);
         Assert.Empty(run.CompilationErrors);
@@ -129,6 +148,37 @@ public class DiagnosticTests
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("SNW0012", diagnostic.Id);
+    }
+
+    [Fact]
+    public void Use_with_a_behavior_whose_result_constraint_the_result_does_not_satisfy_reports_SNW0012()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithUnsatisfiedResultConstraint);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0012", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void ApplyBehavior_skips_a_message_whose_result_does_not_satisfy_the_behavior_constraint()
+    {
+        var run = GeneratorRun.Execute(Scenarios.ApplyBehaviorWithResultConstraint);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.DoesNotContain("AuditResult", run.GeneratedSource("Shop_Orders_GetProduct_Route.g.cs"), System.StringComparison.Ordinal);
+        Assert.Contains("AuditResult", run.GeneratedSource("Shop_Orders_GetReceipt_Route.g.cs"), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Use_with_a_behavior_that_swaps_the_contract_arguments_reports_SNW0011()
+    {
+        var run = GeneratorRun.Execute(Scenarios.UseWithSwappedContractArguments);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0011", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
     }
 
     [Fact]

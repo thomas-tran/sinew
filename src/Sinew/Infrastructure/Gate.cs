@@ -13,7 +13,6 @@ internal enum Verdict
     TooDeep,
     DeadlineExpired,
 
-    // Access.
     NoCaller,
     CallerKindNotAllowed,
     NoPolicyEvaluator,
@@ -81,7 +80,7 @@ internal static class Gate
             "max-nesting-depth",
             $"Handlers dispatched {scope.Options.MaxNestingDepth} levels deep. Look for a handler that dispatches itself, or raise SinewOptions.MaxNestingDepth."),
         Verdict.DeadlineExpired => new Failure(FailureKind.Shed, "deadline-expired", "The caller deadline has passed."),
-        Verdict.NoCaller => NoCaller(),
+        Verdict.NoCaller => NoCallerFailure,
         Verdict.CallerKindNotAllowed => Denied("caller-kind-not-allowed", $"{scope.Accessor.Current.Kind} callers may not call {route.Id}."),
         Verdict.NoPolicyEvaluator => Denied("no-policy-evaluator", $"{route.Id} requires policy '{route.Policy}' but no IAccessPolicyEvaluator is registered."),
         _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "Only a rejecting verdict has a failure."),
@@ -90,6 +89,7 @@ internal static class Gate
     /// <summary>Runs the policy that <see cref="Verdict.PolicyRequired"/> asked for. Null means the policy allowed the caller.</summary>
     public static async ValueTask<Failure?> EvaluatePolicyAsync(RouteDescriptor route, DispatchScope scope, CancellationToken ct)
     {
+        // PolicyRequired is only returned for a route with a policy and a registered evaluator.
         var decision = await scope.PolicyEvaluator!.EvaluateAsync(route.Policy!, scope.Accessor.Current, ct).ConfigureAwait(false);
         return decision.Allowed ? null : Denied("policy-denied", $"Policy '{route.Policy}' denied the caller.");
     }
@@ -109,16 +109,15 @@ internal static class Gate
 
     /// <summary>The check that holds even when no route exists, so a missing caller surfaces whether or not anything listens.</summary>
     public static Failure? RequireCaller(DispatchScope scope) =>
-        scope.Accessor.HasCaller ? null : NoCaller();
+        scope.Accessor.HasCaller ? null : NoCallerFailure;
 
     // Built once: the same denial every time, so a call without a caller allocates nothing.
     private static readonly Failure NoCallerFailure = Denied("no-caller-context", "No caller is set for this scope.");
 
-    private static Failure NoCaller() => NoCallerFailure;
-
     private static Failure Denied(string code, string detail) => new(FailureKind.Denied, code, detail);
 
-    // An undefined kind (a custom ICallerContext returning an out-of-range value) is never included.
+    // An undefined kind (a custom ICallerContext returning an out-of-range value) is never included: the shift wraps from 32 on, and
+    // masking with All drops bits that no kind has.
     private static bool Includes(this CallerKinds allowed, CallerKind kind) =>
-        Enum.IsDefined(kind) && (allowed & (CallerKinds)(1 << (int)kind)) != 0;
+        (uint)kind < 32 && ((allowed & CallerKinds.All) & (CallerKinds)(1 << (int)kind)) != 0;
 }

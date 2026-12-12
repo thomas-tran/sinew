@@ -51,7 +51,8 @@ public abstract class StreamRoute<TQuery, TItem> : Route<TQuery>, IStreamRouteIn
     {
         var observation = scope.Telemetry.Begin(Descriptor);
         var entered = false;
-        var outcome = Outcomes.Error;
+        // Stays cancelled when the caller abandons the enumerator before the end: that is neither a failure nor a success.
+        var outcome = Outcomes.Cancelled;
         IAsyncEnumerator<TItem>? items = null;
         try
         {
@@ -123,8 +124,7 @@ public abstract class StreamRoute<TQuery, TItem> : Route<TQuery>, IStreamRouteIn
                     scope.ExitDispatch();
                 }
 
-                // An enumerator abandoned before its end is neither a failure nor a success of the stream itself.
-                scope.Telemetry.End(observation, Descriptor, outcome == Outcomes.Error && items is not null && ct.IsCancellationRequested ? Outcomes.Cancelled : outcome);
+                scope.Telemetry.End(observation, Descriptor, outcome);
             }
         }
     }

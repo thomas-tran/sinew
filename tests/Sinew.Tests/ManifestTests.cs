@@ -217,6 +217,23 @@ public class ManifestTests
         Assert.Throws<FormatException>(() => RouteManifestJson.Read(json));
     }
 
+    [Theory]
+    [InlineData("\"policy\": 5,", "[]", "[]")]
+    [InlineData("", "[ 5 ]", "[]")]
+    [InlineData("", "[ null ]", "[]")]
+    [InlineData("", "[]", "[ 5 ]")]
+    [InlineData("", "[]", "[ null ]")]
+    public void Read_when_a_policy_caller_or_pipeline_entry_has_the_wrong_type_throws_a_format_exception(string policy, string callers, string pipeline)
+    {
+        var json = $$"""
+            { "manifestVersion": 1, "routes": [ { "id": "A", "kind": "command",
+              "access": { "level": "protected", {{policy}} "callers": {{callers}} },
+              "validation": false, "resourceAuthorizer": false, "pipeline": {{pipeline}} } ] }
+            """;
+
+        Assert.Throws<FormatException>(() => RouteManifestJson.Read(json));
+    }
+
     [Fact]
     public void Assembly_route_attributes_describe_the_same_routes_as_the_runtime_manifest()
     {

@@ -55,6 +55,8 @@ public static class TestCaller
     public static ICallerContext WithDeadline(ICallerContext caller, DateTimeOffset deadline)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        return CallerContext.Create(caller.Kind, "test", caller.UserId, caller.ServiceId, caller.Tenant, deadline, caller.ActingFor, caller.Claims);
+        return caller is CallerContext context
+            ? context.WithDeadline(deadline)
+            : CallerContext.Create(caller.Kind, "test", caller.UserId, caller.ServiceId, caller.Tenant, deadline, caller.ActingFor, caller.Claims);
     }
 }

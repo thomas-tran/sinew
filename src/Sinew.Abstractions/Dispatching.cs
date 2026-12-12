@@ -191,7 +191,7 @@ public interface IDispatcher
     /// <param name="ct">Cancellation. Combine with <c>WithCancellation</c> on the enumerator.</param>
     IAsyncEnumerable<TItem> StreamAsync<TItem>(IStreamQuery<TItem> query, CancellationToken ct = default);
 
-    /// <summary>Publishes an event to its in-process handlers. An event with no handlers is a no-op.</summary>
+    /// <summary>Publishes an event to its in-process handlers. An event with no handlers completes without running anything, but a dispatch still needs a caller and is denied without one.</summary>
     /// <typeparam name="TEvent">The event type.</typeparam>
     /// <param name="evt">The event.</param>
     /// <param name="ct">Cancellation.</param>

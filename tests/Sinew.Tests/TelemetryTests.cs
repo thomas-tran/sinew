@@ -46,6 +46,24 @@ public class TelemetryTests
     }
 
     [Fact]
+    public async Task StreamAsync_abandoned_early_is_tagged_cancelled_and_is_not_an_error()
+    {
+        await using var harness = Harness.Create();
+        using var listener = new Capture();
+        const string route = "Sinew.Tests.Shop.MeasureStockFeed";
+
+        await foreach (var _ in harness.Dispatcher.StreamAsync(new MeasureStockFeed("SKU-1"), TestContext.Current.CancellationToken).WithCancellation(TestContext.Current.CancellationToken))
+        {
+            break;
+        }
+
+        var activity = Assert.Single(listener.Activities, a => IsRoute(a, route, "cancelled"));
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
+        Assert.Contains(listener.Measurements, m => m.Route == route && m.Outcome == "cancelled");
+        Assert.DoesNotContain(listener.Measurements, m => m.Route == route && m.Outcome == "error");
+    }
+
+    [Fact]
     public async Task TrySend_when_the_handler_throws_marks_the_activity_as_an_error()
     {
         await using var harness = Harness.Create();
@@ -56,6 +74,20 @@ public class TelemetryTests
         Assert.Equal(FailureKind.Error, result.Failure);
         var activity = Assert.Single(listener.Activities, a => IsRoute(a, ExplodingRoute, "error"));
         Assert.Equal(ActivityStatusCode.Error, activity.Status);
+    }
+
+    [Fact]
+    public async Task A_DispatchFailedException_thrown_by_a_validator_is_tagged_with_its_failure_kind_and_is_not_an_error()
+    {
+        await using var harness = Harness.Create();
+        using var listener = new Capture();
+        const string route = "Sinew.Tests.Shop.LookUpGhostStock";
+
+        var failure = await Assert.ThrowsAsync<DispatchFailedException>(async () => await harness.Send(new LookUpGhostStock("SKU-1")));
+
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        var activity = Assert.Single(listener.Activities, a => IsRoute(a, route, "not_found"));
+        Assert.Equal(ActivityStatusCode.Unset, activity.Status);
     }
 
     [Fact]

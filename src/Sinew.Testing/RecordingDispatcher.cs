@@ -1,11 +1,15 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Sinew.Infrastructure;
 
 namespace Sinew.Testing;
 
-/// <summary>Forwards to the real dispatcher and records every message first, including those dispatched by handlers.</summary>
-internal sealed class RecordingDispatcher(IDispatcher inner, MessageLog log) : IDispatcher
+/// <summary>
+/// Forwards to the real dispatcher and records every message first, including those dispatched by handlers. It forwards the internal
+/// interfaces of the real dispatcher too, because <c>AddSinew</c> resolves them from the registered <see cref="IDispatcher"/>.
+/// </summary>
+internal sealed class RecordingDispatcher(Dispatcher inner, MessageLog log) : IDispatcher, ILocalEventDelivery, IAccessCheck
 {
     public ValueTask<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken ct = default)
     {
@@ -55,4 +59,10 @@ internal sealed class RecordingDispatcher(IDispatcher inner, MessageLog log) : I
         log.RecordPublished(evt);
         return inner.PublishAsync(evt, ct);
     }
+
+    ValueTask ILocalEventDelivery.DeliverAsync(IEvent evt, CancellationToken ct) =>
+        ((ILocalEventDelivery)inner).DeliverAsync(evt, ct);
+
+    ValueTask<DispatchProblem?> IAccessCheck.CheckAccessAsync(IMessage message, CancellationToken ct) =>
+        ((IAccessCheck)inner).CheckAccessAsync(message, ct);
 }

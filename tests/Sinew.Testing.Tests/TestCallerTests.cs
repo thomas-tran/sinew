@@ -38,4 +38,14 @@ public class TestCallerTests
         Assert.Equal(("u1", "tenant-a", deadline), (caller.UserId, caller.Tenant, caller.Deadline));
         Assert.Throws<ArgumentNullException>(() => TestCaller.WithDeadline(null!, deadline));
     }
+
+    [Fact]
+    public void WithDeadline_keeps_the_audited_reason_and_entry_of_a_system_caller()
+    {
+        var deadline = new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        var caller = (CallerContext)TestCaller.WithDeadline(TestCaller.System("repricing"), deadline);
+
+        Assert.Equal(("repricing", "job"), (caller.Reason, caller.Entry));
+    }
 }

@@ -34,6 +34,30 @@ public class FailureTests
     }
 
     [Fact]
+    public async Task TrySend_returns_a_DispatchFailedException_thrown_by_a_validator_as_the_expected_failure()
+    {
+        await using var harness = Harness.Create();
+
+        var result = await harness.TrySend(new LookUpGhostStock("SKU-1"));
+
+        Assert.Equal(FailureKind.NotFound, result.Failure);
+        Assert.Equal("ghost-stock", result.Problem!.Code);
+        Assert.DoesNotContain(harness.Logs.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task TrySend_returns_a_DispatchFailedException_thrown_by_a_resource_authorizer_as_the_expected_failure()
+    {
+        await using var harness = Harness.Create();
+
+        var result = await harness.TrySend(new LookUpGhostBin("SKU-1"));
+
+        Assert.Equal(FailureKind.Conflict, result.Failure);
+        Assert.Equal("ghost-bin", result.Problem!.Code);
+        Assert.DoesNotContain(harness.Logs.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
     public async Task TrySend_never_maps_caller_cancellation_to_a_failure()
     {
         await using var harness = Harness.Create();

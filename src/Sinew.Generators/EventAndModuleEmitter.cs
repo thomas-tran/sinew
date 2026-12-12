@@ -15,7 +15,7 @@ internal static class EventAndModuleEmitter
     {
         var evt = plan.Event.Fqn;
         var className = Naming.EventRouteClass(evt);
-        var strategy = plan.Event.PublishStrategy is { } value ? $"(global::Sinew.PublishStrategy){value}" : "null";
+        var strategy = plan.Event.PublishStrategy is { } value ? $"(global::Sinew.PublishStrategy){Naming.EnumValue(value)}" : "null";
 
         var w = new SourceWriter();
         Naming.WriteHeader(w);

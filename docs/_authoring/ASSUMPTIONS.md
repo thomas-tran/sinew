@@ -16,7 +16,7 @@ Conflicts fixed in the architecture doc: `order:` named argument; `Requeue()` ad
 
 ## Writer A (introduction, migration)
 - `o.UseMediatRCompatibility(cfg => ...)` (keeps MediatR behavior registration order); `o.Events.DefaultPublishStrategy` (writer B used `o.Events.DefaultPublishStrategy`: unify in review).
-- Parallel publish throws `AggregateException` only when more than one handler fails.
+- Parallel publish throws an `AggregateException` of every failure, also when only one handler fails; sequential publish throws the original exception.
 - A failing local `IEvent` handler rolls back the unit of work; isolation applies only to outbox-fed handlers.
 - `IDispatcher` scoped; handlers transient from the caller's scope; lower `order:` runs outermost.
 - `modelBuilder.AddSinewTables()`, `TestHost.Services`, Aspire `.WithSinew()`.

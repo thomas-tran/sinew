@@ -20,7 +20,7 @@ public sealed class ApplyBehaviorAttribute : Attribute
     /// <summary>Position in the chain. Lower runs first.</summary>
     public int Order { get; set; }
 
-    /// <summary>Limits the behavior to message namespaces starting with this prefix. A trailing <c>.*</c> is allowed. Empty means all.</summary>
+    /// <summary>Limits the behavior to messages in this namespace or a namespace below it, matched by whole segments (<c>Shop.Orders</c> includes <c>Shop.Orders.Returns</c> but not <c>Shop.OrdersLegacy</c>). A trailing <c>.*</c> is allowed. Empty means all.</summary>
     public string Namespace { get; set; } = string.Empty;
 }
 

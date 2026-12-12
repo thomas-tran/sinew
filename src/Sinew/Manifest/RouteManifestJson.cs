@@ -136,12 +136,17 @@ internal static class RouteManifestJson
             id,
             ParseKind(Require(route, "kind", JsonValueKind.String).GetString()!, id),
             ParseLevel(Require(access, "level", JsonValueKind.String).GetString()!, id),
-            access.TryGetProperty("policy", out var policy) ? policy.GetString() : null,
+            access.TryGetProperty("policy", out var policy) && policy.ValueKind != JsonValueKind.Null ? StringOf(policy, "policy", id) : null,
             ParseCallers(Require(access, "callers", JsonValueKind.Array), id),
             RequireBoolean(route, "validation"),
             RequireBoolean(route, "resourceAuthorizer"),
-            [.. Require(route, "pipeline", JsonValueKind.Array).EnumerateArray().Select(stage => stage.GetString()!)]);
+            [.. Require(route, "pipeline", JsonValueKind.Array).EnumerateArray().Select(stage => StringOf(stage, "pipeline", id))]);
     }
+
+    private static string StringOf(JsonElement element, string name, string routeId) =>
+        element.ValueKind == JsonValueKind.String && element.GetString() is { } value
+            ? value
+            : throw new FormatException($"Route '{routeId}' has a '{name}' entry that is not a string.");
 
     private static JsonElement Require(JsonElement parent, string name, JsonValueKind kind)
     {
@@ -200,7 +205,7 @@ internal static class RouteManifestJson
         var result = CallerKinds.None;
         foreach (var element in callers.EnumerateArray())
         {
-            var name = element.GetString();
+            var name = StringOf(element, "callers", routeId);
             var match = CallerNames.Where(c => c.Name == name).Select(c => (CallerKinds?)c.Flag).FirstOrDefault();
             result |= match ?? throw new FormatException($"Route '{routeId}' lists unknown caller kind '{name}'.");
         }

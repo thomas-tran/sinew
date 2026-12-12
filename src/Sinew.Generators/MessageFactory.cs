@@ -30,7 +30,8 @@ internal static class MessageFactory
             ReadPublishStrategy(type),
             Ancestors(type),
             ReadUses(type),
-            IsConcrete: !type.IsAbstract && type.TypeKind is TypeKind.Class or TypeKind.Struct);
+            IsConcrete: !type.IsAbstract && type.TypeKind is TypeKind.Class or TypeKind.Struct,
+            resultType is null ? default : Ancestors(resultType));
     }
 
     /// <summary>A fact that only names the type: enough to match it against the ancestors of a message.</summary>
@@ -113,7 +114,7 @@ internal static class MessageFactory
                 LocationInfo.From(a.ApplicationSyntaxReference?.GetSyntax().GetLocation())))
             .ToEquatableArray();
 
-    internal static EquatableArray<string> Ancestors(INamedTypeSymbol type)
+    internal static EquatableArray<string> Ancestors(ITypeSymbol type)
     {
         var names = new SortedSet<string>(System.StringComparer.Ordinal);
         foreach (var i in type.AllInterfaces)

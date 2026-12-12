@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -223,7 +224,7 @@ internal static class RouteEmitter
             w.Line();
         }
 
-        w.Line($"await foreach (var item in {call})");
+        w.Line($"await foreach (var item in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({call}, false))");
         w.Line("{");
         w.Line("    yield return item;");
         w.Line("}");
@@ -355,9 +356,14 @@ internal static class Naming
     /// <summary>The access level, policy and caller kinds, in the order the route constructors take them.</summary>
     public static string AccessArguments(AccessFact? access) => access is null
         ? "global::Sinew.Infrastructure.AccessLevel.Internal, null, global::Sinew.CallerKinds.None"
-        : $"global::Sinew.Infrastructure.AccessLevel.Protected, {Literal(access.Policy)}, (global::Sinew.CallerKinds){access.Callers}";
+        : $"global::Sinew.Infrastructure.AccessLevel.Protected, {Literal(access.Policy)}, (global::Sinew.CallerKinds){EnumValue(access.Callers)}";
 
-    // Injective on valid type names: "." becomes "_" and a literal "_" becomes "__", so N.A_B and N_A.B stay distinct.
+    /// <summary>An enum constant for a cast. A negative value needs parentheses, or <c>(T)-1</c> parses as a subtraction.</summary>
+    public static string EnumValue(int value) =>
+        value < 0 ? "(" + value.ToString(CultureInfo.InvariantCulture) + ")" : value.ToString(CultureInfo.InvariantCulture);
+
+    // Injective on valid type names: "." becomes "_" and a literal "_" becomes "_5f_" like any other escaped character, so N.A_B and N_A.B
+    // stay distinct. The escape starts with a digit, which no identifier does, so it cannot be read as "." plus a name.
     // Colliding hint names would make AddSource throw and drop every route.
     private static string Identifier(string fqn)
     {
@@ -367,7 +373,6 @@ internal static class Naming
             builder.Append(c switch
             {
                 '.' => "_",
-                '_' => "__",
                 _ when char.IsLetterOrDigit(c) => c.ToString(),
                 _ => $"_{(int)c:x}_",
             });

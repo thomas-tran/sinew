@@ -128,7 +128,7 @@ The test host runs the real pipeline and records every published event in `host.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `AggregateException` from `PublishAsync` | The event uses the parallel strategy and more than one handler failed | Catch `AggregateException` when the strategy can change |
+| `AggregateException` from `PublishAsync` | The event uses the parallel strategy and at least one handler failed; a single failure is still wrapped | Catch `AggregateException` when the strategy can change |
 | A handler never runs | The module is not registered, or the event type is not public and concrete | Register `Add{Name}Module()`; see [handlers](/guide/handlers/) |
 | Publisher sees a handler's exception | Local handlers run inline | Catch inside the handler, or use an integration event |
 
