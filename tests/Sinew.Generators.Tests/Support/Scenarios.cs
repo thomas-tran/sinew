@@ -88,6 +88,50 @@ internal static class Scenarios
         }
         """;
 
+    // A_.B and A._B both became A___B when "." was "_" and a literal "_" was "__".
+    public const string NamesWithUnderscoresNextToTheSeparator = Usings + """
+        namespace A_
+        {
+            public sealed record B : IQuery<string>;
+
+            public sealed class BHandler : IQueryHandler<B, string>
+            {
+                public ValueTask<string> HandleAsync(B query, CancellationToken ct) => new("a");
+            }
+        }
+
+        namespace A
+        {
+            public sealed record _B : IQuery<string>;
+
+            public sealed class _BHandler : IQueryHandler<_B, string>
+            {
+                public ValueTask<string> HandleAsync(_B query, CancellationToken ct) => new("b");
+            }
+        }
+        """;
+
+    // A negative constant such as ~CallerKinds.Agent is emitted as a cast, and "(T)-33" parses as a subtraction.
+    public const string CallersAsComplement = Usings + """
+        namespace Shop.Orders;
+
+        [Access(Callers = ~CallerKinds.Agent)]
+        public sealed record GetCatalog : IQuery<string>;
+
+        public sealed class GetCatalogHandler : IQueryHandler<GetCatalog, string>
+        {
+            public ValueTask<string> HandleAsync(GetCatalog query, CancellationToken ct) => new("catalog");
+        }
+
+        [Access(Callers = ~CallerKinds.Agent)]
+        public sealed record CatalogChanged : IEvent;
+
+        public sealed class CatalogChangedHandler : IEventHandler<CatalogChanged>
+        {
+            public ValueTask HandleAsync(CatalogChanged evt, CancellationToken ct) => default;
+        }
+        """;
+
     public const string SharedInterfaceValidator = Usings + """
         namespace Shop.Orders;
 

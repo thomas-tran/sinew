@@ -72,6 +72,15 @@ public class EmissionTests
     }
 
     [Fact]
+    public void Caller_kinds_written_as_a_complement_compile()
+    {
+        var run = GeneratorRun.Execute(Scenarios.CallersAsComplement);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void Event_route_matches_the_snapshot()
     {
         var run = GeneratorRun.Execute(Scenarios.OrderPlacedEvent);

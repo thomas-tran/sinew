@@ -49,6 +49,16 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void Underscores_next_to_the_separator_do_not_make_two_routes_collide()
+    {
+        var run = GeneratorRun.Execute(Scenarios.NamesWithUnderscoresNextToTheSeparator);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Equal(2, run.Result.Results[0].GeneratedSources.Count(s => s.HintName.EndsWith("_Route.g.cs", System.StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void A_validator_for_a_shared_interface_is_part_of_the_route_of_every_message_that_has_it()
     {
         var run = GeneratorRun.Execute(Scenarios.SharedInterfaceValidator);
