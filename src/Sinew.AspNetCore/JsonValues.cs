@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Primitives;
 
@@ -15,11 +16,18 @@ internal static class JsonValues
 
     /// <summary>
     /// Writes <paramref name="text"/> as the JSON token that <paramref name="propertyType"/> expects. Returns
-    /// <see langword="false"/> when the text is not a valid literal for a number or boolean property.
+    /// <see langword="false"/> when the text is not a valid literal for a number or boolean property. An enum written
+    /// as digits is a number, which the default enum handling reads; a name stays a string, which needs a string enum converter.
     /// </summary>
     public static bool TryWrite(Utf8JsonWriter writer, string text, Type propertyType)
     {
-        if (!IsLiteral(Unwrap(propertyType)))
+        var type = Unwrap(propertyType);
+        if (type == typeof(bool))
+        {
+            return TryWriteBoolean(writer, text);
+        }
+
+        if (!IsLiteral(type) && !(type.IsEnum && IsInteger(text)))
         {
             writer.WriteStringValue(text);
             return true;
@@ -36,6 +44,19 @@ internal static class JsonValues
             return false;
         }
     }
+
+    private static bool TryWriteBoolean(Utf8JsonWriter writer, string text)
+    {
+        if (!bool.TryParse(text, out var value))
+        {
+            return false;
+        }
+
+        writer.WriteBooleanValue(value);
+        return true;
+    }
+
+    private static bool IsInteger(string text) => long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) || ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     /// <summary>
     /// Writes the values of one query parameter: an array for an array property, otherwise the single value.

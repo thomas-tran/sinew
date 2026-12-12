@@ -22,6 +22,7 @@ public class EndpointBindingTests
     private static Task<ShopApp> StartAsync() => ShopApp.StartAsync(app =>
     {
         app.MapQuery<SearchOrders, string>("/orders");
+        app.MapQuery<FilterOrders, string>("/orders/filter");
         app.MapQuery<GetOrderStatus, string>("/orders/{orderId}/status");
         app.MapCommand<ChangeShippingAddress, string>("/orders/{orderId}/shipping-address", method: "put");
         app.MapCommand<AddToCart>("/cart/items");
@@ -52,6 +53,41 @@ public class EndpointBindingTests
         var response = await app.GetAsync("/orders?status=open&page=2&openOnly=true&tags=gift&tags=express", ShopApp.Shopper);
 
         Assert.Equal("status=open;page=2;open=True;tags=gift|express", await ResultAsync(response));
+    }
+
+    [Theory]
+    [InlineData("state=1", "state=Packed;express=False;also=")]
+    [InlineData("state=0&also=1&also=0", "state=Open;express=False;also=Packed|Open")]
+    public async Task Query_string_binds_an_enum_from_its_number(string query, string expected)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetAsync($"/orders/filter?{query}", ShopApp.Shopper);
+
+        Assert.Equal(expected, await ResultAsync(response));
+    }
+
+    [Theory]
+    [InlineData("True")]
+    [InlineData("TRUE")]
+    [InlineData("true")]
+    public async Task Query_string_binds_a_boolean_without_regard_to_case(string value)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetAsync($"/orders/filter?express={value}", ShopApp.Shopper);
+
+        Assert.Equal("state=Open;express=True;also=", await ResultAsync(response));
+    }
+
+    [Fact]
+    public async Task Query_string_enum_that_is_neither_a_known_name_nor_a_number_answers_400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetAsync("/orders/filter?state=Shipped", ShopApp.Shopper);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
