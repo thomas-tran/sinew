@@ -9,7 +9,7 @@ verified: 5457b84
 # Versions, support and changes
 
 ::: info Status
-Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-12-09 as a NuGet pre-release). Earlier builds (`0.0.0-preview.0.N`) were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` and is frozen for the 1.0 line; only fixes found during the candidate period can still change it. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none; nuget.org adds a repository signature), and `gh attestation verify` against the published packages has not been run by us. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
+Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-12-09 as a NuGet pre-release). Earlier builds (`0.0.0-preview.0.N`) were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` and is frozen for the 1.0 line since `1.0.0-rc.1`: package validation fails a pack that removes or changes a member the latest candidate shipped, and additions are still allowed. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none; nuget.org adds a repository signature), and `gh attestation verify` against the published packages has not been run by us. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
 :::
 
 ## Versions
@@ -17,7 +17,7 @@ Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-
 | Question | Answer today (before 1.0) | From 1.0 |
 |---|---|---|
 | Which versions get fixes? | Only the latest commit of the `develop` branch | Latest minor of the current major: bug and security fixes. Previous major: security fixes only, best effort, for 12 months after the next major ships |
-| What can change? | Any public member, wire detail, schema or behaviour | Public API only grows within a major version |
+| What can change? | The public API only grows (it is frozen since `1.0.0-rc.1`). Wire details, schemas and behaviour can still change between candidates; [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) lists them | Public API only grows within a major version |
 | Is there commercial support? | No | No. Help is through GitHub issues, best effort, with no response-time guarantee |
 | Where do I report a vulnerability? | [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), not an issue | Same |
 
@@ -51,7 +51,7 @@ A target framework is removed only in a major version and only after Microsoft e
 
 ## Upgrade notes
 
-Every user-visible change is recorded in [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) under `Unreleased` until a release exists. Before 1.0 there is no upgrade path between PostgreSQL schema versions: an older schema fails with a message that tells you to drop it. A deprecated member is marked `[Obsolete]` with the name of its replacement at least one minor version before a major version removes it. The `SNW91xx` deprecation diagnostics and an `Envelope:WriteVersion` setting are not built.
+Every user-visible change is recorded in [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) under `Unreleased` until the release that carries it. Before 1.0 there is no upgrade path between PostgreSQL schema versions: an older schema fails with a message that tells you to drop it. A deprecated member is marked `[Obsolete]` with the name of its replacement at least one minor version before a major version removes it. The `SNW91xx` deprecation diagnostics and an `Envelope:WriteVersion` setting are not built.
 
 ## Check what you installed
 
@@ -66,7 +66,7 @@ gh attestation verify Sinew.<version>.nupkg --repo thomas-tran/sinew
 
 `gh` needs a sign-in (`gh auth login`) to fetch the attestation. A package downloaded from nuget.org does not verify: nuget.org adds a `.signature.p7s` entry on upload, which changes the file's digest. To tie a nuget.org package to the attested one, compare their entries: apart from `.signature.p7s` they are identical.
 
-`1.0.0-rc.1.3` is an exception. Sixteen of its seventeen packages on nuget.org were built from commit `237b444`, before the release tag was moved to `050909f`; only `Sinew.Compat.MediatR` matches the attested release files. The source of the other sixteen is the same at both commits, but their assemblies embed the commit, so they match no attestation.
+`1.0.0-rc.1.3` is an exception: sixteen of its packages on nuget.org match no attestation. The cause is in the `1.0.0-rc.1.3` entry of the [changelog](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md).
 
 This proves which workflow run built the file. It does not prove the code is free of vulnerabilities. The [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md) records what has been analysed and what the outside review of December 2026 found.
 
