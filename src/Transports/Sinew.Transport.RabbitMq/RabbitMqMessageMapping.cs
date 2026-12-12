@@ -83,7 +83,7 @@ internal static class RabbitMqMessageMapping
             Headers = ReadHeaders(raw),
             Payload = delivery.Body.ToArray(),
             DeliveryCount = TotalDeliveries(delivery),
-            EnqueuedAt = properties.Timestamp.UnixTime > 0 ? DateTimeOffset.FromUnixTimeSeconds(properties.Timestamp.UnixTime) : null,
+            EnqueuedAt = properties.Timestamp.UnixTime > 0 && InDateRange(properties.Timestamp.UnixTime) ? DateTimeOffset.FromUnixTimeSeconds(properties.Timestamp.UnixTime) : null,
             NativeMessageId = origin ?? properties.MessageId,
             NativeCorrelationId = properties.CorrelationId,
             NativeSubject = properties.Type,
@@ -175,6 +175,10 @@ internal static class RabbitMqMessageMapping
         return headers;
     }
 
+    // The publisher chooses the timestamp, and a value outside the range of a date must not throw inside the consumer's callback, which would leave the message unsettled.
+    private static bool InDateRange(long unixSeconds) =>
+        unixSeconds is >= -62135596800L and <= 253402300799L;
+
     private static bool TryLong(object? value, out long result)
     {
         switch (value)
@@ -204,7 +208,8 @@ internal static class RabbitMqMessageMapping
         byte[] bytes => Encoding.UTF8.GetString(bytes),
         string text => text,
         bool flag => flag ? "true" : "false",
-        AmqpTimestamp stamp => DateTimeOffset.FromUnixTimeSeconds(stamp.UnixTime).UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+        AmqpTimestamp stamp when InDateRange(stamp.UnixTime) => DateTimeOffset.FromUnixTimeSeconds(stamp.UnixTime).UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+        AmqpTimestamp stamp => stamp.UnixTime.ToString(CultureInfo.InvariantCulture),
         DateTime time => (time.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : time.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture),
         DateTimeOffset time => time.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty,
