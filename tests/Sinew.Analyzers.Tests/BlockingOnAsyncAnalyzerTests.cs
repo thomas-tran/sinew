@@ -50,6 +50,8 @@ public class BlockingOnAsyncAnalyzerTests
     [InlineData("ICommandHandler<PlaceOrder, OrderReceipt>", "public ValueTask<OrderReceipt> HandleAsync(PlaceOrder command, CancellationToken ct) { Block(); return default; }")]
     [InlineData("IEventHandler<OrderPlaced>", "public ValueTask HandleAsync(OrderPlaced evt, CancellationToken ct) { Block(); return default; }")]
     [InlineData("IQueryHandler<GetCart, Cart>", "public ValueTask<Cart> HandleAsync(GetCart query, CancellationToken ct) { Block(); return default; }")]
+    [InlineData("IStreamQueryHandler<WatchCart, Cart>", "public System.Collections.Generic.IAsyncEnumerable<Cart> HandleAsync(WatchCart query, CancellationToken ct) { Block(); return default!; }")]
+    [InlineData("IStreamBehavior<WatchCart, Cart>", "public System.Collections.Generic.IAsyncEnumerable<Cart> HandleAsync(WatchCart query, Func<WatchCart, CancellationToken, System.Collections.Generic.IAsyncEnumerable<Cart>> next, CancellationToken ct) { Block(); return next(query, ct); }")]
     [InlineData("IBehavior<PlaceOrder, OrderReceipt>", "public ValueTask<OrderReceipt> HandleAsync(PlaceOrder message, Next<PlaceOrder, OrderReceipt> next, CancellationToken ct) { Block(); return next.InvokeAsync(message, ct); }")]
     [InlineData("IBeforeHandler<PlaceOrder>", "public ValueTask<HookResult> BeforeAsync(PlaceOrder message, CancellationToken ct) { Block(); return default; }")]
     [InlineData("IAfterHandler<PlaceOrder, OrderReceipt>", "public ValueTask AfterAsync(PlaceOrder message, OrderReceipt result, CancellationToken ct) { Block(); return default; }")]
@@ -145,6 +147,22 @@ public class BlockingOnAsyncAnalyzerTests
 
                     public void Wait() { }
                 }
+            """);
+
+        var diagnostics = await AnalyzerRun.DiagnosticsAsync<BlockingOnAsyncAnalyzer>(source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public async Task A_stream_handler_and_behavior_that_do_not_block_are_not_reported()
+    {
+        var source = Scenarios.Class(
+            "Stage : IStreamQueryHandler<WatchCart, Cart>, IStreamBehavior<WatchCart, Cart>",
+            """
+                public System.Collections.Generic.IAsyncEnumerable<Cart> HandleAsync(WatchCart query, CancellationToken ct) => default!;
+
+                public System.Collections.Generic.IAsyncEnumerable<Cart> HandleAsync(WatchCart query, Func<WatchCart, CancellationToken, System.Collections.Generic.IAsyncEnumerable<Cart>> next, CancellationToken ct) => next(query, ct);
             """);
 
         var diagnostics = await AnalyzerRun.DiagnosticsAsync<BlockingOnAsyncAnalyzer>(source);

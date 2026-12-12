@@ -23,6 +23,8 @@ internal static class Scenarios
 
         public sealed record GetCart(Guid CartId) : IQuery<Cart>;
 
+        public sealed record WatchCart(Guid CartId) : IStreamQuery<Cart>;
+
         public sealed record OrderPlaced(Guid OrderId) : IEvent;
 
         public interface ICarts
