@@ -41,6 +41,9 @@ internal static class RoutePlanner
 {
     public static GenerationPlan Plan(ImmutableArray<TypeFacts> types, AssemblyFacts assembly, ImmutableArray<ClosedMessageFact> closedMessages = default)
     {
+        // Each part of a partial type that has a base list yields the same facts, and would repeat every diagnostic about the type.
+        types = [.. types.Distinct()];
+
         var diagnostics = types
             .Where(t => !t.IsNameable)
             .Select(t => Diagnostic.Create(Diagnostics.UnreachableType, t.Location?.ToLocation(), t.Name))

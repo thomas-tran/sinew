@@ -39,6 +39,15 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void A_partial_type_declared_in_several_parts_with_base_lists_reports_SNW0003_once()
+    {
+        var run = GeneratorRun.Execute(Scenarios.PartialPrivateValidator);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0003", diagnostic.Id);
+    }
+
+    [Fact]
     public void Types_whose_names_differ_only_in_where_the_separators_are_get_distinct_routes()
     {
         var run = GeneratorRun.Execute(Scenarios.NamesThatLookAlike);

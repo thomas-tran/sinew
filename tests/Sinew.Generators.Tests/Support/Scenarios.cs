@@ -49,6 +49,32 @@ internal static class Scenarios
         }
         """;
 
+    public const string PartialPrivateValidator = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetSecret(string Id) : IQuery<string>;
+
+        public sealed class GetSecretHandler : IQueryHandler<GetSecret, string>
+        {
+            public ValueTask<string> HandleAsync(GetSecret query, CancellationToken ct) => new("secret");
+        }
+
+        public static partial class Guards
+        {
+            private sealed partial class DenyAll : IResourceAuthorizer<GetSecret>
+            {
+                public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetSecret message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Deny);
+            }
+
+            private sealed partial class DenyAll : IDisposable
+            {
+                public void Dispose()
+                {
+                }
+            }
+        }
+        """;
+
     public const string GenericValidator = Usings + """
         namespace Shop.Orders;
 
