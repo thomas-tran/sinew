@@ -1,6 +1,6 @@
 ---
 title: Tutorials
-description: A six-part track that builds the running e-commerce scenario (Orders, Inventory, Payments, Shipping) from one handler to a saga on a queue transport.
+description: A six-part track that builds the running e-commerce scenario (Orders, Inventory, Notifications) from one handler to a saga on a queue transport.
 type: tutorial
 area: introduction
 verified: 5457b84
@@ -9,7 +9,7 @@ verified: 5457b84
 # Tutorials
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Every C# block in the track comes from a compiled project under `samples/` or from `tests/DocSamples.Tests`. Verified against: in-process fakes, PostgreSQL in a container, Azurite and the sample tests. Not verified: any real Azure service. Tutorial 1 uses the `Sinew` package from nuget.org; the later tutorials build on the projects under `samples/`, which reference the source.
+Built. Tested on .NET 10 and .NET 11. Every C# block in the track comes from a compiled project under `samples/` or from `tests/DocSamples.Tests`. Verified against: in-process fakes, PostgreSQL in a container, Azurite and the sample tests. Not verified: any real Azure service. Tutorial 1 uses the `Sinew` package from nuget.org. Tutorials 2, 3 and 6 build on samples under `samples/` that reference the repository source. Tutorials 4 and 5 use `samples/AspireShop`, which references the `1.0.0-rc.2` packages from nuget.org and targets `net10.0` only.
 :::
 
 The track teaches Sinew by building one shop. Each tutorial starts from what the previous one left working and ends with a checkpoint that shows what you should see. Do them in order the first time.
