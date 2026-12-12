@@ -50,8 +50,19 @@ public static class EnvelopeFormat
 
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
 
-    // A hostile envelope must not cause deep recursion; a real header is one level deep plus the "headers" object.
-    private static readonly JsonDocumentOptions ReadOptions = new() { MaxDepth = 4 };
+    // A hostile envelope must not cause deep recursion; a real header is one level deep plus the "headers" object. A repeated name is
+    // refused because parsers disagree on which value wins.
+    private static readonly JsonDocumentOptions ReadOptions = new() { MaxDepth = 4, AllowDuplicateProperties = false };
+
+    // A future writer may add attributes of any JSON type, which this reader ignores. A known attribute must be a string, because
+    // dropping it would silently change the meaning of the message (a tenant that is not a string would read as no tenant).
+    private static readonly HashSet<string> KnownAttributes = new(StringComparer.Ordinal)
+    {
+        Attributes.SpecVersion, Attributes.Id, Attributes.Source, Attributes.Type, Attributes.Time, Attributes.DataSchema,
+        Attributes.DataContentType, Attributes.Subject, Attributes.CorrelationId, Attributes.CausationId, Attributes.BusinessKeyName,
+        Attributes.BusinessKeyValue, Attributes.ClaimCheck, Attributes.Tenant, Attributes.OrderingKey, Attributes.ExpiresAt,
+        Attributes.OriginSubject, Attributes.FormatVersion, Attributes.EncryptionAlgorithm, Attributes.EncryptionKeyId, Attributes.EncryptionVersion,
+    };
 
     private static readonly string[] RequiredAttributes =
     [
@@ -137,13 +148,22 @@ public static class EnvelopeFormat
             Dictionary<string, string>? headers = null;
             foreach (var property in root.EnumerateObject())
             {
-                if (property.Name == Attributes.Headers && property.Value.ValueKind == JsonValueKind.Object)
+                if (property.Name == Attributes.Headers)
                 {
-                    headers = ReadHeaders(property.Value);
+                    if (property.Value.ValueKind != JsonValueKind.Object || !TryReadHeaders(property.Value, out headers))
+                    {
+                        error = "The envelope 'headers' is not an object of strings.";
+                        return false;
+                    }
                 }
                 else if (property.Value.ValueKind == JsonValueKind.String)
                 {
                     attributes[property.Name] = property.Value.GetString() ?? string.Empty;
+                }
+                else if (KnownAttributes.Contains(property.Name))
+                {
+                    error = "The envelope attribute '" + property.Name + "' is not a string.";
+                    return false;
                 }
             }
 
@@ -265,18 +285,21 @@ public static class EnvelopeFormat
     internal static bool TryParseTime(string text, out DateTimeOffset time) =>
         DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out time);
 
-    private static Dictionary<string, string> ReadHeaders(JsonElement element)
+    private static bool TryReadHeaders(JsonElement element, [NotNullWhen(true)] out Dictionary<string, string>? headers)
     {
-        var headers = new Dictionary<string, string>(StringComparer.Ordinal);
+        headers = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var property in element.EnumerateObject())
         {
-            if (property.Value.ValueKind == JsonValueKind.String)
+            if (property.Value.ValueKind != JsonValueKind.String)
             {
-                headers[property.Name] = property.Value.GetString() ?? string.Empty;
+                headers = null;
+                return false;
             }
+
+            headers[property.Name] = property.Value.GetString() ?? string.Empty;
         }
 
-        return headers;
+        return true;
     }
 
     // Strict on purpose: a half-described encryption block, an unknown algorithm or an unknown scheme could only be guessed at, and
