@@ -125,6 +125,9 @@ internal sealed class SqlServerDialect : StoreDialect
 
     public override bool AssignsSequenceAtCommit => true;
 
+    // The setting stays for the rest of the session. That only adds row-count messages, which the application's own commands ignore.
+    public override string Counted(string statement) => "SET NOCOUNT OFF;\n" + statement;
+
     public override string RecordInbox { get; }
 
     public override string InsertSaga { get; }

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Sinew.Messaging;
@@ -12,13 +14,13 @@ using Xunit;
 namespace Sinew.Store.EntityFrameworkCore.Tests;
 
 /// <summary>Runs the store conformance kit against the EF Core store's own transactions (the form consumers use), each case in its own schema.</summary>
-public abstract class OwnedConformance(ITestDatabase database) : StoreConformanceTests
+public abstract class OwnedConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : StoreConformanceTests
 {
     private TestEnvironment? _environment;
 
     protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
     {
-        _environment = await TestEnvironment.CreateAsync(database, time);
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
         return _environment.Store;
     }
 
@@ -38,13 +40,13 @@ public abstract class OwnedConformance(ITestDatabase database) : StoreConformanc
 /// Runs the same kit with every transaction in the joined form: staged messages go to the application's change tracker and are
 /// written by SaveChanges inside a transaction the application began, and it commits through EF Core, as application code does.
 /// </summary>
-public abstract class JoinedConformance(ITestDatabase database) : StoreConformanceTests
+public abstract class JoinedConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : StoreConformanceTests
 {
     private TestEnvironment? _environment;
 
     protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
     {
-        _environment = await TestEnvironment.CreateAsync(database, time);
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
         return new JoinedStore(_environment);
     }
 
@@ -126,13 +128,13 @@ public sealed class SqlServerOwnedConformance(SqlServerFixture database) : Owned
 public sealed class SqlServerJoinedConformance(SqlServerFixture database) : JoinedConformance(database);
 
 /// <summary>Runs the quarantine kit against the EF Core store's own transactions (the form a consumer uses to park a rejected message).</summary>
-public abstract class OwnedQuarantineConformance(ITestDatabase database) : QuarantineStoreConformanceTests
+public abstract class OwnedQuarantineConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : QuarantineStoreConformanceTests
 {
     private TestEnvironment? _environment;
 
     protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
     {
-        _environment = await TestEnvironment.CreateAsync(database, time);
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
         return _environment.Store;
     }
 
@@ -182,3 +184,38 @@ public sealed class PostgreSqlOwnedRetentionConformance(PostgresFixture database
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerOwnedRetentionConformance(SqlServerFixture database) : OwnedRetentionConformance(database);
+
+/// <summary>
+/// A server or login that sets NOCOUNT ON makes ExecuteNonQuery return -1 instead of the row count. The store must not read a count to
+/// decide what happened, so the kit runs again on connections that have it on.
+/// </summary>
+internal static class NoCount
+{
+    public static void On(IServiceCollection services) => services.AddDbContext<TestDb>(options => options.AddInterceptors(new NoCountInterceptor()));
+
+    private sealed class NoCountInterceptor : DbConnectionInterceptor
+    {
+        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SET NOCOUNT ON";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SET NOCOUNT ON";
+            command.ExecuteNonQuery();
+        }
+    }
+}
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountOwnedConformance(SqlServerFixture database) : OwnedConformance(database, NoCount.On);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountJoinedConformance(SqlServerFixture database) : JoinedConformance(database, NoCount.On);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountQuarantineConformance(SqlServerFixture database) : OwnedQuarantineConformance(database, NoCount.On);

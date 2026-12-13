@@ -110,7 +110,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         }
 
         var (connection, transaction) = Raw();
-        var command = Db.Command(connection, transaction, _dialect.CancelStaged)
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.CancelStaged))
             .With("message_id", DbType.String, id)
             .With("tenant", DbType.String, owner);
         await using (command.ConfigureAwait(false))
@@ -136,7 +136,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
 
         // The insert waits for an in-progress transaction that holds the same key, then reports the outcome: inserted if that
         // transaction rolled back, nothing if it committed.
-        var insert = Db.Command(connection, transaction, _dialect.RecordInbox)
+        var insert = Db.Command(connection, transaction, _dialect.Counted(_dialect.RecordInbox))
             .With("tenant", DbType.String, tenant)
             .With("consumer", DbType.String, entry.Consumer)
             .With("message_id", DbType.String, id)
@@ -222,7 +222,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         ArgumentNullException.ThrowIfNull(record);
         EnsureOpen();
         var (connection, transaction) = Raw();
-        var command = SagaKeyCommand(connection, transaction, _dialect.InsertSaga, record.Key);
+        var command = SagaKeyCommand(connection, transaction, _dialect.Counted(_dialect.InsertSaga), record.Key);
         AddSagaValues(command, record);
         await using (command.ConfigureAwait(false))
         {
@@ -240,7 +240,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         ArgumentNullException.ThrowIfNull(record);
         EnsureOpen();
         var (connection, transaction) = Raw();
-        var command = SagaKeyCommand(connection, transaction, _dialect.UpdateSaga, record.Key);
+        var command = SagaKeyCommand(connection, transaction, _dialect.Counted(_dialect.UpdateSaga), record.Key);
         AddSagaValues(command, record);
         command.With("expected", DbType.Int32, expectedVersion);
         await using (command.ConfigureAwait(false))
@@ -263,7 +263,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
 
         // The statement inserts nothing instead of raising a unique violation when an active record exists for the message, which keeps
         // the transaction usable. The unique index is the guard against two transactions adding the same message at once.
-        var command = Db.Command(connection, transaction, _dialect.AddQuarantine)
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.AddQuarantine))
             .With("id", DbType.String, entry.QuarantineId)
             .With("tenant", DbType.String, entry.Tenant ?? string.Empty)
             .With("consumer", DbType.String, entry.Consumer)
@@ -341,7 +341,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         var (connection, transaction) = Raw();
 
         // A concurrent resolve holds the row lock; this statement waits, then finds the status changed and updates nothing.
-        var command = Db.Command(connection, transaction, _dialect.ResolveQuarantine)
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.ResolveQuarantine))
             .With("id", DbType.String, quarantineId)
             .With("status", DbType.Int16, (short)status)
             .WithTime("now", _time.GetUtcNow())

@@ -120,6 +120,7 @@ The login that creates the tables (with `EnsureAsync` or a migration) needs the 
 - **Execution strategies.** The store's own writes use raw SQL on a connection from a context of its own, outside your retry strategy. A transient failure in a claim or a mark-sent fails that call, and the relay retries on its next cycle. Your `SaveChangesAsync` keeps your strategy. Inside a consumer handler the owned context cannot use a retrying strategy for its own saves (see [consume with the same context](#consume-with-the-same-context)).
 - **Settling claimed rows.** The relay marks and releases the rows it claimed by `sequence` and fence, so a row of another tenant with the same message ID is never touched. The message-ID overloads of `MarkSentAsync` and `ReleaseOutboxAsync` on this store match on message ID and fence alone.
 - **Time.** All decisions use the `TimeProvider` you registered, sent as a parameter. Timestamps are stored in UTC.
+- **NOCOUNT (SQL Server).** The store reads the row count of some statements, such as recording an inbox entry or settling outbox rows. A session with `NOCOUNT ON` (a server `user options` setting, a login default or your own `SET`) reports no count, so those statements start with `SET NOCOUNT OFF;`. That setting stays on the connection until it returns to the pool, which only adds row-count messages that your own commands ignore.
 - **Providers.** Only Npgsql and SQL Server are accepted. Another provider throws with a message that lists the supported ones.
 
 ## Tests

@@ -107,7 +107,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
 
         var now = _time.GetUtcNow();
         return await RunAsync(
-            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.MarkSent, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
+            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, count => dialect.Counted(dialect.MarkSent(count)), command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
             ct).ConfigureAwait(false);
     }
 
@@ -122,7 +122,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
 
         var now = _time.GetUtcNow();
         return await RunAsync(
-            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, dialect.Release, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
+            (dialect, connection) => UpdateByIdsAsync(connection, messageIds, count => dialect.Counted(dialect.Release(count)), command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
             ct).ConfigureAwait(false);
     }
 
@@ -137,7 +137,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
 
         var now = _time.GetUtcNow();
         return await RunAsync(
-            (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.MarkSentBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
+            (dialect, connection) => UpdateBySequenceAsync(connection, rows, count => dialect.Counted(dialect.MarkSentBySequence(count)), command => command.With("fence", DbType.Int64, fence).WithTime("sent", now), ct),
             ct).ConfigureAwait(false);
     }
 
@@ -152,7 +152,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
 
         var now = _time.GetUtcNow();
         return await RunAsync(
-            (dialect, connection) => UpdateBySequenceAsync(connection, rows, dialect.ReleaseBySequence, command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
+            (dialect, connection) => UpdateBySequenceAsync(connection, rows, count => dialect.Counted(dialect.ReleaseBySequence(count)), command => command.With("fence", DbType.Int64, fence).WithTime("now", now).With("failure", DbType.String, failure), ct),
             ct).ConfigureAwait(false);
     }
 
@@ -163,7 +163,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         var now = _time.GetUtcNow();
         return await RunAsync(async (dialect, connection) =>
         {
-            var command = Db.Command(connection, null, dialect.PurgeSagas).WithTime("now", now).With("max", DbType.Int32, maxRecords);
+            var command = Db.Command(connection, null, dialect.Counted(dialect.PurgeSagas)).WithTime("now", now).With("max", DbType.Int32, maxRecords);
             await using (command.ConfigureAwait(false))
             {
                 return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -222,7 +222,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         var cutoff = _time.GetUtcNow() - minAge;
         return await RunAsync(async (dialect, connection) =>
         {
-            var command = Db.Command(connection, null, statement(dialect)).WithTime("cutoff", cutoff).With("max", DbType.Int32, maxRows);
+            var command = Db.Command(connection, null, dialect.Counted(statement(dialect))).WithTime("cutoff", cutoff).With("max", DbType.Int32, maxRows);
             await using (command.ConfigureAwait(false))
             {
                 return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -258,7 +258,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         var now = _time.GetUtcNow();
         var renewed = await RunAsync(async (dialect, connection) =>
         {
-            var command = Db.Command(connection, null, dialect.RenewLease)
+            var command = Db.Command(connection, null, dialect.Counted(dialect.RenewLease))
                 .With("resource", DbType.String, lease.Resource)
                 .With("owner", DbType.String, lease.Owner)
                 .With("fence", DbType.Int64, lease.FencingToken)
@@ -279,7 +279,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         var now = _time.GetUtcNow();
         await RunAsync(async (dialect, connection) =>
         {
-            var command = Db.Command(connection, null, dialect.ReleaseLease)
+            var command = Db.Command(connection, null, dialect.Counted(dialect.ReleaseLease))
                 .With("resource", DbType.String, lease.Resource)
                 .With("owner", DbType.String, lease.Owner)
                 .With("fence", DbType.Int64, lease.FencingToken)
