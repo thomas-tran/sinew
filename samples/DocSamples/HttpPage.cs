@@ -47,7 +47,7 @@ public sealed class ChangeShippingAddressHandler : ICommandHandler<ChangeShippin
 public sealed class CancelOrderHandler : ICommandHandler<CancelOrder>
 {
     public ValueTask HandleAsync(CancelOrder command, CancellationToken ct) =>
-        // The binding answers 409 Conflict, with this detail and the code in the problem.
+        // The binding answers 409 Conflict with this detail. The code is not written to the response; callers in the process read it.
         throw new DispatchFailedException(
             new DispatchProblem(FailureKind.Conflict, "order-shipped", "Shipped orders are returned, not cancelled."));
 }

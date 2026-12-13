@@ -125,6 +125,19 @@ public class EndpointFailureTests
     }
 
     [Fact]
+    public async Task The_code_of_a_failure_is_not_written_to_the_response()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.PostAsync("/probe/conflict", null, ShopApp.Shopper);
+
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var problem = JsonDocument.Parse(body);
+        Assert.False(problem.RootElement.TryGetProperty("code", out _));
+        Assert.DoesNotContain("cart-checked-out", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Shed_work_answers_503()
     {
         await using var app = await StartAsync();
