@@ -107,6 +107,15 @@ public class OrderedMessageSinkTests
 
     private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>The same message as the broker delivers it again: the delivery count is what the broker counted, bounces included.</summary>
+    private static IncomingEnvelope Redelivered(IncomingEnvelope source, int deliveryCount) => new()
+    {
+        Headers = source.Headers,
+        Payload = source.Payload,
+        DeliveryCount = deliveryCount,
+        Received = source.Received,
+    };
+
     [Fact]
     public async Task Messages_of_one_key_are_handled_one_at_a_time_in_arrival_order()
     {
@@ -317,6 +326,84 @@ public class OrderedMessageSinkTests
         Assert.Equal(SettlementKind.Complete, redelivered.Kind);
         Assert.Equal(SettlementKind.Complete, b.Kind);
         Assert.Equal(0, rig.Sink.FaultedKeys);
+    }
+
+    [Fact]
+    public async Task A_message_sent_back_unhandled_is_not_counted_as_a_delivery_when_it_runs()
+    {
+        await using var rig = new Rig();
+        rig.Inner.Script = (name, _, _) => name == "a" ? throw new InvalidOperationException("boom") : new(SettlementDecision.Complete);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Send(rig.Message("a", "k")));
+        var b = rig.Message("b", "k");
+
+        // b is bounced twice while a is awaited, so the broker has now delivered it three times without a handler ever seeing it.
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(b));
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(Redelivered(b, 2)));
+        rig.Shop.Time.Advance(TimeSpan.FromSeconds(31));
+        await rig.Send(Redelivered(b, 3));
+
+        Assert.Contains("start b#1", rig.Inner.Log);
+    }
+
+    [Fact]
+    public async Task A_message_queued_behind_a_failure_is_not_counted_for_the_delivery_it_was_sent_back_from()
+    {
+        await using var rig = new Rig();
+        var gate = Gate();
+        rig.Inner.Script = async (name, _, _) =>
+        {
+            if (name == "a")
+            {
+                await gate.Task;
+                throw new InvalidOperationException("policy store down");
+            }
+
+            return SettlementDecision.Complete;
+        };
+        var a = rig.Send(rig.Message("a", "k"));
+        await rig.Inner.NextStartAsync();
+        var b = rig.Message("b", "k");
+        var queued = rig.Send(b);
+        gate.SetResult();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => a);
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => queued);
+        rig.Shop.Time.Advance(TimeSpan.FromSeconds(31));
+
+        await rig.Send(Redelivered(b, 2));
+
+        Assert.Contains("start b#1", rig.Inner.Log);
+    }
+
+    [Fact]
+    public async Task A_message_that_is_not_sent_back_keeps_the_broker_s_delivery_count()
+    {
+        await using var rig = new Rig();
+
+        await rig.Send(Redelivered(rig.Message("a", "k"), 4));
+
+        Assert.Contains("start a#4", rig.Inner.Log);
+    }
+
+    [Fact]
+    public async Task What_the_sink_remembers_about_a_message_is_dropped_when_it_settles_and_when_it_is_old()
+    {
+        await using var rig = new Rig();
+        rig.Inner.Script = (name, _, _) => name == "a" ? throw new InvalidOperationException("boom") : new(SettlementDecision.Complete);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Send(rig.Message("a", "k")));
+        var settled = rig.Message("b", "k");
+        var gone = rig.Message("c", "k");
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(settled));
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(gone));
+        Assert.Equal(2, rig.Sink.BouncedMessages);
+
+        rig.Shop.Time.Advance(TimeSpan.FromSeconds(31));
+        await rig.Send(Redelivered(settled, 2));
+        Assert.Equal(1, rig.Sink.BouncedMessages);
+
+        rig.Shop.Time.Advance(TimeSpan.FromHours(2));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rig.Send(rig.Message("a", "k2")));
+        await Assert.ThrowsAsync<OrderedKeyInterruptedException>(() => rig.Send(rig.Message("d", "k2")));
+        Assert.Equal(1, rig.Sink.BouncedMessages);
     }
 
     [Fact]

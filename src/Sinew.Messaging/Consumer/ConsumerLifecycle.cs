@@ -157,7 +157,7 @@ public static class FailurePolicies
     /// <summary>
     /// Retries with a growing delay and rejects as <see cref="RejectReason.RetriesExhausted"/> when the delivery count reaches
     /// <paramref name="maxAttempts"/>. The delay starts at <paramref name="baseDelay"/> and doubles with each delivery up to
-    /// <paramref name="maxDelay"/>. It counts the broker's delivery count, so it is only as exact as that count. This is what a consumer
+    /// <paramref name="maxDelay"/>. It counts the broker's delivery count, so it is only as exact as that count. An ordered subscription does not count the times it sent a message back unhandled. This is what a consumer
     /// does when no policy is set, with the settings of <see cref="MessageConsumerOptions"/>. Do not use it on a broker or platform that
     /// already retries, or every failure is retried twice over: use <see cref="BrokerManaged"/>.
     /// </summary>

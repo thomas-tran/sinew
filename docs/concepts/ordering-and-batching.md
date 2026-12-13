@@ -30,7 +30,7 @@ An ordered subscription has one lane per key. The ordering sink runs the next me
 
 ### A retry holds the key
 
-When the failure policy says retry, the message is retried in this process after the policy's delay and the messages behind it wait. It is not given back to the broker, because the broker could deliver the next message first. If the consumer itself throws instead of deciding, the message is not settled, the messages behind it are sent back unhandled, and the key is held until the failed one returns or `RetryMaxDelay` passes.
+When the failure policy says retry, the message is retried in this process after the policy's delay and the messages behind it wait. It is not given back to the broker, because the broker could deliver the next message first. If the consumer itself throws instead of deciding, the message is not settled, the messages behind it are sent back unhandled, and the key is held until the failed one returns or `RetryMaxDelay` passes. A message sent back is not counted as a delivery attempt when it runs, so a retry limit counts only the times the handler ran.
 
 ### Capability check
 

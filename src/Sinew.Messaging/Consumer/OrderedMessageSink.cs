@@ -47,6 +47,12 @@ internal sealed class OrderedMessageSink : IMessageSink
     private readonly Dictionary<string, (string MessageId, long At)> _faulted = new(StringComparer.Ordinal);
     private readonly TimeSpan _faultHold;
 
+    // How many times each message was sent back unhandled, by key and message ID, and when last. The broker counts each of those as a
+    // delivery, so the consumer is told the count without them. Under the same gate. A message that never returns (dead-lettered by
+    // the broker) is forgotten after BounceMemory.
+    private static readonly TimeSpan BounceMemory = TimeSpan.FromHours(1);
+    private readonly Dictionary<string, (int Count, long At)> _bounced = new(StringComparer.Ordinal);
+
     public OrderedMessageSink(IMessageSink inner, IWireProfile profile, TimeProvider time, TimeSpan fallbackDelay, TimeSpan leaseRenewInterval, string name, IMeterFactory? meterFactory = null, ILogger? logger = null, TimeSpan? faultHold = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -71,6 +77,18 @@ internal sealed class OrderedMessageSink : IMessageSink
             lock (_gate)
             {
                 return _lanes.Count;
+            }
+        }
+    }
+
+    /// <summary>Messages sent back unhandled that this sink still remembers. For tests.</summary>
+    internal int BouncedMessages
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _bounced.Count;
             }
         }
     }
@@ -118,7 +136,8 @@ internal sealed class OrderedMessageSink : IMessageSink
                 }
                 else
                 {
-                    return new Ticket(this, null, queued: false, _time.GetTimestamp()) { Bounced = true };
+                    RecordBounce(key, messageId);
+                    return new Ticket(this, null, queued: false, _time.GetTimestamp(), messageId) { Bounced = true };
                 }
             }
 
@@ -126,10 +145,10 @@ internal sealed class OrderedMessageSink : IMessageSink
             {
                 lane = new Lane();
                 _lanes[key] = lane;
-                return new Ticket(this, lane, queued: false, _time.GetTimestamp());
+                return new Ticket(this, lane, queued: false, _time.GetTimestamp(), messageId);
             }
 
-            var ticket = new Ticket(this, lane, queued: true, _time.GetTimestamp());
+            var ticket = new Ticket(this, lane, queued: true, _time.GetTimestamp(), messageId);
             lane.Waiting.AddLast(ticket.Node);
             return ticket;
         }
@@ -156,7 +175,7 @@ internal sealed class OrderedMessageSink : IMessageSink
             }
 
             holdsKey = true;
-            var attempt = envelope;
+            var attempt = WithoutBounces(envelope, key, messageId);
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
@@ -164,6 +183,7 @@ internal sealed class OrderedMessageSink : IMessageSink
                 if (decision.Kind != SettlementKind.RetryLater)
                 {
                     holdsKey = false;
+                    ForgetBounces(key, messageId);
                     Release(key, messageId, ticket.Lane!, interrupt: false);
                     return decision;
                 }
@@ -187,6 +207,39 @@ internal sealed class OrderedMessageSink : IMessageSink
         }
     }
 
+    // Under the gate. Also forgets what is too old to matter.
+    private void RecordBounce(string key, string messageId)
+    {
+        foreach (var stale in _bounced.Where(b => _time.GetElapsedTime(b.Value.At) >= BounceMemory).Select(b => b.Key).ToList())
+        {
+            _bounced.Remove(stale);
+        }
+
+        var id = key + "\n" + messageId;
+        _bounced[id] = (_bounced.TryGetValue(id, out var seen) ? seen.Count + 1 : 1, _time.GetTimestamp());
+    }
+
+    // The broker counts each return of a message unhandled as a delivery. A failure policy that limits attempts must not, or a message
+    // sent back a few times is rejected as RetriesExhausted before it has had its attempts. Never below the first delivery.
+    private IncomingEnvelope WithoutBounces(IncomingEnvelope envelope, string key, string messageId)
+    {
+        int bounces;
+        lock (_gate)
+        {
+            bounces = _bounced.TryGetValue(key + "\n" + messageId, out var seen) ? seen.Count : 0;
+        }
+
+        return bounces == 0 ? envelope : WithDelivery(envelope, Math.Max(1, envelope.DeliveryCount - bounces));
+    }
+
+    private void ForgetBounces(string key, string messageId)
+    {
+        lock (_gate)
+        {
+            _bounced.Remove(key + "\n" + messageId);
+        }
+    }
+
     // Passes the key to the next waiter, or frees it. With interrupt the waiters are sent back instead: the holder will be redelivered.
     private void Release(string key, string messageId, Lane lane, bool interrupt)
     {
@@ -205,6 +258,7 @@ internal sealed class OrderedMessageSink : IMessageSink
                 foreach (var waiting in lane.Waiting)
                 {
                     interrupted.Add(waiting);
+                    RecordBounce(key, waiting.MessageId);
                 }
 
                 lane.Waiting.Clear();
@@ -256,9 +310,10 @@ internal sealed class OrderedMessageSink : IMessageSink
     {
         private readonly OrderedMessageSink _owner;
 
-        public Ticket(OrderedMessageSink owner, Lane? lane, bool queued, long enqueued)
+        public Ticket(OrderedMessageSink owner, Lane? lane, bool queued, long enqueued, string messageId)
         {
             _owner = owner;
+            MessageId = messageId;
             Lane = lane;
             Queued = queued;
             Enqueued = enqueued;
@@ -266,6 +321,8 @@ internal sealed class OrderedMessageSink : IMessageSink
         }
 
         public Lane? Lane { get; }
+
+        public string MessageId { get; }
 
         public bool Bounced { get; init; }
 
