@@ -558,7 +558,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.AddWithValue("envelope", message.Envelope);
         command.Parameters.AddWithValue("payload", message.Payload);
         command.Parameters.AddWithValue("payload_hash", message.PayloadHash);
-        command.Parameters.AddWithValue("due_at", message.DueAt);
+        command.Parameters.AddWithValue("due_at", message.DueAt.ToUniversalTime());
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
@@ -867,7 +867,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         {
             upsert.Parameters.AddWithValue("name", name);
             upsert.Parameters.AddWithValue("schedule", schedule);
-            upsert.Parameters.AddWithValue("due", firstDue);
+            upsert.Parameters.AddWithValue("due", firstDue.ToUniversalTime());
             await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
@@ -919,8 +919,8 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         using var command = Command(_sql.AdvanceRecurring);
         command.Parameters.AddWithValue("name", name);
         command.Parameters.AddWithValue("expected", expectedVersion);
-        command.Parameters.AddWithValue("next", nextDue);
-        command.Parameters.AddWithValue("fired", firedDue);
+        command.Parameters.AddWithValue("next", nextDue.ToUniversalTime());
+        command.Parameters.AddWithValue("fired", firedDue.ToUniversalTime());
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
     }
 
@@ -986,8 +986,8 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.Add(new NpgsqlParameter { ParameterName = "recent", NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = recent });
         command.Parameters.Add(Nullable("timeout_id", NpgsqlDbType.Text, record.TimeoutId));
         command.Parameters.AddWithValue("timeout_generation", record.TimeoutGeneration);
-        command.Parameters.Add(Nullable("completed_at", NpgsqlDbType.TimestampTz, record.CompletedAt));
-        command.Parameters.Add(Nullable("purge_after", NpgsqlDbType.TimestampTz, record.PurgeAfter));
+        command.Parameters.Add(Nullable("completed_at", NpgsqlDbType.TimestampTz, record.CompletedAt?.ToUniversalTime()));
+        command.Parameters.Add(Nullable("purge_after", NpgsqlDbType.TimestampTz, record.PurgeAfter?.ToUniversalTime()));
     }
 
     private NpgsqlCommand Command(string text)
