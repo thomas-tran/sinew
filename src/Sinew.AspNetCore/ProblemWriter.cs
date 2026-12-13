@@ -56,6 +56,11 @@ internal static class ProblemWriter
         problem.Extensions["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier;
         problem.Extensions["route"] = routeId;
         problem.Extensions["failure"] = failure.Kind.ToString();
+        if (failure.Code is not null)
+        {
+            problem.Extensions["code"] = failure.Code;
+        }
+
         return problem;
     }
 }

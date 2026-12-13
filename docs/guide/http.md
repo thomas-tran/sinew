@@ -102,7 +102,7 @@ Every failure is an RFC 9457 ProblemDetails response (`application/problem+json`
 
 `DispatchProblem.Status` is a hint for hosts without an HTTP mapping of their own and differs from this table (for example it maps `Shed` to 429). The HTTP binding uses its own table, shown above. See [error handling](/guide/handlers/error-handling).
 
-Each problem has the standard members plus three extensions: `traceId` (the W3C trace ID of the current activity, else the request's trace identifier), `route` (the route ID from the manifest) and `failure` (the `FailureKind` name). The members that ASP.NET Core fills in by default, such as `type` and `title`, are not set by Sinew. A validation failure looks like this (illustrative):
+Each problem has the standard members plus these extensions: `traceId` (the W3C trace ID of the current activity, else the request's trace identifier), `route` (the route ID from the manifest), `failure` (the `FailureKind` name) and, for most failures, `code` (a stable, machine-readable code). The members that ASP.NET Core fills in by default, such as `type` and `title`, are not set by Sinew. A validation failure looks like this (illustrative):
 
 ```text
 HTTP/1.1 400 Bad Request
@@ -114,6 +114,7 @@ Content-Type: application/problem+json
   "errors": { "City": ["City is required."] },
   "route": "Shop.Orders.PlaceOrder",
   "failure": "Invalid",
+  "code": "validation-failed",
   "traceId": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 }
 ```
@@ -126,7 +127,9 @@ To change the shape of every problem, use ASP.NET Core's `CustomizeProblemDetail
 
 <<< @/../samples/DocSamples/HttpPage.cs#customise-problem{csharp}
 
-The `code` of a `DispatchProblem` is not written to the response; only `detail`, the per-field errors and the three extensions are.
+The `code` extension is the `Code` of the `DispatchProblem`, so a client can branch on `"cart-checked-out"` without parsing `detail`. It is written for `Invalid`, `NotFound`, `Conflict` and `Shed` failures. The binding itself uses `invalid` for a request it cannot bind, `idempotency-key-reused` and `idempotency-key-in-flight` for the two 409 cases of an `Idempotency-Key`, and the dispatcher uses `validation-failed`, `route-not-found`, `resource-not-found` and `deadline-expired`.
+
+`code` is never written for a denial (401 or 403) or an error (500). A policy name or an internal cause could be in it, and the response must not tell a caller which rule applied. Pick codes for your own failures that are safe to show to the caller, and give a missing resource the same code and detail as one the caller may not see, so the response does not reveal that it exists.
 
 ## Deadlines
 

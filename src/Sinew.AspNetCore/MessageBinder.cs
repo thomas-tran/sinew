@@ -96,7 +96,7 @@ internal sealed class MessageBinder<TMessage>
             {
                 if (!context.Request.HasJsonContentType())
                 {
-                    return BindResult<TMessage>.Fail(new HttpFailure(StatusCodes.Status415UnsupportedMediaType, FailureKind.Invalid, "The request body must be application/json."));
+                    return BindResult<TMessage>.Fail(new HttpFailure(StatusCodes.Status415UnsupportedMediaType, FailureKind.Invalid, "The request body must be application/json.", Code: "invalid"));
                 }
 
                 body = await JsonDocument.ParseAsync(context.Request.Body, new JsonDocumentOptions { MaxDepth = _maxDepth }, ct).ConfigureAwait(false);

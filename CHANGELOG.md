@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Added
+
+- The HTTP binding writes the `code` of a failure as a `code` extension of the problem details, for `Invalid`, `NotFound`, `Conflict` and `Shed` failures, so a client can branch on it without parsing `detail`. A denial and an unexpected error carry no code. The binding adds `invalid`, `idempotency-key-reused` and `idempotency-key-in-flight`. No public API changed.
+
 ## [1.0.0-rc.3] - 2026-12-13
 
 This release fixes defects found after `1.0.0-rc.2` in the stores, the relay, the consumer, the Key Vault provider, the RabbitMQ transport and the HTTP binding, and adds one build warning (`SNW0016`). The public API is unchanged. Use it instead of `1.0.0-rc.2`.

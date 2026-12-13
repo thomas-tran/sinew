@@ -315,6 +315,8 @@ public class EndpointBindingTests
         var response = await PostRawAsync(app, "/cart/items", "cartId=1", "application/x-www-form-urlencoded");
 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("invalid", problem.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]

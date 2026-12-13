@@ -124,17 +124,50 @@ public class EndpointFailureTests
         Assert.Equal("Conflict", problem.GetProperty("failure").GetString());
     }
 
-    [Fact]
-    public async Task The_code_of_a_failure_is_not_written_to_the_response()
+    [Theory]
+    [InlineData("invalid", "bad-quantity")]
+    [InlineData("notfound", "no-such-cart")]
+    [InlineData("conflict", "cart-checked-out")]
+    [InlineData("shed", "overloaded")]
+    public async Task The_code_of_a_handler_failure_is_written_to_the_response(string mode, string code)
     {
         await using var app = await StartAsync();
 
-        var response = await app.PostAsync("/probe/conflict", null, ShopApp.Shopper);
+        var response = await app.PostAsync($"/probe/{mode}", null, ShopApp.Shopper);
 
-        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var problem = JsonDocument.Parse(body);
-        Assert.False(problem.RootElement.TryGetProperty("code", out _));
-        Assert.DoesNotContain("cart-checked-out", body, StringComparison.Ordinal);
+        Assert.Equal(code, (await ReadProblemAsync(response)).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_validation_failure_has_the_code_validation_failed()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.PostAsync("/orders", new { CartId = Cart, City = " " }, ShopApp.Shopper);
+
+        Assert.Equal("validation-failed", (await ReadProblemAsync(response)).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_denial_never_carries_a_code()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetAsync($"/orders/{OwnOrdersOnly.ForbiddenOrder}/status", ShopApp.Shopper);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.False((await ReadProblemAsync(response)).TryGetProperty("code", out _));
+    }
+
+    [Fact]
+    public async Task An_unexpected_error_never_carries_a_code()
+    {
+        await using var app = await StartAsync("Development");
+
+        var response = await app.PostAsync("/probe/boom", null, ShopApp.Shopper);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.False((await ReadProblemAsync(response)).TryGetProperty("code", out _));
     }
 
     [Fact]

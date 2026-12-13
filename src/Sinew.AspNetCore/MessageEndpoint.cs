@@ -142,14 +142,14 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
             case IdempotencyStatus.RequestMismatch:
                 await ProblemWriter.WriteAsync(
                     context,
-                    new HttpFailure(StatusCodes.Status409Conflict, FailureKind.Conflict, "The Idempotency-Key was already used with a different request."),
+                    new HttpFailure(StatusCodes.Status409Conflict, FailureKind.Conflict, "The Idempotency-Key was already used with a different request.", Code: "idempotency-key-reused"),
                     routeId).ConfigureAwait(false);
                 break;
             case IdempotencyStatus.InProgress:
                 context.Response.Headers.RetryAfter = RetryAfterSeconds;
                 await ProblemWriter.WriteAsync(
                     context,
-                    new HttpFailure(StatusCodes.Status409Conflict, FailureKind.Conflict, "A request with this Idempotency-Key is still being processed. Retry shortly."),
+                    new HttpFailure(StatusCodes.Status409Conflict, FailureKind.Conflict, "A request with this Idempotency-Key is still being processed. Retry shortly.", Code: "idempotency-key-in-flight"),
                     routeId).ConfigureAwait(false);
                 break;
             default:

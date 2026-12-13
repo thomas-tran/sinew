@@ -104,6 +104,7 @@ public class EndpointIdempotencyTests
         Assert.Equal("application/problem+json", reused.Content.Headers.ContentType?.MediaType);
         using var problem = JsonDocument.Parse(await BodyAsync(reused));
         Assert.Contains("different request", problem.RootElement.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Equal("idempotency-key-reused", problem.RootElement.GetProperty("code").GetString());
         Assert.Equal(1, counter.Runs);
     }
 
@@ -263,6 +264,8 @@ public class EndpointIdempotencyTests
 
         Assert.Equal(HttpStatusCode.Conflict, timedOut.StatusCode);
         Assert.True(timedOut.Headers.Contains("Retry-After"));
+        using var problem = JsonDocument.Parse(await BodyAsync(timedOut));
+        Assert.Equal("idempotency-key-in-flight", problem.RootElement.GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         Assert.Equal(1, counter.Runs);
     }
