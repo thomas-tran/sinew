@@ -40,10 +40,10 @@ public sealed class SubscriptionOptions
     /// <summary>The delivery count at which a failing message is rejected. Default 5. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public int MaxDeliveryAttempts { get; set; } = 5;
 
-    /// <summary>The redelivery delay after the first failure. Doubles with each delivery. Default one second. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
+    /// <summary>The redelivery delay after the first failure. Doubles with each delivery. Default one second. Not negative. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public TimeSpan RetryBaseDelay { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>The longest redelivery delay. Default 30 seconds. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
+    /// <summary>The longest redelivery delay. Default 30 seconds. Not negative. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public TimeSpan RetryMaxDelay { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Runs after the handlers succeeded and committed, before the message is settled. See <see cref="MessageConsumerOptions.OnSucceeded"/>.</summary>

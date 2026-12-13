@@ -10,7 +10,7 @@ namespace Sinew.Transport.InMemory;
 /// <summary>Settings for <see cref="InMemoryTransport"/>.</summary>
 public sealed class InMemoryTransportOptions
 {
-    /// <summary>The largest accepted message in bytes. Larger payloads are refused by the sender.</summary>
+    /// <summary>The largest accepted message in bytes. Larger payloads are refused by the sender. At least 1.</summary>
     public int MaxMessageBytes { get; set; } = 1024 * 1024;
 }
 
@@ -81,6 +81,7 @@ public sealed class InMemoryTransport : ITransport
         Name = name;
         _time = time;
         _options = options ?? new InMemoryTransportOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(_options.MaxMessageBytes, 1, nameof(options.MaxMessageBytes));
         Capabilities = new TransportCapabilities(
             SettlementModel.PerMessage, OrderingModel.SingleActiveConsumer, NativeDeduplication: false, DeduplicationWindow: null,
             NativeDelayedDelivery: false, MaxDelay: null, NativeDeadLetter: false, LeaseRenewal: false,

@@ -21,30 +21,40 @@ public sealed class RelayOptions
     /// <summary>How each route envelope is written to the transport. Defaults to CloudEvents everywhere. Must be the same set the stager uses.</summary>
     public WireProfiles? WireProfiles { get; set; }
 
-    /// <summary>The most rows sent per shard and cycle.</summary>
+    /// <summary>The most rows sent per shard and cycle. At least 1.</summary>
     public int BatchSize { get; set; } = 100;
 
     /// <summary>
     /// How long a shard lease and the row claims under it hold. The relay renews the lease before each destination's batch, and gives a
     /// send at most half of this time: a send that takes longer is abandoned, its rows are released and the shard backs off, so the
-    /// relay marks or releases rows while it still holds the lease. Raise it if a broker can take longer than that to accept a batch.
+    /// relay marks or releases rows while it still holds the lease. Raise it if a broker can take longer than that to accept a batch. Longer than zero.
     /// </summary>
     public TimeSpan LeaseTtl { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>The delay after the first failed send of a shard.</summary>
+    /// <summary>The delay after the first failed send of a shard. Longer than zero.</summary>
     public TimeSpan BackoffInitial { get; set; } = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>The longest delay between attempts of a failing shard.</summary>
+    /// <summary>The longest delay between attempts of a failing shard. Not below <see cref="BackoffInitial"/>.</summary>
     public TimeSpan BackoffMax { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Returns a value from 0 to 1 that spreads backoff delays. Defaults to a random value; tests set a constant.</summary>
     public Func<double>? Jitter { get; set; }
 
-    /// <summary>The wait between cycles after a cycle that found work.</summary>
+    /// <summary>The wait between cycles after a cycle that found work. Longer than zero.</summary>
     public TimeSpan ActivePollInterval { get; set; } = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>The wait between cycles after a cycle that found nothing.</summary>
+    /// <summary>The wait between cycles after a cycle that found nothing. Longer than zero.</summary>
     public TimeSpan IdlePollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(BatchSize, 1, nameof(BatchSize));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(LeaseTtl, TimeSpan.Zero, nameof(LeaseTtl));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(BackoffInitial, TimeSpan.Zero, nameof(BackoffInitial));
+        ArgumentOutOfRangeException.ThrowIfLessThan(BackoffMax, BackoffInitial, nameof(BackoffMax));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ActivePollInterval, TimeSpan.Zero, nameof(ActivePollInterval));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(IdlePollInterval, TimeSpan.Zero, nameof(IdlePollInterval));
+    }
 }
 
 /// <summary>A snapshot of what a relay is doing, for health checks.</summary>
@@ -119,7 +129,7 @@ public sealed class OutboxRelay : IDisposable
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Shards, 1, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchSize, 1, nameof(options));
+        options.Validate();
         _store = store;
         _transport = transport;
         _time = time;

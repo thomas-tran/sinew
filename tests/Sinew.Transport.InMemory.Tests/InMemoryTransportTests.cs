@@ -16,6 +16,16 @@ public class InMemoryTransportTests
 
     private InMemoryTransport Create(InMemoryTransportOptions? options = null) => new("memory", _time, options);
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void A_message_size_limit_that_is_not_positive_is_refused(int maxMessageBytes)
+    {
+        var failure = Assert.Throws<ArgumentOutOfRangeException>(() => Create(new InMemoryTransportOptions { MaxMessageBytes = maxMessageBytes }));
+
+        Assert.Equal(nameof(InMemoryTransportOptions.MaxMessageBytes), failure.ParamName);
+    }
+
     private static OutgoingEnvelope Message(string id = "a") => new(
         Guid.NewGuid().ToString("D"), "orders.order-placed", "/services/orders", null, null, null, null, null, "application/json",
         new Dictionary<string, string> { ["ce_id"] = id }, new byte[] { 1, 2, 3 });

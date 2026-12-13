@@ -130,10 +130,10 @@ public sealed class MessageConsumerOptions
     /// <summary>The delivery count at which a failing message is rejected as <see cref="RejectReason.RetriesExhausted"/>. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public int MaxDeliveryAttempts { get; set; } = 5;
 
-    /// <summary>The redelivery delay after the first failure. Doubles with each delivery. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
+    /// <summary>The redelivery delay after the first failure. Doubles with each delivery. Not negative. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public TimeSpan RetryBaseDelay { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>The longest redelivery delay. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
+    /// <summary>The longest redelivery delay. Not negative. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public TimeSpan RetryMaxDelay { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
@@ -280,6 +280,8 @@ public sealed partial class MessageConsumer : IMessageSink
         ArgumentException.ThrowIfNullOrEmpty(options.Name);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDeliveryAttempts, 1, nameof(options));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.HookLeaseRenewInterval, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryBaseDelay, TimeSpan.Zero, nameof(options.RetryBaseDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryMaxDelay, TimeSpan.Zero, nameof(options.RetryMaxDelay));
         if (options.UseMessageStore)
         {
             ArgumentNullException.ThrowIfNull(store);

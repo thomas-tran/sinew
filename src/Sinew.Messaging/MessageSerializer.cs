@@ -19,7 +19,7 @@ public sealed class MessageSerializerOptions
     // Set from TraceContextOptions.PropagateBaggage by the builder; a serializer built by hand does not propagate baggage.
     internal bool PropagateBaggage { get; set; }
 
-    /// <summary>The largest payload a receiver accepts, in bytes. Larger payloads are rejected as <see cref="RejectReason.Oversize"/> before decoding.</summary>
+    /// <summary>The largest payload a receiver accepts, in bytes. Larger payloads are rejected as <see cref="RejectReason.Oversize"/> before decoding. At least 1.</summary>
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
 
     /// <summary>
@@ -139,6 +139,7 @@ public sealed class MessageSerializer
         ArgumentNullException.ThrowIfNull(contracts);
         ArgumentNullException.ThrowIfNull(time);
         options ??= new MessageSerializerOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxPayloadBytes, 1, nameof(options.MaxPayloadBytes));
         _contracts = contracts;
         _time = time;
         _source = "/services/" + options.ServiceName;

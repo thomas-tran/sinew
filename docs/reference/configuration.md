@@ -26,7 +26,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
 | `ServiceName` | `string` | entry assembly name, else `service` | any | Used in the envelope `source`, `/services/{ServiceName}` | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
-| `MaxPayloadBytes` | `int` | `1048576` | any | Larger payloads are rejected as `Oversize` before decoding | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
+| `MaxPayloadBytes` | `int` | `1048576` | at least 1 | Larger payloads are rejected as `Oversize` before decoding | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
 | `KeyProvider` | `IMessageKeyProvider?` | `null` | any | Supplies keys for encrypted contracts; required when any contract is encrypted | [Encryption](/guide/security/encryption) |
 
 ## TraceContextOptions (ConfigureTraceContext)
@@ -45,12 +45,12 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Shards` | `int` | `1` | at least 1; must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the stager | Wire profile per route | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | `BatchSize` | `int` | `100` | at least 1 | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
-| `LeaseTtl` | `TimeSpan` | `00:00:30` | any | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
-| `BackoffInitial` | `TimeSpan` | `00:00:00.500` | any | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
-| `BackoffMax` | `TimeSpan` | `00:00:30` | any | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `LeaseTtl` | `TimeSpan` | `00:00:30` | above zero | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `BackoffInitial` | `TimeSpan` | `00:00:00.500` | above zero | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `BackoffMax` | `TimeSpan` | `00:00:30` | not below `BackoffInitial` | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `Jitter` | `Func<double>?` | random | 0 to 1 | Spreads backoff delays; tests set a constant | [Outbox runbook](/guide/operations/outbox-runbook) |
-| `ActivePollInterval` | `TimeSpan` | `00:00:00.050` | any | Wait after a cycle that found work | [Outbox and relay](/guide/messaging/outbox-and-relay) |
-| `IdlePollInterval` | `TimeSpan` | `00:00:01` | any | Wait after a cycle that found nothing | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `ActivePollInterval` | `TimeSpan` | `00:00:00.050` | above zero | Wait after a cycle that found work | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `IdlePollInterval` | `TimeSpan` | `00:00:01` | above zero | Wait after a cycle that found nothing | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 
 ## MessageStagerOptions
 
@@ -84,8 +84,8 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Dedupe` | `IDedupeStrategy` | `DedupeStrategies.Inbox` | any | How duplicates are detected | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `FailurePolicy` | `IFailurePolicy?` | `null` (exponential retry) | any | Decides retry or reject; when set, the three retry settings are ignored | [Error handling](/guide/handlers/error-handling) |
 | `MaxDeliveryAttempts` | `int` | `5` | at least 1 | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
-| `RetryBaseDelay` | `TimeSpan` | `00:00:01` | any | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
-| `RetryMaxDelay` | `TimeSpan` | `00:00:30` | any | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `RetryBaseDelay` | `TimeSpan` | `00:00:01` | not negative | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `RetryMaxDelay` | `TimeSpan` | `00:00:30` | not negative | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnSucceeded` | delegate | `null` | any | Hook after commit, before settlement | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnFailed` | delegate | `null` | any | Hook before a failed message is abandoned or rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `QuarantineRejected` | `bool` | `false` | needs a store with quarantine support | Parks every rejected message in the quarantine | [Quarantine](/guide/durability/quarantine) |
@@ -119,26 +119,26 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `DefaultWindow` | `TimeSpan` | `24:00:00` | any | Receipt lifetime after the work commits | [Idempotency receipts](/guide/durability/idempotency-receipts) |
-| `ConcurrentWait` | `TimeSpan` | `00:00:10` | any | How long a duplicate waits for the first request | [Idempotency receipts](/guide/durability/idempotency-receipts) |
+| `DefaultWindow` | `TimeSpan` | `24:00:00` | above zero | Receipt lifetime after the work commits | [Idempotency receipts](/guide/durability/idempotency-receipts) |
+| `ConcurrentWait` | `TimeSpan` | `00:00:10` | above zero | How long a duplicate waits for the first request | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 
 ## SagaOptions and saga definitions
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `ConflictRetries` | `int` | `3` | any | Inline reruns after an optimistic-concurrency conflict | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
-| `NotFoundRetryWindow` | `TimeSpan` | `00:02:00` | any | How long a non-starter message with no instance is retried | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
-| `RecentMessageIds` | `int` | `32` | any | Message IDs each instance remembers to drop duplicates | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
-| `Retention` | `TimeSpan` | `7.00:00:00` | at least the consumer dedupe window | Saga definition: how long a completed instance stays as a tombstone | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
-| `Timeout` | `TimeSpan?` | `null` | any | Saga definition: the saga timeout | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `ConflictRetries` | `int` | `3` | 0 or more | Inline reruns after an optimistic-concurrency conflict | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `NotFoundRetryWindow` | `TimeSpan` | `00:02:00` | not negative | How long a non-starter message with no instance is retried | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `RecentMessageIds` | `int` | `32` | at least 1 | Message IDs each instance remembers to drop duplicates | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `Retention` | `TimeSpan` | `7.00:00:00` | above zero; keep it at least the consumer dedupe window | Saga definition: how long a completed instance stays as a tombstone | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
+| `Timeout` | `TimeSpan?` | `null` | `null`, or above zero | Saga definition: the saga timeout | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
 
 ## RecurringOptions
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `TickInterval` | `TimeSpan` | `00:00:01` | any | Wait between ticks | [Scheduling](/guide/messaging/scheduling) |
-| `MissedThreshold` | `TimeSpan` | `00:01:00` | any | Lateness after which an occurrence counts as missed | [Scheduling](/guide/messaging/scheduling) |
-| `MaxSchedulesPerTick` | `int` | `100` | any | Due schedules of this service handled per tick | [Scheduling](/guide/messaging/scheduling) |
+| `TickInterval` | `TimeSpan` | `00:00:01` | above zero | Wait between ticks | [Scheduling](/guide/messaging/scheduling) |
+| `MissedThreshold` | `TimeSpan` | `00:01:00` | not negative | Lateness after which an occurrence counts as missed | [Scheduling](/guide/messaging/scheduling) |
+| `MaxSchedulesPerTick` | `int` | `100` | at least 1 | Due schedules of this service handled per tick | [Scheduling](/guide/messaging/scheduling) |
 
 ## PlainPropertiesOptions
 
@@ -172,7 +172,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `MaxMessageBytes` | `int` | `1048576` | any | Largest accepted message | [In-memory transport](/guide/transports/in-memory) |
+| `MaxMessageBytes` | `int` | `1048576` | at least 1 | Largest accepted message | [In-memory transport](/guide/transports/in-memory) |
 
 ## AzureServiceBusOptions
 
@@ -180,29 +180,29 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 |---|---|---|---|---|---|
 | `Topology` | `ServiceBusTopologyMode` | `Existing` | enum | `Existing` creates nothing and checks at startup | [Azure Service Bus](/guide/transports/azure-service-bus) |
 | `LockRenewInterval` | `TimeSpan` | `00:00:20` | below the lock duration (checked at startup) | Lock renewal interval | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `MaxLockRenewal` | `TimeSpan` | `00:30:00` | any | Ceiling on renewing one message lock | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxLockRenewal` | `TimeSpan` | `00:30:00` | not below `LockRenewInterval` | Ceiling on renewing one message lock | [Azure Service Bus](/guide/transports/azure-service-bus) |
 | `LockDuration` | `TimeSpan` | `00:01:00` | 5 seconds to 5 minutes | Lock duration of created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `MaxDeliveryCount` | `int` | `10` | any | Delivery count before dead-lettering, for created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `DuplicateDetectionWindow` | `TimeSpan?` | `null` | any | Duplicate detection of created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `MaxMessageBytes` | `int` | `262144` | any | Largest message, declared in the capabilities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxDeliveryCount` | `int` | `10` | at least 1 | Delivery count before dead-lettering, for created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `DuplicateDetectionWindow` | `TimeSpan?` | `null` | `null`, or 20 seconds to 7 days | Duplicate detection of created entities | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxMessageBytes` | `int` | `262144` | at least 1 | Largest message, declared in the capabilities | [Azure Service Bus](/guide/transports/azure-service-bus) |
 | `PrefetchCount` | `int` | `0` | 0 or more | Messages fetched ahead | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `ReceiveWait` | `TimeSpan` | `00:00:05` | any | Wait of one receive call | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `SessionIdleTimeout` | `TimeSpan` | `00:00:05` | any | Idle time before a session is released | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `MinFailureBackoff` | `TimeSpan` | `00:00:00.500` | any | First wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
-| `MaxFailureBackoff` | `TimeSpan` | `00:00:30` | any | Longest wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `ReceiveWait` | `TimeSpan` | `00:00:05` | above zero | Wait of one receive call | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `SessionIdleTimeout` | `TimeSpan` | `00:00:05` | above zero | Idle time before a session is released | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MinFailureBackoff` | `TimeSpan` | `00:00:00.500` | above zero, not above `MaxFailureBackoff` | First wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
+| `MaxFailureBackoff` | `TimeSpan` | `00:00:30` | not below `MinFailureBackoff` | Longest wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
 
 ## AzureStorageQueuesOptions
 
 | Property | Type | Default | Valid range | Effect | Explained in |
 |---|---|---|---|---|---|
-| `VisibilityTimeout` | `TimeSpan` | `00:00:30` | any | Message lease duration | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
-| `MaxLeaseRenewal` | `TimeSpan` | `00:30:00` | any | Ceiling on renewing one lease | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
-| `MinPollInterval` | `TimeSpan` | `00:00:00.100` | any | First wait after an empty poll | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
-| `MaxPollInterval` | `TimeSpan` | `00:00:02` | any | Longest wait after empty polls | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `VisibilityTimeout` | `TimeSpan` | `00:00:30` | 1 second to 7 days | Message lease duration | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MaxLeaseRenewal` | `TimeSpan` | `00:30:00` | not below `VisibilityTimeout` | Ceiling on renewing one lease | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MinPollInterval` | `TimeSpan` | `00:00:00.100` | above zero, not above `MaxPollInterval` | First wait after an empty poll | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `MaxPollInterval` | `TimeSpan` | `00:00:02` | not below `MinPollInterval` | Longest wait after empty polls | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `CreateQueuesIfMissing` | `bool` | `true` | any | Creates missing queues; `false` fails at startup with the queue name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `QueueNamePrefix` | `string` | empty | valid queue name part | Prefix put before every destination name | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 | `QueueNames` | `IDictionary<string, string>` | empty | valid queue names | Queue name per destination that cannot be a queue name as written; ignores `QueueNamePrefix` | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
-| `UndecodableMessageDelay` | `TimeSpan` | `01:00:00` | any | Delay of a message the adapter cannot decode | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
+| `UndecodableMessageDelay` | `TimeSpan` | `01:00:00` | 1 second to 7 days | Delay of a message the adapter cannot decode | [Azure Storage Queues](/guide/transports/azure-storage-queues) |
 
 ## RabbitMqOptions
 
@@ -222,7 +222,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 |---|---|---|---|---|---|
 | `CacheLifetime` | `TimeSpan` | `00:15:00` | at most 24 hours | Longest an unwrapped key stays in memory | [Key Vault](/guide/security/key-vault) |
 | `CacheCapacity` | `int` | `64` | at most 4096 | Unwrapped keys held at once | [Key Vault](/guide/security/key-vault) |
-| `UnwrapTimeout` | `TimeSpan` | `00:00:30` | any | Time one unwrap call may take | [Key Vault](/guide/security/key-vault) |
+| `UnwrapTimeout` | `TimeSpan` | `00:00:30` | above zero | Time one unwrap call may take | [Key Vault](/guide/security/key-vault) |
 | `ManagedIdentityClientId` | `string?` | `null` | any | Client ID of a user-assigned managed identity | [Key Vault](/guide/security/key-vault) |
 | `VerifyOnStartup` | `bool` | `true` | any | Fails host start unless the current key unwraps | [Key Vault](/guide/security/key-vault) |
 

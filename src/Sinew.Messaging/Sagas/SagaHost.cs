@@ -14,14 +14,21 @@ namespace Sinew.Messaging;
 /// <summary>Settings shared by every saga in a <see cref="SagaHost"/>.</summary>
 public sealed class SagaOptions
 {
-    /// <summary>How often a handler is re-run inline after an optimistic-concurrency conflict, before the message is retried through the broker.</summary>
+    /// <summary>How often a handler is re-run inline after an optimistic-concurrency conflict, before the message is retried through the broker. Not negative; 0 retries through the broker at once.</summary>
     public int ConflictRetries { get; set; } = 3;
 
-    /// <summary>How long a non-starter message that finds no instance is retried, measured from the message time, before the not-found handler runs.</summary>
+    /// <summary>How long a non-starter message that finds no instance is retried, measured from the message time, before the not-found handler runs. Not negative.</summary>
     public TimeSpan NotFoundRetryWindow { get; set; } = TimeSpan.FromMinutes(2);
 
-    /// <summary>How many recent message IDs each instance remembers to drop duplicates.</summary>
+    /// <summary>How many recent message IDs each instance remembers to drop duplicates. At least 1.</summary>
     public int RecentMessageIds { get; set; } = 32;
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(ConflictRetries, 0, nameof(ConflictRetries));
+        ArgumentOutOfRangeException.ThrowIfLessThan(NotFoundRetryWindow, TimeSpan.Zero, nameof(NotFoundRetryWindow));
+        ArgumentOutOfRangeException.ThrowIfLessThan(RecentMessageIds, 1, nameof(RecentMessageIds));
+    }
 }
 
 /// <summary>Thrown inside a handler when a non-starter message found no saga instance yet; the consumer retries it with backoff.</summary>
@@ -73,6 +80,8 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     private readonly List<Action<MessageConsumer, SagaHost>> _registrations = [];
     private readonly Dictionary<Type, Action<object, SagaNotFoundContext>> _notFound = [];
     private Action<TSaga>? _onTimeout;
+    private TimeSpan? _timeout;
+    private TimeSpan _retention = TimeSpan.FromDays(7);
 
     /// <summary>Creates a definition.</summary>
     /// <param name="name">The saga name; part of the storage key and of metric tags. Never rename it once instances exist.</param>
@@ -91,11 +100,31 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     /// <inheritdoc />
     public string Name { get; }
 
-    /// <summary>How long after starting the saga's timeout fires. Needs <see cref="SagaContracts.AddSagaTimeouts"/>. <see langword="null"/> means no timeout.</summary>
-    public TimeSpan? Timeout { get; set; }
+    /// <summary>How long after starting the saga's timeout fires. Needs <see cref="SagaContracts.AddSagaTimeouts"/>. <see langword="null"/> means no timeout; otherwise longer than zero.</summary>
+    public TimeSpan? Timeout
+    {
+        get => _timeout;
+        set
+        {
+            if (value is { } timeout)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero, nameof(Timeout));
+            }
 
-    /// <summary>How long a completed instance stays as a tombstone so late messages are handled. Keep it at least as long as the consumer's dedupe retention.</summary>
-    public TimeSpan Retention { get; set; } = TimeSpan.FromDays(7);
+            _timeout = value;
+        }
+    }
+
+    /// <summary>How long a completed instance stays as a tombstone so late messages are handled. Longer than zero. Keep it at least as long as the consumer's dedupe retention.</summary>
+    public TimeSpan Retention
+    {
+        get => _retention;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, TimeSpan.Zero, nameof(Retention));
+            _retention = value;
+        }
+    }
 
     /// <summary>Declares a message that starts an instance when none exists, and handles it on existing ones.</summary>
     /// <typeparam name="TMessage">The message type.</typeparam>
@@ -406,7 +435,9 @@ public sealed class SagaHost
     public SagaHost(TimeProvider time, SagaOptions? options = null, IMeterFactory? meterFactory = null)
     {
         ArgumentNullException.ThrowIfNull(time);
-        Runtime = new SagaRuntime(time, options ?? new SagaOptions(), new MessagingTelemetry(meterFactory));
+        options ??= new SagaOptions();
+        options.Validate();
+        Runtime = new SagaRuntime(time, options, new MessagingTelemetry(meterFactory));
     }
 
     internal SagaRuntime Runtime { get; }

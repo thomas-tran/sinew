@@ -179,6 +179,7 @@ public sealed class SinewMessagingBuilder
             configure(options);
         }
 
+        options.Validate();
         return options;
     }
 
@@ -192,6 +193,7 @@ public sealed class SinewMessagingBuilder
             configure(options);
         }
 
+        options.Validate();
         return options;
     }
 
@@ -256,6 +258,8 @@ public sealed class SinewMessagingBuilder
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxDeliveryAttempts, 1, nameof(configure));
         ArgumentNullException.ThrowIfNull(options.Dedupe, nameof(configure));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.HookLeaseRenewInterval, TimeSpan.Zero, nameof(configure));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryBaseDelay, TimeSpan.Zero, nameof(options.RetryBaseDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryMaxDelay, TimeSpan.Zero, nameof(options.RetryMaxDelay));
         if (!options.UseMessageStore
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.Inbox)
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.HandlerIsIdempotent))
@@ -483,6 +487,7 @@ public sealed class SinewMessagingBuilder
                 $"RelayOptions.Shards is {options.Shards} but the builder Shards is {_shards}. The stager and the relay must use one count: set Shards on the builder.");
         }
 
+        options.Validate();
         return options;
     }
 }

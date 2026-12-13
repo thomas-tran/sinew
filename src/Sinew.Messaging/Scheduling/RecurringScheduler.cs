@@ -23,17 +23,24 @@ public enum Missed
 /// <summary>Settings for <see cref="RecurringScheduler"/>.</summary>
 public sealed class RecurringOptions
 {
-    /// <summary>The wait between ticks in <see cref="RecurringScheduler.RunAsync"/>. Default one second.</summary>
+    /// <summary>The wait between ticks in <see cref="RecurringScheduler.RunAsync"/>. Default one second. Longer than zero.</summary>
     public TimeSpan TickInterval { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// How late a tick may be before an occurrence counts as missed and <see cref="Missed"/> applies. Default one minute, so a tick that is
-    /// a few seconds behind never skips a run.
+    /// a few seconds behind never skips a run. Not negative.
     /// </summary>
     public TimeSpan MissedThreshold { get; set; } = TimeSpan.FromMinutes(1);
 
-    /// <summary>The most due schedules handled per tick. Default 100.</summary>
+    /// <summary>The most due schedules handled per tick. Default 100. At least 1.</summary>
     public int MaxSchedulesPerTick { get; set; } = 100;
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(TickInterval, TimeSpan.Zero, nameof(TickInterval));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MissedThreshold, TimeSpan.Zero, nameof(MissedThreshold));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxSchedulesPerTick, 1, nameof(MaxSchedulesPerTick));
+    }
 }
 
 /// <summary>One registered recurring message: what to send, and when.</summary>

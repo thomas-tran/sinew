@@ -70,7 +70,7 @@ A lost lock during settlement is counted (`sinew.consumer.lease.lost`) and logge
 | `BrokerManaged` | Settles `RetryLater` with no delay, counts nothing, calls `OnFailed` once | The broker or platform owns retry and dead-lettering |
 | `Custom(func)` | Your function | Per-exception rules |
 
-When no policy is set the consumer builds `ExponentialRetry` from the existing `MaxDeliveryAttempts`, `RetryBaseDelay` and `RetryMaxDelay`, without the new argument validation, so a configuration that worked before still does. The factory validates its arguments; the legacy path does not, on purpose.
+When no policy is set the consumer builds `ExponentialRetry` from the existing `MaxDeliveryAttempts`, `RetryBaseDelay` and `RetryMaxDelay`, without the factory's argument validation, so a configuration that worked before still does. The factory validates its arguments; the legacy path does not, on purpose. Amended 2026-12-13: the legacy path now refuses a negative `RetryBaseDelay` or `RetryMaxDelay` when the subscription or consumer is built, because no transport could honour a negative delay and the ordered sink holds a key for `RetryMaxDelay`. It still allows zero and a maximum below the base delay, which the policy clamps.
 
 `BrokerManaged` has a hazard that is not Sinew's to fix: with no maximum delivery count on the broker, a poison message is redelivered for ever. The guide says so next to the option.
 
