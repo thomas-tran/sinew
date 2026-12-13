@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-13
+
+This release fixes defects found after `1.0.0-rc.2` in the stores, the relay, the consumer, the Key Vault provider, the RabbitMQ transport and the HTTP binding, and adds one build warning (`SNW0016`). The public API is unchanged. Use it instead of `1.0.0-rc.2`.
+
 ### Changed
 
 - Search discoverability: package tags add `mediatr`, `mediatr-alternative`, `event-driven`, `transactional-outbox`, `inbox`, `saga` and `native-aot`. The `Sinew` package description, the README, the NuGet readme and `llms.txt` say that Sinew is a MediatR alternative. The documentation site has a sitemap, a canonical address and social tags on every page, and structured data on the home page. A trademark policy is in `TRADEMARKS.md`.
@@ -43,7 +47,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - RabbitMQ: a send or a new receiver that runs while the client is recovering the connection fails at once, as it should. Before, it disposed the recovering connection and replaced it, which ended every consumer on the transport without a fault. A connection is replaced only when the application closed it or it has been down for a minute, and the new one is opened before the old one is disposed. A receiver whose channel the application closed reports a fault, so the host replaces it.
 - RabbitMQ: a sender accepts a queue that already exists, whatever its arguments. Before, the relay's sender declared the queue unordered and was refused when an ordered subscription had created it. An ordered subscription still has to start before the first send, or the queue has to exist with a single active consumer.
 - RabbitMQ: a message whose timestamp, or timestamp header, is outside the range of a date is delivered. Before, it threw in the consumer callback and held a prefetch place until the channel closed.
-- Docs: the configuration, HTTP, saga and workflow guides describe only what is built; the designs moved to `docs/design`. RabbitMQ and `Sinew.Interop` are named wherever the built transports and packages are listed, and the README example runs as written.
+- Docs: the configuration, HTTP, saga and workflow guides describe only what is built; the designs moved to `docs/design`. RabbitMQ and `Sinew.Interop` are named wherever the built transports and packages are listed, and the README example runs as written. The HTTP guide warns that a command mapped to `GET` can be forged cross-site, and says the failure code is not written to the response.
 
 ## [1.0.0-rc.2] - 2026-12-11
 
