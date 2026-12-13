@@ -29,6 +29,7 @@ All diagnostics use the category `Sinew`.
 | `SNW0009` | Warning | Transient handler is disposable | A transient handler implements `IDisposable` or `IAsyncDisposable`, so a long-lived scope collects one instance per dispatch | None | Generator |
 | `SNW0011` | Error | Behavior type is not valid | A type named as a behavior is not an open generic with two type parameters implementing `IBehavior<TMessage, TResult>` or `IStreamBehavior<TQuery, TItem>` over its own parameters in that order | None | Generator |
 | `SNW0012` | Error | Behavior cannot be applied to this message | A behavior named by `[Use]` has constraints that the message does not satisfy | None | Generator |
+| `SNW0016` | Warning | Validator, authorizer or hook has no handler in this project | A validator, resource authorizer or hook is written for a message (or a base type of one) that no handler in the same project handles. It is not registered and never runs. A message declared in the project with no handler at all is SNW0001 instead | None | Generator |
 | `SNW0201` | Warning | Blocking on async in a handler | A handler, behavior or hook blocks a thread on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`). A task known to be complete is still reported | Convert to await | Analyzer `BlockingOnAsyncAnalyzer` |
 
 ## Code fixes

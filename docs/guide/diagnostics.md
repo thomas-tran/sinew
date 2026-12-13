@@ -77,7 +77,7 @@ The host writes no startup report and reads no `Diagnostics:*` key. What exists 
 
 ## Analyzers overview
 
-The generator and the analyzers ship inside the `Sinew` package and run in the IDE and in every build. The built rules are SNW0001 to SNW0009, SNW0011 and SNW0012 (handlers, behaviors and types the generated code cannot use), and SNW0201 (blocking on async in a handler). SNW0001 and SNW0201 have a code fix. The [analyzer reference](/reference/analyzers) lists every built rule with its severity and when it is reported.
+The generator and the analyzers ship inside the `Sinew` package and run in the IDE and in every build. The built rules are SNW0001 to SNW0009, SNW0011, SNW0012 and SNW0016 (handlers, behaviors, extensions without a handler and types the generated code cannot use), and SNW0201 (blocking on async in a handler). SNW0001 and SNW0201 have a code fix. The [analyzer reference](/reference/analyzers) lists every built rule with its severity and when it is reported.
 
 Planned, not yet available: SNW0101 (bound route without `[Access]`), SNW0103 (access widened), SNW0104 (breaking schema change), and the rules for durability, ordering and topics, sagas and hooks, modules and data protection (SNW0202 and up).
 

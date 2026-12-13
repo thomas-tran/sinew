@@ -722,4 +722,83 @@ internal static class Scenarios
             public IAsyncEnumerable<TItem> HandleAsync(TQuery query, Func<TQuery, CancellationToken, IAsyncEnumerable<TItem>> next, CancellationToken ct) => next(query, ct);
         }
         """;
+
+    /// <summary>The message and its handler, in a project the one under test references.</summary>
+    public const string ReferencedOrderContracts = Usings + """
+        namespace Shop.Contracts;
+
+        [Access(Callers = CallerKinds.All)]
+        public sealed record GetOrderStatus(Guid OrderId) : IQuery<string>;
+
+        public sealed class GetOrderStatusHandler : IQueryHandler<GetOrderStatus, string>
+        {
+            public ValueTask<string> HandleAsync(GetOrderStatus query, CancellationToken ct) => new("packed");
+        }
+        """;
+
+    /// <summary>One of each kind of extension for a message whose handler is in another project.</summary>
+    public const string ExtensionsWithoutTheHandler = Usings + """
+        using Shop.Contracts;
+
+        namespace Shop.WebApi;
+
+        public sealed class StatusValidator : IValidator<GetOrderStatus>
+        {
+            public ValueTask<ValidationResult> ValidateAsync(GetOrderStatus message, CancellationToken ct) => new(ValidationResult.Valid);
+        }
+
+        public sealed class OwnOrdersOnly : IResourceAuthorizer<GetOrderStatus>
+        {
+            public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetOrderStatus message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Deny);
+        }
+
+        public sealed class AuditStart : IBeforeHandler<GetOrderStatus>
+        {
+            public ValueTask<HookResult> BeforeAsync(GetOrderStatus message, CancellationToken ct) => new(HookResult.Continue);
+        }
+
+        public sealed class AuditResult : IAfterHandler<GetOrderStatus, string>
+        {
+            public ValueTask AfterAsync(GetOrderStatus message, string result, CancellationToken ct) => default;
+        }
+
+        public sealed class ReleaseLock : IFinallyHandler<GetOrderStatus>
+        {
+            public ValueTask FinallyAsync(GetOrderStatus message, Exception? exception, CancellationToken ct) => default;
+        }
+        """;
+
+    /// <summary>An authorizer for a message declared here that has no handler: SNW0001 already says so.</summary>
+    public const string AuthorizerForMessageWithoutAnyHandler = Usings + """
+        namespace Shop.Orders;
+
+        public sealed record GetOrderStatus(Guid OrderId) : IQuery<string>;
+
+        public sealed class OwnOrdersOnly : IResourceAuthorizer<GetOrderStatus>
+        {
+            public ValueTask<AuthorizationOutcome> AuthorizeAsync(GetOrderStatus message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Deny);
+        }
+        """;
+
+    /// <summary>An authorizer for a base type, with a route here whose message has that base type.</summary>
+    public const string AuthorizerForABaseTypeWithARoute = Usings + """
+        namespace Shop.Orders;
+
+        public interface IOwnedByCustomer : IMessage
+        {
+            Guid CustomerId { get; }
+        }
+
+        public sealed record GetOrderStatus(Guid OrderId, Guid CustomerId) : IQuery<string>, IOwnedByCustomer;
+
+        public sealed class GetOrderStatusHandler : IQueryHandler<GetOrderStatus, string>
+        {
+            public ValueTask<string> HandleAsync(GetOrderStatus query, CancellationToken ct) => new("packed");
+        }
+
+        public sealed class SameCustomer : IResourceAuthorizer<IOwnedByCustomer>
+        {
+            public ValueTask<AuthorizationOutcome> AuthorizeAsync(IOwnedByCustomer message, ICallerContext caller, CancellationToken ct) => new(AuthorizationOutcome.Allow);
+        }
+        """;
 }

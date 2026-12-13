@@ -39,6 +39,47 @@ public class DiagnosticTests
     }
 
     [Fact]
+    public void A_validator_authorizer_or_hook_for_a_message_whose_handler_is_in_another_project_reports_SNW0016_for_each()
+    {
+        var run = GeneratorRun.ExecuteWithReference("Shop.WebApi", "Shop.Contracts", Scenarios.ReferencedOrderContracts, Scenarios.ExtensionsWithoutTheHandler);
+
+        var reported = run.Diagnostics.OrderBy(d => d.GetMessage(), System.StringComparer.Ordinal).ToList();
+        Assert.All(reported, d => Assert.Equal("SNW0016", d.Id));
+        Assert.All(reported, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
+        Assert.Equal(["AuditResult", "AuditStart", "OwnOrdersOnly", "ReleaseLock", "StatusValidator"], reported.Select(d => d.GetMessage().Split('\'')[1]).ToArray());
+        Assert.All(reported, d => Assert.Contains("'GetOrderStatus'", d.GetMessage(), System.StringComparison.Ordinal));
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void SNW0016_points_at_the_type_that_will_not_run()
+    {
+        var run = GeneratorRun.ExecuteWithReference("Shop.WebApi", "Shop.Contracts", Scenarios.ReferencedOrderContracts, Scenarios.ExtensionsWithoutTheHandler);
+
+        var authorizer = run.Diagnostics.Single(d => d.GetMessage().Contains("'OwnOrdersOnly'", System.StringComparison.Ordinal));
+        Assert.True(authorizer.Location.GetLineSpan().StartLinePosition.Line > 0);
+        Assert.Contains("authorizer", authorizer.GetMessage(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_extension_for_a_message_that_has_no_handler_anywhere_here_reports_only_SNW0001()
+    {
+        var run = GeneratorRun.Execute(Scenarios.AuthorizerForMessageWithoutAnyHandler);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0001", diagnostic.Id);
+    }
+
+    [Fact]
+    public void An_authorizer_for_a_base_type_is_not_reported_when_a_route_here_has_that_base_type()
+    {
+        var run = GeneratorRun.Execute(Scenarios.AuthorizerForABaseTypeWithARoute);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void A_partial_type_declared_in_several_parts_with_base_lists_reports_SNW0003_once()
     {
         var run = GeneratorRun.Execute(Scenarios.PartialPrivateValidator);

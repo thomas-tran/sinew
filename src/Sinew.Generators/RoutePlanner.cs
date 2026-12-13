@@ -69,6 +69,7 @@ internal static class RoutePlanner
             .Select(t => Diagnostic.Create(Diagnostics.LifetimeOnNonHandler, t.IgnoredLifetime?.ToLocation(), t.Name)));
 
         var routes = PlanRoutes(impls, declared, closed, assembly, diagnostics);
+        ReportExtensionsWithoutHandler(impls, declared, closed, diagnostics);
         var events = PlanEvents(impls, declared, assembly);
         LifetimeRules.Check(impls, [.. routes], [.. events], diagnostics);
         var moduleName = assembly.ModuleNameOverride is { } configured && !string.IsNullOrWhiteSpace(configured)
@@ -155,6 +156,45 @@ internal static class RoutePlanner
 
         return plans;
     }
+
+    // A validator, authorizer or hook is registered on a route, and a route is made where the handler is. Written in another project, one
+    // is dropped without a word, and for an authorizer that means a route that is not protected. A message declared here with no handler
+    // already has SNW0001, so it is left out.
+    private static void ReportExtensionsWithoutHandler(
+        List<ImplFact> impls,
+        List<(MessageFact Message, LocationInfo? Location)> declared,
+        IReadOnlyList<ClosedMessageFact> closed,
+        List<Diagnostic> diagnostics)
+    {
+        var handlerMessages = impls
+            .Where(i => i.Kind is ImplKind.CommandHandler or ImplKind.QueryHandler or ImplKind.StreamQueryHandler)
+            .Select(i => i.Message)
+            .ToList();
+        var declaredHere = new HashSet<string>(declared.Select(d => d.Message.Fqn).Concat(closed.Where(c => c.IsDeclaredHere).Select(c => c.Message.Fqn)));
+
+        foreach (var impl in impls.Where(i => i.Kind is ImplKind.Validator or ImplKind.ResourceAuthorizer or ImplKind.BeforeHook or ImplKind.AfterHook or ImplKind.FinallyHook))
+        {
+            var fqn = impl.Message.Fqn;
+            if (impl.Message.Kind == MessageKind.Event
+                || declaredHere.Contains(fqn)
+                || handlerMessages.Any(m => m.Fqn == fqn || m.Ancestors.Contains(fqn)))
+            {
+                continue;
+            }
+
+            diagnostics.Add(Diagnostic.Create(
+                Diagnostics.ExtensionWithoutHandler, impl.Location?.ToLocation(), Short(impl.ImplFqn), Describe(impl.Kind), Short(fqn)));
+        }
+    }
+
+    private static string Describe(ImplKind kind) => kind switch
+    {
+        ImplKind.Validator => "validator",
+        ImplKind.ResourceAuthorizer => "resource authorizer",
+        ImplKind.BeforeHook => "before hook",
+        ImplKind.AfterHook => "after hook",
+        _ => "finally hook",
+    };
 
     // Concrete events the project can see, for a handler written for a bare type parameter such as IEventHandler<T> where T : IAudited.
     private static List<MessageFact> KnownEvents(List<(MessageFact Message, LocationInfo? Location)> declared, AssemblyFacts assembly, IReadOnlyList<ClosedMessageFact> closed) =>

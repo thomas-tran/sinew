@@ -55,6 +55,15 @@ internal static class Diagnostics
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor ExtensionWithoutHandler = new(
+        "SNW0016",
+        "Validator, authorizer or hook has no handler in this project",
+        "'{0}' is a {1} for '{2}', but this project has no handler for '{2}', so it is not registered and never runs. Put it in the project that holds the handler.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "A project registers a validator, authorizer or hook only on a route it generates, and a route is generated in the project that holds the message's handler. In another project this type is ignored without an error, so a resource authorizer that is meant to protect the route never runs.");
+
     public static readonly DiagnosticDescriptor SingletonWithScopedDependency = new(
         "SNW0005",
         "Singleton handler depends on a scoped service",

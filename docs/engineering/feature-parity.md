@@ -54,7 +54,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Open-generic handlers | **Built** for closed generic messages written in the project (`Sinew.Generators/OpenGenerics.cs`); inferred-only types and types written in another project get no route; SNW0007 and SNW0008 report the rest. Migration pages state the limits | not supported (per `from-wolverine.md`) | - | Y (notifications) | ? | Y | |
 | Handler lifetimes configurable (singleton/scoped/transient) | **Built**: `[HandlerLifetime]` per handler class; the module registers `TryAddScoped`, `TryAddSingleton` or `TryAddTransient` (`Sinew.Generators/EventAndModuleEmitter.cs`). No assembly-wide default | scoped per message; static handlers | - | scoped cache | Y (singleton default, transient, scoped) | transient | |
 | Compile-time handler discovery / source generator | **Built**: `SinewGenerator` | N: runtime codegen (Roslyn), `codegen write` for pre-gen | N | ? | Y | N | |
-| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
+| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
 | Convention-based handlers (no interface) | **Gap by choice** (explicit interfaces) | Y | - | - | - | - | |
 | Method injection into handlers | **Gap by choice** (constructor injection) | Y | - | - | - | - | |
 | Cascading messages from return values | **Designed** (pure handler `Handled<T>`, `from-wolverine.md`) | Y | - | - | - | - | |
