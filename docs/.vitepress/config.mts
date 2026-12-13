@@ -150,6 +150,8 @@ function siteSidebar() {
         { text: 'What is Sinew?', link: '/introduction/what-is-sinew' },
         { text: 'Key capabilities', link: '/introduction/capabilities' },
         { text: 'Choosing Sinew', link: '/introduction/choosing' },
+        { text: 'MediatR alternatives for .NET', link: '/introduction/mediatr-alternative' },
+        { text: 'MediatR vs Sinew', link: '/introduction/mediatr-vs-sinew' },
         { text: 'Migrating from MediatR', link: '/introduction/from-mediatr' },
         { text: 'Migrating from MassTransit', link: '/introduction/from-masstransit' },
         { text: 'Migrating from Mediator.Net', link: '/introduction/from-mediator-net' },

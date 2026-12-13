@@ -7,6 +7,8 @@ Use Sinew when a project needs in-process dispatch with a reviewable record of w
 ## Start here
 - [What is Sinew](https://thomas-tran.github.io/sinew/introduction/what-is-sinew): scope, audience, comparison with alternatives
 - [Key capabilities](https://thomas-tran.github.io/sinew/introduction/capabilities): what is built and what is not
+- [MediatR alternatives for .NET](https://thomas-tran.github.io/sinew/introduction/mediatr-alternative): the options after MediatR 13's licence change, compared, with when not to choose Sinew
+- [MediatR vs Sinew](https://thomas-tran.github.io/sinew/introduction/mediatr-vs-sinew): the same code on both, what differs, what MediatR has that Sinew does not
 - [Learning path](https://thomas-tran.github.io/sinew/introduction/learning-path): the order to read the documentation in
 - [Getting started](https://thomas-tran.github.io/sinew/introduction/getting-started): first message and handler, test
 - [Status: what is built and what is not](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md): the authoritative list

@@ -7,6 +7,8 @@ Paths are relative to `docs/`. Link as `/path/without-extension` (index pages as
 - introduction/getting-started.md
 - introduction/concepts.md
 - introduction/choosing.md            (when to use, comparison, parity summary)
+- introduction/mediatr-alternative.md  (the options after MediatR 13, compared)
+- introduction/mediatr-vs-sinew.md     (side-by-side code and behaviour)
 - introduction/from-mediatr.md
 - introduction/from-wolverine.md      (also MassTransit and NServiceBus)
 - introduction/target-frameworks.md   (.NET 10 and .NET 11)

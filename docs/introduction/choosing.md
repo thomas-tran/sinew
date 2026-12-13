@@ -98,6 +98,8 @@ Checklist before you decide:
 ## Related
 
 - [What is Sinew?](/introduction/what-is-sinew)
+- [MediatR alternatives for .NET](/introduction/mediatr-alternative)
+- [MediatR vs Sinew](/introduction/mediatr-vs-sinew)
 - [Migrating from MediatR](/introduction/from-mediatr)
 - [Migrating from Wolverine, MassTransit or NServiceBus](/introduction/from-wolverine)
 - [Supported .NET versions](/introduction/target-frameworks)

@@ -178,3 +178,4 @@ Routes without `[Access]` are internal: reachable through `IDispatcher` in the s
 
 - Package README: `src/Sinew.Compat.MediatR/README.md`; sample: `samples/Migration.FromMediatR`
 - [Choosing Sinew](/introduction/choosing)
+- [MediatR vs Sinew](/introduction/mediatr-vs-sinew) and [MediatR alternatives for .NET](/introduction/mediatr-alternative)
