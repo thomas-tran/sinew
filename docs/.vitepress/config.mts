@@ -52,8 +52,10 @@ export default defineConfig({
     ['link', { rel: 'icon', href: `${base}favicon.ico` }],
     ['meta', { property: 'og:site_name', content: 'Sinew' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:image', content: `${siteOrigin}${base}sinew-mark.png` }],
-    ['meta', { name: 'twitter:card', content: 'summary' }]
+    ['meta', { property: 'og:image', content: `${siteOrigin}${base}sinew-social.png` }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
   ],
   // Per-page head tags that depend on the page: the canonical address, the social title and description, and, on the home page,
   // the structured description of the library.
