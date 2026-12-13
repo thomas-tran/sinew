@@ -402,7 +402,7 @@ Full reasoning and options: [ADR M14](../adr/M14-retention-and-receiver-supervis
 - **The PostgreSQL schema version was not bumped.** The script adds the columns with guarded statements. A test covers the upgrade of the old layout; no downgrade exists.
 - **The EF Core store now has quarantine.** This reverses a choice in ADR M10. The adopter adds the `quarantine` table in their migration; a missing table fails at the first write, not at start.
 - **`ReplayAsync` and `DiscardAsync` require an actor string**, a breaking change to two public signatures. The actor is recorded, not authenticated.
-- **A retention delete on SQL Server can wait for a transaction recording an adjacent inbox key** (key-range lock). The kit case uses non-adjacent keys and says why.
+- **A retention delete on SQL Server does not wait for a transaction recording an adjacent inbox key** (the duplicate check takes an application lock on the key). The kit case still uses non-adjacent keys, from when it was a key-range lock.
 - **The backlog gauges have no value, not zero, when the store or transport cannot report one.** Every sampling instance reports the same value.
 - **`TransportActivities.StartSettle` is public API** so transports can emit the span; it parents on `traceparent`, so a renamed trace property gives a new trace.
 - **Baggage is off by default** and capped at 8 KiB.

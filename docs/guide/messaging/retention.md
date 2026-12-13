@@ -55,7 +55,7 @@ The conformance kit tests that a record inside the window survives any number of
 
 Replay of a quarantined message goes through the inbox. If the message was handled and then its record was deleted, a replay handles it again. Replay before the window passes when the handler is not idempotent.
 
-On SQL Server the inbox delete can wait for a transaction that is recording an adjacent key, because the duplicate check takes a key-range lock. It waits, then deletes; it does not fail or delete a record the transaction needs. A cycle that waits that long is slow, not wrong.
+On SQL Server the inbox delete does not wait for a transaction that is recording a nearby key: the duplicate check locks only that key.
 
 ## Metrics
 

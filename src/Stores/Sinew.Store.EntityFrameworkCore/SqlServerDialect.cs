@@ -36,14 +36,16 @@ internal sealed class SqlServerDialect : StoreDialect
         LockName = "sinew-outbox:" + schema;
         SequenceName = $"{S}.outbox_sequence";
         RecordInbox = $"""
+            {KeyLock("inbox", "CONCAT(@tenant, N'|', @consumer, N'|', @message_id)")}
             INSERT INTO {S}.inbox (tenant, consumer, message_id, payload_hash, handled_at)
             SELECT @tenant, @consumer, @message_id, @hash, @now
-            WHERE NOT EXISTS (SELECT 1 FROM {S}.inbox WITH (UPDLOCK, HOLDLOCK) WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id)
+            WHERE NOT EXISTS (SELECT 1 FROM {S}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id)
             """;
         InsertSaga = $"""
+            {KeyLock("saga", "CONCAT(@tenant, N'|', @saga_type, N'|', @correlation_id)")}
             INSERT INTO {S}.saga (tenant, saga_type, correlation_id, id, version, status, state_schema_version, state, recent_message_ids, timeout_id, timeout_generation, completed_at, purge_after)
             SELECT @tenant, @saga_type, @correlation_id, @id, 0, @status, @state_schema_version, @state, @recent, @timeout_id, @timeout_generation, @completed_at, @purge_after
-            WHERE NOT EXISTS (SELECT 1 FROM {S}.saga WITH (UPDLOCK, HOLDLOCK) WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id)
+            WHERE NOT EXISTS (SELECT 1 FROM {S}.saga WHERE tenant = @tenant AND saga_type = @saga_type AND correlation_id = @correlation_id)
             """;
         AcquireLease = $"""
             SET XACT_ABORT ON;
@@ -68,10 +70,14 @@ internal sealed class SqlServerDialect : StoreDialect
             """;
         PurgeSagas = $"DELETE TOP (@max) FROM {S}.saga WHERE status = 1 AND purge_after <= @now";
         AddQuarantine = $"""
+            IF @message_id IS NOT NULL
+            BEGIN
+                {KeyLock("quarantine", "CONCAT(@tenant, N'|', @consumer, N'|', @message_id)")}
+            END;
             INSERT INTO {S}.quarantine (quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status)
             SELECT @id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0
             WHERE @message_id IS NULL
-               OR NOT EXISTS (SELECT 1 FROM {S}.quarantine WITH (UPDLOCK, HOLDLOCK) WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id AND status = 0)
+               OR NOT EXISTS (SELECT 1 FROM {S}.quarantine WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id AND status = 0)
             """;
         // READPAST: under the default READ COMMITTED a plain read waits for every transaction that is staging a row. Skipping those rows is
         // what is wanted: a row that is not committed is not part of the backlog yet.
@@ -124,6 +130,17 @@ internal sealed class SqlServerDialect : StoreDialect
     }
 
     public override bool AssignsSequenceAtCommit => true;
+
+    // Insert-if-absent has to be atomic for one key, and the lock has to last as long as the consumer's transaction, which is as long as
+    // its handler. A HOLDLOCK existence check does that with a key-range lock, and a range lock on an absent key covers the gap around
+    // it, so unrelated keys of one consumer would wait for each other. An application lock on a hash of the key stops only the same key.
+    // The unique index stays the guard against a writer that does not go through here.
+    private string KeyLock(string kind, string key) => $"""
+        DECLARE @key_lock int;
+        DECLARE @key_resource nvarchar(255) = N'sinew:{Schema}:{kind}:' + CONVERT(nvarchar(64), HASHBYTES('SHA2_256', {key}), 2);
+        EXEC @key_lock = sys.sp_getapplock @Resource = @key_resource, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = {LockTimeoutMilliseconds};
+        IF @key_lock < 0 THROW 51003, N'Sinew: could not lock the {kind} key within the timeout. A transaction is holding it for too long.', 1;
+        """;
 
     // The setting stays for the rest of the session. That only adds row-count messages, which the application's own commands ignore.
     public override string Counted(string statement) => "SET NOCOUNT OFF;\n" + statement;
