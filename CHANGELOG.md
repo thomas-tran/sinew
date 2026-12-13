@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Changed
+
+- Search discoverability: package tags add `mediatr`, `mediatr-alternative`, `event-driven`, `transactional-outbox`, `inbox`, `saga` and `native-aot`. The `Sinew` package description, the README, the NuGet readme and `llms.txt` say that Sinew is a MediatR alternative. The documentation site has a sitemap, a canonical address and social tags on every page, and structured data on the home page. A trademark policy is in `TRADEMARKS.md`.
+
 ### Fixed
 
 - A stream that the caller abandons before the end is tagged `cancelled` in telemetry. Before, it was tagged `error` unless the cancellation token was set.

@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Sinew</RootNamespace>
-    <Description>Sinew dispatcher, source generator and analyzers: typed commands, queries and events dispatched through a generated, reflection-free pipeline with access control, validation, behaviors and hooks. Native AOT compatible.</Description>
+    <Description>Sinew dispatcher, a MediatR alternative for .NET, with a source generator and analyzers: typed commands, queries and events dispatched through a generated, reflection-free pipeline with access control, validation, behaviors and hooks. Native AOT compatible.</Description>
     <!--
       CA1716: Next and Set are the documented API names; Visual Basic callers escape them with brackets.
       RS0022: generated routes in user assemblies must derive from Route and EventRoute through the generic subclasses.
@@ -11,7 +11,7 @@
     -->
     <NoWarn>$(NoWarn);CA1716;RS0022;RS0026</NoWarn>
     <IsAotCompatible>true</IsAotCompatible>
-    <PackageTags>$(PackageTags);aot</PackageTags>
+    <PackageTags>$(PackageTags);aot;native-aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

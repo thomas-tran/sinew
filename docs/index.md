@@ -1,7 +1,7 @@
 ---
 layout: home
-title: Sinew
-description: A .NET 10 or later library for dispatching commands, queries and events with access control on every route, and a transactional outbox for messaging.
+title: "Sinew: a MediatR alternative and event-driven messaging library for .NET"
+description: A .NET 10 or later library for dispatching commands, queries and events with access control on every route, and a transactional outbox for event-driven messaging.
 type: concept
 area: introduction
 verified: 5457b84

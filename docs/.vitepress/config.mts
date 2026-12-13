@@ -16,16 +16,63 @@ const commit = git('rev-parse --short HEAD')
 const versionLabel = tagged ? `v${tagged}` : 'Unreleased'
 const versionNote = tagged ? `Sinew ${tagged}` : 'Sinew, unreleased (develop branch)'
 
+const base = process.env.DOCS_BASE ?? '/'
+const siteOrigin = process.env.DOCS_ORIGIN ?? 'https://thomas-tran.github.io'
+const siteDescription =
+  'Sinew is an Apache-2.0 library for .NET 10 or later: a MediatR alternative with source-generated dispatch, access control on every route, and a transactional outbox for event-driven messaging.'
+
+// The absolute address of a page. Search engines need an absolute canonical URL, and cleanUrls drops the .html suffix.
+function pageUrl(relativePath: string): string {
+  const path = relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+  return `${siteOrigin}${base}${path}`
+}
+
+const softwareSourceCode = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareSourceCode',
+  name: 'Sinew',
+  description: siteDescription,
+  codeRepository: 'https://github.com/thomas-tran/sinew',
+  programmingLanguage: 'C#',
+  runtimePlatform: '.NET 10 or later',
+  license: 'https://www.apache.org/licenses/LICENSE-2.0',
+  url: pageUrl('index.md')
+}
+
 // Sinew documentation site.
 // Build locally:  npm --prefix docs ci  &&  npm --prefix docs run dev. CI sets DOCS_BASE for the GitHub Pages sub-path.
 export default defineConfig({
-  base: process.env.DOCS_BASE ?? '/',
+  base,
   title: 'Sinew',
-  description: 'Governed, high-performance dispatch and messaging for .NET 10 or later',
+  titleTemplate: ':title | Sinew for .NET',
+  description: siteDescription,
   cleanUrls: true,
+  sitemap: { hostname: `${siteOrigin}${base}` },
   head: [
-    ['link', { rel: 'icon', href: `${process.env.DOCS_BASE ?? '/'}favicon.ico` }]
+    ['link', { rel: 'icon', href: `${base}favicon.ico` }],
+    ['meta', { property: 'og:site_name', content: 'Sinew' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:image', content: `${siteOrigin}${base}sinew-mark.png` }],
+    ['meta', { name: 'twitter:card', content: 'summary' }]
   ],
+  // Per-page head tags that depend on the page: the canonical address, the social title and description, and, on the home page,
+  // the structured description of the library.
+  transformPageData(pageData) {
+    const url = pageUrl(pageData.relativePath)
+    const title = pageData.frontmatter.title ?? pageData.title
+    const description = pageData.frontmatter.description ?? pageData.description
+    const head = (pageData.frontmatter.head ??= [])
+    head.push(
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }]
+    )
+    if (pageData.relativePath === 'index.md') {
+      pageData.titleTemplate = false
+      head.push(['script', { type: 'application/ld+json' }, JSON.stringify(softwareSourceCode)])
+    }
+  },
   lastUpdated: true,
   markdown: {
     config(md) {

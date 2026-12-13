@@ -24,6 +24,8 @@
 
 ## Meet Sinew
 
+Sinew is an open-source library for .NET 10 or later that replaces MediatR-style in-process dispatch and adds event-driven messaging: a transactional outbox and inbox, sagas, and transports for RabbitMQ, Azure Service Bus and Azure Storage Queues. It is Apache-2.0, with no licence key.
+
 In your body, sinew is the tissue that connects muscle to bone. It carries the load so the rest can move.
 
 **Sinew the library does the same job for a .NET service.** It connects the three parts every service has: the requests coming in, the business code that handles them, and the events going out to other services. Your code stays small and focused on the business. Sinew carries the load around it:
@@ -245,4 +247,4 @@ The PostgreSQL integration tests need Docker. To run the docs locally: `npm --pr
 
 ## Contributing, security and licence
 
-See [CONTRIBUTING.md](https://github.com/thomas-tran/sinew/blob/develop/CONTRIBUTING.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md). Sinew is licensed under [Apache-2.0](https://github.com/thomas-tran/sinew/blob/develop/LICENSE), with no commercial or source-available dependencies. Runtime and shipped dependencies are MIT, Apache-2.0, BSD or MPL-2.0 (or Microsoft first-party under MIT-equivalent terms). Test-only tooling from Microsoft under its own licence is allowed and listed with a justification in [dependency-licences.md](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md).
+See [CONTRIBUTING.md](https://github.com/thomas-tran/sinew/blob/develop/CONTRIBUTING.md) and [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md). The name and logo are covered by the [trademark policy](https://github.com/thomas-tran/sinew/blob/develop/TRADEMARKS.md). Sinew is licensed under [Apache-2.0](https://github.com/thomas-tran/sinew/blob/develop/LICENSE), with no commercial or source-available dependencies. Runtime and shipped dependencies are MIT, Apache-2.0, BSD or MPL-2.0 (or Microsoft first-party under MIT-equivalent terms). Test-only tooling from Microsoft under its own licence is allowed and listed with a justification in [dependency-licences.md](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/dependency-licences.md).

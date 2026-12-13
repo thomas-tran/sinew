@@ -2,7 +2,7 @@
 
 **The connective tissue for event-driven .NET services.** Secure by default. Reliable when things fail. Checked when you build.
 
-Sinew is an open-source library for .NET 10 or later. It connects the three parts every service has: the requests coming in, the business code that handles them, and the events going out to other services. You write a message and its handler. Sinew checks the caller, validates the input, runs the handler, and, if the handler raised an event, stores it with your data and delivers it once.
+Sinew is an open-source library for .NET 10 or later: a MediatR alternative with a transactional outbox for event-driven messaging. It connects the three parts every service has: the requests coming in, the business code that handles them, and the events going out to other services. You write a message and its handler. Sinew checks the caller, validates the input, runs the handler, and, if the handler raised an event, stores it with your data and delivers it once.
 
 | Sinew handles | So you no longer write |
 |---|---|
