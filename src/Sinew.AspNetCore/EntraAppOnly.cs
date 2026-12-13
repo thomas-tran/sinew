@@ -12,8 +12,10 @@ namespace Sinew.AspNetCore;
 /// <see cref="AspNetCoreServiceCollectionExtensions.AddSinewEntraAppOnly"/>.
 /// </summary>
 /// <remarks>
-/// A token is app-only when it has no <c>scp</c> claim (the claim of a delegated, signed-in-user token) and does not say it is a user
-/// token. This option reads claims only. It does not validate the signature, issuer or audience, which JWT bearer authentication must do
+/// A token is app-only when it has no <c>scp</c> claim (the claim of a delegated, signed-in-user token), does not say it is a user
+/// token, and names the application that holds it with an <c>azp</c> or <c>appid</c> claim, which every Entra access token has. A
+/// token without one, such as the ID token of a user who signed in through a cookie, is not an access token and keeps the ordinary
+/// mapping. This option reads claims only. It does not validate the signature, issuer or audience, which JWT bearer authentication must do
 /// before a request reaches Sinew, and it does not look at the tenant: an application of another tenant that is on the allowlist by
 /// application ID is accepted. Use it with Entra tokens only: another issuer's token without <c>scp</c> would be treated as app-only.
 /// </remarks>
@@ -40,7 +42,6 @@ internal sealed class EntraAppOnlyPolicy
     // The JWT bearer handler renames scp to this URI unless MapInboundClaims is off, so either spelling means "delegated".
     private const string MappedScope = "http://schemas.microsoft.com/identity/claims/scope";
     private const string NotAllowed = "not_allowed";
-    private const string NoClientId = "no_client_id";
 
     private static readonly string[] ApplicationClaims = ["azp", "appid"];
 
@@ -58,7 +59,7 @@ internal sealed class EntraAppOnlyPolicy
         _denied = meter.CreateCounter<long>(
             "sinew.entra.app_only.denied",
             "{request}",
-            "App-only tokens that were denied (sinew.mode enforced) or would have been (report_only), per reason: not_allowed, or no_client_id when the token has neither azp nor appid.");
+            "App-only tokens that were denied (sinew.mode enforced) or would have been (report_only), per reason: not_allowed.");
     }
 
     /// <summary>
@@ -74,6 +75,11 @@ internal sealed class EntraAppOnlyPolicy
         }
 
         var applications = Values(claims, ApplicationClaims);
+        if (applications.Count == 0)
+        {
+            return false;
+        }
+
         foreach (var application in applications)
         {
             if (_allowed.Contains(application))
@@ -83,20 +89,16 @@ internal sealed class EntraAppOnlyPolicy
             }
         }
 
-        var reason = applications.Count == 0 ? NoClientId : NotAllowed;
-
-        // Without a client claim the subject (the service principal) is the only name the call can have, as for other service tokens.
-        var name = applications.Count > 0 ? applications[0] : Values(claims, [ClaimNames.Subject]).FirstOrDefault();
-        Record(reason, name, routeId);
-        if (_reportOnly && name is not null)
+        Record(NotAllowed, applications[0], routeId);
+        if (_reportOnly)
         {
-            caller = ServiceCaller(name, claims, deadline);
+            caller = ServiceCaller(applications[0], claims, deadline);
         }
 
         return true;
     }
 
-    private void Record(string reason, string? application, string routeId)
+    private void Record(string reason, string application, string routeId)
     {
         var mode = _reportOnly ? "report_only" : "enforced";
         _denied.Add(1, new KeyValuePair<string, object?>("sinew.mode", mode), new KeyValuePair<string, object?>("sinew.reason", reason));
@@ -107,11 +109,11 @@ internal sealed class EntraAppOnlyPolicy
 
         if (_reportOnly)
         {
-            _logger.AppOnlyWouldBeDenied(application ?? "(none)", routeId, reason);
+            _logger.AppOnlyWouldBeDenied(application, routeId, reason);
         }
         else
         {
-            _logger.AppOnlyDenied(application ?? "(none)", routeId, reason);
+            _logger.AppOnlyDenied(application, routeId, reason);
         }
     }
 

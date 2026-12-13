@@ -106,7 +106,7 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 |---|---|---|---|---|---|
 | `sinew.keyvault.calls` | Counter | `{call}` | `sinew.keyvault.operation` (`wrap`, `unwrap`), `sinew.keyvault.outcome` (`success`, `failure`) | Calls the Key Vault key provider makes to Key Vault | [Key Vault](/guide/security/key-vault) |
 | `sinew.keyvault.cache.hits` | Counter | `{hit}` | none | Keys served from the unwrapped-key cache | [Key Vault](/guide/security/key-vault) |
-| `sinew.entra.app_only.denied` | Counter | `{request}` | `sinew.mode` (`enforced`, `report_only`), `sinew.reason` (`not_allowed`, `no_client_id`) | App-only tokens denied, or that would be denied in report-only mode | [Entra app-only callers](/guide/security/entra-app-only) |
+| `sinew.entra.app_only.denied` | Counter | `{request}` | `sinew.mode` (`enforced`, `report_only`), `sinew.reason` (`not_allowed`) | App-only tokens denied, or that would be denied in report-only mode | [Entra app-only callers](/guide/security/entra-app-only) |
 
 ## Activities
 

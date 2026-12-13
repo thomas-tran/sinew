@@ -172,14 +172,33 @@ public class EntraAppOnlyTests
     }
 
     [Fact]
-    public void App_only_token_without_azp_or_appid_is_denied_because_it_cannot_be_matched()
+    public void A_token_without_azp_or_appid_is_not_an_access_token_and_keeps_the_ordinary_mapping()
     {
         using var meters = new Meters();
+        var log = new Capture();
 
-        var caller = From(Token(("sub", "oid")), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("sub", "oid")), Policy(meters, log, allowed: Billing));
 
-        Assert.Null(caller);
-        Assert.Equal(1, meters.Denied("enforced", "no_client_id"));
+        Assert.Equal(CallerKind.User, caller!.Kind);
+        Assert.Equal(0, meters.AllDenied());
+        Assert.Empty(log.Entries);
+    }
+
+    [Fact]
+    public void The_ID_token_of_a_user_signed_in_through_a_cookie_is_a_user_and_is_not_denied()
+    {
+        using var meters = new Meters();
+        var log = new Capture();
+        var idToken = Token(
+            ("sub", "pairwise-subject"), ("oid", "user-object-id"), ("tid", "tenant"), ("name", "Alice"),
+            ("preferred_username", "alice@example.com"), ("roles", "Orders.Approver"), ("ver", "2.0"));
+
+        var caller = From(idToken, Policy(meters, log, allowed: Billing));
+
+        Assert.Equal(CallerKind.User, caller!.Kind);
+        Assert.Equal("pairwise-subject", caller.UserId);
+        Assert.Equal(0, meters.AllDenied());
+        Assert.Empty(log.Entries);
     }
 
     [Fact]
@@ -197,25 +216,25 @@ public class EntraAppOnlyTests
     }
 
     [Fact]
-    public void Report_only_with_no_client_claim_falls_back_to_the_subject_so_the_call_has_a_name()
+    public void Report_only_does_not_count_a_token_without_a_client_claim_because_it_is_not_app_only()
     {
         using var meters = new Meters();
 
         var caller = From(Token(("sub", "oid")), Policy(meters, new Capture(), reportOnly: true));
 
-        Assert.Equal("oid", caller!.ServiceId);
-        Assert.Equal(1, meters.Denied("report_only", "no_client_id"));
+        Assert.Equal(CallerKind.User, caller!.Kind);
+        Assert.Equal(0, meters.AllDenied());
     }
 
     [Fact]
-    public void Report_only_with_nothing_to_name_the_caller_still_has_no_caller()
+    public void A_token_with_neither_a_client_claim_nor_a_subject_has_no_caller_and_is_not_counted()
     {
         using var meters = new Meters();
 
-        var caller = From(Token(("roles", "Orders.Read")), Policy(meters, new Capture(), reportOnly: true));
+        var caller = From(Token(("roles", "Orders.Read")), Policy(meters, new Capture(), allowed: Billing));
 
         Assert.Null(caller);
-        Assert.Equal(1, meters.Denied("report_only", "no_client_id"));
+        Assert.Equal(0, meters.AllDenied());
     }
 
     [Theory]
@@ -339,6 +358,19 @@ public class EntraAppOnlyTests
         var caller = await response.Content.ReadFromJsonAsync<CallerDto>(TestContext.Current.CancellationToken);
         Assert.Equal("User", caller!.Kind);
         Assert.Equal("alice", caller.UserId);
+    }
+
+    [Fact]
+    public async Task A_signed_in_user_whose_principal_comes_from_an_ID_token_reaches_the_route_as_a_User()
+    {
+        await using var app = await StartAsync(new Capture());
+
+        var response = await app.GetAsync("/me", "sub=pairwise-subject;oid=user-object-id;name=Alice;tid=tenant");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var caller = await response.Content.ReadFromJsonAsync<CallerDto>(TestContext.Current.CancellationToken);
+        Assert.Equal("User", caller!.Kind);
+        Assert.Equal("pairwise-subject", caller.UserId);
     }
 
     [Fact]

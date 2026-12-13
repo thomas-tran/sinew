@@ -130,6 +130,7 @@ Assets: AS1. Attacker: a holder of a token for another application in the same t
 | STRIDE | Threat | Mitigation | Residual risk |
 |---|---|---|---|
 | S, E | Another application's token is accepted | Allowlist of application ids, matched after copying into a `HashSet` at build time; a token outside the list yields no caller and is counted and logged. `EntraAppOnlyTests.cs` | Allowlist is only as good as the adopter's list. Not verified against a live Entra tenant |
+| S | A token without `azp` or `appid` skips the allowlist | Such a token is not an Entra access token (every access token has one), so it is not app-only and keeps the ordinary mapping, a `User` if it has a subject. The ID token of a user who signed in through a cookie is one. `EntraAppOnlyTests.cs` | Another issuer's service token without a client claim becomes a `User`, as in F2. Use the option only where Entra is the only issuer |
 | E | Allowlist mutated after startup | Copied at build time (`EntraAppOnly.cs`) | The options object remains mutable; copying prevents the effect |
 | T | `ReportOnly` left enabled | Counted with a mode tag | Operational |
 

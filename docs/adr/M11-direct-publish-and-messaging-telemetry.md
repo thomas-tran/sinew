@@ -96,9 +96,9 @@ Three observable gauges read `RelayStatus`, which the health check uses: leases 
 Decisions inside it:
 
 - **Denial is "no caller"**, so the route answers 403 through the existing path. The handler never runs.
-- **No application claim is a denial** (`no_client_id`), not a pass. An Entra app-only token always has one, so its absence is a sign of a token from elsewhere.
+- **No application claim means the token is not app-only.** An Entra access token always has `azp` or `appid`, so a token without either is not one: it is an ID token or another issuer's token, and it keeps the ordinary mapping. The first version denied it (`no_client_id`), and that denied every user who signed in through a cookie in an app that also took bearer tokens, because the ID token of a user has no `scp`, `idtyp` or client claim. Amended 2026-12-13.
 - **`scp` also under its mapped name**, because the JWT bearer handler renames the claim unless told not to.
-- **Report-only lets the call through as a service caller** named by the application ID, falling back to the subject, and with no caller when neither exists. Every pass is logged at warning level and counted (`sinew.entra.app_only.denied`, `sinew.mode` = `report_only`).
+- **Report-only lets the call through as a service caller** named by the application ID. Every pass is logged at warning level and counted (`sinew.entra.app_only.denied`, `sinew.mode` = `report_only`).
 - **An empty allowlist is refused unless report-only is on.** Enforcing an empty list denies every app-only caller, which is a misconfiguration to catch at startup. Report-only with an empty list is the first rollout step.
 - **The metric has no application tag.** The application ID goes in the log.
 

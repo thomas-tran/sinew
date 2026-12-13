@@ -32,8 +32,8 @@ The rule:
 |---|---|
 | No `scp` claim, and `azp` or `appid` is on the allowlist (case is ignored) | A `Service` caller. `ServiceId` is the application ID, and `UserId` is empty |
 | No `scp` claim, and no application on the allowlist | Denied: no caller, so the route answers 403. Counted and logged |
-| No `scp` claim, and neither `azp` nor `appid` | Denied the same way, with the reason `no_client_id` |
 | An `scp` claim, or `idtyp` that is not `app` | Not app-only. The ordinary mapping applies, so a signed-in user stays a user |
+| Neither `azp` nor `appid` | Not app-only. Every Entra access token has one of them, so a token without either is not an access token, such as the ID token of a user who signed in through a cookie. The ordinary mapping applies |
 
 `scp` is also recognised under the name the JWT bearer handler gives it when it maps claims (`http://schemas.microsoft.com/identity/claims/scope`). The option reads claims from the principal that ASP.NET Core authentication built. It adds no package.
 
@@ -47,7 +47,7 @@ In report-only mode, each app-only token from an application that is not on the 
 
 - is logged as a warning that names the application ID and the route, and says it would be denied;
 - is counted in `sinew.entra.app_only.denied` with `sinew.mode` = `report_only`;
-- is let through as a `Service` caller named by the application ID (or by the subject when the token has no application claim, and as no caller at all when it has neither).
+- is let through as a `Service` caller named by the application ID.
 
 Read the log and the counter for a period, add the applications you recognise, and turn report-only off. Enforcing mode counts the same denials with `sinew.mode` = `enforced`. While report-only is on, the allowlist protects nothing. An empty allowlist is refused unless report-only is on, because it would deny every app-only caller.
 
@@ -58,7 +58,11 @@ The counter carries only the mode and the reason. The application ID is in the l
 - **Signature, issuer, audience and expiry.** JWT bearer authentication does those before a request reaches Sinew. If it is configured to accept any issuer or any audience, this option cannot tell.
 - **The tenant.** An application is identified by its ID. A multi-tenant application that another tenant runs, with the same application ID, is accepted if the ID is on the list. If that matters, also check the `tid` claim in an authorization policy on the route.
 - **App roles.** Entra puts the roles a caller was granted in a `roles` claim. This option does not look at them, so any allowlisted application passes. Use a policy on the route (`RequireClaim("roles", "...")`) to restrict it further.
-- **Other issuers.** The option treats any token without `scp` as app-only, which is true for Entra. Another issuer's user token without `scp` would be treated as app-only. Use it where Entra is the only issuer of the routes.
+- **Other issuers.** The option treats a token without `scp` that has an `azp` or `appid` claim as app-only, which is true for Entra. Another issuer's user token that has neither claim keeps the ordinary mapping, but one that has an `azp` claim and no `scp` would be treated as app-only. Use it where Entra is the only issuer of the routes.
+
+## An app that also signs users in
+
+An app that signs users in with Entra through a cookie (OpenID Connect) and also accepts bearer tokens has both kinds of principal on the same routes. The ID token behind the cookie has no `scp`, no `idtyp`, and no `azp` or `appid`, so it is not app-only and the signed-in user stays a `User` caller. Before this rule, such a user was denied as if they were an application.
 
 ## Failure behaviour
 
