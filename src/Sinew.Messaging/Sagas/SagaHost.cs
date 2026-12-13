@@ -37,7 +37,7 @@ public sealed class SagaNotFoundException : Exception
     /// <summary>Creates the exception.</summary>
     /// <param name="key">The instance that was looked up.</param>
     public SagaNotFoundException(SagaKey key)
-        : base($"Saga {key.SagaType} '{key.CorrelationId}' has no instance yet.")
+        : base($"Saga {key.SagaType} (correlation ID of {key.CorrelationId.Length} characters) has no instance yet.")
     {
         Key = key;
     }

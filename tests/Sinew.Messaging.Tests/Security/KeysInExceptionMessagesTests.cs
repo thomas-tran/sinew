@@ -93,6 +93,18 @@ public class KeysInExceptionMessagesTests
     }
 
     [Fact]
+    public void A_saga_that_has_no_instance_yet_names_no_correlation_id_but_keeps_it_on_the_exception()
+    {
+        var key = new SagaKey("tenant-77", "OrderSaga", BusinessKey);
+
+        var failure = new SagaNotFoundException(key);
+
+        AssertNoValues(failure);
+        Assert.Contains("OrderSaga", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(BusinessKey, failure.Key.CorrelationId);
+    }
+
+    [Fact]
     public async Task A_saga_that_changed_before_commit_names_no_correlation_id_but_keeps_it_on_the_exception()
     {
         var key = new SagaKey("tenant-77", "OrderSaga", BusinessKey);

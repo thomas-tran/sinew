@@ -55,4 +55,19 @@ public sealed class PostgreSqlKeysInExceptionMessagesTests(PostgresFixture postg
 
         AssertNoValues(failure);
     }
+
+    [Fact]
+    public async Task Updating_a_saga_at_the_wrong_version_names_no_correlation_id_but_keeps_it_on_the_exception()
+    {
+        var store = await NewStoreAsync();
+        var record = new SagaRecord { Key = new SagaKey(null, "OrderSaga", BusinessKey), Id = Guid.NewGuid(), Version = 0, State = new byte[] { 1 } };
+        await using var tx = await store.BeginTransactionAsync(Ct);
+        await tx.InsertSagaAsync(record, Ct);
+
+        var failure = await Assert.ThrowsAsync<SagaConflictException>(async () => await tx.UpdateSagaAsync(record, 5, Ct));
+
+        AssertNoValues(failure);
+        Assert.Contains("OrderSaga", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(BusinessKey, failure.Key.CorrelationId);
+    }
 }

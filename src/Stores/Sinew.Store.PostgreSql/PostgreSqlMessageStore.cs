@@ -693,7 +693,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 0)
         {
             throw new SagaConflictException(record.Key,
-                $"Saga {record.Key.SagaType} '{record.Key.CorrelationId}' is not at version {expectedVersion}. Reload and retry.");
+                $"Saga {record.Key.SagaType} (correlation ID of {record.Key.CorrelationId.Length} characters) is not at version {expectedVersion}. Reload and retry.");
         }
     }
 
