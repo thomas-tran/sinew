@@ -113,9 +113,11 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     private string Claim { get; }
 
-    // Serializes concurrent starters: two CREATE TABLE IF NOT EXISTS statements can still race on the catalog.
+    // Serializes concurrent starters: two CREATE TABLE IF NOT EXISTS statements can still race on the catalog. The key is the one the
+    // PostgreSQL ADO store takes (PostgreSqlSchema), so the two stores also wait for each other on one schema, and the second finds the
+    // first one's owner row and refuses. The packages do not reference each other, so the value is repeated.
     public override DbCommand SchemaLock(DbConnection connection, DbTransaction transaction) =>
-        Db.Command(connection, transaction, "SELECT pg_advisory_xact_lock(@key)").With("key", DbType.Int64, 0x5149_4E45_5702);
+        Db.Command(connection, transaction, "SELECT pg_advisory_xact_lock(@key)").With("key", DbType.Int64, 0x5149_4E45_5701);
 
     public override async Task<List<ClaimedOutboxMessage>> ClaimAsync(DbConnection connection, OutboxClaim claim, DateTimeOffset now, CancellationToken ct)
     {

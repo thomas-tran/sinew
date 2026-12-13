@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -110,5 +111,75 @@ public sealed class PostgreSqlAdoSchemaTests(PostgresFixture database)
         Assert.Contains(schema, failure.Message, StringComparison.Ordinal);
         await using var command = dataSource.CreateCommand($"SELECT count(*) FROM \"{schema}\".schema_version WHERE component = 'store.efcore'");
         Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(TestEnvironment.Ct), CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task The_PostgreSQL_ADO_store_names_the_EF_Core_store_on_a_schema_that_store_created()
+    {
+        await using var env = await TestEnvironment.CreateAsync(database);
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await PostgreSqlSchema.EnsureAsync(dataSource, env.Schema, TimeProvider.System, TestEnvironment.Ct));
+
+        Assert.Contains("EF Core store", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(env.Schema, failure.Message, StringComparison.Ordinal);
+    }
+
+    // One key for both installers: if either took another, the two could run their scripts on one schema at the same time.
+    private const long SchemaLockKey = 0x5149_4E45_5701;
+
+    [Fact]
+    public async Task The_EF_Core_Ensure_waits_for_the_schema_lock()
+    {
+        await EnsureWaitsForLockAsync((dataSource, schema) =>
+        {
+            var options = new DbContextOptionsBuilder<TestDb>();
+            database.Use(options).UseSinewMessaging().ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>();
+            var db = new TestDb(options.Options, new TestSchema(schema));
+            return EfCoreSchema.EnsureAsync(db, TimeProvider.System, TestEnvironment.Ct);
+        });
+    }
+
+    [Fact]
+    public async Task The_PostgreSQL_ADO_Ensure_waits_for_the_schema_lock()
+    {
+        await EnsureWaitsForLockAsync((dataSource, schema) => PostgreSqlSchema.EnsureAsync(dataSource, schema, TimeProvider.System, TestEnvironment.Ct));
+    }
+
+    private async Task EnsureWaitsForLockAsync(Func<NpgsqlDataSource, string, Task> ensureSchema)
+    {
+        if (database.Unavailable is { } reason)
+        {
+            Assert.Skip(reason);
+        }
+
+        var schema = "t_" + Guid.NewGuid().ToString("N")[..16];
+        await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+        await using var holder = await dataSource.OpenConnectionAsync(TestEnvironment.Ct);
+        await using var holding = await holder.BeginTransactionAsync(TestEnvironment.Ct);
+        await using (var take = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key)", holder, holding))
+        {
+            take.Parameters.AddWithValue("key", SchemaLockKey);
+            await take.ExecuteNonQueryAsync(TestEnvironment.Ct);
+        }
+
+        var ensure = ensureSchema(dataSource, schema);
+
+        using var guard = CancellationTokenSource.CreateLinkedTokenSource(TestEnvironment.Ct);
+        guard.CancelAfter(TimeSpan.FromSeconds(30));
+        var waiting = false;
+        while (!waiting && !ensure.IsCompleted)
+        {
+            await using var probe = dataSource.CreateCommand(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = @hi AND objid = @lo AND objsubid = 1");
+            probe.Parameters.AddWithValue("hi", (long)(SchemaLockKey >> 32));
+            probe.Parameters.AddWithValue("lo", (long)(SchemaLockKey & 0xFFFF_FFFF));
+            waiting = Convert.ToInt64(await probe.ExecuteScalarAsync(guard.Token), CultureInfo.InvariantCulture) > 0;
+            await Task.Delay(20, guard.Token);
+        }
+
+        Assert.True(waiting, "EnsureAsync finished without waiting for the schema lock.");
+        await holding.CommitAsync(TestEnvironment.Ct);
+        await ensure;
     }
 }
