@@ -37,6 +37,11 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
     // Concurrent requests for one key share one Key Vault call. The lock guards only this dictionary; the call runs outside it.
     private readonly Dictionary<string, TaskCompletionSource<MessageKey>> _inflight = new(StringComparer.Ordinal);
     private readonly Lock _inflightGate = new();
+
+    // A client bound to one key version never changes, so one is kept per version. The cap only bounds a catalog that names many versions.
+    private const int MaxVersionClients = 32;
+    private readonly Dictionary<Uri, CryptographyClient> _versionClients = [];
+    private readonly Lock _versionClientsGate = new();
     private readonly ILogger? _logger;
     private readonly KeyVaultTelemetry _telemetry;
 
@@ -188,6 +193,25 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         return uri => new CryptographyClient(uri, credential);
     }
 
+    private CryptographyClient VersionClient(Uri versionedKeyId)
+    {
+        lock (_versionClientsGate)
+        {
+            if (!_versionClients.TryGetValue(versionedKeyId, out var client))
+            {
+                if (_versionClients.Count >= MaxVersionClients)
+                {
+                    _versionClients.Clear();
+                }
+
+                client = _clients(versionedKeyId);
+                _versionClients[versionedKeyId] = client;
+            }
+
+            return client;
+        }
+    }
+
     private string CurrentKeyId()
     {
         var id = _catalog["CurrentKeyId"];
@@ -270,7 +294,7 @@ public sealed class KeyVaultMessageKeyProvider : IMessageKeyProvider
         byte[]? material = null;
         try
         {
-            var client = _clients(token.VersionedKeyId);
+            var client = VersionClient(token.VersionedKeyId);
             var result = await client.UnwrapKeyAsync(KeyWrapAlgorithm.RsaOaep256, token.Wrapped, ct).ConfigureAwait(false);
             material = result.Key;
             if (material.Length != MessageKey.SizeInBytes)

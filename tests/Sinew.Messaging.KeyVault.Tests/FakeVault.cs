@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,9 +48,21 @@ internal sealed class FakeVault
 
     public Func<Uri, CryptographyClient> Factory => uri =>
     {
-        ClientRequests.Add(uri);
+        lock (ClientRequests)
+        {
+            ClientRequests.Add(uri);
+        }
+
         return new FakeClient(this, uri);
     };
+
+    public int ClientsFor(Uri uri)
+    {
+        lock (ClientRequests)
+        {
+            return ClientRequests.Count(requested => requested == uri);
+        }
+    }
 
     public string RotateKey()
     {
