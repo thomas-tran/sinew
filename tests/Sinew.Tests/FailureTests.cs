@@ -8,6 +8,7 @@ using Sinew.Tests.Support;
 
 namespace Sinew.Tests;
 
+[Collection(ProcessWideInstruments.Name)]
 public class FailureTests
 {
     [Fact]
