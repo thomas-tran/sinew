@@ -60,6 +60,10 @@ The result type is a type argument: without it the call cannot infer the result 
 
 <<< @/../samples/DocSamples/HttpPage.cs#route-group{csharp}
 
+::: warning Keep GET for reads
+`MapCommand` accepts `GET`, but a command changes state, and a `GET` is the one request another site can make for the user: a link the user follows is a top-level navigation, and a cookie with the ASP.NET Core default `SameSite=Lax` is sent with it. Sinew adds no anti-forgery check to any route, so a cookie-authenticated command on `GET` can be forged cross-site. Use `POST`, `PUT`, `PATCH` or `DELETE` for commands, and `MapQuery` for reads. For a route that a browser reaches with a cookie, also add ASP.NET Core's anti-forgery; a bearer token is not sent by the browser on its own.
+:::
+
 A command that finishes returns 200 with its result, or 204 without one, even when work continues afterwards through an outbox message. There is no builder for another success status. A before hook that returns `HookResult.Stop(result)` short-circuits with the same success status and the supplied result.
 
 ## Binding rules
