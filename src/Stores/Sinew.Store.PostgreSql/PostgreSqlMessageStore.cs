@@ -80,7 +80,25 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
     {
         ArgumentNullException.ThrowIfNull(claim);
         var now = _time.GetUtcNow();
-        using var command = _dataSource.CreateCommand(_sql.Claim);
+
+        // The claim is an UPDATE ... RETURNING. On its own it commits before the rows are read, and a row that cannot be read (one
+        // without a sequence) would stay claimed until the claim expires. In a transaction, a throw undoes the claim.
+        var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                var rows = await ClaimInAsync(connection, transaction, claim, now, ct).ConfigureAwait(false);
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                return rows;
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<ClaimedOutboxMessage>> ClaimInAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, OutboxClaim claim, DateTimeOffset now, CancellationToken ct)
+    {
+        using var command = new NpgsqlCommand(_sql.Claim, connection, transaction);
         command.Parameters.AddWithValue("shard", claim.Shard);
         command.Parameters.AddWithValue("owner", claim.Owner);
         command.Parameters.AddWithValue("fence", claim.Fence);
@@ -749,6 +767,7 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
     /// <inheritdoc />
     public async ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRecords, 1);
         using var command = Command(_sql.PurgeReceipts);
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRecords);
@@ -957,8 +976,14 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         }
 
         _done = true;
-        await Transaction.DisposeAsync().ConfigureAwait(false);
-        await Connection.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            await Transaction.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await Connection.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private static NpgsqlParameter Nullable(string name, NpgsqlDbType type, object? value) =>

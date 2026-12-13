@@ -299,7 +299,13 @@ public abstract class JoinedTransactionTests(ITestDatabase database)
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await ClaimAsync(env));
 
         Assert.Contains("no sequence", failure.Message, StringComparison.Ordinal);
+        await using var check = env.Services.CreateAsyncScope();
+        var sql = "SELECT COUNT(*) AS \"Value\" FROM " + Quoted(env.Schema) + ".outbox WHERE claim_fence IS NOT NULL";
+        var claimed = await check.ServiceProvider.GetRequiredService<TestDb>().Database.SqlQueryRaw<int>(sql).SingleAsync(TestEnvironment.Ct);
+        Assert.Equal(0, claimed);
     }
+
+    private string Quoted(string schema) => database.Provider == EfCoreStoreProvider.PostgreSql ? $"\"{schema}\"" : $"[{schema}]";
 }
 
 [Trait("Category", "Integration")]

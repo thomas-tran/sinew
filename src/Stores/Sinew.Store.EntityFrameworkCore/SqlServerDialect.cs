@@ -89,11 +89,12 @@ internal sealed class SqlServerDialect : StoreDialect
             """;
         // READPAST skips rows another statement has locked; UPDLOCK makes this statement lock the rows it selects, so the delete cannot
         // be raced. A row sent before sent_at existed counts from due_at (the two branches keep the sent_at index usable for new rows).
+        // The order is the index's, so a batch reads its own rows only; ordering by COALESCE(sent_at, due_at) sorted every expired row first.
         DeleteSentOutbox = $"""
             WITH doomed AS (
                 SELECT TOP (@max) tenant, message_id FROM {S}.outbox WITH (ROWLOCK, UPDLOCK, READPAST)
                 WHERE status = 1 AND ((sent_at IS NOT NULL AND sent_at < @cutoff) OR (sent_at IS NULL AND due_at < @cutoff))
-                ORDER BY COALESCE(sent_at, due_at))
+                ORDER BY sent_at)
             DELETE FROM doomed
             """;
         DeleteInbox = $"""

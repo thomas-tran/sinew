@@ -97,6 +97,8 @@ Limits that follow:
 - Staging transactions serialize on their commit window, as in M2. The cost was measured on PostgreSQL for the ADO.NET store only. **It has not been measured on SQL Server or for the EF Core store.**
 - On SQL Server, a transaction that commits without passing through the interceptor (a raw `DbTransaction`, `TransactionScope`, a script) is not ordered. These were not tested.
 - Availability groups, standbys and failover were not tested on either provider.
+- A claim reads the ready rows of its shard in sequence order, and a row scheduled for later is one of them, so the cost of a claim grows with the number of scheduled rows that sit ahead of the due ones. On SQL Server 2022 in a container on a developer machine, a claim took about 0.3 seconds to skip 100,000 scheduled rows. A covering index (`INCLUDE (due_at, claim_fence, claim_until)`) cut that by roughly half in a noisy run, which was not enough to change the schema for. The PostgreSQL stores use the same index and query shape and were not measured. A system that schedules far more than that ahead of time needs a measurement of its own.
+- On SQL Server the primary keys of `inbox` and `saga` are nonclustered, because their keys can pass the 900 bytes a clustered index allows. Those tables are heaps. A heap gives back no space to the database for rows deleted by retention until the table is rebuilt (`ALTER TABLE ... REBUILD`), though later inserts reuse it. This was not measured.
 
 ## Tables and key columns
 

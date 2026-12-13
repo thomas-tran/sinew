@@ -121,20 +121,29 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     public override async Task<List<ClaimedOutboxMessage>> ClaimAsync(DbConnection connection, OutboxClaim claim, DateTimeOffset now, CancellationToken ct)
     {
-        // One statement, so autocommit is enough: the row locks last for the statement and SKIP LOCKED never waits.
-        var command = Db.Command(connection, null, Claim)
-            .With("shard", DbType.Int32, claim.Shard)
-            .With("owner", DbType.String, claim.Owner)
-            .With("fence", DbType.Int64, claim.Fence)
-            .With("batch", DbType.Int32, claim.BatchSize)
-            .WithTime("now", now)
-            .WithTime("until", now + claim.ClaimTtl);
-        await using (command.ConfigureAwait(false))
+        // The claim is an UPDATE ... RETURNING that autocommits before the rows are read, so a row that cannot be read (one without a
+        // sequence) would stay claimed until the claim expires. In a transaction, a throw undoes the claim.
+        var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using (transaction.ConfigureAwait(false))
         {
-            var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            await using (reader.ConfigureAwait(false))
+            var command = Db.Command(connection, transaction, Claim)
+                .With("shard", DbType.Int32, claim.Shard)
+                .With("owner", DbType.String, claim.Owner)
+                .With("fence", DbType.Int64, claim.Fence)
+                .With("batch", DbType.Int32, claim.BatchSize)
+                .WithTime("now", now)
+                .WithTime("until", now + claim.ClaimTtl);
+            await using (command.ConfigureAwait(false))
             {
-                return await ReadClaimedAsync(reader, ct).ConfigureAwait(false);
+                var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                List<ClaimedOutboxMessage> rows;
+                await using (reader.ConfigureAwait(false))
+                {
+                    rows = await ReadClaimedAsync(reader, ct).ConfigureAwait(false);
+                }
+
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+                return rows;
             }
         }
     }

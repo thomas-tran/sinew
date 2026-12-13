@@ -177,7 +177,7 @@ SQL Server uses the same shape with `WITH (UPDLOCK, READPAST, ROWLOCK, INDEX(out
 
 The condition `claim_fence < @fence` is the important part. Rows claimed by a previous owner of the shard (a crashed or paused worker) are claimable by the new owner immediately, even if their `claim_until` has not passed. Without it, the new owner would skip those rows and send later rows for the same keys first.
 
-A claimed row without a sequence is an error: the store throws and the cycle fails, because sending it would break ordering. It happens only if the sequence trigger (PostgreSQL) or the commit step (SQL Server) did not run.
+A claimed row without a sequence is an error: the store throws and the cycle fails, because sending it would break ordering. It happens only if the sequence trigger (PostgreSQL) or the commit step (SQL Server) did not run. The claim runs in a transaction, so the throw undoes it and no row stays claimed until its claim expires. The two engines sort such a row differently: PostgreSQL last (`NULLS LAST`, the order of its index), SQL Server first. On SQL Server the claim fails as soon as the row is in the shard; on PostgreSQL the rows with a sequence ahead of it are still claimed and sent, and the claim fails once the batch reaches it.
 
 `MARK_SENT` and `RELEASE` match rows by `sequence`, which is unique in the store, and by fence. A message ID is unique only within its tenant, so the store contract also has overloads that take message IDs, but the relay does not call them:
 
