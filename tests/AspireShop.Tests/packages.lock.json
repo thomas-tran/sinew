@@ -230,6 +230,11 @@
         "resolved": "1.4.2",
         "contentHash": "yjj+3zgz8zgXpiiC3ZdF/iyTBbz2fFvMxZFEBPUcwZjIvXOf37Ylm+K58hqMfIBt5JgU/Z2uoUS67JmTLe973A=="
       },
+      "Sinew.Abstractions": {
+        "type": "Transitive",
+        "resolved": "1.0.0",
+        "contentHash": "Sd1/kw8lEl2C1naGE0PrymQA4P5ZaE/lviZ/E6tVzDEjF/pTsxxBYWKJam0aPj4IIOf090hsAdTxuzskJkk4Gw=="
+      },
       "SSH.NET": {
         "type": "Transitive",
         "resolved": "2026.0.0",
@@ -375,21 +380,6 @@
           "OpenTelemetry.Instrumentation.Runtime": "[1.21.0, )"
         }
       },
-      "sinew": {
-        "type": "Project",
-        "dependencies": {
-          "Sinew.Abstractions": "[1.0.0, )"
-        }
-      },
-      "sinew.abstractions": {
-        "type": "Project"
-      },
-      "sinew.tool": {
-        "type": "Project",
-        "dependencies": {
-          "Sinew": "[1.0.0, )"
-        }
-      },
       "Azure.Identity": {
         "type": "CentralTransitive",
         "requested": "[1.21.0, )",
@@ -473,6 +463,15 @@
         "contentHash": "CpkfBbVIHR6Jn8QrGwt7RtOEDyKOHL2rs9HL+5ckzvlsvQiJ5lHD/qvB7NqJuFZIvXnACSYB7AD0ycXITPQFPg==",
         "dependencies": {
           "OpenTelemetry.Api": "[1.21.0, 2.0.0)"
+        }
+      },
+      "Sinew": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "VctodoX4DoSBPSAgtrsAWESe9vV/qYUX7WS/Z+CaoGl5Jtgq41kjiCOGUjX7kpxCt15P+P6p4COKf7QUQC37vw==",
+        "dependencies": {
+          "Sinew.Abstractions": "1.0.0"
         }
       },
       "Sinew.AspNetCore": {

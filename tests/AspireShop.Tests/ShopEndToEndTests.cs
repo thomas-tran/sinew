@@ -336,7 +336,7 @@ public sealed class ShopEndToEndTests(ShopFixture shop)
     private static async Task<(int ExitCode, string Output, string Error)> RunToolAsync(string token, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Sinew.Tool.dll"));
+        start.ArgumentList.Add(await SinewTool.AssemblyPathAsync());
         start.ArgumentList.Add("quarantine");
         foreach (var argument in arguments)
         {

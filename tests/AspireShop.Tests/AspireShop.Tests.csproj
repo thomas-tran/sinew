@@ -14,8 +14,18 @@
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.OrderApi\AspireShop.OrderApi.csproj" />
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Inventory\AspireShop.Inventory.csproj" />
     <ProjectReference Include="..\..\samples\AspireShop\AspireShop.Notifications\AspireShop.Notifications.csproj" />
-    <ProjectReference Include="..\..\src\Sinew\Sinew.csproj" />
-    <ProjectReference Include="..\..\src\Sinew.Tool\Sinew.Tool.csproj" />
+  </ItemGroup>
+
+  <!-- The tests build the sinew tool from source (SinewTool.cs). A project reference would put the Sinew project next to the Sinew package the samples pin, and which of the two wins would depend on the pinned version. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>SinewToolProject</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\Sinew.Tool\Sinew.Tool.csproj'))</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildConfiguration</_Parameter1>
+      <_Parameter2>$(Configuration)</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>
