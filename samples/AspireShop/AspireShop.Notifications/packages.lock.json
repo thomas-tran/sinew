@@ -71,8 +71,8 @@
       },
       "Sinew.Abstractions": {
         "type": "Transitive",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "MDrHRlO5HkOBhIX5X+kKEiVWuWHf/K743mAbSl9kNBK1Np5Iidfa6zGaYWaPjfXysoO9lz4C12O6+OWB1+OtPg=="
+        "resolved": "1.0.0",
+        "contentHash": "Sd1/kw8lEl2C1naGE0PrymQA4P5ZaE/lviZ/E6tVzDEjF/pTsxxBYWKJam0aPj4IIOf090hsAdTxuzskJkk4Gw=="
       },
       "System.ClientModel": {
         "type": "Transitive",
@@ -100,11 +100,11 @@
       "aspireshop.common": {
         "type": "Project",
         "dependencies": {
-          "Sinew": "[1.0.0-rc.3, )",
-          "Sinew.Messaging": "[1.0.0-rc.3, )",
-          "Sinew.Messaging.KeyVault": "[1.0.0-rc.3, )",
-          "Sinew.Store.PostgreSql": "[1.0.0-rc.3, )",
-          "Sinew.Transport.AzureStorageQueues": "[1.0.0-rc.3, )"
+          "Sinew": "[1.0.0, )",
+          "Sinew.Messaging": "[1.0.0, )",
+          "Sinew.Messaging.KeyVault": "[1.0.0, )",
+          "Sinew.Store.PostgreSql": "[1.0.0, )",
+          "Sinew.Transport.AzureStorageQueues": "[1.0.0, )"
         }
       },
       "aspireshop.servicedefaults": {
@@ -204,57 +204,57 @@
       },
       "Sinew": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0-rc.3, )",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "I5uBoAITJbSsbhXP6omd41M6pbKIRlbvq8ECU7MgrVFmheMd6ZOz+52oprEMwEFv4qz/Df6JjmlELi1nSSW1zA==",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "VctodoX4DoSBPSAgtrsAWESe9vV/qYUX7WS/Z+CaoGl5Jtgq41kjiCOGUjX7kpxCt15P+P6p4COKf7QUQC37vw==",
         "dependencies": {
-          "Sinew.Abstractions": "1.0.0-rc.3"
+          "Sinew.Abstractions": "1.0.0"
         }
       },
       "Sinew.Messaging": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0-rc.3, )",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "GYVlEHcNQReOhEGz9UkqvZ4wBY/0dSpeYrQCPM80Gdxs5orS7g8o7efNJQRGQVN0IsPGLBJ5ydg5/YXMC0tHVg==",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "5xIcKJFxrxvLAyhM2ZTNoKZDQJVtS6zkpqU1RP1zdROaQcUOdCoA7lxhxiTYn+hlo8L4sifwLINuOYCJf7xRKA==",
         "dependencies": {
-          "Sinew": "1.0.0-rc.3",
-          "Sinew.Abstractions": "1.0.0-rc.3",
+          "Sinew": "1.0.0",
+          "Sinew.Abstractions": "1.0.0",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Messaging.KeyVault": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0-rc.3, )",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "XEqqgif2si6jKYtsSFXQ8fB4NPsao5ACRtvDGrW6keY435mpBWS5wZEymZI6T9Zv+1YjxbqtfEraOEZjowQ/Bw==",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "ZeNKfuK7tLw0oJVhrz7hoLGHA0ldAZtl6/3DqWzn6gVykJPSg4k2LPOsCy7M1B4v727m9jihBSFigwVgNS90Sg==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
           "Azure.Security.KeyVault.Keys": "4.10.2",
           "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
-          "Sinew.Messaging": "1.0.0-rc.3",
+          "Sinew.Messaging": "1.0.0",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Store.PostgreSql": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0-rc.3, )",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "eiKeujkKuKV/d8WVvn7Aps6BQ0EbS42uGjXdjVCd3pRccvhsRgcbnSYfONinMt/y89tG0Aw9ivYWMgUCbBGIrw==",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "rUYK1yHK/5rYmTf1k+jqdpefe7Ibn63Fb2sw6LiB7jVbHbfg1KDZP23sgNrG0+V6DUnp7rjvM5JM2wc3HjkpEA==",
         "dependencies": {
           "Npgsql": "10.0.4",
-          "Sinew.Messaging": "1.0.0-rc.3",
+          "Sinew.Messaging": "1.0.0",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Transport.AzureStorageQueues": {
         "type": "CentralTransitive",
-        "requested": "[1.0.0-rc.3, )",
-        "resolved": "1.0.0-rc.3",
-        "contentHash": "OUd6KHgar3baN0fxbCRXggdfH4uV9JZ1wUzrqJUmznzCoGP8iqp68UbgYnXiCdR4p4tBS5/Zrp4FgCpeMz9hXQ==",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "EuOWB3tUr3pEFV2LnRfOvP4Zv9oqA44uJV6UcRTiUjbeQV5zHYKZGLjapGNrbdVvg+OxPg5IKMqZxIlgI2yUXg==",
         "dependencies": {
           "Azure.Storage.Queues": "12.28.2",
           "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
-          "Sinew.Messaging": "1.0.0-rc.3",
+          "Sinew.Messaging": "1.0.0",
           "System.IO.Hashing": "10.0.16"
         }
       },

@@ -13,10 +13,10 @@
 
   <!--
     The AspireShop sample uses the released Sinew packages, as an application would, so it shows what a consumer gets from nuget.org and
-    a change to the source cannot make it pass by accident. Move this to the next release candidate or release by hand.
+    a change to the source cannot make it pass by accident. Move this to the next release by hand.
   -->
   <PropertyGroup>
-    <SinewSampleVersion>1.0.0-rc.3</SinewSampleVersion>
+    <SinewSampleVersion>1.0.0</SinewSampleVersion>
   </PropertyGroup>
   <ItemGroup Label="Released Sinew packages (AspireShop sample)">
     <PackageVersion Include="Sinew" Version="$(SinewSampleVersion)" />

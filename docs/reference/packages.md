@@ -9,7 +9,7 @@ verified: 5457b84
 # Package reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. The latest version on nuget.org is the pre-release 1.0.0-rc.3; 1.0.0 is not released. Packages that are designed but have no project are not listed here; they are on the roadmap.
+Built. Tested on .NET 10 and .NET 11. Checked against the `src/**/*.csproj` files at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a package named here has no project or a packable project has no row. The latest version on nuget.org is 1.0.0, the first stable release. Packages that are designed but have no project are not listed here; they are on the roadmap.
 :::
 
 ## Target frameworks
