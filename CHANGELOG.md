@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
+The first stable release. It contains everything in `1.0.0-rc.1` to `1.0.0-rc.3` and one addition to the HTTP binding. From this version a 1.x release adds public API and removes none ([SUPPORT.md](SUPPORT.md)). The release candidates get no fixes; use `1.0.0`.
+
 ### Added
 
 - The HTTP binding writes the `code` of a failure as a `code` extension of the problem details, for `Invalid`, `NotFound`, `Conflict` and `Shed` failures, so a client can branch on it without parsing `detail`. A denial and an unexpected error carry no code. The binding adds `invalid`, `idempotency-key-reused` and `idempotency-key-in-flight`. No public API changed.

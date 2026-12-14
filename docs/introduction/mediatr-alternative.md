@@ -52,7 +52,7 @@ Sinew is Apache-2.0 with no licence key and no revenue threshold. It keeps Media
 - A transactional outbox, an inbox, sagas and scheduling are in the library, with PostgreSQL, SQL Server (through Entity Framework Core) and in-memory stores, and RabbitMQ, Azure Service Bus and Azure Storage Queues transports.
 - [`Sinew.Compat.MediatR`](/introduction/from-mediatr) lets existing MediatR 12.x code compile on Sinew first, so you migrate one project at a time.
 
-The cost is maturity. Sinew's latest version is a release candidate (1.0.0-rc.2), it has no production history, and it supports `net10.0` and `net11.0` only. See [Choosing Sinew](/introduction/choosing) for the full list of cases where another tool is the better choice.
+The cost is maturity. Sinew 1.0.0 is its first stable release, it has no production history, and it supports `net10.0` and `net11.0` only. See [Choosing Sinew](/introduction/choosing) for the full list of cases where another tool is the better choice.
 
 ## Compare and choose
 

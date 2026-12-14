@@ -8,16 +8,17 @@ You will get an acknowledgement, and a fix or a mitigation plan, as quickly as t
 
 ## Supported versions
 
-Sinew 1.0 is not released yet. Release candidates of 1.0 (`1.0.0-rc` versions) are on nuget.org as pre-releases.
+Sinew 1.0.0 is the first stable release. [SUPPORT.md](SUPPORT.md) has the full policy; the table is the short form.
 
 | Version | Security fixes |
 |---|---|
 | Latest commit on `develop` | Yes. Every fix is made here first |
-| Latest release candidate on nuget.org | Fixed by the next release candidate. A published package is never changed, so upgrade to the candidate that has the fix |
-| Earlier release candidates | None. Upgrade to the latest |
-| 1.0 and later | Not released yet. From 1.0.0 the rules in [SUPPORT.md](SUPPORT.md) apply: which versions get security fixes, and for how long |
+| Latest minor of the current major (1.x) on nuget.org | Bug fixes and security fixes. A published package is never changed, so upgrade to the release that has the fix |
+| Older minors of the current major | None. Upgrade to the latest minor; a minor release does not break the public API |
+| Previous major, once a 2.0 exists | Security fixes only, best effort, for 12 months after the next major ships |
+| Release candidates (`1.0.0-rc` versions) | None. Upgrade to 1.0.0 or later |
 
-`develop` is the branch where all work and CI happen, and releases are tagged from it. `main` is the repository default branch. It takes merges from `develop` and gets no fixes of its own. [CHANGELOG.md](CHANGELOG.md) lists each candidate and, under "Security", what it fixes.
+`develop` is the branch where all work and CI happen, and releases are tagged from it. `main` is the repository default branch. It takes merges from `develop` and gets no fixes of its own. [CHANGELOG.md](CHANGELOG.md) lists each release and, under "Security", what it fixes.
 
 ## Threat model and review status
 

@@ -20,11 +20,11 @@ Sinew follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). 
 
 A new analyzer that reports an error on code that used to compile is a breaking change and ships only in a major version, unless it detects code that was already wrong at run time. The full design is in [docs/design/versioning-and-compatibility.md](docs/design/versioning-and-compatibility.md); where that page describes machinery that is not built (for example the startup schema-version window), this page states only what the repository enforces today.
 
-### Before 1.0
+### Release candidates
 
-- Versions before 1.0.0 are release candidates (`1.0.0-rc.N`) on NuGet. Earlier `0.0.0-preview.0.N` builds were never published.
-- The public API is frozen for the 1.0 line since `1.0.0-rc.1`: a pack fails if it removes or changes a member that the latest candidate shipped. Wire, schema and behavior changes between candidates are listed in [CHANGELOG.md](CHANGELOG.md).
-- Only the latest commit on `develop` receives fixes. `develop` is the branch where all work and CI happen; `main` is the repository default but is not maintained (see [SECURITY.md](SECURITY.md)).
+- The versions before 1.0.0 are release candidates (`1.0.0-rc.N`), published from 2026-12-09 to 2026-12-13. They get no fixes: use 1.0.0 or later. Earlier `0.0.0-preview.0.N` builds were never published.
+- The public API is frozen for the 1.0 line since `1.0.0-rc.1`: a pack fails if it removes or changes a member that the latest release shipped. Wire, schema and behavior changes between releases are listed in [CHANGELOG.md](CHANGELOG.md).
+- Every fix is made on `develop` first. `develop` is the branch where all work and CI happen; `main` is the repository default but is not maintained (see [SECURITY.md](SECURITY.md)).
 
 ## Which versions get fixes (from 1.0)
 
@@ -45,7 +45,7 @@ Some packages expose types from other libraries on purpose: Azure SDK types in t
 
 The public surface of every package is listed in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to the project file (see [build/public-api.md](build/public-api.md)).
 
-- The surface that `1.0.0-rc.1` shipped is in `PublicAPI.Shipped.txt`; additions since then are in `PublicAPI.Unshipped.txt` and move to `Shipped` with the release that carries them. The `Microsoft.CodeAnalysis.PublicApiAnalyzers` build errors `RS0016` and `RS0017` fail the build on any difference, and CODEOWNERS routes changes to those files to the maintainers. The [public API review](docs/engineering/public-api-review.md) records what was reviewed before the freeze.
+- The surface of the latest release is in `PublicAPI.Shipped.txt`; additions since then are in `PublicAPI.Unshipped.txt` and move to `Shipped` with the release that carries them. The `Microsoft.CodeAnalysis.PublicApiAnalyzers` build errors `RS0016` and `RS0017` fail the build on any difference, and CODEOWNERS routes changes to those files to the maintainers. The [public API review](docs/engineering/public-api-review.md) records what was reviewed before the freeze.
 - Removing or changing a line of `PublicAPI.Shipped.txt` is a breaking change. Package validation compares each pack with the latest published version, named by `SinewApiBaselineVersion` in `build/Packaging.props` ([release mechanics](docs/engineering/release-mechanics.md)), and fails on a removal or change.
 - **A breaking change** is made only in a new major version, with a note under "Changed" or "Removed" in [CHANGELOG.md](CHANGELOG.md) and a migration note. Package validation fails the pack for it in a minor or patch release.
 - One public API on every target framework. Package validation checks the targets inside a package against each other.

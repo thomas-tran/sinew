@@ -61,7 +61,7 @@ When you move a route to Sinew's own interfaces, the request says its kind (`ICo
 
 ## What MediatR has that Sinew does not
 
-- **Years of production use.** Sinew has none, and its latest version is a release candidate.
+- **Years of production use.** Sinew has none, and 1.0.0 is its first stable release.
 - **A vendor and a paid support route.** Sinew ships no support contract and no response-time guarantee.
 - **Features the compatibility package does not provide.** These fail to compile instead of misbehaving: `Send(object)` and `Publish(object)`, `IStreamRequest<T>` (use a native stream query), `IRequestPreProcessor<>` and `IRequestPostProcessor<,>` (use a behavior or native hooks), `IRequestExceptionHandler<,,>`, and custom `INotificationPublisher` implementations. The full table is in [Migrating from MediatR](/introduction/from-mediatr#what-does-not-compile).
 - **A wide set of community posts, samples and answers.** Sinew's documentation is the main source.

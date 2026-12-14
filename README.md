@@ -9,7 +9,7 @@
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
 <img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10 and .NET 11, not the EF Core store">
-<img src="https://img.shields.io/badge/status-1.0.0--rc.3-orange" alt="Release candidate 1.0.0-rc.3">
+<img src="https://img.shields.io/badge/status-1.0.0-2ea44f" alt="Version 1.0.0">
 </p>
 
 <p align="center">
@@ -66,13 +66,13 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 
 ## Try it
 
-Sinew is on NuGet as a pre-release. In an empty folder, with the .NET 10 SDK:
+Sinew is on NuGet. In an empty folder, with the .NET 10 SDK:
 
 ```shell
 mkdir GettingStarted
 cd GettingStarted
 dotnet new console --framework net10.0
-dotnet add package Sinew --version 1.0.0-rc.3
+dotnet add package Sinew --version 1.0.0
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -212,7 +212,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 
 ## Status and limits
 
-`1.0.0-rc.3` is the current release candidate, on NuGet as a pre-release with all 18 packages. The public API is frozen for the 1.0 line; only fixes found during the candidate period can still change it. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0-rc.3). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0` is the first stable release, on NuGet with all 18 packages. The public API is frozen for the 1.0 line: a 1.x release adds members and removes none. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 

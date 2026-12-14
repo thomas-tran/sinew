@@ -9,17 +9,17 @@ verified: 5457b84
 # Versions, support and changes
 
 ::: info Status
-Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-12-09 as a NuGet pre-release). Earlier builds (`0.0.0-preview.0.N`) were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` and is frozen for the 1.0 line since `1.0.0-rc.1`: package validation fails a pack that removes or changes a member the latest candidate shipped, and additions are still allowed. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none; nuget.org adds a repository signature), and `gh attestation verify` against the published packages has not been run by us. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
+Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-12-09), and for the stable release `1.0.0`. Earlier builds (`0.0.0-preview.0.N`) were never pushed to NuGet. The public API of every package is recorded in `PublicAPI.Shipped.txt` and is frozen for the 1.0 line since `1.0.0-rc.1`: package validation fails a pack that removes or changes a member the latest release shipped, and additions are still allowed. Verified by: `SupportPolicyTests` (structure of the policy and changelog), `PublicApiFreezeTests`. Not verified: package signing (none; nuget.org adds a repository signature), and `gh attestation verify` against the published packages has not been run by us. The rules are kept in [SUPPORT.md](https://github.com/thomas-tran/sinew/blob/develop/SUPPORT.md); this page summarises them and does not replace them.
 :::
 
 ## Versions
 
-| Question | Answer today (before 1.0) | From 1.0 |
-|---|---|---|
-| Which versions get fixes? | Only the latest commit of the `develop` branch | Latest minor of the current major: bug and security fixes. Previous major: security fixes only, best effort, for 12 months after the next major ships |
-| What can change? | The public API only grows (it is frozen since `1.0.0-rc.1`). Wire details, schemas and behaviour can still change between candidates; [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) lists them | Public API only grows within a major version |
-| Is there commercial support? | No | No. Help is through GitHub issues, best effort, with no response-time guarantee |
-| Where do I report a vulnerability? | [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), not an issue | Same |
+| Question | Answer |
+|---|---|
+| Which versions get fixes? | Latest minor of the current major: bug and security fixes. Previous major: security fixes only, best effort, for 12 months after the next major ships |
+| What can change? | The public API only grows within a major version. Wire details, schemas and behaviour changes are listed in [CHANGELOG.md](https://github.com/thomas-tran/sinew/blob/develop/CHANGELOG.md) |
+| Is there commercial support? | No. Help is through GitHub issues, best effort, with no response-time guarantee |
+| Where do I report a vulnerability? | [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), not an issue |
 
 Sinew follows Semantic Versioning, and every `Sinew.*` package has the same version (derived from the release tag by MinVer). Mixing versions in one application is not tested.
 
@@ -36,7 +36,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 | Mechanism | What it does |
 |---|---|
 | `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to each project | List every public member. The build errors `RS0016` and `RS0017` fail on any difference. `Sinew.Tool` has no library API and opts out. |
-| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It names the latest published release candidate (`1.0.0-rc.3` today), so a pack fails when it removes or changes a member that candidate shipped. |
+| Package validation | Compares a pack with the last published version, through the `SinewApiBaselineVersion` switch in `build/Packaging.props`. It names the latest published release, so a pack fails when it removes or changes a member that release shipped. |
 | One API for every target | Package validation checks the targets inside a package against each other. |
 
 ## Supported .NET versions
