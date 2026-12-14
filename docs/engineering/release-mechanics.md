@@ -60,7 +60,16 @@ Do this after the version is visible on nuget.org (indexing can take a while), b
 
    The version must exist on the feed for every package that is packed. It may be a prerelease.
 2. Commit it on its own (`build: validate packages against 1.0.0-rc.1`).
-3. From then on `dotnet pack` fails with an `error CP0002` (or `CP0001`, `CP0003` and so on) when a package removes or changes a public API that the baseline has. Package validation compares the assemblies, so it also catches a change that the `PublicAPI` files were edited to allow. `PublicApiFreezeTests` checks that the value is empty or a plausible version and that no project sets a different one.
+3. Move the AspireShop sample to the new version too: set `SinewSampleVersion` in `Directory.Packages.props`, then regenerate every lock file with one solution restore, not one project at a time, and with an empty package cache so that only nuget.org supplies the packages:
+
+   ```powershell
+   $env:NUGET_PACKAGES = "$env:TEMP\sinew-restore"
+   dotnet restore Sinew.slnx --force-evaluate
+   $env:GITHUB_ACTIONS = "true"; dotnet restore Sinew.slnx
+   ```
+
+   The second restore is what CI runs (locked mode) and must succeed. `AspireShop.Tests` does not reference a Sinew project, so the pinned version cannot change how it resolves; keep it that way (it builds the tool from source in `SinewTool.cs` instead). Commit the lock files with the version.
+4. From then on `dotnet pack` fails with an `error CP0002` (or `CP0001`, `CP0003` and so on) when a package removes or changes a public API that the baseline has. Package validation compares the assemblies, so it also catches a change that the `PublicAPI` files were edited to allow. `PublicApiFreezeTests` checks that the value is empty or a plausible version and that no project sets a different one.
 
 Suggested sequence for 1.0:
 
