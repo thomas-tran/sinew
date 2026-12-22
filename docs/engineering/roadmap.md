@@ -60,6 +60,9 @@ These are runs, not code. Each needs something that was not available: an Azure 
 
 | Item | What it needs |
 |---|---|
+| `[Idempotent]` on a command | Recommended on 2026-12-23: do not build. The key and its policy belong to the HTTP route (`.WithIdempotency()`), and the inbox covers the message path ([ADR M5, addendum](../adr/M5-scheduling-and-idempotency.md#addendum-2026-12-23-the-idempotent-attribute)) |
+| `[Batch]` on a batch handler | Recommended on 2026-12-23: do not build. Batch sizes belong to the subscription and have to fit the broker ([ADR M13, addendum](../adr/M13-batch-processing-and-ordered-consumption.md#addendum-2026-12-23-batch-and-dedupe-attributes)) |
+| `[Dedupe]` on a handler | Recommended on 2026-12-23: do not build. The inbox records per consumer, so handlers of one subscription cannot differ (same addendum) |
 | Real Azure runs: Service Bus, Storage Queues, Key Vault, an Entra token | An Azure subscription (release gate 2) |
 | Benchmarks against MediatR, Mediator and DispatchR, plus relay and consumer throughput | A pinned machine (gate 4) |
 | A 24-hour soak run with injected faults | A machine that stays on (gate 6) |
@@ -73,7 +76,6 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 - **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
 - **Recurring schedules and idempotency receipts on the EF Core store.**
-- **`[Idempotent]`, `[Batch]`, `[Dedupe]`,** and discovery of batch handlers by the generator.
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, and ordering across processes.
 - **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
@@ -91,7 +93,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 ## Decisions, not commitments
 
-Each of these needs an ADR with an answer, and the answer may be "not built". No ADR has been written for any of them yet.
+Each of these needs an ADR with an answer, and the answer may be "not built". Only the three attributes in the first rows have one: a recommendation by the implementer that the owner has not reviewed.
 
 | Item | Why it is open |
 |---|---|

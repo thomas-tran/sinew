@@ -110,6 +110,12 @@ A claim by a transaction that later rolls back leaves nothing, so the waiter's c
 - **Clock skew.** Receipt expiry and `Every` use one clock (the store's), but PostgreSQL stores the timestamps the application computed, so instances with skewed clocks disagree about expiry and about due times by the skew. Keep hosts on NTP.
 - **Not decided here.** The per-consumer setting for "same ID, different payload" (interop in force) touches the inbox, not receipts. Receipt keys are scoped by tenant, but tenancy beyond the caller's tenant string is unchanged.
 
+## Addendum, 2026-12-23: the `[Idempotent]` attribute
+
+**Status:** a recommendation, proposed by the implementer on 2026-12-23, not reviewed. Nothing is built.
+
+**`[Idempotent]`: do not build; decision 6 stands.** The attribute would mark a command and let every entry apply a receipt. Only one entry has a key to apply it with. On HTTP the key is a header, and whether it is required and how long it is kept is chosen per route with `.WithIdempotency(requireKey, window)`. On the message path the inbox already makes a redelivery harmless, and a job or a handler that calls `IdempotentExecutor` names its own scope and key. A command dispatched in the process with the attribute would look protected and would not be. The one thing it could add is a reminder that a command must not be exposed over HTTP without a key. If that turns out to be a real mistake, an analyzer or a startup check on the route is enough and changes no behaviour.
+
 ## Not built
 
 A hosted service that runs `RecurringScheduler.RunAsync` and purges receipts (0.2); overlap, pause, resume and time zones for recurring schedules; a cancellation tombstone and native broker cancellation; `[Idempotent]` and the unit-of-work stage; the time-partitioned receipt drop; configuration-section settings (`Sinew:Idempotency:*`); the EF Core implementation of the two capability interfaces.
