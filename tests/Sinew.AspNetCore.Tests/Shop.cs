@@ -209,3 +209,21 @@ public sealed class ReserveStockHandler(RunCounter counter) : ICommandHandler<Re
         return command.Sku == "boom" ? throw new InvalidOperationException("storage is down") : new Reservation(number, command.Sku);
     }
 }
+
+public sealed record PriceRange(decimal From, decimal To);
+
+/// <summary>Has every kind of property a query string can and cannot fill: required, nullable, with a default, computed and complex.</summary>
+[Access(Callers = CallerKinds.User)]
+public sealed record BrowseCatalog(int? MaxPrice, OrderState State, int PageSize = 20) : IQuery<string>
+{
+    public required string Category { get; init; }
+
+    public PriceRange? Range { get; init; }
+
+    public bool IsLargePage => PageSize > 100;
+}
+
+public sealed class BrowseCatalogHandler : IQueryHandler<BrowseCatalog, string>
+{
+    public ValueTask<string> HandleAsync(BrowseCatalog query, CancellationToken ct) => new($"{query.Category}:{query.PageSize}");
+}

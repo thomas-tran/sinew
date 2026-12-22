@@ -454,3 +454,9 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **Each store assembly has its own `SqlAssets` loader.** A shared internal assembly for about 40 lines was not worth a new package.
 - **The release workflow attaches `scripts/sql/*.sql`.** The ADR said scripts are published as release assets; the step is one extra argument to `gh release create`. The workflow has never run.
 - **Other design pages still describe the earlier store design.** Pages such as `dispatcher-and-pipeline` and `envelope-and-codecs` mention time-partitioned receipts and `binary(16)` IDs and link to the schema page. They were not changed here.
+
+## OpenAPI description of mapped routes
+
+- **The default operation ID is the route ID**, with its namespace, as the source generator design says. It is long, but it is unique per message and already public as `route` in a problem. `WithName` replaces it.
+- **The first mapping of a message keeps the ID and later mappings get none.** Mapping a second version of a route therefore does not change the ID of the first.
+- **A body is documented as required only when the binder refuses a request without it.** For a record without `required` members it is optional, although the schema lists its constructor parameters as required. The document follows the binder, not what the author probably meant.

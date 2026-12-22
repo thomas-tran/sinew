@@ -112,4 +112,4 @@ A claim by a transaction that later rolls back leaves nothing, so the waiter's c
 
 ## Not built
 
-A hosted service that runs `RecurringScheduler.RunAsync` and purges receipts (0.2); overlap, pause, resume and time zones for recurring schedules; a cancellation tombstone and native broker cancellation; `[Idempotent]` and the unit-of-work stage; OpenAPI metadata for the `Idempotency-Key` header; the time-partitioned receipt drop; configuration-section settings (`Sinew:Idempotency:*`); the EF Core implementation of the two capability interfaces.
+A hosted service that runs `RecurringScheduler.RunAsync` and purges receipts (0.2); overlap, pause, resume and time zones for recurring schedules; a cancellation tombstone and native broker cancellation; `[Idempotent]` and the unit-of-work stage; the time-partitioned receipt drop; configuration-section settings (`Sinew:Idempotency:*`); the EF Core implementation of the two capability interfaces.

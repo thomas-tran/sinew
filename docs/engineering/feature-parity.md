@@ -144,7 +144,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator` | - | |
 | Idempotency keys on HTTP | **Designed** | - | |
 | HTTP rate limiting (429) | **Designed**, not built (`design/http-adapter.md`) | - | |
-| OpenAPI metadata | **Designed** (compile-time OpenAPI) | Y (inferred) | |
+| OpenAPI metadata | **Built**: parameters, body, responses and operation ID of mapped routes (`AspNetCore/RequestParameter.cs`, `AspNetCore/OperationIds.cs`) | Y (inferred) | |
 | API versioning helpers | **Gap** (delegated to ASP.NET Core) | Y | |
 | Dead-letter admin endpoints | **Designed** | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
 | gRPC services from handlers | **Gap**: gRPC is mentioned as an alternative to request/reply, not as a binding | Y (docs mention gRPC; page not read) | |
@@ -236,7 +236,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 15. **CLI**: `topology`, resource setup, quarantine commands, env check. Wolverine's `describe`, `check-env`, `resources` set the expectation.
 16. **Workflow packages** (Durable Task, Temporal, Dapr Workflow).
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
-18. **`MapStream` (SSE), OpenAPI metadata, admin endpoints** in `Sinew.AspNetCore`.
+18. **`MapStream` (SSE), admin endpoints** in `Sinew.AspNetCore`.
 19. **Analyzers** SNW0101-SNW0601 other than SNW0201.
 20. **Other codecs** (Protobuf, MessagePack, Avro), claim check, `Sinew.AI`, Aspire, serverless.
 

@@ -14,6 +14,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - `TestHost.StartHostedServicesAsync()` starts the hosted services a test registered, so the consumer host of `UseHost()` runs in the test host. Disposing the host stops them. Nothing starts without the call.
 - `UseSharedInMemoryTransport(transport)` registers one `InMemoryTransport` with several service providers, so services in one test or process share a broker.
 - `InMemoryTransport.WaitForSettlementAsync(match, timeout)` waits until a consumer has settled a message, instead of polling. A wait that times out lists what was settled. `SettledMessage.Source` is the queue a message came from.
+- Routes mapped with `MapCommand` and `MapQuery` are in the OpenAPI document of an application that calls `AddOpenApi()` and `MapOpenApi()`: route and query parameters, the JSON body, the success and problem responses (415 is new in the metadata), the `Idempotency-Key` header of a `WithIdempotency()` route, and the route ID as the operation ID. Use `ExcludeFromDescription()` to keep a route out. No public API changed.
 
 ### Fixed
 

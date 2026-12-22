@@ -76,7 +76,6 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Recurring schedules and idempotency receipts on the EF Core store.**
 - **`[Encrypted]` and analyzer SNW0601,** `[Idempotent]`, `[Batch]`, `[Dedupe]`, and discovery of batch handlers by the generator.
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, ordering across processes, and a clock-skew probe ([decisions](v1-decisions.md) item 4).
-- **HTTP:** `MapCommand` and `MapQuery` routes are not in the OpenAPI document.
 - **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.

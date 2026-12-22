@@ -27,7 +27,7 @@ public class SourceGeneratedJsonTests
 {
     private static readonly Guid Cart = Guid.Parse("00000000-0000-0000-0000-00000000c001");
 
-    private static void UseOnlyTheGeneratedContext(IServiceCollection services) =>
+    internal static void UseOnlyTheGeneratedContext(IServiceCollection services) =>
         services.ConfigureHttpJsonOptions(o =>
         {
             o.SerializerOptions.TypeInfoResolverChain.Clear();

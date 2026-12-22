@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.Metrics;
 using System.Linq;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -12,7 +13,8 @@ public static class AspNetCoreServiceCollectionExtensions
 {
     /// <summary>
     /// Evaluates the policy named by <see cref="AccessAttribute.Policy"/> with ASP.NET Core's
-    /// <c>IAuthorizationService</c>. Call it next to <c>AddSinew()</c> and <c>AddAuthorization()</c>.
+    /// <c>IAuthorizationService</c>, and gives each mapped message its route ID as the default OpenAPI operation ID. Call it next to
+    /// <c>AddSinew()</c> and <c>AddAuthorization()</c>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The same collection.</returns>
@@ -21,6 +23,7 @@ public static class AspNetCoreServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddScoped<IAccessPolicyEvaluator, AuthorizationPolicyEvaluator>();
+        services.TryAddEnumerable(ServiceDescriptor.Transient<IApiDescriptionProvider, OperationIds>());
         return services;
     }
 

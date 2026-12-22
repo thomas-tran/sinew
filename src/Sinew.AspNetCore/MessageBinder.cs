@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -80,6 +81,32 @@ internal sealed class MessageBinder<TMessage>
             }
         }
     }
+
+    /// <summary>What <see cref="BindAsync"/> reads from a request that matched <paramref name="pattern"/>, for the API description.</summary>
+    /// <param name="pattern">The whole pattern, with the prefixes of the route groups.</param>
+    public IEnumerable<RequestParameter> Describe(RoutePattern pattern)
+    {
+        foreach (var parameter in pattern.Parameters)
+        {
+            yield return RequestParameter.FromRoute(parameter.Name, Find(parameter.Name));
+        }
+
+        var unbound = _typeInfo.Properties.Where(p => IsDeserialized(p) && pattern.GetParameter(p.Name) is null).ToArray();
+        if (!_fromBody)
+        {
+            foreach (var property in unbound.Where(p => JsonValues.IsQueryBindable(p.PropertyType)))
+            {
+                yield return RequestParameter.FromQuery(property);
+            }
+        }
+        else if (unbound.Length > 0)
+        {
+            yield return RequestParameter.FromBody(typeof(TMessage), required: unbound.Any(p => p.IsRequired));
+        }
+    }
+
+    // The serializer skips a value for a computed property.
+    private static bool IsDeserialized(JsonPropertyInfo property) => property.Set is not null || property.AssociatedParameter is not null;
 
     /// <summary>
     /// A SHA-256 of the message serialized with its own type info. Two requests that bind to the same message hash alike, whatever

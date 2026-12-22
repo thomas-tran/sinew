@@ -9,7 +9,7 @@ verified: 5457b84
 # Idempotency receipts
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: `[Idempotent]`, receipts on the EF Core store, OpenAPI metadata for the header. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: `[Idempotent]`, receipts on the EF Core store. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).
@@ -134,7 +134,7 @@ The first call returns `Executed` (HTTP 200) and the second returns `Replayed` w
 ## Limits and non-goals
 
 - Opt-in per route or call. No attribute, no unit-of-work stage and no configuration section (`Sinew:Idempotency:*`).
-- No OpenAPI metadata for the `Idempotency-Key` header.
+- The OpenAPI document shows the `Idempotency-Key` header of the route ([HTTP endpoints](/guide/http#openapi)), but not the `Idempotent-Replayed` response header.
 - Receipts are deleted by range, by the retention loop or `PurgeExpiredAsync`, not dropped by time partition.
 - The result of a handler is stored as bytes; there is no versioning of the stored type.
 - The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store does not implement it yet.

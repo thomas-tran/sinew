@@ -64,4 +64,4 @@ Design: anonymous `User` callers for public routes, a replaceable rule that deci
 
 ## OpenAPI
 
-Design: operations for the mapped routes, with request body and parameter metadata, an operation ID, an `Idempotency-Key` header parameter and an `x-sinew` extension. Not built; mapped routes do not appear in an OpenAPI document ([guide](/guide/http#openapi)).
+Design: an `x-sinew` extension on each operation. Not built. The operations themselves are built and described in the [guide](/guide/http#openapi).

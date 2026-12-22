@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -93,31 +97,62 @@ public static class SinewEndpointRouteBuilderExtensions
         var services = endpoints.ServiceProvider;
         var descriptor = RouteChecks.RequireBindable(services, typeof(TMessage), pattern);
         var json = services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+        var fromBody = ReadsBody(verb);
+        var binder = MessageBinder<TMessage>.Create(json, pattern, fromBody);
         var endpoint = new MessageEndpoint<TMessage, TResult>(
             descriptor.Id,
-            MessageBinder<TMessage>.Create(json, pattern, fromBody: ReadsBody(verb)),
+            binder,
             typeof(TResult) == typeof(Unit) ? null : JsonMetadata.For<TResult>(json),
             dispatch,
             services.GetService<IHostEnvironment>()?.IsDevelopment() ?? false);
 
-        RequestDelegate handler = endpoint.HandleAsync;
+        // A lambda and not the method group: the API explorer tags an operation with the type that declares its handler, unless the compiler generated it.
+        RequestDelegate handler = context => endpoint.HandleAsync(context);
         var builder = new RouteHandlerBuilder([endpoints.MapMethods(pattern, [verb], handler)]);
-        return DocumentResponses<TResult>(builder);
+        DocumentRequest(builder, handler.Method, descriptor.Id, binder.Describe);
+        return DocumentResponses<TResult>(builder, fromBody);
     }
 
-    // The statuses of the table in docs/guide/http.md that every route can produce. 429 is left out until a rate limit stage exists.
-    private static RouteHandlerBuilder DocumentResponses<TResult>(RouteHandlerBuilder builder)
+    // The API explorer skips an endpoint without a MethodInfo, and MapMethods adds one only for a Delegate, not for a RequestDelegate.
+    // The body is described as a parameter and not with IAcceptsMetadata, which would make routing answer 415 before the binder can write its problem.
+    private static void DocumentRequest(RouteHandlerBuilder builder, MethodInfo handler, string routeId, Func<RoutePattern, IEnumerable<RequestParameter>> describe)
+    {
+        builder.WithMetadata(handler, new RouteIdMetadata(routeId));
+
+        // Finally, because the group prefixes and WithIdempotency are known only once every convention has run.
+        builder.Finally(endpoint =>
+        {
+            foreach (var parameter in describe(((RouteEndpointBuilder)endpoint).RoutePattern))
+            {
+                endpoint.Metadata.Add(parameter);
+            }
+
+            if (endpoint.Metadata.OfType<IdempotencyMetadata>().LastOrDefault() is { } idempotency)
+            {
+                endpoint.Metadata.Add(RequestParameter.FromIdempotencyKey(idempotency.RequireKey));
+            }
+        });
+    }
+
+    // The statuses of the table in docs/guide/http.md that the route can produce. 429 is left out until a rate limit stage exists.
+    private static RouteHandlerBuilder DocumentResponses<TResult>(RouteHandlerBuilder builder, bool fromBody)
     {
         _ = typeof(TResult) == typeof(Unit)
             ? builder.Produces(StatusCodes.Status204NoContent)
             : builder.Produces<TResult>(StatusCodes.Status200OK);
 
-        return builder
+        builder
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        if (fromBody)
+        {
+            builder.ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        return builder
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesProblem(StatusCodes.Status504GatewayTimeout);

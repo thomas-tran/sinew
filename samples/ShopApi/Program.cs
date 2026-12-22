@@ -34,6 +34,7 @@ builder.Services.AddAuthentication("Header").AddScheme<AuthenticationSchemeOptio
 builder.Services.AddAuthorizationBuilder().AddPolicy("Orders.Place", p => p.RequireAuthenticatedUser().RequireClaim("scope", "orders.write"));
 builder.Services.AddAuthorizationBuilder().AddPolicy("Quarantine.Admin", p => p.RequireAuthenticatedUser().RequireClaim("role", "quarantine-admin"));
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi();
 builder.Services.AddSinewMessaging(m =>
 {
     m.ServiceName = "shop";
@@ -51,6 +52,7 @@ app.UseAuthorization();
 app.MapCommand<PlaceOrder, OrderReceipt>("/orders");
 app.MapQuery<GetProduct, ProductDto>("/products/{sku}");
 app.MapSinewQuarantine("Quarantine.Admin");
+app.MapOpenApi();
 
 await app.StartAsync();
 using var client = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:5099") };
@@ -86,6 +88,15 @@ Expect("place order without scope", (await Send(HttpMethod.Post, "/orders", "sub
 Expect("place order invalid", (await Send(HttpMethod.Post, "/orders", "sub=alice;scope=orders.write", new PlaceOrder(cart, ""))).StatusCode, HttpStatusCode.BadRequest);
 Expect("get product", (await Send(HttpMethod.Get, "/products/SKU-1", "sub=alice")).StatusCode, HttpStatusCode.OK);
 Expect("get missing product", (await Send(HttpMethod.Get, "/products/SKU-9", "sub=alice")).StatusCode, HttpStatusCode.NotFound);
+
+using (var openApi = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")))
+{
+    var paths = openApi.RootElement.GetProperty("paths");
+    var documented = paths.TryGetProperty("/orders", out var orders)
+        && orders.GetProperty("post").GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString() == "#/components/schemas/PlaceOrder"
+        && paths.GetProperty("/products/{sku}").GetProperty("get").GetProperty("parameters")[0].GetProperty("name").GetString() == "sku";
+    Expect("mapped routes are in the OpenAPI document", documented ? HttpStatusCode.OK : HttpStatusCode.NotFound, HttpStatusCode.OK);
+}
 
 const string Operator = "sub=ops-1;role=quarantine-admin";
 Expect("list quarantine as operator", (await Send(HttpMethod.Get, "/sinew/quarantine", Operator)).StatusCode, HttpStatusCode.OK);

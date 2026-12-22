@@ -303,7 +303,7 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 - Recurring overlap policy, pause, resume, trigger, time zones, orphan marking, the operator CLI.
 - A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
 - The `[Expires]` attribute and `PublishOptions.DeliverAt`. Expiry is built as `StageOptions.ExpiresIn`.
-- `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, OpenAPI metadata for `Idempotency-Key`, time-partitioned receipt drop.
+- `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, time-partitioned receipt drop.
 - Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
 - On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
 - The EF Core store does not implement the two capability interfaces yet.
@@ -797,3 +797,31 @@ Traces were inspected on 2026-12-10: the AppHost ran with PostgreSQL and Azurite
 Since 2026-12-10 the sample's projects reference the released packages from nuget.org (`1.0.0-rc.1.3`, `1.0.0-rc.2` from 2026-12-11, `1.0.0-rc.3` from 2026-12-13 and `1.0.0` since 2026-12-14), not the source projects (the sample's `Sinew.Generators` analyzer reference is gone too: the `Sinew` package carries the generator). `AspireShop.Tests` (9 tests, Docker) passed on `rc.1.3`. On `rc.2`, `rc.3` and `1.0.0` a locked-mode restore passes and the test project builds with 0 warnings; the Docker tests were skipped on the machine that made the move (no Docker daemon) and run in CI. The test project still builds the `Sinew.Tool` project, because the tool is run as a process and cannot be a package reference.
 
 The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (9 tests, PostgreSQL and Azurite in Docker, none skipped) passes. One of them runs the built `sinew` tool as a separate process against the running inventory service: it lists by reason, is refused with exit code 2 for a caller without the role, replays after the catalog is fixed (the order confirms), and exits non-zero on a second replay. The sample's development sign-in now also accepts its claims as a bearer token, because the tool sends only `Authorization: Bearer`.
+
+## OpenAPI description of mapped routes
+
+User page: [HTTP endpoints](../guide/http.md#openapi). No public API was added, and no shipped package gained a dependency.
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Visibility | `MapCommand` and `MapQuery` add the handler's `MethodInfo` to the endpoint. ASP.NET Core's API explorer skips an endpoint without one, and `MapMethods` adds none for a `RequestDelegate` |
+| Request | `MessageBinder.Describe` lists what the binder reads, from the same serializer metadata and the same rule for query values, as `IParameterBindingMetadata`. It runs when the endpoint is built, so it sees group prefixes and `WithIdempotency`; the request path does not use it. The body is not `IAcceptsMetadata`, because routing would then answer 415 with no problem body |
+| Responses | As before, plus 415 on a route that reads a body |
+| Operation ID | `OperationIds`, an `IApiDescriptionProvider` that `AddSinewAspNetCore()` registers. The ID is not an endpoint name, because routing fails every request when two endpoints share a name, and one message may be mapped twice |
+| Tests | `OpenApiDocumentTests` (21 cases) in `Sinew.AspNetCore.Tests` read the document that `Microsoft.AspNetCore.OpenApi` generates. `samples/ShopApi` checks its own document |
+
+### Not built
+
+- An `x-sinew` extension, summaries from the XML comments of a message, response headers, and security requirements from `[Access]`.
+- A body schema without the properties that the route binds.
+- A description of the quarantine endpoints.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+| Check | Status |
+|---|---|
+| `Sinew.AspNetCore.Tests`, Release | 224 passed on `net10.0` and on `net11.0`, with `Microsoft.AspNetCore.OpenApi` 10.0.16 and 11.0.0 |
+| Native AOT | `samples/ShopApi` published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 17 checks on each |
+| Not verified | The Linux `native-aot` job in CI with this change; Swashbuckle, NSwag and client generators |
