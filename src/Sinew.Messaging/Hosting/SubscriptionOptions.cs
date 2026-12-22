@@ -46,6 +46,12 @@ public sealed class SubscriptionOptions
     /// <summary>The longest redelivery delay. Default 30 seconds. Not negative. Used only when <see cref="FailurePolicy"/> is <see langword="null"/>.</summary>
     public TimeSpan RetryMaxDelay { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Pauses receiving while the handlers of this subscription keep failing. <see langword="null"/>, the default, never pauses. Needs the
+    /// receivers of <c>UseHost()</c>; it has no effect where another host delivers the messages, such as an Azure Functions trigger.
+    /// </summary>
+    public CircuitBreakerOptions? CircuitBreaker { get; set; }
+
     /// <summary>Runs after the handlers succeeded and committed, before the message is settled. See <see cref="MessageConsumerOptions.OnSucceeded"/>.</summary>
     public Func<ConsumerSucceededContext, CancellationToken, ValueTask>? OnSucceeded { get; set; }
 

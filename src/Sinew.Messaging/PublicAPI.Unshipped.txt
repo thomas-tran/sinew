@@ -8,3 +8,18 @@ Sinew.Messaging.SagaSubscriptionBuilder.Configure(System.Action<Sinew.Messaging.
 Sinew.Messaging.SinewMessagingBuilder.SubscribeSagas(string! destination, string! consumer, System.Action<Sinew.Messaging.SagaSubscriptionBuilder!>! sagas, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Messaging.IScopedStoreTransaction
 Sinew.Messaging.IScopedStoreTransaction.Services.get -> System.IServiceProvider?
+Sinew.Messaging.CircuitBreakerOptions
+Sinew.Messaging.CircuitBreakerOptions.BreakDuration.get -> System.TimeSpan
+Sinew.Messaging.CircuitBreakerOptions.BreakDuration.set -> void
+Sinew.Messaging.CircuitBreakerOptions.CircuitBreakerOptions() -> void
+Sinew.Messaging.CircuitBreakerOptions.FailureRatio.get -> double
+Sinew.Messaging.CircuitBreakerOptions.FailureRatio.set -> void
+Sinew.Messaging.CircuitBreakerOptions.MinimumDeliveries.get -> int
+Sinew.Messaging.CircuitBreakerOptions.MinimumDeliveries.set -> void
+Sinew.Messaging.CircuitBreakerOptions.SamplingDuration.get -> System.TimeSpan
+Sinew.Messaging.CircuitBreakerOptions.SamplingDuration.set -> void
+Sinew.Messaging.CircuitBreakerOptions.ShouldCount.get -> System.Func<System.Exception!, bool>?
+Sinew.Messaging.CircuitBreakerOptions.ShouldCount.set -> void
+Sinew.Messaging.ReceiverState.Paused = 4 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.SubscriptionOptions.CircuitBreaker.get -> Sinew.Messaging.CircuitBreakerOptions?
+Sinew.Messaging.SubscriptionOptions.CircuitBreaker.set -> void

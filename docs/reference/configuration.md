@@ -93,12 +93,23 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `MaxDeliveryAttempts` | `int` | `5` | at least 1 | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryBaseDelay` | `TimeSpan` | `00:00:01` | not negative | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryMaxDelay` | `TimeSpan` | `00:00:30` | not negative | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `CircuitBreaker` | `CircuitBreakerOptions?` | `null` (never pauses) | see below | Pauses receiving while handlers keep failing | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
 | `OnSucceeded` | delegate | `null` | any | Hook after commit, before settlement | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnFailed` | delegate | `null` | any | Hook before a failed message is abandoned or rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `QuarantineRejected` | `bool` | `false` | needs a store with quarantine support | Parks every rejected message in the quarantine | [Quarantine](/guide/durability/quarantine) |
 | `HookLeaseRenewInterval` | `TimeSpan` | `00:00:10` | above zero; well below the broker lock duration | Lease extension while a hook runs | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 
 `MessageConsumerOptions` (used when you build a consumer by hand) has the same `UseMessageStore`, `Dedupe`, `FailurePolicy`, `MaxDeliveryAttempts`, `RetryBaseDelay`, `RetryMaxDelay`, `OnSucceeded`, `OnFailed`, `QuarantineRejected` and `HookLeaseRenewInterval` properties, plus `Name` (required), `WireProfile` (default CloudEvents) and `IsolateBatchFailures` (default `true`).
+
+### CircuitBreakerOptions
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `FailureRatio` | `double` | `0.5` | above 0, at most 1 (enforced) | Share of failed deliveries that pauses receiving | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `MinimumDeliveries` | `int` | `20` | at least 1 (enforced) | Deliveries needed before the ratio is looked at | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `SamplingDuration` | `TimeSpan` | `00:01:00` | above zero (enforced) | How far back deliveries count | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `BreakDuration` | `TimeSpan` | `00:00:30` | above zero (enforced) | How long receiving is paused | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `ShouldCount` | `Func<Exception, bool>?` | `null` (all count) | any | Chooses the exceptions that count | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
 
 ## BatchOptions (SubscribeBatch)
 

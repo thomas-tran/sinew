@@ -476,7 +476,6 @@ Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-polic
 ### Not built
 
 - A CLI command for list, replay and discard.
-- A circuit breaker.
 - Parking an ordering key behind a retried message.
 - A transport that records settlement details (Service Bus is not built).
 

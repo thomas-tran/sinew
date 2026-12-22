@@ -174,7 +174,7 @@ The built quarantine service replays and discards rejected messages and records 
 | `sinew.quarantine.resolved` | Counter | Tag `sinew.resolution` |
 | `sinew.ordered.retries`, `sinew.ordered.interrupted`, `sinew.ordered.wait` | Counter, counter, histogram | In-process retries, messages sent back behind a failed one, wait time behind the key |
 | `sinew.batch.size`, `sinew.batch.wait`, `sinew.batch.duration`, `sinew.batch.isolations` | Histograms and counter | Batch size by close reason, added latency, handler time, isolation runs |
-| `sinew.receiver.running`, `sinew.receiver.restarts` | Gauge, counter | Receiver state and replacements |
+| `sinew.receiver.running`, `sinew.receiver.restarts`, `sinew.receiver.pauses` | Gauge, counters | Receiver state, replacements and circuit breaker pauses |
 
 Each delivery gets a `process` span linked to the producer context from `traceparent`. Validation failures are logged with the reason code and message ID, never the payload. The full list is in the [metrics reference](/reference/metrics).
 
@@ -189,7 +189,7 @@ Everything below is the earlier design. None of it is in the code, and it is kep
 - Order-preserving retry across restarts by parking keys in the store.
 - Contiguous offset watermarks for key-parallel processing on ordered logs.
 - Rebalance hand-off with fencing, and a tenant catalog check on receive.
-- A circuit breaker and `PauseListener`.
+- `PauseListener`. The circuit breaker was built later, on `SubscriptionOptions` ([consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage)).
 
 ### Not built: configuration keys
 

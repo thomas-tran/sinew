@@ -102,6 +102,9 @@ public sealed class MessageConsumerOptions
     // Set from TraceContextOptions.PropagateBaggage by the host; a consumer built by hand does not restore baggage.
     internal bool PropagateBaggage { get; set; }
 
+    // Told the outcome of every delivery of the consumer host's receivers. Null when the subscription has no circuit breaker.
+    internal CircuitBreaker? Breaker { get; set; }
+
     /// <summary>The consumer name. A message is handled once per name, so two services (or two handlers of one event) use different names.</summary>
     public required string Name { get; set; }
 
@@ -549,6 +552,11 @@ public sealed partial class MessageConsumer : IMessageSink
     // One place records the outcome on the counter, the duration histogram and the span, so the three cannot disagree.
     private void Conclude(string outcome, long started, Activity? activity)
     {
+        if (outcome == "success")
+        {
+            _options.Breaker?.RecordSuccess();
+        }
+
         _telemetry.ConsumerHandled(_options.Name, outcome);
         _telemetry.ConsumerDuration(_options.Name, outcome, _time.GetElapsedTime(started).TotalSeconds);
         activity?.SetTag("sinew.outcome", outcome);
@@ -562,6 +570,7 @@ public sealed partial class MessageConsumer : IMessageSink
             ConsumerLog.HandlerFailed(_logger, ex, _options.Name, stage.ToString(), header.Id, envelope.DeliveryCount);
         }
 
+        _options.Breaker?.RecordFailure(ex);
         var chosen = await _policy.DecideAsync(new FailureContext(_options.Name, header, envelope.DeliveryCount, stage, ex), ct).ConfigureAwait(false);
 
         // Only the type of the exception travels to the broker: its message can quote payload content.

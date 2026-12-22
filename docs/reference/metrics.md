@@ -62,7 +62,8 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.duplicates` | Counter | `{message}` | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | Duplicates detected by the inbox or the saga runtime | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `sinew.idempotency.requests` | Counter | `{request}` | `outcome` (`executed`, `replayed`, `mismatch`, `in-progress`, `declined`) | Keyed requests handled by the idempotent executor | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 | `sinew.receiver.restarts` | Counter | `{restart}` | `sinew.consumer` | Receivers replaced after their delivery loop died | [Consumer host](/guide/messaging/consumer-host) |
-| `sinew.receiver.running` | Observable gauge | `{receiver}` | `sinew.consumer` | 1 while the receiver delivers, 0 while starting, being replaced or stopped | [Consumer host](/guide/messaging/consumer-host) |
+| `sinew.receiver.pauses` | Counter | `{pause}` | `sinew.consumer` | Times a circuit breaker stopped the receiver | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `sinew.receiver.running` | Observable gauge | `{receiver}` | `sinew.consumer` | 1 while the receiver delivers, 0 while starting, being replaced, paused or stopped | [Consumer host](/guide/messaging/consumer-host) |
 
 ## Ordering and batching
 
@@ -130,4 +131,4 @@ The messaging tags and their exact values are described in [Messaging telemetry]
 |---|---|---|---|---|
 | `OutboxRelayHealthCheck` | `AddCheck<OutboxRelayHealthCheck>` | The relay has not completed a cycle, cycles keep failing, a shard is blocked by an unreadable row, or no cycle completed within the lease lifetime | Shards are backing off after a failed send | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `MessageStoreHealthCheck` | `AddCheck<MessageStoreHealthCheck>` | The store does not accept a transaction | Never | [Failure behaviour](/guide/operations/failure-behaviour) |
-| `ReceiversHealthCheck` | `AddCheck<ReceiversHealthCheck>` | A receiver is waiting to be replaced after its delivery loop died | Never | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiversHealthCheck` | `AddCheck<ReceiversHealthCheck>` | A receiver is waiting to be replaced after its delivery loop died | A circuit breaker paused a receiver | [Consumer host](/guide/messaging/consumer-host) |

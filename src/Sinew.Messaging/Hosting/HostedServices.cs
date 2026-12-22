@@ -92,7 +92,8 @@ internal sealed class ReceiverHostedService(
             {
                 RequireTransportCanHold(subscription);
                 // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
-                var sink = SubscriptionConsumers.CreateSink(services, subscription);
+                var breaker = subscription.Options.CircuitBreaker is { } settings ? new CircuitBreaker(settings, time) : null;
+                var sink = SubscriptionConsumers.CreateSink(services, subscription, breaker);
                 var descriptor = new SubscriptionDescriptor
                 {
                     Subscription = subscription.Consumer,
@@ -107,7 +108,8 @@ internal sealed class ReceiverHostedService(
                     monitor,
                     telemetry,
                     time,
-                    logger);
+                    logger,
+                    breaker);
                 _receivers.Add(receiver);
                 await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -290,9 +292,9 @@ internal static class SubscriptionConsumers
     }
 
     /// <summary>The sink a receiver drives: the consumer, behind the batching sink when the subscription collects batches.</summary>
-    public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription)
+    public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription, CircuitBreaker? breaker = null)
     {
-        var consumer = Create(services, subscription);
+        var consumer = Create(services, subscription, breaker);
         if (subscription.Options.OrderedByKey)
         {
             return new OrderedMessageSink(
@@ -322,7 +324,7 @@ internal static class SubscriptionConsumers
             services.GetService<ILogger<BatchingMessageSink>>());
     }
 
-    public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription)
+    public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription, CircuitBreaker? breaker = null)
     {
         var options = subscription.Options;
         var consumer = new MessageConsumer(
@@ -346,6 +348,7 @@ internal static class SubscriptionConsumers
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
                 IsolateBatchFailures = subscription.Batch?.Options.IsolateFailures ?? true,
                 PropagateBaggage = services.GetRequiredService<TraceBaggageOption>().Enabled,
+                Breaker = breaker,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());

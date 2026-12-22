@@ -79,7 +79,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Inbox / duplicate detection | **Built**: `MessageConsumer`, `DedupeStrategies.Inbox`, payload hash conflict check (`PayloadHash.cs`) | Y | - | - | - | - | Br topic only, NSB (outbox) |
 | Retry with backoff in consumer | **Built**: `MaxDeliveryAttempts`, `RetryBaseDelay/MaxDelay` (`Consumer/MessageConsumer.cs`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
 | Per-exception retry policies, schedule retry, requeue, discard | **Designed** (`guide/handlers/error-handling.md`: "no error policy engine") | Y | - | - | - | - | Br Y (Polly), MT Y |
-| Circuit breaker | **Designed**, not built | Y | - | - | - | - | Br Y, MT Y |
+| Circuit breaker | **Built**: `SubscriptionOptions.CircuitBreaker` pauses the receiver (`Hosting/CircuitBreaker.cs`) | Y | - | - | - | - | Br Y, MT Y |
 | Dead-letter / quarantine store with replay | **Designed** (`guide/durability/quarantine.md`). Built only as a reject outcome with `RejectReason`; `Conformance` file says quarantine not covered | Y (table, API, replay) | - | - | - | - | CAP dashboard retry, NSB error queue + ServicePulse, MT (error queue) |
 | Fault events (`Fault<T>`) | **Designed** (mentioned in error-handling page) | Y | - | - | - | - | MT Y (from MassTransit docs knowledge, not read here) |
 | Poison key parking for ordered routes | **Designed** (`OnPoison.ParkKey`, `partitioning.md`) | - | - | - | - | - | |

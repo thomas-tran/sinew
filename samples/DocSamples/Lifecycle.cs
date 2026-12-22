@@ -84,6 +84,20 @@ public static class LifecycleSetup
     }
     // #endregion storeless
 
+    // #region circuit-breaker
+    public static void PauseDuringAnOutage(SinewMessagingBuilder messaging)
+    {
+        messaging.Subscribe("shipping", "shipping-consumer", subscription =>
+            subscription.CircuitBreaker = new CircuitBreakerOptions
+            {
+                FailureRatio = 0.5,
+                MinimumDeliveries = 20,
+                SamplingDuration = TimeSpan.FromMinutes(1),
+                BreakDuration = TimeSpan.FromSeconds(30),
+            });
+    }
+    // #endregion circuit-breaker
+
     // #region quarantine-subscription
     public static void QuarantinePoisonMessages(SinewMessagingBuilder messaging)
     {

@@ -54,7 +54,7 @@ Register each with `AddCheck<T>`; no single call registers them all.
 |---|---|---|
 | `OutboxRelayHealthCheck` | No cycle has completed yet, the last cycles failed, a shard is blocked by a row it cannot prepare, or none completed within the lease lifetime | A shard backs off after a failed send |
 | `MessageStoreHealthCheck` | A transaction cannot be opened | Never |
-| `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | Never |
+| `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | A circuit breaker paused a receiver |
 
 Keep liveness separate from readiness: a broker outage should take an instance out of rotation, not restart it. Details: [Consumer host](/guide/messaging/consumer-host#health-checks) and [Failure behaviour](/guide/operations/failure-behaviour).
 
@@ -105,10 +105,10 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 
 ### Receiver not running
 
-- **Symptom:** `sinew.receiver.running` is 0, `ReceiversHealthCheck` unhealthy.
-- **Cause:** the delivery loop died and replacement is pending or failing.
-- **Check:** `sinew.receiver.restarts`, logs.
-- **Fix:** correct the broker access or settings the log names.
+- **Symptom:** `sinew.receiver.running` is 0, `ReceiversHealthCheck` unhealthy or degraded.
+- **Cause:** unhealthy means the delivery loop died and replacement is pending or failing. Degraded means the [circuit breaker](/guide/messaging/consumer-lifecycle#pause-during-an-outage) paused it because its handlers kept failing.
+- **Check:** `sinew.receiver.restarts` and `sinew.receiver.pauses`, logs.
+- **Fix:** correct the broker access or settings the log names, or restore what the handlers depend on.
 - **Confirm:** the gauge returns to 1.
 
 ## Capacity and limits

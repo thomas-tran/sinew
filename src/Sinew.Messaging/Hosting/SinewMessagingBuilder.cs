@@ -279,6 +279,7 @@ public sealed class SinewMessagingBuilder
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.HookLeaseRenewInterval, TimeSpan.Zero, nameof(configure));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryBaseDelay, TimeSpan.Zero, nameof(options.RetryBaseDelay));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryMaxDelay, TimeSpan.Zero, nameof(options.RetryMaxDelay));
+        options.CircuitBreaker?.Validate(nameof(configure));
         if (!options.UseMessageStore
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.Inbox)
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.HandlerIsIdempotent))

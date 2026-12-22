@@ -9,7 +9,7 @@ verified: 5457b84
 # Consumer lifecycle
 
 ::: info Status
-Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. Not built: a circuit breaker and parking an ordering key behind a retried message. Nothing here ran against a real broker; the Azure Storage Queues behaviour tests ran against Azurite and the Service Bus ones against a fake client. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), accepted on 2026-12-07.
+Built and tested in memory, and for quarantine also against PostgreSQL: the ordered lifecycle, `OnSucceeded` and `OnFailed`, failure policies, store-less consumers, settlement details, and quarantine with replay. Also built, with [retention](/guide/messaging/retention): an audit record of who replayed or discarded a message, deleting resolved records, and quarantine in the EF Core store. The [circuit breaker](#pause-during-an-outage) is built and tested in memory. Not built: parking an ordering key behind a retried message. Nothing here ran against a real broker; the Azure Storage Queues behaviour tests ran against Azurite and the Service Bus ones against a fake client. Decisions: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), accepted on 2026-12-07.
 :::
 
 A consumer handles each delivery in a fixed order, and you can hook into it, change what happens when it fails, run it without a database, and keep the messages it refuses. This page covers those four things.
@@ -91,6 +91,21 @@ A policy does not see refusals: an unknown contract, an ID that arrived with a d
 
 `ExponentialRetry` counts the broker's delivery count, so it is only as exact as that count. On Azure Storage Queues the count is the dequeue count, which increases when a lock expires as well as when a handler fails.
 
+## Pause during an outage
+
+When a database or a remote service is down, every message fails. The failure policy retries each one, and after `MaxDeliveryAttempts` it rejects messages that have nothing wrong with them. A circuit breaker stops receiving instead, so the messages wait in the broker with their attempts unspent.
+
+<<< @/../samples/DocSamples/Lifecycle.cs#circuit-breaker{csharp}
+
+It is off until you set it. The values shown are the defaults.
+
+- **What counts.** A delivery fails when its handler, its `OnSucceeded` hook or the message store threw. Refused messages, `RejectMessageException` and duplicates do not count. Set `ShouldCount` to count only some exceptions, such as those of one remote service.
+- **When it opens.** At least `MinimumDeliveries` ended within `SamplingDuration` and `FailureRatio` of them failed. The host then stops the receiver, waits for the handlers in flight, and receives nothing for `BreakDuration`.
+- **When it closes.** The receiver starts again on its own. The first delivery that succeeds closes the breaker; the first that fails opens it for another `BreakDuration`. Up to `MaxInFlight` messages are handled at once in that moment, so each pause can cost that many attempts.
+- **What you see.** `ReceiversHealthCheck` is degraded, not unhealthy, because a restart of the process would not help. `sinew.receiver.running` is 0, `sinew.receiver.pauses` counts the pauses, and log events 324 and 325 mark the start and end.
+
+Each instance of a service counts its own deliveries and pauses alone. In a batch subscription every message of a failed batch counts, so choose `MinimumDeliveries` above the batch size. The breaker needs the receivers of `UseHost()`: it does nothing in an Azure Functions worker, where the platform delivers.
+
 ## Consumers without a store
 
 A consumer that has no database, such as a processor that only calls other services, does not need a message store.
@@ -147,7 +162,7 @@ A replay resolves the record in the same transaction as the handler's work, so t
 - Resolved records are deleted only if you set `ResolvedQuarantine` in [retention](/guide/messaging/retention). Active records are never deleted.
 - `QuarantineService` checks no caller. To reach it from outside the process, map `MapSinewQuarantine` behind an authorization policy and use the `sinew quarantine` commands, both described on the [quarantine](/guide/durability/quarantine#command-line-and-endpoints) page, or wire the service to a tool you control and authorise it.
 - The actor is whatever string you pass. `QuarantineService` records it with the time and the outcome (and the note, for a discard) on the record, and logs it. It does not authenticate it: pass the identity your endpoint verified, and authorise the call yourself.
-- There is no circuit breaker. A downstream outage fails every message through the policy.
+- The circuit breaker is per instance and per subscription. It is not shared between instances, and the relay has none: a shard backs off instead.
 - Quarantine does not park an ordering key. A message that is retried keeps its place in the broker's order, as before.
 - The tests use the in-memory transport and stores, and PostgreSQL in a container for the store. Service Bus settlement was tested against a fake client and the emulator, not a real namespace.
 

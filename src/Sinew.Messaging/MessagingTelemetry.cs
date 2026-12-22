@@ -38,6 +38,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _relayResent;
     private readonly Counter<long> _retentionDeleted;
     private readonly Counter<long> _receiverRestarts;
+    private readonly Counter<long> _receiverPauses;
     private readonly UpDownCounter<long> _consumerInFlight;
     private readonly Counter<long> _retentionFailures;
     private readonly Histogram<long> _relayBatchSize;
@@ -80,6 +81,7 @@ internal sealed class MessagingTelemetry
         _retentionDeleted = meter.CreateCounter<long>("sinew.retention.deleted", "{row}", "Rows the retention loop deleted, per kind: outbox (sent rows), inbox, quarantine (resolved records) or receipt (expired).");
         _retentionFailures = meter.CreateCounter<long>("sinew.retention.failures", "{failure}", "Retention runs of one kind that threw (store outage, deadlock). The next interval tries again.");
         _receiverRestarts = meter.CreateCounter<long>("sinew.receiver.restarts", "{restart}", "Receivers the consumer host replaced after their delivery loop died, per consumer. A restart that itself failed is counted once, when the receiver is running again.");
+        _receiverPauses = meter.CreateCounter<long>("sinew.receiver.pauses", "{pause}", "Times the circuit breaker of a subscription stopped its receiver because deliveries kept failing, per consumer.");
         _consumerInFlight = meter.CreateUpDownCounter<long>("sinew.consumer.in_flight", "{message}", "Deliveries a consumer is handling right now, from the envelope check to the settlement decision.");
         _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
@@ -190,6 +192,9 @@ internal sealed class MessagingTelemetry
             "{message}",
             "Messages waiting in the source of a consumer, as of the last sample. Approximate: the broker counts, with delay. Reported only for transports that implement IBacklogReportingReceiver.");
 
+    public void ReceiverPaused(string consumer) =>
+        _receiverPauses.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
     public void ReceiverRestarted(string consumer) =>
         _receiverRestarts.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
 
@@ -209,7 +214,7 @@ internal sealed class MessagingTelemetry
                 return measurements;
             },
             "{receiver}",
-            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, or stopped.");
+            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, paused by its circuit breaker, or stopped.");
 
     public void RetentionFailed(string kind) =>
         _retentionFailures.Add(1, new KeyValuePair<string, object?>("sinew.kind", kind));
