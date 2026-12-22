@@ -212,6 +212,77 @@ public class DiagnosticTests
         Assert.Contains("AuditResult", run.GeneratedSource("Shop_Orders_GetReceipt_Route.g.cs"), System.StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("IAuditableResult", "string")]
+    [InlineData("IAuditableResult", "int")]
+    [InlineData("IAuditableResult", "Receipt[]")]
+    [InlineData("IAuditableResult", "System.Collections.Generic.IReadOnlyList<Receipt>")]
+    [InlineData("GiftReceipt", "Receipt")]
+    [InlineData("class", "int")]
+    [InlineData("struct", "string")]
+    [InlineData("struct", "int?")]
+    [InlineData("new()", "Receipt")]
+    [InlineData("new()", "Invoice")]
+    [InlineData("new()", "Parcel")]
+    [InlineData("unmanaged", "Label")]
+    [InlineData("unmanaged", "int?")]
+    [InlineData("unmanaged", "string")]
+    public void ApplyBehavior_skips_a_route_whose_result_does_not_satisfy_the_constraint(string constraint, string result)
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorConstrainedOnTheResult(constraint, result));
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Empty(run.GeneratedCodeWarnings);
+        Assert.DoesNotContain("Constrained<", run.GeneratedSource("Shop_Orders_GetResult_Route.g.cs"), System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("IAuditableResult", "Receipt")]
+    [InlineData("Receipt", "Receipt")]
+    [InlineData("Receipt", "GiftReceipt")]
+    [InlineData("IEquatable<TResult>", "Receipt")]
+    [InlineData("class", "IAuditableResult")]
+    [InlineData("class?", "string?")]
+    [InlineData("struct", "int")]
+    [InlineData("new()", "int?")]
+    [InlineData("new()", "Draft")]
+    [InlineData("new()", "DayOfWeek")]
+    [InlineData("unmanaged", "Quantity")]
+    [InlineData("notnull", "string")]
+    public void ApplyBehavior_wraps_a_route_whose_result_satisfies_the_constraint(string constraint, string result)
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorConstrainedOnTheResult(constraint, result));
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Empty(run.GeneratedCodeWarnings);
+        Assert.Contains("Constrained<", run.GeneratedSource("Shop_Orders_GetResult_Route.g.cs"), System.StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("IAuditableResult", "Receipt?")]
+    [InlineData("class", "string?")]
+    [InlineData("notnull", "string?")]
+    public void A_nullable_annotation_on_the_result_does_not_remove_a_behavior_because_the_compiler_only_warns(string constraint, string result)
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorConstrainedOnTheResult(constraint, result));
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.Contains("Constrained<", run.GeneratedSource("Shop_Orders_GetResult_Route.g.cs"), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplyBehavior_with_a_result_constraint_skips_a_command_without_a_result()
+    {
+        var run = GeneratorRun.Execute(Scenarios.ResultConstraintOverACommandWithoutResult);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        Assert.DoesNotContain("AuditResult", run.GeneratedSource("Shop_Orders_CancelOrder_Route.g.cs"), System.StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Use_with_a_behavior_that_swaps_the_contract_arguments_reports_SNW0011()
     {
@@ -222,10 +293,12 @@ public class DiagnosticTests
         Assert.Empty(run.CompilationErrors);
     }
 
-    [Fact]
-    public void Use_with_a_new_constraint_the_message_cannot_meet_reports_SNW0012_instead_of_emitting_code_that_does_not_compile()
+    [Theory]
+    [InlineData(Scenarios.UseWithNewConstraint)]
+    [InlineData(Scenarios.UseWithNewConstraintOnAMessageWithRequiredMembers)]
+    public void Use_with_a_new_constraint_the_message_cannot_meet_reports_SNW0012_instead_of_emitting_code_that_does_not_compile(string source)
     {
-        var run = GeneratorRun.Execute(Scenarios.UseWithNewConstraint);
+        var run = GeneratorRun.Execute(source);
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal("SNW0012", diagnostic.Id);

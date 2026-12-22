@@ -34,12 +34,6 @@ internal static class SymbolMatching
         _ => type.ToDisplayString(PlainFqn),
     };
 
-    /// <summary>True when the type can be used where a <c>new()</c> constraint is declared: a struct, or a concrete class with a public parameterless constructor.</summary>
-    public static bool HasDefaultConstructor(ITypeSymbol type) =>
-        type.IsValueType
-        || type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false } named
-            && named.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public);
-
     private static readonly SymbolDisplayFormat PlainFqn = SymbolDisplayFormat.FullyQualifiedFormat;
 
     /// <summary>True when generated code in this assembly can name the type: public or internal all the way up.</summary>

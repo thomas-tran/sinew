@@ -481,6 +481,72 @@ internal static class Scenarios
         }
         """;
 
+    /// <summary>A query that returns <paramref name="result"/> under an assembly-wide behavior with <paramref name="constraint"/> on <c>TResult</c>.</summary>
+    public static string AssemblyBehaviorConstrainedOnTheResult(string constraint, string result) => Usings + $$"""
+        [assembly: ApplyBehavior(typeof(Shop.Orders.Constrained<,>))]
+
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        public record Receipt(string Id) : IAuditableResult;
+
+        public record GiftReceipt(string Id) : Receipt(Id);
+
+        public sealed record Invoice { public required string Number { get; init; } }
+
+        public record struct Parcel { public required string Number { get; init; } }
+
+        public sealed record Draft
+        {
+            [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
+            public Draft() => Number = "new";
+
+            public required string Number { get; init; }
+        }
+
+        public readonly record struct Quantity(int Value);
+
+        public readonly record struct Label(string Text);
+
+        public sealed record GetResult(string Id) : IQuery<{{result}}>;
+
+        public sealed class GetResultHandler : IQueryHandler<GetResult, {{result}}>
+        {
+            public ValueTask<{{result}}> HandleAsync(GetResult query, CancellationToken ct) => throw new NotSupportedException();
+        }
+
+        public sealed class Constrained<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : {{constraint}}
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    /// <summary>A command without a result, whose route returns <see cref="Unit"/>, under an assembly-wide behavior that needs an auditable result.</summary>
+    public const string ResultConstraintOverACommandWithoutResult = Usings + """
+        [assembly: ApplyBehavior(typeof(Shop.Orders.AuditResult<,>))]
+
+        namespace Shop.Orders;
+
+        public interface IAuditableResult { }
+
+        public sealed record CancelOrder(Guid OrderId) : ICommand;
+
+        public sealed class CancelOrderHandler : ICommandHandler<CancelOrder>
+        {
+            public ValueTask HandleAsync(CancelOrder command, CancellationToken ct) => default;
+        }
+
+        public sealed class AuditResult<TMessage, TResult> : IBehavior<TMessage, TResult>
+            where TMessage : IMessage
+            where TResult : IAuditableResult
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
     public const string UseWithSwappedContractArguments = Usings + """
         namespace Shop.Orders;
 
@@ -503,6 +569,27 @@ internal static class Scenarios
 
         [Use(typeof(Blank<,>))]
         public sealed record GetProduct(string Sku) : IQuery<string>;
+
+        public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
+        {
+            public ValueTask<string> HandleAsync(GetProduct query, CancellationToken ct) => new(query.Sku);
+        }
+
+        public sealed class Blank<TMessage, TResult> : IBehavior<TMessage, TResult> where TMessage : IMessage, new()
+        {
+            public ValueTask<TResult> HandleAsync(TMessage message, Next<TMessage, TResult> next, CancellationToken ct) => next.InvokeAsync(message, ct);
+        }
+        """;
+
+    // new() on a message with a public parameterless constructor and a required member, which the compiler refuses.
+    public const string UseWithNewConstraintOnAMessageWithRequiredMembers = Usings + """
+        namespace Shop.Orders;
+
+        [Use(typeof(Blank<,>))]
+        public sealed record GetProduct : IQuery<string>
+        {
+            public required string Sku { get; init; }
+        }
 
         public sealed class GetProductHandler : IQueryHandler<GetProduct, string>
         {

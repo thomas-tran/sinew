@@ -204,7 +204,7 @@ Everything declared on the message applies to each closed route: `[Access]`, `[U
 |---|---|
 | Command, query or stream handler for a bare type parameter (`ICommandHandler<T, Guid>`) | SNW0007: it would handle every message |
 | A type parameter the message and result do not determine | SNW0007 names the parameter |
-| `unmanaged` constraint | SNW0007: the generator cannot check it from the closed type |
+| `unmanaged` constraint | SNW0007: not supported on a generic handler |
 | A closed type with a private or protected type argument | SNW0007: generated code cannot name it |
 | A type parameter inside an array, tuple or type nested in a generic type | SNW0007 |
 | A generic validator, resource authorizer, hook, or a generic class nested in a generic type | SNW0003: only handlers may be generic |

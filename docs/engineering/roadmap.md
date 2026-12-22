@@ -81,7 +81,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
   - `TestHost` cannot be combined with the consumer host, and there is no wait-for-consumed helper.
-  - `[assembly: ApplyBehavior]` does not filter on a type constraint on `TResult` (the generated code fails to compile), and over an event namespace it is ignored with no diagnostic.
+  - `[assembly: ApplyBehavior]` over an event namespace is ignored with no diagnostic.
   - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
   - `EmitCompilerGeneratedFiles` fails with `CS0016` on Windows when a route file name from a closed generic message is too long.
   - `UseInMemoryTransport()` makes one transport per container, so services cannot be separate containers on one in-memory broker.

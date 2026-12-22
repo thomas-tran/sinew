@@ -48,7 +48,10 @@ internal sealed record LocationInfo(string FilePath, TextSpan Span, LinePosition
 
 internal sealed record AccessFact(string? Policy, int Callers);
 
-internal sealed record ConstraintFact(bool RequiresClass, bool RequiresStruct, bool RequiresNew, EquatableArray<string> TypeTemplates);
+internal sealed record ConstraintFact(TypeTraits Required, EquatableArray<string> TypeTemplates)
+{
+    public bool AreTraitsSatisfiedBy(TypeTraits actual) => (Required & actual) == Required;
+}
 
 /// <summary>An open generic behavior with the constraints needed to decide which messages it can close over.</summary>
 /// <param name="ExplicitContractFormat">The interface to cast to, with {0} and {1} for the message and result, when the behavior implements it explicitly; otherwise null.</param>
@@ -65,10 +68,8 @@ internal sealed record MessageFact(
     MessageKind Kind,
     string ResultFqn,
     string ResultKey,
-    bool IsValueType,
-    bool ResultIsValueType,
-    bool HasDefaultConstructor,
-    bool ResultHasDefaultConstructor,
+    TypeTraits Traits,
+    TypeTraits ResultTraits,
     AccessFact? Access,
     int? PublishStrategy,
     EquatableArray<string> Ancestors,

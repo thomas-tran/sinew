@@ -56,7 +56,7 @@ Behaviors wrap the before hooks, the handler and the after hooks. A behavior tha
 
 ## Behaviors
 
-A behavior receives the message and a `Next<TMessage, TResult>` continuation. Call `next` to continue, or return without calling it to short-circuit. A behavior must be an open generic class with exactly two type parameters (message and result). A constraint on `TMessage` limits the routes it can be applied to.
+A behavior receives the message and a `Next<TMessage, TResult>` continuation. Call `next` to continue, or return without calling it to short-circuit. A behavior must be an open generic class with exactly two type parameters (message and result). A constraint on either parameter limits the routes it can be applied to.
 
 ### Short-circuit: response caching
 
@@ -136,7 +136,7 @@ Behaviors are applied in two ways, both resolved at build time:
 | Attribute | `[Use(typeof(FraudCheck<,>), Order = 300)]` on a message | That route |
 | Assembly | `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "...", Order = 200)]` | Every route whose message is in the namespace |
 
-A constraint on the behavior filters the routes it can apply to: a base type or interface constraint on `TMessage`, and `class`, `struct` or `new()` on either parameter. A type constraint on `TResult` is not used to filter, so a route whose result does not satisfy it fails to compile in the generated code; constrain on `TMessage`, or test the result type at run time. Behaviors and hooks run on command, query and stream routes only: an event route runs telemetry, admission, access and the handlers, and `ApplyBehavior` over an event namespace is ignored without a diagnostic. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
+A constraint on the behavior filters the routes it can apply to: a base type or interface, `class`, `struct`, `unmanaged` or `new()`, on `TMessage` or on `TResult`. An assembly-wide behavior is skipped on a route that does not satisfy its constraints. A command without a result has the result type `Unit`. A nullable annotation does not exclude a route: a behavior with `where TResult : class` applies to a query that returns `string?`, and the compiler reports its nullability warning in the generated code. Behaviors and hooks run on command, query and stream routes only: an event route runs telemetry, admission, access and the handlers, and `ApplyBehavior` over an event namespace is ignored without a diagnostic. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
 
 ### Ordering
 

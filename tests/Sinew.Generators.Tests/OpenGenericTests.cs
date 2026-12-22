@@ -222,6 +222,16 @@ public class OpenGenericTests
     }
 
     [Fact]
+    public void A_nullable_value_type_does_not_satisfy_a_struct_constraint_and_reports_SNW0001()
+    {
+        var run = GeneratorRun.Execute(OpenGenericScenarios.StructConstraintOverANullableValueType, "Shop.Catalog");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0001", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void An_unmanaged_constraint_reports_SNW0007_because_it_cannot_be_checked_from_symbols_alone()
     {
         var run = GeneratorRun.Execute(OpenGenericScenarios.UnmanagedConstraint, "Shop.Catalog");

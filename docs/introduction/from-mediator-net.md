@@ -78,7 +78,7 @@ If the message types are in a package you cannot change, such as a shared contra
 - **Commands and queries are different kinds.** Mediator.Net's request/response pair maps to a query when it reads and to a command when it writes. Decide per message.
 - **Events run in type-name order**, not registration order. Sequential publishing stops at the first failure; the parallel strategy runs every handler and rethrows the failures afterwards.
 - **Behaviors run after access and validation.** A logging pipe that used to see a rejected message no longer does.
-- **A command with no result returns `Unit`.** A behavior constrained on `TResult` is still woven into such a route, and a type constraint on `TResult` is not used to filter routes, so the generated code does not compile. Remove the constraint and test the type at run time ([middleware](/guide/handlers/middleware)).
+- **A command with no result returns `Unit`.** A behavior with no constraint on `TResult` runs on such a route and gets `Unit` as its result. A constraint on `TResult` filters routes, so a behavior constrained to your own result type skips commands without a result ([middleware](/guide/handlers/middleware)).
 - **Expected failures can be values.** `TrySendAsync` returns a `DispatchResult` for denied, invalid or not found, which you map to an HTTP problem response, instead of throwing.
 
 ## What was tried

@@ -11,6 +11,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - `SubscribeSagas(destination, consumer, sagas => ...)` runs sagas in the consumer host. The receiver is supervised, reported to the health check and drained like that of any subscription, and `QuarantineService` can replay a message a saga rejected. Before, a saga needed a hosted service written by hand.
 - `MessagingHostOptions.RunRecurring` runs the recurring schedules in the consumer host. It is off by default, so an application that runs `RecurringScheduler.RunAsync` itself is not affected.
 
+### Fixed
+
+- `[assembly: ApplyBehavior]` skips a route that does not satisfy the behavior's constraints in three cases where the generated code did not compile: a `struct` constraint with a nullable value type such as `int?` (`CS0453`), an `unmanaged` constraint (`CS8377`), and a `new()` constraint with a type that has `required` members (`CS9040`). `[Use]` reports `SNW0012` for them. A generic handler with a `struct` constraint is no longer closed over a nullable value type. Base type and interface constraints on `TResult` have filtered routes since `1.0.0-rc.3`; the middleware and Mediator.Net pages said they did not.
+
 ### Security
 
 - A batch subscription checks `[Access]` on its contract, once per batch, before the handler runs. Before, `SubscribeBatch` called `IBatchHandler<T>` with no access check, although a single delivery of the same event was checked (threat model F19). If a contract with a batch handler has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its batches are now denied and go to the failure policy. A contract without `[Access]` is not affected.

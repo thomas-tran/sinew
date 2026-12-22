@@ -63,8 +63,8 @@ internal static class BehaviorMatcher
         var result1 = behavior.Constraints[1];
 
         return behavior.IsStream == (message.Kind == MessageKind.StreamQuery)
-            && SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
-            && SatisfiesKind(result1, message.ResultIsValueType, message.ResultHasDefaultConstructor)
+            && message0.AreTraitsSatisfiedBy(message.Traits)
+            && result1.AreTraitsSatisfiedBy(message.ResultTraits)
             && message0.TypeTemplates
                 .Select(template => Fill(template, message))
                 .All(required => required == message.Fqn || message.Ancestors.Contains(required))
@@ -72,9 +72,4 @@ internal static class BehaviorMatcher
                 .Select(template => Fill(template, message))
                 .All(required => required == message.ResultFqn || message.ResultAncestors.Contains(required));
     }
-
-    internal static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>
-        !(constraint.RequiresClass && isValueType)
-        && !(constraint.RequiresStruct && !isValueType)
-        && !(constraint.RequiresNew && !hasDefaultConstructor);
 }

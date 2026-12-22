@@ -239,6 +239,25 @@ internal static class OpenGenericScenarios
         }
         """;
 
+    // int? is a value type, but the compiler refuses it for a struct constraint.
+    public const string StructConstraintOverANullableValueType = Usings + """
+        namespace Shop.Catalog;
+
+        public sealed record Adjust<T>(T Value) : ICommand<Guid>;
+
+        public sealed class AdjustHandler<T> : ICommandHandler<Adjust<T>, Guid> where T : struct
+        {
+            public ValueTask<Guid> HandleAsync(Adjust<T> command, CancellationToken ct) => default;
+        }
+
+        public static class Seed
+        {
+            public static Adjust<int?> Unknown() => new(null);
+
+            public static Adjust<int> Known() => new(1);
+        }
+        """;
+
     public const string UnmanagedConstraint = Usings + """
         namespace Shop.Catalog;
 
