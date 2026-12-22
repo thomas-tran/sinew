@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,7 +28,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// form they need a database transaction that the application has already begun.
 /// </summary>
 /// <typeparam name="TContext">The application's context type.</typeparam>
-public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuarantineTransaction, IScopedStoreTransaction
+public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IReceiptTransaction, IRecurringTransaction, IQuarantineTransaction, IScopedStoreTransaction
     where TContext : DbContext
 {
     private readonly StoreDialect _dialect;
@@ -35,6 +36,9 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
     private readonly AsyncServiceScope? _scope;
     private readonly IDbContextTransaction? _owned;
     private readonly PendingSequence? _pending;
+
+    // Receipts this transaction claimed; completing any other key is a programming error.
+    private readonly HashSet<ReceiptKey> _claimedReceipts = [];
     private bool _done;
 
     internal EfCoreStoreTransaction(StoreDialect dialect, TimeProvider time, TContext context, AsyncServiceScope? scope, IDbContextTransaction? owned)
@@ -356,6 +360,145 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         }
     }
 
+    /// <inheritdoc />
+    /// <remarks>On SQL Server the wait for another transaction that holds the key ends with an error after 30 seconds.</remarks>
+    public async ValueTask<ReceiptClaim> ClaimReceiptAsync(ReceiptKey key, byte[] requestHash, TimeSpan retention, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(requestHash);
+        EnsureOpen();
+        var now = _time.GetUtcNow();
+        var (connection, transaction) = Raw();
+        var claim = ReceiptKeyCommand(connection, transaction, _dialect.Counted(_dialect.ClaimReceipt), key)
+            .With("hash", DbType.Binary, requestHash)
+            .WithTime("expires", now + retention)
+            .WithTime("now", now);
+        await using (claim.ConfigureAwait(false))
+        {
+            if (await ExecuteWaitingAsync(claim, ct).ConfigureAwait(false) == 1)
+            {
+                _claimedReceipts.Add(key with { Tenant = key.Tenant ?? string.Empty });
+                return new ReceiptClaim(ReceiptOutcome.Claimed, null);
+            }
+        }
+
+        var read = ReceiptKeyCommand(connection, transaction, _dialect.ReadReceipt, key);
+        await using (read.ConfigureAwait(false))
+        {
+            var reader = await read.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    throw new InvalidOperationException($"Receipt {Describe(key)} disappeared between the claim and the read. Retry the request.");
+                }
+
+                if (!reader.GetFieldValue<byte[]>(0).AsSpan().SequenceEqual(requestHash))
+                {
+                    return new ReceiptClaim(ReceiptOutcome.RequestMismatch, null);
+                }
+
+                return reader.IsDBNull(1)
+                    ? throw new InvalidOperationException($"Receipt {Describe(key)} has no result. Either this transaction already claimed it and has not called CompleteReceiptAsync, or the transaction that claimed it committed without calling it. Call CompleteReceiptAsync before the claiming transaction commits.")
+                    : new ReceiptClaim(ReceiptOutcome.Replay, reader.GetFieldValue<byte[]>(1));
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask CompleteReceiptAsync(ReceiptKey key, byte[] result, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        EnsureOpen();
+        if (!_claimedReceipts.Contains(key with { Tenant = key.Tenant ?? string.Empty }))
+        {
+            throw new InvalidOperationException($"This transaction did not claim a receipt {Describe(key)}. Call ClaimReceiptAsync first.");
+        }
+
+        var (connection, transaction) = Raw();
+        var command = ReceiptKeyCommand(connection, transaction, _dialect.CompleteReceipt, key).With("result", DbType.Binary, result);
+        await using (command.ConfigureAwait(false))
+        {
+            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<int> PurgeReceiptsAsync(int maxRecords, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRecords, 1);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.DeleteExpiredReceipts))
+            .WithTime("now", _time.GetUtcNow())
+            .With("max", DbType.Int32, maxRecords);
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<RecurringRecord> SyncRecurringAsync(string name, string schedule, DateTimeOffset firstDue, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(schedule);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var sync = Db.Command(connection, transaction, _dialect.SyncRecurring)
+            .With("name", DbType.String, name)
+            .With("schedule", DbType.String, schedule)
+            .WithTime("due", firstDue);
+        await using (sync.ConfigureAwait(false))
+        {
+            await sync.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        var read = Db.Command(connection, transaction, _dialect.ReadRecurring).With("name", DbType.String, name);
+        await using (read.ConfigureAwait(false))
+        {
+            return (await ReadRecurringAsync(read, ct).ConfigureAwait(false))[0];
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(int maxRecords, CancellationToken ct) =>
+        await ListDueAsync(ReadOnlyMemory<string>.Empty, maxRecords, ct).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<RecurringRecord>> ListDueRecurringAsync(IReadOnlyCollection<string> names, int maxRecords, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var all = names.ToArray();
+        var due = new List<RecurringRecord>();
+        foreach (var (start, count) in StoreDialect.Chunks(all.Length))
+        {
+            due.AddRange(await ListDueAsync(all.AsMemory(start, count), maxRecords, ct).ConfigureAwait(false));
+        }
+
+        return all.Length <= StoreDialect.MaxIdsPerStatement
+            ? due
+            : [.. due.OrderBy(r => r.NextDue).ThenBy(r => r.Name, StringComparer.Ordinal).Take(maxRecords)];
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AdvanceRecurringAsync(string name, int expectedVersion, DateTimeOffset nextDue, DateTimeOffset firedDue, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+
+        // A concurrent advance holds the row lock; this statement waits, then finds the version changed and updates nothing.
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.AdvanceRecurring))
+            .With("name", DbType.String, name)
+            .With("expected", DbType.Int32, expectedVersion)
+            .WithTime("next", nextDue)
+            .WithTime("fired", firedDue);
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+        }
+    }
+
     internal async ValueTask<bool> RemoveClaimedAsync(long sequence, long fence, CancellationToken ct)
     {
         EnsureOpen();
@@ -380,6 +523,59 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         {
             return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
         }
+    }
+
+    // SqlClient reports a command it cancelled as a SqlException. A caller that limits its wait looks for the cancellation.
+    private static async Task<int> ExecuteWaitingAsync(DbCommand command, CancellationToken ct)
+    {
+        try
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        catch (DbException ex) when (ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ex.Message, ex, ct);
+        }
+    }
+
+    private async Task<List<RecurringRecord>> ListDueAsync(ReadOnlyMemory<string> names, int maxRecords, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRecords, 1);
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.ListDueRecurring(names.Length))
+            .WithTime("now", _time.GetUtcNow())
+            .With("max", DbType.Int32, maxRecords);
+        for (var i = 0; i < names.Length; i++)
+        {
+            command.With("id" + i.ToString(CultureInfo.InvariantCulture), DbType.String, names.Span[i]);
+        }
+
+        await using (command.ConfigureAwait(false))
+        {
+            return await ReadRecurringAsync(command, ct).ConfigureAwait(false);
+        }
+    }
+
+    // The column order is StoreDialect.RecurringColumns.
+    private static async Task<List<RecurringRecord>> ReadRecurringAsync(DbCommand command, CancellationToken ct)
+    {
+        var rows = new List<RecurringRecord>();
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                rows.Add(new RecurringRecord(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetFieldValue<DateTimeOffset>(2),
+                    reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+                    reader.GetInt32(4)));
+            }
+        }
+
+        return rows;
     }
 
     // The column order is StoreDialect.QuarantineColumns.
@@ -453,6 +649,15 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
     private static bool IsPendingInsert(EntityEntry<OutboxRow> entry, string tenant, string id) =>
         entry.State == EntityState.Added && entry.Entity.Tenant == tenant && entry.Entity.MessageId == id;
 
+    private static DbCommand ReceiptKeyCommand(DbConnection connection, DbTransaction transaction, string text, ReceiptKey key) =>
+        Db.Command(connection, transaction, text)
+            .With("tenant", DbType.String, key.Tenant ?? string.Empty)
+            .With("scope", DbType.String, key.Scope)
+            .With("key", DbType.String, key.Key);
+
+    // Lengths, not values: a key can be a business identifier, and exception text reaches logs.
+    private static string Describe(ReceiptKey key) => $"(key of {key.Key.Length} characters, scope of {key.Scope.Length} characters)";
+
     private static DbCommand SagaKeyCommand(DbConnection connection, DbTransaction transaction, string text, SagaKey key) =>
         Db.Command(connection, transaction, text)
             .With("tenant", DbType.String, key.Tenant ?? string.Empty)
@@ -484,7 +689,7 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
     private (DbConnection Connection, DbTransaction Transaction) Raw()
     {
         var current = _owned ?? Context.Database.CurrentTransaction
-            ?? throw new InvalidOperationException("This store operation runs SQL at once, so it needs a database transaction that is already open. It applies to recording an inbox entry, writing a saga or a quarantine record, and cancelling a message that was already saved. Begin a transaction with context.Database.BeginTransactionAsync() before calling it, or use the store's own BeginTransactionAsync().");
+            ?? throw new InvalidOperationException("This store operation runs SQL at once, so it needs a database transaction that is already open. It applies to recording an inbox entry, writing a saga or a quarantine record, claiming an idempotency receipt, advancing a recurring schedule, and cancelling a message that was already saved. Begin a transaction with context.Database.BeginTransactionAsync() before calling it, or use the store's own BeginTransactionAsync().");
         return (Context.Database.GetDbConnection(), current.GetDbTransaction());
     }
 }

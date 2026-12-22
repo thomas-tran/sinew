@@ -229,7 +229,7 @@ public sealed record TransportCapabilities(
 
 Consumer host subscriptions on `SinewMessagingBuilder`: `Subscribe(destination, consumer, configure)`, `SubscribeBatch<T>(destination, consumer, configureBatch, configure)` and `SubscribeSagas(destination, consumer, sagas => sagas.Add(definition).Add(services => definition).Configure(options), configure)`. `UseHost(host => host.RunRecurring = true)` also runs the schedules registered with `Recurring<T>(name, schedule, message, missed)`.
 
-Optional store transaction interfaces, tested with `is`: `IScopedStoreTransaction` (the DI scope a handler of the consumer host runs in; EF Core store with `UseEntityFrameworkCore<TContext>(store => store.ShareContextWithHandlers = true)`), `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve; in-memory, PostgreSQL and EF Core).
+Optional store transaction interfaces, tested with `is`: `IScopedStoreTransaction` (the DI scope a handler of the consumer host runs in; EF Core store with `UseEntityFrameworkCore<TContext>(store => store.ShareContextWithHandlers = true)`), `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve); the in-memory, PostgreSQL and EF Core stores implement these three.
 
 Optional store interfaces, tested with `is`: `IRetentionStore`, `IOutboxBacklogStore`, `IOutboxQuarantineStore` (`QuarantineOutboxAsync(row, fence, entry, ct)` returning whether the claim still held, `ReleaseQuarantinedOutboxAsync(quarantineId, message, releasedBy, ct)` returning `OutboxReleaseOutcome` `Released | NotActive | MessageIdInUse`). `ReplayOutcome`: `Handled | StillFailing | NotFound | NotActive | UnknownConsumer | Unreadable | Released | AlreadyInOutbox`.
 

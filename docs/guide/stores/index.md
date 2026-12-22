@@ -12,7 +12,7 @@ verified: 5457b84
 Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB. Not verified: Azure SQL, standbys, production scale. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
 :::
 
-A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases and, in some stores, idempotency receipts and recurring schedules. You pick one store per service.
+A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases, idempotency receipts and recurring schedules. You pick one store per service.
 
 ## Definition
 
@@ -64,8 +64,8 @@ What each store supports today:
 | Quarantine (`IQuarantineTransaction`) | Yes | Yes | Yes |
 | Quarantine of outbox rows (`IOutboxQuarantineStore`) | Yes | Yes | Yes |
 | Retention (`IRetentionStore`, `IOutboxBacklogStore`) | Yes | Yes | Yes |
-| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | No |
-| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | No |
+| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | Yes |
+| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | Yes |
 | Relay mode | Polling | Polling | Polling |
 | Native AOT | Yes | Yes | No (EF Core) |
 

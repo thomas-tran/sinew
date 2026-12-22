@@ -152,6 +152,34 @@ internal sealed class SagaRow
     public DateTimeOffset? PurgeAfter { get; set; }
 }
 
+internal sealed class ReceiptRow
+{
+    public string Tenant { get; set; } = string.Empty;
+
+    public string Scope { get; set; } = string.Empty;
+
+    public string Key { get; set; } = string.Empty;
+
+    public byte[] RequestHash { get; set; } = [];
+
+    public byte[]? Result { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+internal sealed class RecurringRow
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string Schedule { get; set; } = string.Empty;
+
+    public DateTimeOffset NextDue { get; set; }
+
+    public DateTimeOffset? LastFiredDue { get; set; }
+
+    public int Version { get; set; }
+}
+
 internal sealed class LeaseRow
 {
     public string Resource { get; set; } = string.Empty;

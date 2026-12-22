@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -198,12 +199,28 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         DeleteOlderThanAsync(dialect => dialect.DeleteResolvedQuarantine, minAge, maxRows, ct);
 
     /// <inheritdoc />
-    /// <remarks>This store keeps no idempotency receipts, so there is nothing to delete and the answer is always 0.</remarks>
-    public ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
+    public async ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask<int>(0);
+        var now = _time.GetUtcNow();
+        return await RunAsync(async (dialect, connection) =>
+        {
+            // Retention calls this on every store. A database created by 1.0 has no receipt table until the script runs again.
+            var exists = Db.Command(connection, null, dialect.TableExists("receipt"));
+            await using (exists.ConfigureAwait(false))
+            {
+                if (!Convert.ToBoolean(await exists.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture))
+                {
+                    return 0;
+                }
+            }
+
+            var delete = Db.Command(connection, null, dialect.Counted(dialect.DeleteExpiredReceipts)).WithTime("now", now).With("max", DbType.Int32, maxRows);
+            await using (delete.ConfigureAwait(false))
+            {
+                return await delete.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

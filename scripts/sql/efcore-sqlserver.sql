@@ -125,6 +125,33 @@ IF OBJECT_ID(N'[sinew].saga', N'U') IS NULL
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[sinew].saga') AND name = N'saga_purge')
     CREATE INDEX saga_purge ON [sinew].saga (purge_after) WHERE status = 1;
 
+-- Idempotency receipts. "result" is NULL between claim and completion, inside one transaction. Rows past expires_at are ignored by claims.
+-- The key columns together stay under the 1,700 bytes a nonclustered index allows.
+IF OBJECT_ID(N'[sinew].receipt', N'U') IS NULL
+    CREATE TABLE [sinew].receipt (
+        tenant       nvarchar(128)  COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT receipt_tenant_default DEFAULT N'',
+        scope        nvarchar(450)  COLLATE Latin1_General_100_BIN2 NOT NULL,
+        receipt_key  nvarchar(256)  COLLATE Latin1_General_100_BIN2 NOT NULL,
+        request_hash varbinary(max) NOT NULL,
+        result       varbinary(max) NULL,
+        expires_at   datetimeoffset NOT NULL,
+        CONSTRAINT receipt_pk PRIMARY KEY NONCLUSTERED (tenant, scope, receipt_key)
+    );
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[sinew].receipt') AND name = N'receipt_expiry')
+    CREATE INDEX receipt_expiry ON [sinew].receipt (expires_at);
+
+-- Recurring schedule state, one row per schedule name. "version" is the compare-and-set token of an advance.
+IF OBJECT_ID(N'[sinew].recurring', N'U') IS NULL
+    CREATE TABLE [sinew].recurring (
+        name           nvarchar(256)  COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT recurring_pk PRIMARY KEY,
+        schedule       nvarchar(max)  COLLATE Latin1_General_100_BIN2 NOT NULL,
+        next_due       datetimeoffset NOT NULL,
+        last_fired_due datetimeoffset NULL,
+        version        int            NOT NULL CONSTRAINT recurring_version_default DEFAULT 0
+    );
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[sinew].recurring') AND name = N'recurring_due')
+    CREATE INDEX recurring_due ON [sinew].recurring (next_due);
+
 -- "fence" only ever grows: every new acquisition increments it, a renewal keeps it.
 IF OBJECT_ID(N'[sinew].lease', N'U') IS NULL
     CREATE TABLE [sinew].lease (

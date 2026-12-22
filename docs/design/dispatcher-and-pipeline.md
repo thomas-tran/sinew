@@ -186,7 +186,7 @@ This is built. It is not part of the dispatcher: `Sinew.AspNetCore` calls `Idemp
 - A dispatch that returns a problem is declined: the transaction rolls back, nothing is stored, the key stays free and the client gets the problem.
 - An anonymous request takes the plain path and is denied there. It never touches a receipt, so a key cannot be used to probe another caller's requests.
 - On PostgreSQL the claim is `INSERT ... ON CONFLICT (tenant, scope, key) DO UPDATE ... WHERE r.expires_at <= @now` on the `receipt` table. A second claim for a live key waits until the first transaction ends. A claim that affects one row owns the key. Otherwise the executor reads the stored row and compares the request hash. The in-memory store behaves the same.
-- The EF Core stores keep no receipts. A route that uses `WithIdempotency()` against them fails with an `InvalidOperationException` that says so.
+- A route that uses `WithIdempotency()` with a store of your own that does not implement `IReceiptTransaction` fails with an `InvalidOperationException` that says so.
 - Expired receipts are ignored by a claim. `IdempotentExecutor.PurgeExpiredAsync` only bounds storage.
 
 The state diagram and the lock-based reservation of the design are in the section that follows.

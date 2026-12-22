@@ -62,7 +62,7 @@ Let the consumer host run the schedules (added after `1.0.0`):
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#host-recurring{csharp}
 
-A schedule whose message has no contract, or that can never fire, fails the host start. A store without recurring support, such as the EF Core store, ends the loop with an error once the store answers, and .NET then stops the host unless `BackgroundServiceExceptionBehavior` says otherwise. On stop the schedules end before the relay's last cycle, so an occurrence already staged is still sent.
+A schedule whose message has no contract, or that can never fire, fails the host start. A store without recurring support, such as one you wrote that does not implement `IRecurringTransaction`, ends the loop with an error once the store answers, and .NET then stops the host unless `BackgroundServiceExceptionBehavior` says otherwise. On stop the schedules end before the relay's last cycle, so an occurrence already staged is still sent.
 
 Without the consumer host, or with `1.0.0`, run the scheduler yourself:
 

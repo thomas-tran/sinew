@@ -55,7 +55,7 @@ Nothing has been released (see `CHANGELOG.md`), so the layout can change without
 4. **Rendered golden scripts are committed** for the default schema name, one per dialect, and a test fails when the rendered output differs from the committed file. Line endings are normalised in the comparison, and `.gitattributes` pins `*.sql` to LF.
 5. **Scripts are published as docs and release assets**, generated from the same resources. They are not shipped as NuGet content files, because those are copied into consumer projects only under specific rules, are ignored by single-file and AOT publish, and can diverge from the loaded assembly.
 6. **No migration runner is built now.** The rule in invariant 5 is recorded here and in the compatibility page. Embedded resources are the natural carrier for numbered scripts (`V3__initial.sql`, `V4__...`) if a non-additive change is ever needed.
-7. **The two PostgreSQL schemas are not unified.** They differ in function: the saga `id` is `uuid` in one and `text` in the other, `recent_message_ids` is `text[]` against JSON text, the trigger bodies differ, and the EF Core store has no receipt or recurring tables.
+7. **The two PostgreSQL schemas are not unified.** They differ in function: the saga `id` is `uuid` in one and `text` in the other, `recent_message_ids` is `text[]` against JSON text, and the trigger bodies differ.
 
 ## Consequences
 

@@ -73,6 +73,8 @@ public abstract class SchemaTests(ITestDatabase database)
         Assert.Empty(await db.Set<InboxRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<QuarantineRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<SagaRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
+        Assert.Empty(await db.Set<ReceiptRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
+        Assert.Empty(await db.Set<RecurringRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
         Assert.Empty(await db.Set<LeaseRow>().AsNoTracking().ToListAsync(TestEnvironment.Ct));
     }
 

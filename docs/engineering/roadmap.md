@@ -75,7 +75,6 @@ These are runs, not code. Each needs something that was not available: an Azure 
 Each is named in the status box of its page. The ones that can lose data or weaken security come first.
 
 - **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
-- **Recurring schedules and idempotency receipts on the EF Core store.**
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, and ordering across processes.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.

@@ -36,7 +36,7 @@ The complete example is on the EF Core page and in `samples/EfCoreShop`, which r
 | What bypasses ordering | A commit that does not pass through a context with `UseSinewMessaging()` (a raw `DbTransaction`, `TransactionScope`, a script) leaves rows without a sequence. The claim throws on them. These paths were not tested. |
 | Key collation | Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. |
 | Message ID type | `nvarchar(128)`, not `uniqueidentifier`. IDs are opaque strings. |
-| Clustered keys | Inbox and saga primary keys are non-clustered because a key can exceed the 900-byte clustered limit. |
+| Clustered keys | Inbox, saga and receipt primary keys are non-clustered because a key can exceed the 900-byte clustered limit. |
 | Permissions | The application login needs `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the tables and `UPDATE` on `outbox_sequence`. |
 
 ## Expected result

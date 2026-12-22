@@ -9,7 +9,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 public static class SinewModelBuilderExtensions
 {
     /// <summary>
-    /// Maps the outbox, inbox, quarantine, saga and lease tables into the model, so the application's own <see cref="DbContext"/> can save
+    /// Maps the outbox, inbox, quarantine, saga, receipt, recurring schedule and lease tables into the model, so the application's own <see cref="DbContext"/> can save
     /// staged messages in the same <c>SaveChanges</c> as its business changes. Call it from <c>OnModelCreating</c>.
     /// </summary>
     /// <remarks>
@@ -103,6 +103,29 @@ public static class SinewModelBuilderExtensions
             e.Property(x => x.TimeoutGeneration).HasColumnName("timeout_generation");
             e.Property(x => x.CompletedAt).HasColumnName("completed_at");
             e.Property(x => x.PurgeAfter).HasColumnName("purge_after");
+        });
+
+        modelBuilder.Entity<ReceiptRow>(e =>
+        {
+            Table(e, "receipt", schema);
+            e.HasKey(x => new { x.Tenant, x.Scope, x.Key });
+            e.Property(x => x.Tenant).HasColumnName("tenant");
+            e.Property(x => x.Scope).HasColumnName("scope");
+            e.Property(x => x.Key).HasColumnName("receipt_key");
+            e.Property(x => x.RequestHash).HasColumnName("request_hash");
+            e.Property(x => x.Result).HasColumnName("result");
+            e.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+        });
+
+        modelBuilder.Entity<RecurringRow>(e =>
+        {
+            Table(e, "recurring", schema);
+            e.HasKey(x => x.Name);
+            e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.Schedule).HasColumnName("schedule");
+            e.Property(x => x.NextDue).HasColumnName("next_due");
+            e.Property(x => x.LastFiredDue).HasColumnName("last_fired_due");
+            e.Property(x => x.Version).HasColumnName("version");
         });
 
         modelBuilder.Entity<LeaseRow>(e =>

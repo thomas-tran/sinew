@@ -9,14 +9,14 @@ verified: 5457b84
 # Idempotency receipts
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store and PostgreSQL 17.6 in Docker. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: `[Idempotent]`, receipts on the EF Core store. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker and SQL Server on LocalDB. Receipts are opt-in: nothing is idempotent until you call the executor or add `.WithIdempotency()` to a route. Not verified: Native AOT of the HTTP route, the cost of a keyed request (no benchmark), clock skew between instances. Not built: `[Idempotent]`. Decision record: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 A receipt records that a keyed operation ran and what it returned. A repeat with the same key and the same request gets the stored result and does not run the work again. This page covers the two entry points: `IdempotentExecutor` for handlers, and the `Idempotency-Key` header on a mapped HTTP command. The other layers (consumer inbox, producer IDs, downstream keys, sagas, replay) are in [idempotency, end to end](/guide/durability/idempotency).
 
 ## Prerequisites
 
-- `AddSinewMessaging` with a store that implements `IReceiptTransaction` (in-memory or PostgreSQL).
+- `AddSinewMessaging` with a store that implements `IReceiptTransaction` (the in-memory, PostgreSQL and EF Core stores do).
 - For HTTP: `Sinew.AspNetCore` and a route made with `MapCommand`.
 
 ## Steps
@@ -49,7 +49,7 @@ The receipt key is the caller's tenant, your scope and the key, as text. A key i
 |---|---|---|
 | Transaction | The executor opens one, makes it current for the work and commits it | The executor joins it. The owner commits |
 | Work throws | Rolled back, so the key is free and a retry runs | The owner must roll back. A receipt that was claimed and never completed would otherwise commit |
-| Duplicate while the first runs | Waits up to `ConcurrentWait`, then `InProgress` | Waits with no time limit, because cancelling a statement can abort the owner's whole transaction in PostgreSQL |
+| Duplicate while the first runs | Waits up to `ConcurrentWait`, then `InProgress` | Waits with no time limit, because cancelling a statement can abort the owner's whole transaction in PostgreSQL. On SQL Server the wait ends with an error after 30 seconds |
 | `Declined` | Rolls back, the key stays free | Throws `InvalidOperationException`: the executor cannot roll back what it does not own. Throw from the work instead |
 
 ### How requests and results are stored
@@ -125,6 +125,7 @@ The first call returns `Executed` (HTTP 200) and the second returns `Replayed` w
 
 - 400 on every request: the route requires a key and the client sent none, or an invalid one (over 255 characters, spaces, control or non-ASCII characters).
 - 409 on a retry: the retry changed the request, or the first request is still running past `ConcurrentWait`.
+- The database reports that the table `receipt` does not exist: the schema is older than the package. Run `EnsureAsync` or the script again.
 - 500 on a keyed route: `AddSinewMessaging()` is missing; the cause is logged as event 101.
 
 ## Metrics
@@ -137,7 +138,7 @@ The first call returns `Executed` (HTTP 200) and the second returns `Replayed` w
 - The OpenAPI document shows the `Idempotency-Key` header of the route ([HTTP endpoints](/guide/http#openapi)), but not the `Idempotent-Replayed` response header.
 - Receipts are deleted by range, by the retention loop or `PurgeExpiredAsync`, not dropped by time partition.
 - The result of a handler is stored as bytes; there is no versioning of the stored type.
-- The store must implement `IReceiptTransaction`: in-memory and PostgreSQL do, the EF Core store does not implement it yet.
+- The store must implement `IReceiptTransaction`. The in-memory, PostgreSQL and EF Core stores do. On SQL Server a tenant is limited to 128 characters, a scope to 450 and a key to 256.
 - Clock skew between instances shifts expiry by the skew, because the expiry time is computed by the instance that claimed the receipt. Keep hosts on NTP.
 
 ## Security considerations

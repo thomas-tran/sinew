@@ -84,7 +84,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Fault events (`Fault<T>`) | **Designed** (mentioned in error-handling page) | Y | - | - | - | - | MT Y (from MassTransit docs knowledge, not read here) |
 | Poison key parking for ordered routes | **Designed** (`OnPoison.ParkKey`, `partitioning.md`) | - | - | - | - | - | |
 | Scheduled / delayed messages | **Partly built**: store contract has `DueAt`, `CancelStagedAsync`; saga timeouts schedule via stager. No dispatcher `ScheduleAsync`. Rest **Designed** (`design/scheduling.md`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
-| Recurring (cron) messages | **Built**: `Recurring(...)` with `Every` and `Cron`, run by the host with `RunRecurring`; in-memory and PostgreSQL stores | - | - | - | - | - | MT via Quartz/Hangfire |
+| Recurring (cron) messages | **Built**: `Recurring(...)` with `Every` and `Cron`, run by the host with `RunRecurring`; in-memory, PostgreSQL and EF Core stores | - | - | - | - | - | MT via Quartz/Hangfire |
 | Cancellation of scheduled message | **Built** at store level (`CancelStagedAsync`) | ? | - | - | - | - | |
 | Message expiry / TTL | **Partly built**: `OutgoingEnvelope.ExpiresAt`; **Designed** `ExpiresIn` option | Y (`DeliverBy`/`DeliverWithin`) | - | - | - | - | |
 | Envelope with CloudEvents attributes | **Built**: `EnvelopeHeader`, `EnvelopeFormat`, `CloudEventsHeaders` | own Envelope | - | - | - | - | |

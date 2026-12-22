@@ -173,6 +173,52 @@ public abstract class OwnedOutboxQuarantineConformance(ITestDatabase database, A
     }
 }
 
+/// <summary>Runs the idempotency receipt kit against the EF Core store.</summary>
+public abstract class OwnedReceiptConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : ReceiptStoreConformanceTests
+{
+    private TestEnvironment? _environment;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
+        return _environment.Store;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_environment is not null)
+        {
+            await _environment.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
+/// <summary>Runs the recurring schedule kit against the EF Core store.</summary>
+public abstract class OwnedRecurringConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : RecurringStoreConformanceTests
+{
+    private TestEnvironment? _environment;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
+        return _environment.Store;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_environment is not null)
+        {
+            await _environment.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
 /// <summary>Runs the retention and backlog kit against the EF Core store.</summary>
 public abstract class OwnedRetentionConformance(ITestDatabase database) : RetentionStoreConformanceTests
 {
@@ -207,6 +253,18 @@ public sealed class PostgreSqlOutboxQuarantineConformance(PostgresFixture databa
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerOutboxQuarantineConformance(SqlServerFixture database) : OwnedOutboxQuarantineConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlReceiptConformance(PostgresFixture database) : OwnedReceiptConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerReceiptConformance(SqlServerFixture database) : OwnedReceiptConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlRecurringConformance(PostgresFixture database) : OwnedRecurringConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerRecurringConformance(SqlServerFixture database) : OwnedRecurringConformance(database);
 
 [Trait("Category", "Integration")]
 public sealed class PostgreSqlOwnedRetentionConformance(PostgresFixture database) : OwnedRetentionConformance(database);
@@ -251,3 +309,9 @@ public sealed class SqlServerNoCountQuarantineConformance(SqlServerFixture datab
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerNoCountOutboxQuarantineConformance(SqlServerFixture database) : OwnedOutboxQuarantineConformance(database, NoCount.On);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountReceiptConformance(SqlServerFixture database) : OwnedReceiptConformance(database, NoCount.On);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountRecurringConformance(SqlServerFixture database) : OwnedRecurringConformance(database, NoCount.On);

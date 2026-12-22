@@ -16,7 +16,7 @@ A message store is the part of your own database that holds what must commit tog
 
 ## Definition
 
-A **message store** implements `IMessageStore` and `IStoreTransaction` from `Sinew.Messaging`. It holds the outbox, the inbox, saga state, quarantine and relay leases, and in some stores idempotency receipts and recurring schedules. See the [glossary](/reference/glossary).
+A **message store** implements `IMessageStore` and `IStoreTransaction` from `Sinew.Messaging`. It holds the outbox, the inbox, saga state, quarantine, relay leases, idempotency receipts and recurring schedules. See the [glossary](/reference/glossary).
 
 ## Context
 
@@ -88,8 +88,8 @@ See the [configuration reference](/reference/configuration).
 | Outbox, inbox, sagas, leases | Yes | Yes | Yes |
 | Quarantine, also of outbox rows | Yes | Yes | Yes |
 | Retention and backlog | Yes | Yes | Yes |
-| Idempotency receipts | Yes | Yes | No |
-| Recurring schedules | Yes | Yes | No |
+| Idempotency receipts | Yes | Yes | Yes |
+| Recurring schedules | Yes | Yes | Yes |
 | Native AOT | Yes | Yes | No (EF Core) |
 
 ## Behaviour under failure

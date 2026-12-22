@@ -22,11 +22,10 @@ The package is not trim-safe and not Native AOT compatible, because EF Core is n
 
 - The `Sinew.Messaging` and `Sinew.Store.EntityFrameworkCore` packages, and an EF Core provider for SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) or PostgreSQL (Npgsql).
 - A database you can create a schema in, or a migration pipeline that runs the script below.
-- No `receipt` or `recurring` table: idempotency receipts and recurring schedules are not implemented in this store (the PostgreSQL ADO.NET store has them).
 
 ## Map the tables into your model
 
-`AddSinewMessaging` maps the outbox, inbox, saga and lease tables into your context, so your `SaveChanges` can insert outbox rows. The tables are excluded from EF Core migrations; see [create the tables](#create-the-tables).
+`AddSinewMessaging` maps the outbox, inbox, quarantine, saga, receipt, recurring schedule and lease tables into your context, so your `SaveChanges` can insert outbox rows. The tables are excluded from EF Core migrations; see [create the tables](#create-the-tables).
 
 <<< @/../samples/EfCoreShop/ShopDb.cs#shop-db{csharp}
 
@@ -95,7 +94,9 @@ The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, 
 
 Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: neither produces the trigger, sequence or indexes the store depends on. The tests read every mapped column of every table, so the model and the script cannot drift apart unnoticed.
 
-The schema version is 1 (`EfCoreSchema.CurrentVersion`). There is no upgrade path yet, because no release exists. The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
+The schema version is 1 (`EfCoreSchema.CurrentVersion`). The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
+
+**Upgrading from 1.0.0.** Later versions add the tables `receipt` and `recurring` without a new schema version. `EnsureAsync` creates them at the next start. If a migration creates your tables, add a new migration that runs `EfCoreSchema.Script` again; it changes only what is missing. An application that uses neither [idempotency receipts](/guide/durability/idempotency-receipts) nor [recurring schedules](/guide/messaging/scheduling#recurring-messages) keeps working without them.
 
 ## Ordering
 
@@ -116,7 +117,7 @@ Limits that follow:
 - On SQL Server, a transaction that commits without passing through the interceptor (a raw `DbTransaction`, `TransactionScope`, a script) is not ordered. These were not tested.
 - Availability groups, standbys and failover were not tested on either provider.
 - A claim reads the ready rows of its shard in sequence order, and a row scheduled for later is one of them, so the cost of a claim grows with the number of scheduled rows that sit ahead of the due ones. On SQL Server 2022 in a container on a developer machine, a claim took about 0.3 seconds to skip 100,000 scheduled rows. A covering index (`INCLUDE (due_at, claim_fence, claim_until)`) cut that by roughly half in a noisy run, which was not enough to change the schema for. The PostgreSQL stores use the same index and query shape and were not measured. A system that schedules far more than that ahead of time needs a measurement of its own.
-- On SQL Server the primary keys of `inbox` and `saga` are nonclustered, because their keys can pass the 900 bytes a clustered index allows. Those tables are heaps. A heap gives back no space to the database for rows deleted by retention until the table is rebuilt (`ALTER TABLE ... REBUILD`), though later inserts reuse it. This was not measured.
+- On SQL Server the primary keys of `inbox`, `saga` and `receipt` are nonclustered, because their keys can pass the 900 bytes a clustered index allows. Those tables are heaps. A heap gives back no space to the database for rows deleted by retention until the table is rebuilt (`ALTER TABLE ... REBUILD`), though later inserts reuse it. This was not measured.
 
 ## Tables and key columns
 
@@ -126,10 +127,12 @@ Limits that follow:
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
 | `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on and by a relay with `UnreadableRows` set to `Quarantine`. |
+| `receipt` | `(tenant, scope, receipt_key)` | [Idempotency receipts](/guide/durability/idempotency-receipts): request hash, stored result, expiry. On SQL Server the key columns hold 128, 450 and 256 characters. |
+| `recurring` | `name` | One row per [recurring schedule](/guide/messaging/scheduling#recurring-messages): schedule, next due time, version. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 
-Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox and saga primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
+Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox, saga and receipt primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
 
 ## Database permissions
 
@@ -178,6 +181,7 @@ Use `sqlserver` and a SQL Server connection string for the other provider. The r
 ## Troubleshooting
 
 - A `Join` call throws before staging: the context options lack `UseSinewMessaging()`. Add it.
+- The database reports that `receipt` or `recurring` does not exist: the schema was created by an earlier version. Run `EnsureAsync` or the script again (see [create the tables](#create-the-tables)).
 - Recording an inbox entry or saga through a joined transaction throws: open a database transaction on the context first.
 - The relay claim throws on a row without a sequence (SQL Server): a commit bypassed the interceptor. Commit through a context with `UseSinewMessaging()`.
 
@@ -193,4 +197,4 @@ Use `sqlserver` and a SQL Server connection string for the other provider. The r
 - Enlisting a second `DbContext` in the same transaction, and per-tenant contexts.
 - Migrations beyond the idempotent create script.
 - Other providers (SQLite, MySQL).
-- Savepoints through `IUnitOfWork`, the `[Idempotent]` receipt table and `dotnet sinew store` commands. Design pages mention them; they are not part of this package.
+- Savepoints through `IUnitOfWork`, `[Idempotent]` and `dotnet sinew store` commands. Design pages mention them; they are not part of this package.
