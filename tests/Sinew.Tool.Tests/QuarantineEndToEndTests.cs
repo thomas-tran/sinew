@@ -85,6 +85,7 @@ public class QuarantineEndToEndTests
                 m.ServiceName = "shop";
                 m.UseInMemoryStore();
                 m.UseInMemoryTransport();
+                m.ConfigureRelay(relay => relay.UnreadableRows = UnreadableRowPolicy.Quarantine);
             });
 
             var app = builder.Build();
@@ -115,6 +116,56 @@ public class QuarantineEndToEndTests
                 ct);
             await transaction.CommitAsync(ct);
         }
+
+        /// <summary>Stages a damaged outbox row and runs a relay cycle, which parks it.</summary>
+        public async Task ParkDamagedOutboxRowAsync()
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await using (var transaction = await _app.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(ct))
+            {
+                await transaction.StageAsync(OutboxRow("m-1", new byte[] { 0xFF }), ct);
+                await transaction.CommitAsync(ct);
+            }
+
+            var cycle = await _app.Services.GetRequiredService<OutboxRelay>().RunOnceAsync(ct);
+            Assert.Equal(1, cycle.Parked);
+        }
+
+        /// <summary>Adds the record of a parked outbox row whose envelope an operator repaired, in the form the runbook documents.</summary>
+        public async Task AddRepairedOutboxRowAsync(string id)
+        {
+            var header = new EnvelopeHeader { Id = "m-2", Source = "shop", Contract = new ContractKey("shop.order-placed", 1), Time = DateTimeOffset.UnixEpoch, ContentType = "application/json" };
+            var envelope = $$"""
+                { "envelope": "{{Convert.ToBase64String(EnvelopeFormat.Write(header))}}", "v": 1, "messageId": "m-2", "messageType": "shop.order-placed",
+                  "contractVersion": 1, "destination": "orders", "shard": 0, "payloadHash": "", "dueAt": "2026-12-05T10:00:00.0000000+00:00" }
+                """;
+            var ct = TestContext.Current.CancellationToken;
+            await using var transaction = await _app.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(ct);
+            await ((IQuarantineTransaction)transaction).AddQuarantineAsync(
+                new QuarantineEntry
+                {
+                    QuarantineId = id,
+                    Consumer = "sinew.outbox-relay",
+                    MessageId = "m-2",
+                    Reason = RejectReason.UnreadableOutboxRow,
+                    Envelope = Encoding.UTF8.GetBytes(envelope),
+                    Payload = new byte[] { 1 },
+                },
+                ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        private static OutboxMessage OutboxRow(string id, byte[] envelope) => new()
+        {
+            MessageId = id,
+            MessageType = "shop.order-placed",
+            ContractVersion = 1,
+            Destination = "orders",
+            Envelope = envelope,
+            Payload = new byte[] { 1 },
+            PayloadHash = new byte[16],
+            DueAt = DateTimeOffset.UnixEpoch,
+        };
 
         public CliResult Run(string? token, params string[] args)
         {
@@ -197,6 +248,37 @@ public class QuarantineEndToEndTests
         Assert.Contains("customer cancelled", show.Output, StringComparison.Ordinal);
         Assert.Equal(1, again.ExitCode);
         Assert.Contains("already resolved", again.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_damaged_outbox_row_is_listed_is_not_released_and_can_be_discarded()
+    {
+        await using var service = await Service.StartAsync();
+        await service.ParkDamagedOutboxRowAsync();
+
+        var list = service.Run("ops-1", "quarantine", "list", "--reason", "UnreadableOutboxRow", "--url", Address, "--json");
+        using var document = JsonDocument.Parse(list.Output);
+        var id = Assert.Single(document.RootElement.EnumerateArray()).GetProperty("quarantineId").GetString()!;
+        var replay = service.Run("ops-1", "quarantine", "replay", id, "--url", Address);
+        var discard = service.Run("ops-1", "quarantine", "discard", id, "--url", Address);
+
+        Assert.Equal(1, replay.ExitCode);
+        Assert.Contains("cannot read", replay.Error, StringComparison.Ordinal);
+        Assert.Equal(0, discard.ExitCode);
+    }
+
+    [Fact]
+    public async Task A_repaired_outbox_row_is_released_once()
+    {
+        await using var service = await Service.StartAsync();
+        await service.AddRepairedOutboxRowAsync("q-1");
+
+        var replay = service.Run("ops-1", "quarantine", "replay", "q-1", "--url", Address);
+        var again = service.Run("ops-1", "quarantine", "replay", "q-1", "--url", Address);
+
+        Assert.Equal(0, replay.ExitCode);
+        Assert.Contains("back in the outbox", replay.Output, StringComparison.Ordinal);
+        Assert.Equal(1, again.ExitCode);
     }
 
     [Fact]

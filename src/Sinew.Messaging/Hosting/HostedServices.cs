@@ -288,7 +288,8 @@ internal static class SubscriptionConsumers
                 ? consumers.GetOrAdd(name, _ => Create(services, subscription))
                 : null,
             services.GetRequiredService<MessagingTelemetry>(),
-            services.GetService<ILogger<QuarantineService>>());
+            services.GetService<ILogger<QuarantineService>>(),
+            services.GetRequiredService<MessageStager>().Shards);
     }
 
     /// <summary>The sink a receiver drives: the consumer, behind the batching sink when the subscription collects batches.</summary>

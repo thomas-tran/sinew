@@ -36,6 +36,12 @@ Sinew.Messaging.OutboxReleaseOutcome
 Sinew.Messaging.OutboxReleaseOutcome.MessageIdInUse = 2 -> Sinew.Messaging.OutboxReleaseOutcome
 Sinew.Messaging.OutboxReleaseOutcome.NotActive = 1 -> Sinew.Messaging.OutboxReleaseOutcome
 Sinew.Messaging.OutboxReleaseOutcome.Released = 0 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.RelayCycleResult.Parked.get -> int
+Sinew.Messaging.RelayCycleResult.Parked.init -> void
+Sinew.Messaging.RelayOptions.UnreadableRows.get -> Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.RelayOptions.UnreadableRows.set -> void
+Sinew.Messaging.ReplayOutcome.AlreadyInOutbox = 7 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.Released = 6 -> Sinew.Messaging.ReplayOutcome
 Sinew.Messaging.UnreadableRowPolicy
 Sinew.Messaging.UnreadableRowPolicy.Block = 0 -> Sinew.Messaging.UnreadableRowPolicy
 Sinew.Messaging.UnreadableRowPolicy.Quarantine = 1 -> Sinew.Messaging.UnreadableRowPolicy

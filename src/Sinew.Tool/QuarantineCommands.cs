@@ -178,6 +178,12 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                 case "Handled":
                     output.WriteLine($"Replayed {id}: the consumer handled it and the record is resolved.");
                     return 0;
+                case "Released":
+                    output.WriteLine($"Released {id}: the message is back in the outbox and the relay sends it. The record is resolved.");
+                    return 0;
+                case "AlreadyInOutbox":
+                    error.WriteLine($"'{id}' was not released: the outbox already holds a message with its ID. Discard the record if that message replaces it.");
+                    return 1;
                 case "StillFailing":
                     error.WriteLine($"The consumer still fails '{id}'. It stays quarantined. Fix the cause and replay it again, or discard it.");
                     return 1;
@@ -191,7 +197,7 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                     error.WriteLine($"The service at {_root} does not run the consumer that rejected '{id}'. Call the service that owns that consumer.");
                     return 1;
                 case "Unreadable":
-                    error.WriteLine($"This version of the service cannot read the stored message '{id}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service.");
+                    error.WriteLine($"This version of the service cannot read the stored message '{id}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service. An outbox row can be repaired first (see the outbox runbook).");
                     return 1;
                 default:
                     throw new ToolException($"The service answered with the outcome '{Display.Safe(outcome)}', which this version of the tool does not know. Upgrade the tool.");

@@ -170,6 +170,7 @@ public class QuarantineCommandTests
     [InlineData(409, "NotActive", "already")]
     [InlineData(409, "UnknownConsumer", "does not run the consumer")]
     [InlineData(409, "Unreadable", "cannot read")]
+    [InlineData(409, "AlreadyInOutbox", "already holds a message with its ID")]
     public void Replay_that_did_not_handle_the_message_is_exit_1_and_says_what_to_do(int status, string outcome, string expectedText)
     {
         var server = new FakeServer((_, _) => Json((HttpStatusCode)status, $$"""{"outcome":"{{outcome}}"}"""));
@@ -178,6 +179,17 @@ public class QuarantineCommandTests
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(expectedText, result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Replay_that_put_an_outbox_row_back_is_a_success_and_says_the_relay_sends_it()
+    {
+        var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, """{"outcome":"Released"}"""));
+
+        var result = Run(server, Token, "quarantine", "replay", "q-1", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("back in the outbox", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

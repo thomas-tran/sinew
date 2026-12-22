@@ -80,9 +80,9 @@ internal static class QuarantineEndpoints
     /// <summary>The HTTP status of a replay outcome. A replay that ran but did not succeed is still a 200: the body says what happened.</summary>
     internal static int StatusOf(ReplayOutcome outcome) => outcome switch
     {
-        ReplayOutcome.Handled or ReplayOutcome.StillFailing => StatusCodes.Status200OK,
+        ReplayOutcome.Handled or ReplayOutcome.StillFailing or ReplayOutcome.Released => StatusCodes.Status200OK,
         ReplayOutcome.NotFound => StatusCodes.Status404NotFound,
-        ReplayOutcome.NotActive or ReplayOutcome.UnknownConsumer or ReplayOutcome.Unreadable => StatusCodes.Status409Conflict,
+        ReplayOutcome.NotActive or ReplayOutcome.UnknownConsumer or ReplayOutcome.Unreadable or ReplayOutcome.AlreadyInOutbox => StatusCodes.Status409Conflict,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "This replay outcome has no HTTP status."),
     };
 

@@ -23,6 +23,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _directPublish;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _shardFailures;
+    private readonly Counter<long> _rowsQuarantined;
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
     private readonly Counter<long> _hookFailures;
@@ -65,6 +66,7 @@ internal sealed class MessagingTelemetry
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _shardFailures = meter.CreateCounter<long>("sinew.relay.shard.failures", "{failure}", "Relay attempts on a shard that found a claimed row it could not prepare for sending (for example an unreadable envelope). The shard is blocked and backs off; other shards continue.");
+        _rowsQuarantined = meter.CreateCounter<long>("sinew.relay.rows.quarantined", "{row}", "Damaged outbox rows the relay moved to the quarantine, per shard. Always 0 unless RelayOptions.UnreadableRows is Quarantine. Each one is a message that was not sent.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
         _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
@@ -149,6 +151,12 @@ internal sealed class MessagingTelemetry
 
     public void ShardFailed(int shard) =>
         _shardFailures.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void RowQuarantined(int shard)
+    {
+        _rowsQuarantined.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
+        QuarantineAdded(RejectReason.UnreadableOutboxRow);
+    }
 
     public void LeaseLost(int shard) =>
         _leaseLost.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));

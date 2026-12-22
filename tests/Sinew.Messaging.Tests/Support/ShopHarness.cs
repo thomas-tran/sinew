@@ -225,8 +225,20 @@ internal sealed class FaultyTransport(ITransport inner) : ITransport
 }
 
 /// <summary>A store whose mark-sent call can be made to fail once, modelling a relay that crashes after sending and before marking.</summary>
-internal sealed class CrashingStore(IMessageStore inner) : IMessageStore
+internal sealed class CrashingStore(IMessageStore inner) : IMessageStore, IOutboxQuarantineStore
 {
+    /// <summary>Runs in place of moving a row to the quarantine and gets the real move, so a test can fail before or after it.</summary>
+    public Func<Func<ValueTask<bool>>, ValueTask<bool>>? OnQuarantine { get; set; }
+
+    public ValueTask<bool> QuarantineOutboxAsync(ClaimedOutboxMessage row, long fence, QuarantineEntry entry, CancellationToken ct)
+    {
+        ValueTask<bool> Move() => ((IOutboxQuarantineStore)inner).QuarantineOutboxAsync(row, fence, entry, ct);
+        return OnQuarantine is { } script ? script(Move) : Move();
+    }
+
+    public ValueTask<OutboxReleaseOutcome> ReleaseQuarantinedOutboxAsync(string quarantineId, OutboxMessage message, string releasedBy, CancellationToken ct) =>
+        ((IOutboxQuarantineStore)inner).ReleaseQuarantinedOutboxAsync(quarantineId, message, releasedBy, ct);
+
     public bool CrashOnNextMark { get; set; }
 
     /// <summary>Makes the next release of outbox rows throw, as a store that goes down after a failed send would.</summary>
