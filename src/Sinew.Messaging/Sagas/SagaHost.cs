@@ -60,6 +60,8 @@ internal interface ISagaDefinition
 {
     string Name { get; }
 
+    TimeSpan? Timeout { get; }
+
     ValueTask HandleTimeoutAsync(SagaRuntime runtime, SagaTimeout timeout, ConsumeContext context, CancellationToken ct);
 
     void Register(MessageConsumer consumer, SagaHost host);
@@ -441,6 +443,8 @@ public sealed class SagaHost
     }
 
     internal SagaRuntime Runtime { get; }
+
+    internal bool HasTimeouts => _definitions.Any(d => d.Timeout is not null);
 
     /// <summary>Adds a saga. Names must be unique.</summary>
     /// <typeparam name="TSaga">The saga class.</typeparam>

@@ -1,1 +1,8 @@
 #nullable enable
+Sinew.Messaging.MessagingHostOptions.RunRecurring.get -> bool
+Sinew.Messaging.MessagingHostOptions.RunRecurring.set -> void
+Sinew.Messaging.SagaSubscriptionBuilder
+Sinew.Messaging.SagaSubscriptionBuilder.Add<TSaga, TState>(Sinew.Messaging.SagaDefinition<TSaga!, TState!>! definition) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SagaSubscriptionBuilder.Add<TSaga, TState>(System.Func<System.IServiceProvider!, Sinew.Messaging.SagaDefinition<TSaga!, TState!>!>! definition) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SagaSubscriptionBuilder.Configure(System.Action<Sinew.Messaging.SagaOptions!>! configure) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SinewMessagingBuilder.SubscribeSagas(string! destination, string! consumer, System.Action<Sinew.Messaging.SagaSubscriptionBuilder!>! sagas, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!

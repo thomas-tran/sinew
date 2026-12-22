@@ -242,7 +242,26 @@ public sealed class SinewMessagingBuilder
         return AddSubscription(destination, consumer, configure, new BatchSubscription<T>(batch));
     }
 
-    private SinewMessagingBuilder AddSubscription(string destination, string consumer, Action<SubscriptionOptions>? configure, BatchSubscription? batch)
+    /// <summary>
+    /// Receives the messages sent to a destination and hands them to one or more sagas. The host starts, supervises and drains the
+    /// receiver like that of <see cref="Subscribe"/>. Other contracts on the destination are rejected as having no handler. Sagas that
+    /// read one queue belong in one subscription, because a consumer rejects the timeout of a saga it does not have. Needs <see cref="UseHost"/>.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/> and, when a saga has a timeout, to <see cref="AddSagaTimeouts"/>.</param>
+    /// <param name="consumer">The consumer name. The inbox keeps one record per message and consumer name, so every subscription of a service needs its own.</param>
+    /// <param name="sagas">Adds the sagas. At least one.</param>
+    /// <param name="configure">Changes the subscription settings.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">No saga was added, the subscription has no message store, or the consumer name is already used.</exception>
+    public SinewMessagingBuilder SubscribeSagas(string destination, string consumer, Action<SagaSubscriptionBuilder> sagas, Action<SubscriptionOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(sagas);
+        var builder = new SagaSubscriptionBuilder();
+        sagas(builder);
+        return AddSubscription(destination, consumer, configure, batch: null, builder.Build(consumer));
+    }
+
+    private SinewMessagingBuilder AddSubscription(string destination, string consumer, Action<SubscriptionOptions>? configure, BatchSubscription? batch, SagaSubscription? sagas = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
@@ -267,6 +286,13 @@ public sealed class SinewMessagingBuilder
             throw new InvalidOperationException(
                 $"Subscription '{consumer}' has no message store (UseMessageStore is false), so its Dedupe strategy cannot write a record. Leave Dedupe at its default or use DedupeStrategies.HandlerIsIdempotent, and make the handler idempotent.");
         }
+
+        if (sagas is not null && !options.UseMessageStore)
+        {
+            throw new InvalidOperationException(
+                $"Saga subscription '{consumer}' has no message store (UseMessageStore is false), but a saga keeps its state there. Use a message store.");
+        }
+
         if (options.QuarantineRejected && !options.UseMessageStore)
         {
             throw new InvalidOperationException(
@@ -291,7 +317,7 @@ public sealed class SinewMessagingBuilder
                 $"Subscription '{consumer}' collects batches and sets MaxInFlight to {options.MaxInFlight}, but a batch subscription holds BatchOptions.MaxSize times MaxConcurrentBatches messages at once and ignores MaxInFlight. Remove it and size the batch instead.");
         }
 
-        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options, batch));
+        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options, batch, sagas));
         return this;
     }
 

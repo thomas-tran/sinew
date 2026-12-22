@@ -322,7 +322,7 @@ These follow the style of the repository's ADRs: context, decision, alternatives
 
 ### D6. The saga has its own consumer
 
-**Context.** The consumer host builds receivers from `Subscribe` and `SubscribeBatch`. It does not subscribe sagas yet.
+**Context.** The consumer host builds receivers from `Subscribe` and `SubscribeBatch`. In `1.0.0`, which the sample uses, it does not subscribe sagas. `SubscribeSagas` was added later and closes the three gaps below.
 
 **Decision.** `OrderSagaService` is a hosted service that builds a `MessageConsumer`, registers the saga through `SagaHost`, creates a receiver on `orders`, and reports its own health.
 

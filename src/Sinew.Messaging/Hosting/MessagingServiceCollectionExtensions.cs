@@ -145,15 +145,15 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {
-            AddHost(services, hostOptions, subscriptions, retention);
+            AddHost(services, hostOptions, subscriptions, retention, recurringDefinitions.Count > 0);
         }
 
         return services;
     }
 
-    // Registration order is start order and the reverse is stop order: maintenance, relay, then receivers. On stop the receivers
-    // drain first, so the follow-up messages their handlers staged are still sent by the relay's final cycle.
-    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention)
+    // Registration order is start order and the reverse is stop order: maintenance, relay, recurring schedules, then receivers. On stop
+    // the receivers drain first and the schedules end next, so what they staged is still sent by the relay's final cycle.
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention, bool hasRecurring)
     {
         services.AddSingleton(options);
         services.AddSingleton(sp => new ReceiverMonitor(sp.GetRequiredService<MessagingTelemetry>()));
@@ -171,6 +171,11 @@ public static class MessagingServiceCollectionExtensions
         {
             services.AddSingleton<IHostedService, RelayHostedService>();
             services.AddSingleton<IHostedService, OutboxBacklogSampler>();
+        }
+
+        if (options.RunRecurring && hasRecurring)
+        {
+            services.AddSingleton<IHostedService, RecurringHostedService>();
         }
 
         if (options.RunReceivers && subscriptions.Count > 0)

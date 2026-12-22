@@ -70,6 +70,15 @@ The envelope format and the store SPI did not change.
 
 The relay check uses an internal status snapshot the relay maintains (last completed cycle, consecutive failures, leases held, shards backing off). The store check opens and rolls back a transaction. Rules are listed in the [guide](/guide/messaging/consumer-host#health-checks).
 
+## Addendum 2026-12-23: sagas and recurring schedules in the host
+
+Proposed by the implementer, not yet reviewed by the product owner.
+
+- **Sagas are subscribed with `SubscribeSagas`, several per subscription.** A queue has one consumer, and a consumer rejects the timeout of a saga it does not have, so sagas that share a queue must share a consumer. One `AddSaga` call per consumer could not express that.
+- **A saga timeout sent to a destination the subscription does not read fails the start.** The instance would otherwise wait forever for a timeout that another consumer rejects. A topology that forwards timeouts from another queue has to wire the saga by hand.
+- **A saga subscription handles only saga messages.** Mixing event handlers into it would leave two handlers for one type.
+- **`RunRecurring` is off by default.** An application on `1.0.0` that runs the scheduler itself would otherwise get a second loop. Two loops are safe, because an occurrence is staged once, but the change would be unasked.
+
 ## Consequences
 
 - A service gets relay, consumers and drain with `Subscribe` and `UseHost`, on any generic host.

@@ -73,8 +73,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 - **Outbox quarantine.** An outbox row that cannot be read stops its shard; it is not parked ([decisions](v1-decisions.md) item 3).
 - **A circuit breaker, replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
-- **A hosted loop for recurring schedules,** and recurring schedules and idempotency receipts on the EF Core store. Today nothing calls `RecurringScheduler.RunAsync` for you.
-- **Sagas as host subscriptions** (`AddSaga`). A saga is wired by hand with `SagaHost`.
+- **Recurring schedules and idempotency receipts on the EF Core store.**
 - **`[Encrypted]` and analyzer SNW0601,** `[Idempotent]`, `[Batch]`, `[Dedupe]`, and discovery of batch handlers by the generator.
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, ordering across processes, and a clock-skew probe ([decisions](v1-decisions.md) item 4).
 - **HTTP:** `MapCommand` and `MapQuery` routes are not in the OpenAPI document.
@@ -82,7 +81,6 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
   - `TestHost` cannot be combined with the consumer host, and there is no wait-for-consumed helper.
-  - A saga receiver written by hand has no restart supervision and no health check.
   - `[assembly: ApplyBehavior]` does not filter on a type constraint on `TResult` (the generated code fails to compile), and over an event namespace it is ignored with no diagnostic.
   - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
   - `EmitCompilerGeneratedFiles` fails with `CS0016` on Windows when a route file name from a closed generic message is too long.

@@ -69,6 +69,21 @@ internal static class MessagingSamples
     }
     #endregion subscribe
 
+    #region subscribe-sagas
+    // The host starts, restarts and drains the receiver. A saga's timeout comes back to it, so both name one destination.
+    public static void AddCheckoutSaga(SinewMessagingBuilder messaging)
+    {
+        messaging.AddSagaTimeouts("orders");
+        messaging.SubscribeSagas("orders", "checkout", sagas => sagas.Add(CheckoutSaga.Definition()), options => options.MaxInFlight = 4);
+        messaging.UseHost();
+    }
+    #endregion subscribe-sagas
+
+    #region host-recurring
+    public static void RunSchedulesInTheHost(SinewMessagingBuilder messaging) =>
+        messaging.UseHost(host => host.RunRecurring = true);
+    #endregion host-recurring
+
     #region wire-saga
     // Every saga handler is registered on the consumer that listens to the saga's messages.
     public static MessageConsumer CreateOrdersConsumer(IMessageStore store, MessageSerializer serializer, MessageStager stager, TimeProvider time)

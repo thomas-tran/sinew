@@ -15,6 +15,13 @@ public sealed class MessagingHostOptions
     public bool RunMaintenance { get; set; } = true;
 
     /// <summary>
+    /// Runs the schedules registered with <see cref="SinewMessagingBuilder.Recurring{T}"/> in this host. Safe in every instance: an
+    /// occurrence is staged once however many run. Needs a store with recurring support. Default <see langword="false"/>, so an application that
+    /// calls <see cref="RecurringScheduler.RunAsync"/> itself keeps the only loop.
+    /// </summary>
+    public bool RunRecurring { get; set; }
+
+    /// <summary>
     /// How long a stop waits for work in flight before it cancels it: the handlers of a receiver, the batch the relay is sending.
     /// Keep it below <c>HostOptions.ShutdownTimeout</c> (30 seconds by default), or the host gives up first and nothing is drained.
     /// Zero cancels at once. Default 25 seconds.

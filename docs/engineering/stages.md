@@ -151,6 +151,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 |---|---|
 | Configuration | `SinewMessagingBuilder.Subscribe(destination, consumer, configure?)`, `UseHost(configure?)`, `SubscriptionOptions`, `MessagingHostOptions` |
 | Hosted services (internal) | Maintenance (saga tombstone purge), relay (graceful stop with a final cycle, abort after `ShutdownTimeout`, leases released on stop), receivers (drain, then cancel; unfinished messages return to the broker) |
+| Sagas (added 2026-12-23) | `SubscribeSagas(destination, consumer, sagas, configure)`: one or more sagas in one supervised subscription, definitions from services, a timeout destination checked at start, quarantine replay. Tested in memory on .NET 10 and .NET 11 (`SagaSubscriptionTests`); not run on another store or transport |
 | Event handlers | A subscription calls `IEventHandler<T>` of an integration event through the generated route, in a scope with a `Workload` caller and the consumer's store transaction |
 | Takeover | A second host takes over leases after a graceful stop at once and after a kill when the lease lapses; claimed rows are sent again with the same message ID and the inbox handles once |
 | Spans | `create`, `send` (links to each `create`), `process {contract}`; W3C `traceparent` and `tracestate` in envelope headers |
@@ -161,7 +162,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 
 ### Not built
 
-- Sagas as subscriptions of the host, and partitioned or batch processing in it.
+- Partitioned or batch processing in the host. Superseded: see [batch processing and ordered consumption](#batch-processing-and-ordered-consumption-roadmap-2-1-and-2-2).
 - Retention of inbox and outbox rows: the store SPI has no operation for it.
 - Gauges for outbox backlog and oldest age, so the relay check cannot see a backlog.
 - Settle and saga spans, the `messaging.system` tag, and `sinew.relay.circuit.state`.
@@ -293,11 +294,11 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 | Store SPI | Optional `IReceiptTransaction` and `IRecurringTransaction` on the store transaction; implemented by the in-memory and PostgreSQL stores. PostgreSQL gained the `receipt` and `recurring` tables (schema version unchanged) |
 | Conformance kit | Three cases added to `StoreConformanceTests` (cancel under an open transaction), and opt-in `ReceiptStoreConformanceTests` (10 cases) and `RecurringStoreConformanceTests` (8). Both stores pass |
 | Samples | `samples/OutboxShop`: `PlaceOrderOnce` (receipt, order, event and reminder in one transaction), reminders, a recurring report; `samples/DocSamples/HttpIdempotency.cs` (compiled only) |
+| Hosted loop (added 2026-12-23) | `MessagingHostOptions.RunRecurring`, off by default; a schedule that cannot be staged fails the host start; ends before the relay on stop. Expired receipts are deleted by the retention loop. Tests: `RecurringHostTests` |
 | Metrics | `sinew.schedule.scheduled`, `sinew.schedule.cancelled`, `sinew.recurring.runs`, `sinew.idempotency.requests` |
 
 ### Not built
 
-- A hosted service that runs `RecurringScheduler.RunAsync` and `PurgeExpiredAsync` (0.2). Nothing starts them.
 - Recurring overlap policy, pause, resume, trigger, time zones, orphan marking, the operator CLI.
 - A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
 - The `[Expires]` attribute and `PublishOptions.DeliverAt`. Expiry is built as `StageOptions.ExpiresIn`.

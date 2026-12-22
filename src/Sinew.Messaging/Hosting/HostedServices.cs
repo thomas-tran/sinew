@@ -13,7 +13,7 @@ namespace Sinew.Messaging;
 internal sealed record TraceBaggageOption(bool Enabled);
 
 /// <summary>A subscription as configured on the builder.</summary>
-internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null)
+internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null, SagaSubscription? Sagas = null)
 {
     /// <summary>
     /// The messages the receiver holds at once. A batch subscription holds as many as its batches can need, or a batch could never fill:
@@ -355,6 +355,12 @@ internal static class SubscriptionConsumers
             // A batch subscription handles one contract, through its batch handler. Other contracts of the destination are rejected as
             // having no handler, as for any consumer that cannot handle them.
             batch.Attach(consumer, services, subscription.Consumer);
+            return consumer;
+        }
+
+        if (subscription.Sagas is { } sagas)
+        {
+            sagas.Attach(consumer, services, subscription);
             return consumer;
         }
 

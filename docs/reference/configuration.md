@@ -66,6 +66,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `RunRelay` | `bool` | `true` | any | Runs the relay in this host | [Consumer host](/guide/messaging/consumer-host) |
 | `RunReceivers` | `bool` | `true` | any | Runs a receiver per subscription | [Consumer host](/guide/messaging/consumer-host) |
 | `RunMaintenance` | `bool` | `true` | any | Runs the maintenance loop (saga purge, retention) | [Retention](/guide/messaging/retention) |
+| `RunRecurring` | `bool` | `false` | any | Runs the recurring schedules | [Scheduling](/guide/messaging/scheduling#recurring-messages) |
 | `ShutdownTimeout` | `TimeSpan` | `00:00:25` | zero or more; keep it below `HostOptions.ShutdownTimeout` (30 s); zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `BacklogSampleInterval` | `TimeSpan` | `00:00:15` | zero turns sampling off | How often backlog gauges query the store and broker | [Metrics reference](/reference/metrics) |
 | `MaintenanceInterval` | `TimeSpan` | `00:01:00` | above zero | Time between maintenance runs | [Retention](/guide/messaging/retention) |

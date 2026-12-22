@@ -6,6 +6,11 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Added
+
+- `SubscribeSagas(destination, consumer, sagas => ...)` runs sagas in the consumer host. The receiver is supervised, reported to the health check and drained like that of any subscription, and `QuarantineService` can replay a message a saga rejected. Before, a saga needed a hosted service written by hand.
+- `MessagingHostOptions.RunRecurring` runs the recurring schedules in the consumer host. It is off by default, so an application that runs `RecurringScheduler.RunAsync` itself is not affected.
+
 ### Security
 
 - A batch subscription checks `[Access]` on its contract, once per batch, before the handler runs. Before, `SubscribeBatch` called `IBatchHandler<T>` with no access check, although a single delivery of the same event was checked (threat model F19). If a contract with a batch handler has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its batches are now denied and go to the failure policy. A contract without `[Access]` is not affected.

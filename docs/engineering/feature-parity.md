@@ -84,7 +84,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Fault events (`Fault<T>`) | **Designed** (mentioned in error-handling page) | Y | - | - | - | - | MT Y (from MassTransit docs knowledge, not read here) |
 | Poison key parking for ordered routes | **Designed** (`OnPoison.ParkKey`, `partitioning.md`) | - | - | - | - | - | |
 | Scheduled / delayed messages | **Partly built**: store contract has `DueAt`, `CancelStagedAsync`; saga timeouts schedule via stager. No dispatcher `ScheduleAsync`. Rest **Designed** (`design/scheduling.md`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
-| Recurring (cron) messages | **Designed** (`design/scheduling.md`) | - | - | - | - | - | MT via Quartz/Hangfire |
+| Recurring (cron) messages | **Built**: `Recurring(...)` with `Every` and `Cron`, run by the host with `RunRecurring`; in-memory and PostgreSQL stores | - | - | - | - | - | MT via Quartz/Hangfire |
 | Cancellation of scheduled message | **Built** at store level (`CancelStagedAsync`) | ? | - | - | - | - | |
 | Message expiry / TTL | **Partly built**: `OutgoingEnvelope.ExpiresAt`; **Designed** `ExpiresIn` option | Y (`DeliverBy`/`DeliverWithin`) | - | - | - | - | |
 | Envelope with CloudEvents attributes | **Built**: `EnvelopeHeader`, `EnvelopeFormat`, `CloudEventsHeaders` | own Envelope | - | - | - | - | |
@@ -119,7 +119,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 
 | Feature | Sinew | Wo | Others |
 |---|---|---|---|
-| Saga with start / handle / not-found | **Built**: `Saga<TState>`, `SagaDefinition.StartedBy/Handles/NotFound`, `SagaHost` (`Sinew.Messaging/Sagas`) | Y | MT, NSB, Re Y |
+| Saga with start / handle / not-found | **Built**: `Saga<TState>`, `SagaDefinition.StartedBy/Handles/NotFound`, `SubscribeSagas` in the consumer host or `SagaHost` by hand (`Sinew.Messaging/Sagas`) | Y | MT, NSB, Re Y |
 | Optimistic concurrency, conflict retries | **Built**: `SagaState.Version`, `SagaConflictException`, `SagaOptions.ConflictRetries` | Y (`IRevisioned`) | |
 | Saga timeouts | **Built**: the saga timeout message (internal type, wire name `sinew.saga-timeout`), `OnTimeout`, generation check for stale timeouts | Y (`TimeoutMessage`) | NSB Y |
 | Completed-saga retention / purge | **Built**: `Retention`, `PurgeSagasAsync` | Y (`MarkCompleted` deletes) | |

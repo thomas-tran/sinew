@@ -54,7 +54,8 @@ internal sealed record RecurringDefinition(
 /// <summary>
 /// Stages recurring messages. The schedules are stored in the message store, so they survive a restart; every instance may run a
 /// scheduler, because an occurrence is staged in the same transaction that advances the schedule, guarded by a version compare-and-set,
-/// so it is staged once. Start <see cref="RunAsync"/> from a hosted service; the consumer host does not run it.
+/// so it is staged once. The consumer host runs it when <see cref="MessagingHostOptions.RunRecurring"/> is set; otherwise start
+/// <see cref="RunAsync"/> from a hosted service of your own.
 /// </summary>
 /// <remarks>
 /// Every time decision uses the <see cref="TimeProvider"/>, so a test advances a fake clock and calls <see cref="TickAsync"/>. Not built: an
@@ -151,6 +152,8 @@ public sealed class RecurringScheduler
     {
         await WriteDefinitionsAsync(PlanDefinitions(), ct).ConfigureAwait(false);
     }
+
+    internal void RequireUsableDefinitions() => _ = PlanDefinitions();
 
     // Checks every definition before anything is written, so a mistake of the service is found without touching the store.
     private List<(RecurringDefinition Definition, DateTimeOffset FirstDue)> PlanDefinitions()
