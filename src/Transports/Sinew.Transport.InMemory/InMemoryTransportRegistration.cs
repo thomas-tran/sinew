@@ -22,4 +22,20 @@ public static class InMemoryTransportRegistration
         builder.Services.AddSingleton<ITransport>(static sp => sp.GetRequiredService<InMemoryTransport>());
         return builder;
     }
+
+    /// <summary>
+    /// Sends outbox rows through a transport the caller created. Give one <see cref="InMemoryTransport"/> to several service providers
+    /// and they share its queues, as services share a broker. The transport reads the clock it was created with.
+    /// </summary>
+    /// <param name="builder">The messaging builder.</param>
+    /// <param name="transport">The transport to share. The caller owns it: no service provider disposes it.</param>
+    /// <returns>The same builder.</returns>
+    public static SinewMessagingBuilder UseSharedInMemoryTransport(this SinewMessagingBuilder builder, InMemoryTransport transport)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(transport);
+        builder.Services.AddSingleton(transport);
+        builder.Services.AddSingleton<ITransport>(transport);
+        return builder;
+    }
 }

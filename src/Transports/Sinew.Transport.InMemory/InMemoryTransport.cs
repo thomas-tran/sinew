@@ -40,7 +40,11 @@ public sealed record SettledMessage(
     TimeSpan? Delay,
     string? Reason,
     string? Description,
-    IReadOnlyDictionary<string, string>? Properties);
+    IReadOnlyDictionary<string, string>? Properties)
+{
+    /// <summary>The destination the message was taken from.</summary>
+    public string Source { get; init; } = "";
+}
 
 /// <summary>
 /// An in-process transport for tests and local development. Each destination is a queue; receivers of one source compete
@@ -68,6 +72,7 @@ public sealed class InMemoryTransport : ITransport
     private readonly object _rejectedGate = new();
     private readonly List<RejectedMessage> _rejected = [];
     private readonly List<SettledMessage> _settlements = [];
+    private TaskCompletionSource _settlementAdded = NewSignal();
     private long _sequence;
 
     /// <summary>Creates a transport with its own, empty broker.</summary>
@@ -118,6 +123,48 @@ public sealed class InMemoryTransport : ITransport
         }
     }
 
+    /// <summary>
+    /// Waits until a receiver has settled a message that <paramref name="match"/> accepts, and returns that settlement. One that was
+    /// recorded before the call counts. A consumer settles after its transaction committed, so what the handler wrote is visible then.
+    /// </summary>
+    /// <param name="match">Chooses the settlement, for example by <see cref="SettledMessage.Source"/>, <see cref="SettledMessage.Kind"/> or a header.</param>
+    /// <param name="timeout">How long to wait on the system clock, not on the clock of this transport, so a test with a fake clock does not hang.</param>
+    /// <param name="ct">Cancels the wait.</param>
+    /// <returns>The first settlement that matches, oldest first.</returns>
+    /// <exception cref="TimeoutException">No settlement matched in time. The message lists what was settled, without payloads.</exception>
+    public async Task<SettledMessage> WaitForSettlementAsync(Func<SettledMessage, bool> match, TimeSpan timeout, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout);
+        var seen = 0;
+        while (true)
+        {
+            SettledMessage[] added;
+            Task next;
+            lock (_rejectedGate)
+            {
+                added = _settlements[seen..].ToArray();
+                next = _settlementAdded.Task;
+            }
+
+            if (Array.Find(added, match.Invoke) is { } found)
+            {
+                return found;
+            }
+
+            seen += added.Length;
+            try
+            {
+                await next.WaitAsync(limit.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TimeoutException($"No settlement matched within {timeout}. {DescribeSettlements()}");
+            }
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask<ITransportSender> CreateSenderAsync(SenderDescriptor route, CancellationToken ct)
     {
@@ -156,7 +203,7 @@ public sealed class InMemoryTransport : ITransport
         {
             if (!_queues.TryGetValue(name, out var queue))
             {
-                queue = new MemoryQueue();
+                queue = new MemoryQueue(name);
                 _queues[name] = queue;
             }
 
@@ -164,17 +211,39 @@ public sealed class InMemoryTransport : ITransport
         }
     }
 
-    // One gate for both lists so a reader never sees a rejection without its settlement.
-    private void Record(Entry entry, SettlementDecision decision)
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private string DescribeSettlements()
     {
+        const int Shown = 20;
+        var settlements = Settlements;
+        if (settlements.Count == 0)
+        {
+            return "No message was settled.";
+        }
+
+        var last = settlements.TakeLast(Shown).Select(static m =>
+            $"{m.Headers.GetValueOrDefault("ce_type", "a message with no type")} from '{m.Source}': {m.Kind}{(m.Reason is null ? "" : $" ({m.Reason})")}");
+        return $"Settled so far: {settlements.Count}, the last {Math.Min(Shown, settlements.Count)} being {string.Join("; ", last)}.";
+    }
+
+    // One gate for both lists so a reader never sees a rejection without its settlement.
+    private void Record(string source, Entry entry, SettlementDecision decision)
+    {
+        TaskCompletionSource waiting;
         lock (_rejectedGate)
         {
-            _settlements.Add(new SettledMessage(entry.Headers, decision.Kind, decision.Delay, decision.Reason, decision.Description, decision.Properties));
+            _settlements.Add(new SettledMessage(entry.Headers, decision.Kind, decision.Delay, decision.Reason, decision.Description, decision.Properties) { Source = source });
             if (decision.Kind == SettlementKind.Reject)
             {
                 _rejected.Add(new RejectedMessage(entry.Headers, entry.Payload, decision.Reason ?? "Rejected", decision.Description, decision.Properties));
             }
+
+            waiting = _settlementAdded;
+            _settlementAdded = NewSignal();
         }
+
+        waiting.SetResult();
     }
 
     private sealed class Entry(long sequence, IReadOnlyDictionary<string, string> headers, byte[] payload, DateTimeOffset enqueuedAt)
@@ -204,12 +273,14 @@ public sealed class InMemoryTransport : ITransport
     }
 
     /// <summary>One destination. The lock protects the entry list and every entry's state.</summary>
-    private sealed class MemoryQueue
+    private sealed class MemoryQueue(string name)
     {
         private readonly object _gate = new();
         private readonly List<Entry> _entries = [];
         private readonly List<SemaphoreSlim> _wakers = [];
         private bool _ordered;
+
+        public string Name => name;
 
         public void Add(IEnumerable<Entry> entries)
         {
@@ -634,7 +705,7 @@ public sealed class InMemoryTransport : ITransport
             private void Apply(SettlementDecision decision)
             {
                 using var span = TransportActivities.StartSettle(receiver._transport.Name, entry.Headers, decision.Kind);
-                receiver._transport.Record(entry, decision);
+                receiver._transport.Record(receiver._queue.Name, entry, decision);
                 switch (decision.Kind)
                 {
                     case SettlementKind.Complete:

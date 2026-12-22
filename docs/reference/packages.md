@@ -81,7 +81,7 @@ The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 
 | Package | Targets | Contents | Package dependencies |
 |---|---|---|---|
-| `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` | `Sinew`; `Microsoft.Extensions.DependencyInjection` |
+| `Sinew.Testing` | `net10.0`, `net11.0` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` | `Sinew`; `Microsoft.Extensions.DependencyInjection`; `Microsoft.Extensions.Hosting.Abstractions` |
 | `Sinew.Testing.Conformance` | `net10.0`, `net11.0` | Abstract conformance test classes for transport and store adapters | `Sinew.Messaging`; `xunit.v3.extensibility.core`; `xunit.v3.assert`; `Microsoft.Extensions.TimeProvider.Testing` |
 | `Sinew.Tool` | `net10.0` | The `sinew` command: `manifest`, `manifest check`, `explain`, `quarantine list|show|replay|discard` | `Sinew`; reads assemblies with `System.Reflection.Metadata` and does not load them. A project target is built first |
 

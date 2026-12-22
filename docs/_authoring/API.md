@@ -236,6 +236,8 @@ Store SPI: `IMessageStore`, `IDedupeStore`, `IIdempotencyStore`, `ISagaStore`, `
 ```csharp
 await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
 var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
+await host.StartHostedServicesAsync();                 // built: the relay and receivers of UseHost()
+await broker.WaitForSettlementAsync(m => m.Source == "orders", timeout);  // built, on InMemoryTransport; share one with UseSharedInMemoryTransport(broker)
 await host.ExecuteAndWaitAsync(() => host.SendAsync(new PlaceOrder(cartId, shipTo)));
 host.Published<OrderPlaced>(); host.Sent<ReleaseStock>(); host.Scheduled<SendCartReminder>(); host.Quarantined();
 await host.DeliverAsync(new StockReserved(orderId));

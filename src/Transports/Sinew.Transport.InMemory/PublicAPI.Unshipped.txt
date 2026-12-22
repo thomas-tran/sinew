@@ -1,1 +1,5 @@
 #nullable enable
+Sinew.Transport.InMemory.InMemoryTransport.WaitForSettlementAsync(System.Func<Sinew.Transport.InMemory.SettledMessage!, bool>! match, System.TimeSpan timeout, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Sinew.Transport.InMemory.SettledMessage!>!
+Sinew.Transport.InMemory.SettledMessage.Source.get -> string!
+Sinew.Transport.InMemory.SettledMessage.Source.init -> void
+static Sinew.Transport.InMemory.InMemoryTransportRegistration.UseSharedInMemoryTransport(this Sinew.Messaging.SinewMessagingBuilder! builder, Sinew.Transport.InMemory.InMemoryTransport! transport) -> Sinew.Messaging.SinewMessagingBuilder!

@@ -80,9 +80,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
-  - `TestHost` cannot be combined with the consumer host, and there is no wait-for-consumed helper.
   - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
-  - `UseInMemoryTransport()` makes one transport per container, so services cannot be separate containers on one in-memory broker.
   - No documented recipe to create a database and the Sinew tables on first start.
 
 ### 3. New adapters and stores

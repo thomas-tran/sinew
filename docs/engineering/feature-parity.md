@@ -178,6 +178,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Fake dispatcher with strict mode | **Built**: `FakeDispatcher` | Y (`TestMessageContext`) | |
 | Sent / published capture | **Built**: `MessageLog` | Y (`Sent`, `Executed`, `Scheduled`) | |
 | Test caller / tenant | **Built**: `TestCaller` | - | |
+| Consumer host in the test host, several services on one in-memory broker, wait for a message to be settled | **Built**: `StartHostedServicesAsync`, `UseSharedInMemoryTransport`, `WaitForSettlementAsync` | Y | MT harness Y |
 | Track all downstream activity until idle | **Designed** (`ExecuteAndWaitAsync`) | Y | |
 | Controlled time | **Partly built**: `TimeProvider` injected in dispatcher and messaging; test helper **Designed** | Y (`PlayScheduledMessagesAsync`) | |
 | Stub external transports | **Designed** (`StubTransport`) | Y | |

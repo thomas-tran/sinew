@@ -25,7 +25,7 @@ Built from rows 2 and 3 (details in the sections below): the Azure Storage Queue
 | Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]`, `[HandlerLifetime]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
 | Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016`, `SNW0017` |
-| `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
+| `Sinew.Testing` | `TestHost`, which also runs hosted services after `StartHostedServicesAsync`, `FakeDispatcher`, `TestCaller`, `MessageLog`. With `UseSharedInMemoryTransport` and `WaitForSettlementAsync` of the in-memory transport, one test runs several services on one broker (2026-12-23, `TestHostMessagingTests` and `SettlementWaitTests`, `net10.0` and `net11.0`) |
 | Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
 | Repository | CI, CodeQL, dependency review, release workflow, docs site build |
@@ -114,7 +114,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Contracts (`Sinew.Abstractions`) | `IIntegrationEvent`, `[Message(name, Version = n)]` |
 | Dispatcher (`Sinew`) | `PublishAsync` of an `IIntegrationEvent` never runs local handlers; it hands the event to an internal publisher seam, denies a scope with no caller, honours a cancelled token, and throws `InvalidOperationException` when messaging is not configured |
 | Registration (`Sinew.Messaging`) | `AddSinewMessaging(m => ...)`, `SinewMessagingBuilder` (`UseInMemoryStore`, `AddContract<T>`, `Shards`, `ServiceName`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use`) |
-| Store and transport registration | `UsePostgreSql(NpgsqlDataSource)` and `UsePostgreSql(Func<IServiceProvider, NpgsqlDataSource>)`; `UseInMemoryTransport()` |
+| Store and transport registration | `UsePostgreSql(NpgsqlDataSource)` and `UsePostgreSql(Func<IServiceProvider, NpgsqlDataSource>)`; `UseInMemoryTransport()`, and `UseSharedInMemoryTransport(transport)` for several service providers on one broker |
 | Sample | `samples/OutboxShop`: PlaceOrder writes the order and publishes OrderPlaced in one PostgreSQL transaction; the relay sends; an inventory consumer reserves stock once. Run by `OutboxShopSampleTests` |
 | Metric | `sinew.outbox.publish`, tag `sinew.staging` (`transaction`, `own-transaction`) |
 
