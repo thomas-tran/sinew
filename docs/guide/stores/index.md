@@ -62,6 +62,7 @@ What each store supports today:
 |---|---|---|---|
 | Outbox, inbox, sagas, leases | Yes | Yes | Yes |
 | Quarantine (`IQuarantineTransaction`) | Yes | Yes | Yes |
+| Quarantine of outbox rows (`IOutboxQuarantineStore`) | Yes | Yes | Yes |
 | Retention (`IRetentionStore`, `IOutboxBacklogStore`) | Yes | Yes | Yes |
 | Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | No |
 | Recurring schedules (`IRecurringTransaction`) | Yes | Yes | No |

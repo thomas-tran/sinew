@@ -116,7 +116,7 @@ The steps are the same whichever framework the consumer comes from.
 | Ordering | Needs `OrderedByKey` and a transport that supports it. Storage Queues has no ordering. |
 | Message identity | Message, correlation and causation IDs are strings of 1 to 128 characters. A longer ID is refused at staging. |
 | Saga state | Saga handlers are synchronous with no I/O. Port async saga code to commands handled elsewhere. |
-| Outbox | Order is commit order. An unreadable outbox row blocks its own shard until an operator removes it. |
+| Outbox | Order is commit order. An unreadable outbox row blocks its own shard until an operator acts, or is parked when the [outbox quarantine](/guide/durability/quarantine#outbox-rows) is on. |
 
 ## Troubleshooting
 

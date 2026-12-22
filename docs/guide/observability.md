@@ -70,6 +70,7 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 |---|---|---|---|
 | Outbox falling behind | `sinew_outbox_oldest_age_seconds > 60` for 5 minutes | Committed messages are not leaving | Page |
 | Blocked shard | `sinew_relay_shards_failing > 0` for 5 minutes | A row the relay cannot prepare blocks its shard | Page |
+| Parked outbox row | `increase(sinew_relay_rows_quarantined_total[15m]) > 0` | A message was not sent, and its key continues without it. Only with the outbox quarantine on | Page |
 | Stalled relay | `sinew_relay_cycle_age_seconds` above the lease lifetime | No relay is cycling | Page |
 | Receiver down | `sinew_receiver_running == 0` for 2 minutes | A consumer delivers nothing | Page |
 | Consumer backlog | `sinew_consumer_backlog` growing for 10 minutes | Consumers are behind (Storage Queues and RabbitMQ only) | Ticket |
@@ -102,6 +103,7 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 - **Check:** the reason tag and [Quarantine](/guide/durability/quarantine).
 - **Fix:** deploy the readers, then replay.
 - **Confirm:** `sinew.quarantine.resolved` with `replayed`.
+- **Reason `UnreadableOutboxRow`:** the relay parked a damaged outbox row. Follow [the outbox runbook](/guide/operations/outbox-runbook#a-parked-row).
 
 ### Receiver not running
 

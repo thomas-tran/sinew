@@ -47,7 +47,7 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 | `inbox` | Primary key `(tenant, consumer, message_id)` with the payload hash. The key is the dedupe check. |
 | `saga` | Primary key `(tenant, saga_type, correlation_id)`, with version, status, state bytes, recent message IDs, timeout ID and generation, completion and purge times. |
 | `receipt` | Idempotency receipts: primary key `(tenant, scope, key)`, request hash, stored result and expiry. |
-| `quarantine` | Messages a consumer with `QuarantineRejected` parked, with the status and who resolved them. |
+| `quarantine` | Messages a consumer with `QuarantineRejected` parked, and outbox rows the relay parked, with the status and who resolved them. |
 | `recurring` | One row per recurring schedule name: schedule, next due time and a version used as a compare-and-set token. |
 | `lease` | One row per resource with owner, fencing token and expiry. |
 | `schema_version` | The applied schema version, and the row that records which store owns the schema. |

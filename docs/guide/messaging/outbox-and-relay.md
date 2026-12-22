@@ -54,7 +54,7 @@ Delivery is at least once. A relay that crashes after the broker accepted a batc
 | `SendBatchException` | Only the rows before the first failed index count as accepted; that row and everything after it are released, so a key's order never inverts. |
 | Cancellation | Releases the claimed rows at once, releases its leases, and rethrows. |
 | Store throws | `RunOnceAsync` rethrows. `RunAsync` logs, backs off and continues. |
-| A claimed row cannot be prepared (unreadable envelope) | Only that shard is affected: the batch is released, the shard backs off, log 102 and `sinew.relay.shard.failures` record it, and the other shards continue. See the [runbook](/guide/operations/outbox-runbook). |
+| A claimed row cannot be prepared (unreadable envelope) | Only that shard is affected: the batch is released, the shard backs off, log 102 and `sinew.relay.shard.failures` record it, and the other shards continue. With `UnreadableRows = Quarantine` a damaged row is moved to the quarantine and the shard goes on. See the [runbook](/guide/operations/outbox-runbook). |
 
 `RunAsync` polls: `ActivePollInterval` (50 ms) after a cycle that found work, `IdlePollInterval` (1 s) after an idle one, no wait after a full batch. Stopping it releases the leases. All waiting uses the `TimeProvider`, so tests drive it with a fake clock.
 
@@ -62,9 +62,9 @@ Delivery is at least once. A relay that crashes after the broker accepted a batc
 
 - Polling only. There is no CDC mode and no signal-triggered wake-up.
 - Order is commit order, and the PostgreSQL store pays for it: staging transactions take one lock at commit, so they commit one at a time. Staging throughput stops growing with concurrency at about one over the commit latency; measurements and limits are in [ADR M2](/adr/M2-outbox-ordering). Two transactions that stage the same key concurrently are ordered by which commits first, not by which staged first.
-- A row whose stored envelope cannot be read blocks its shard until an operator removes it; other shards keep sending. There is no quarantine for outbox rows.
+- By default a row whose stored envelope cannot be read blocks its shard until an operator acts; other shards keep sending. The [outbox quarantine](/guide/durability/quarantine#outbox-rows) parks such a row instead and gives up per-key order for its ordering key.
 - No circuit breaker. Sent rows stay until the [retention](/guide/messaging/retention) loop deletes them, which is off by default.
 
 ## Metrics
 
-`sinew.relay.sent`, `sinew.relay.lease.lost`, `sinew.relay.resent` and `sinew.relay.shard.failures` are counters with the tag `sinew.shard`. `sinew.relay.batch.size`, `sinew.relay.send.duration` and `sinew.relay.latency` are histograms. See the [metrics reference](/reference/metrics#outbox-and-relay) and [messaging telemetry](/guide/messaging/telemetry).
+`sinew.relay.sent`, `sinew.relay.lease.lost`, `sinew.relay.resent`, `sinew.relay.shard.failures` and `sinew.relay.rows.quarantined` are counters with the tag `sinew.shard`. `sinew.relay.batch.size`, `sinew.relay.send.duration` and `sinew.relay.latency` are histograms. See the [metrics reference](/reference/metrics#outbox-and-relay) and [messaging telemetry](/guide/messaging/telemetry).

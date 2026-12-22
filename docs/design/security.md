@@ -236,7 +236,7 @@ No key below is read by the code. The built options are properties such as `Mess
 ## Not built: Observability
 
 ::: warning Not built
-Of the signals below, only `sinew.quarantine.added` is emitted today, and the code also emits `sinew.quarantine.resolved` (tag `sinew.resolution`: `replayed` or `discarded`). `sinew.access.denied`, `sinew.audit.*` and `sinew.encryption.kms.duration` are not. See the [metrics reference](/reference/metrics).
+Of the signals below, only `sinew.quarantine.added` is emitted today, and the code also emits `sinew.quarantine.resolved` (tag `sinew.resolution`: `replayed`, `released` or `discarded`). `sinew.access.denied`, `sinew.audit.*` and `sinew.encryption.kms.duration` are not. See the [metrics reference](/reference/metrics).
 :::
 
 | Metric | Type | Meaning |

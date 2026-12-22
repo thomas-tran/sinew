@@ -70,8 +70,8 @@ internal sealed class MessagingTelemetry
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
         _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
-        _quarantineAdded = meter.CreateCounter<long>("sinew.quarantine.added", "{message}", "Rejected messages written to the quarantine, per reason code. A redelivery of a message already quarantined is not counted.");
-        _quarantineResolved = meter.CreateCounter<long>("sinew.quarantine.resolved", "{message}", "Quarantined messages an operator resolved, per resolution: replayed (handled) or discarded.");
+        _quarantineAdded = meter.CreateCounter<long>("sinew.quarantine.added", "{message}", "Rejected messages and parked outbox rows written to the quarantine, per reason code. A redelivery of a message already quarantined is not counted.");
+        _quarantineResolved = meter.CreateCounter<long>("sinew.quarantine.resolved", "{message}", "Quarantined messages an operator resolved, per resolution: replayed (handled), released (an outbox row put back in the outbox) or discarded.");
         _sagaStarted = meter.CreateCounter<long>("sinew.saga.started", "{saga}", "Saga instances started.");
         _sagaCompleted = meter.CreateCounter<long>("sinew.saga.completed", "{saga}", "Saga instances completed.");
         _sagaTimeouts = meter.CreateCounter<long>("sinew.saga.timeouts", "{saga}", "Valid saga timeouts fired.");

@@ -34,7 +34,7 @@ There is no store, and no schema, for Cosmos DB, DynamoDB or MongoDB.
 | `outbox` | yes | yes | One row per staged message. `sequence` is NULL until the staging transaction commits |
 | `inbox` | yes | yes | Primary key `(tenant, consumer, message_id)`, which is the dedupe check |
 | `saga` | yes | yes | Primary key `(tenant, saga_type, correlation_id)` |
-| `quarantine` | yes | yes | Refused messages parked for replay, with who resolved them and when |
+| `quarantine` | yes | yes | Refused messages parked for replay, and damaged outbox rows the relay parked, with who resolved them and when |
 | `lease` | yes | yes | One row per resource, with owner, fencing token and expiry |
 | `receipt` | yes | no | Idempotency receipts |
 | `recurring` | yes | no | Recurring schedule state |

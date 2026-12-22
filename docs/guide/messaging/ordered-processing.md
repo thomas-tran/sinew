@@ -59,6 +59,7 @@ Limits that remain:
 - **Order is commit order.** Two transactions that stage one key concurrently are ordered by which commits first.
 - **The relay does not mark the route as ordered.** It sends one key through one shard in order, but it does not pass `SenderDescriptor.Ordered` to the transport, so a transport that needs the flag to keep order (sessions) does not get it from the relay. This is an open gap; see the ADR.
 - **Rows for one key that go to different destinations are not ordered against each other.**
+- **The outbox quarantine breaks the order of a key.** With `RelayOptions.UnreadableRows` set to `Quarantine`, a damaged row is parked, later messages of its key are sent without it, and a released row is sent after them. The default, `Block`, keeps the order and blocks the shard. See [outbox rows in the quarantine](/guide/durability/quarantine#outbox-rows).
 
 ## Metrics
 

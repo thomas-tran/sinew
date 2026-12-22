@@ -731,8 +731,7 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 
 - No real Azure outage or database failover. Storage Queues is cut at the network level between the SDK and Azurite; Service Bus uses a switch on the fake namespace; one terminated connection stands in for a database failure.
 - No clock-skew guard: a host whose clock disagrees with the database logs a warning and reports it (`ClockSkewProbe`), and keeps working.
-- Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
-- No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
+- Relay shard isolation (the default policy) is tested with the in-memory store only; the per-shard catch is store-independent code. The PostgreSQL and EF Core tests that stage an unreadable row run with the [outbox quarantine](#outbox-quarantine-adr-m18) on.
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.
 
 ## SQL assets (ADR M15)
@@ -824,3 +823,30 @@ User page: [HTTP endpoints](../guide/http.md#openapi). No public API was added, 
 | `Sinew.AspNetCore.Tests`, Release | 224 passed on `net10.0` and on `net11.0`, with `Microsoft.AspNetCore.OpenApi` 10.0.16 and 11.0.0 |
 | Native AOT | `samples/ShopApi` published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 17 checks on each |
 | Not verified | The Linux `native-aot` job in CI with this change; Swashbuckle, NSwag and client generators |
+
+## Outbox quarantine (ADR M18)
+
+Decisions and options: [ADR M18](../adr/M18-outbox-quarantine.md), **proposed** on 2026-12-23 and not yet reviewed by the owner; implemented. User pages: [quarantine](../guide/durability/quarantine.md#outbox-rows), [outbox runbook](../guide/operations/outbox-runbook.md#a-parked-row).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Option | `RelayOptions.UnreadableRows`: `Block` (default, as in 1.0.0) or `Quarantine`. The relay refuses to start when it is on and the store lacks `IOutboxQuarantineStore` |
+| Relay | Parks each damaged row, renews the lease, sends the rest of the claim. Unknown formats, wire-profile failures and store failures block the shard. `RelayCycleResult.Parked`, events 106 and 107, `sinew.relay.rows.quarantined` |
+| Stores | `IOutboxQuarantineStore` in the in-memory, PostgreSQL and EF Core stores, each call in one transaction. The existing `quarantine` table; no schema change |
+| Release | `QuarantineService.ReplayAsync` puts the row back under its message ID: `Released`, `AlreadyInOutbox`, event 215. `MapSinewQuarantine` and `sinew quarantine replay` answer for both |
+| Tests | `OutboxQuarantineStoreConformanceTests` (12 cases) on the in-memory store, PostgreSQL (ADO.NET and EF Core) and SQL Server (EF Core, with `NOCOUNT` off and on); `RelayQuarantineTests`; `OutboxQuarantineReleaseTests`; the runbook repair statements on PostgreSQL and SQL Server (`PostgreSqlOutboxRepairTests`, `SqlServerOutboxRepairTests`), each from a damaged row to a sent message; endpoint, tool and end-to-end cases |
+
+### Not built
+
+- A command that repairs an envelope; the runbook has SQL.
+- Holding back the later messages of a parked row's key.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+In Release on `net10.0` and `net11.0`: `Sinew.Messaging.Tests` (1092), `Sinew.AspNetCore.Tests` (205) and `Sinew.Tool.Tests` (150) passed; `Sinew.Store.PostgreSql.Tests` passed 188 with 3 explicit tests not run; `Sinew.Store.EntityFrameworkCore.Tests` passed 427 with 4 skipped, because that store has no receipts. PostgreSQL was the container `postgres:17.6-alpine`; SQL Server was LocalDB (engine 17.0.4025.3).
+
+The first of two full EF Core runs on `net10.0` had one failure: `SqlServerClaimTests.Every_plan_compiled_for_concurrent_claims_seeks_the_ready_index_without_a_sort` timed out while it read the plan cache of the shared LocalDB instance. It then passed three times alone and in the second full run.
+
+**Not verified:** the SQL Server container image, a process or database killed during a move, a rolling upgrade with 1.0.0 hosts, Native AOT of the new code, a deployed service.

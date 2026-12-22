@@ -108,7 +108,7 @@ A batch runs under one tenant's workload caller, so batches never mix tenants. T
 
 ## Limits and non-goals
 
-The guarantee is per process: two consumer instances that both receive one key from a transport that hands the key to both are not ordered against each other. The transport must give a key to one receiver at a time, as sessions or partitions do. A scheduled message is ordered by its due time, not its staging time. The relay does not pass the ordered flag to the transport. Rows of one key for different destinations are not ordered against each other. A custom policy that retries forever parks its key forever. A stop can wait up to `MaxWait` for a partial batch.
+The guarantee is per process: two consumer instances that both receive one key from a transport that hands the key to both are not ordered against each other. The transport must give a key to one receiver at a time, as sessions or partitions do. A scheduled message is ordered by its due time, not its staging time. The relay does not pass the ordered flag to the transport. Rows of one key for different destinations are not ordered against each other. The opt-in [outbox quarantine](/guide/durability/quarantine#outbox-rows) lets the later messages of a key pass a damaged row. A custom policy that retries forever parks its key forever. A stop can wait up to `MaxWait` for a partial batch.
 
 ## Operations
 

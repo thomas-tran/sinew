@@ -45,6 +45,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Shards` | `int` | `1` | at least 1; must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the stager | Wire profile per route | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | `BatchSize` | `int` | `100` | at least 1 | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `UnreadableRows` | `UnreadableRowPolicy` | `Block` | `Block`, `Quarantine`; `Quarantine` needs a store with `IOutboxQuarantineStore` | What happens to a damaged row. `Quarantine` parks it and gives up per-key order for its ordering key | [Quarantine](/guide/durability/quarantine#outbox-rows) |
 | `LeaseTtl` | `TimeSpan` | `00:00:30` | above zero | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `BackoffInitial` | `TimeSpan` | `00:00:00.500` | above zero | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `BackoffMax` | `TimeSpan` | `00:00:30` | not below `BackoffInitial` | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |

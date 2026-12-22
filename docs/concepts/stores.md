@@ -34,7 +34,7 @@ A store can start its own transaction or join yours. The PostgreSQL store joins 
 
 ### Optional capabilities
 
-Beyond the core contract a store may implement optional interfaces that the library tests for: `IScopedStoreTransaction`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore`, `IOutboxBacklogStore` and `IStoreClock`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
+Beyond the core contract a store may implement optional interfaces that the library tests for: `IScopedStoreTransaction`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IOutboxQuarantineStore`, `IRetentionStore`, `IOutboxBacklogStore` and `IStoreClock`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
 
 ### Schema ownership
 
@@ -86,7 +86,7 @@ See the [configuration reference](/reference/configuration).
 | Capability | In-memory | PostgreSQL | EF Core |
 |---|---|---|---|
 | Outbox, inbox, sagas, leases | Yes | Yes | Yes |
-| Quarantine | Yes | Yes | Yes |
+| Quarantine, also of outbox rows | Yes | Yes | Yes |
 | Retention and backlog | Yes | Yes | Yes |
 | Idempotency receipts | Yes | Yes | No |
 | Recurring schedules | Yes | Yes | No |

@@ -125,7 +125,7 @@ Limits that follow:
 | `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. `sent_at` is set when the relay marks a row sent. Rows stay after sending unless [retention](/guide/messaging/retention) is on. |
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
-| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on. |
+| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on and by a relay with `UnreadableRows` set to `Quarantine`. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 

@@ -71,7 +71,6 @@ These are runs, not code. Each needs something that was not available: an Azure 
 
 Each is named in the status box of its page. The ones that can lose data or weaken security come first.
 
-- **Outbox quarantine.** An outbox row that cannot be read stops its shard; it is not parked ([decisions](v1-decisions.md) item 3).
 - **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
 - **Recurring schedules and idempotency receipts on the EF Core store.**
 - **`[Encrypted]` and analyzer SNW0601,** `[Idempotent]`, `[Batch]`, `[Dedupe]`, and discovery of batch handlers by the generator.

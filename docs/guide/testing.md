@@ -103,7 +103,7 @@ A store or transport adapter is only as pluggable as the cases it passes. Derive
 | Abstract class | You implement | What it covers |
 |---|---|---|
 | `StoreConformanceTests` | `CreateStoreAsync(FakeTimeProvider, ct)`, returning an empty store that reads the given clock | Outbox, inbox, saga and lease cases (CK-S01 to CK-S25). See [store contract](/guide/stores/message-store#conformance-kit) |
-| `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests`, `RetentionStoreConformanceTests` | `CreateStoreAsync(FakeTimeProvider, ct)` | The optional store capabilities. Derive the ones your store implements |
+| `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests`, `OutboxQuarantineStoreConformanceTests`, `RetentionStoreConformanceTests` | `CreateStoreAsync(FakeTimeProvider, ct)` | The optional store capabilities. Derive the ones your store implements |
 | `TransportConformanceTests` | `CreateTransportAsync(ct)`; optionally `RetryDelay` and `WaitAsync` for a fake-clock adapter | CK-T01 to CK-T06: envelope round trip, batch order, a message at the size limit, settlement, redelivery with a higher delivery count, and ordered subscriptions refused or delivered in send order |
 
 The classes use xUnit's `IAsyncLifetime` with `ValueTask`, so the test project needs xUnit v3. The ordered-subscription case adapts to `TransportCapabilities.Ordering`: an adapter that declares `OrderingModel.None` must refuse the subscription.

@@ -152,6 +152,7 @@ How it behaves:
 | `NotFound`, `NotActive` | No such ID, or already replayed or discarded |
 | `UnknownConsumer` | This service has no subscription with that consumer name. The record stays active |
 | `Unreadable` | The stored envelope was written by a newer version, or is damaged. Discard it, or replay it with a newer version |
+| `Released`, `AlreadyInOutbox` | Only for an [outbox row the relay parked](/guide/durability/quarantine#outbox-rows), which is put back in the outbox instead of being handled |
 
 A replay resolves the record in the same transaction as the handler's work, so the record says `Replayed` exactly when that work committed. A discard or another replay that resolves the record first makes this replay return `NotActive` without running the handler. A message the inbox already holds is acknowledged without running the handler again and the record is resolved; with `HandlerIsIdempotent` the handler runs again. A consumer without a message store has no transaction to resolve the record in, so for it the record is resolved after the handler ran. The consumer's hooks run on a replay as on a delivery.
 

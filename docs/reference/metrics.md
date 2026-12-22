@@ -41,6 +41,7 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.relay.resent` | Counter | `{message}` | `sinew.shard` | Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | `{lease}` | `sinew.shard` | Relay leases lost or fenced | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.shard.failures` | Counter | `{failure}` | `sinew.shard` | Attempts on a shard that found a claimed row the relay could not prepare for sending | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `sinew.relay.rows.quarantined` | Counter | `{row}` | `sinew.shard` | Damaged outbox rows the relay moved to the quarantine. Always 0 unless `RelayOptions.UnreadableRows` is `Quarantine`. Each one is a message that was not sent | [Outbox runbook](/guide/operations/outbox-runbook#a-parked-row) |
 | `sinew.relay.batch.size` | Histogram (long) | `{message}` | `messaging.destination.name` | Messages in a batch sent to the broker | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.send.duration` | Histogram (double) | `s` | `messaging.destination.name` | Time the broker took to accept a batch | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.latency` | Histogram (double) | `s` | `messaging.destination.name` | Time from staging to broker acceptance, measured from the envelope time set at staging | [Outbox and relay](/guide/messaging/outbox-and-relay) |
@@ -82,8 +83,8 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 
 | Metric | Instrument | Unit | Tags | Meaning | Explained in |
 |---|---|---|---|---|---|
-| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` (a reject reason code, for example `UnknownContract`, `RetriesExhausted`) | Rejected messages written to the quarantine. A redelivery of one already quarantined is not counted | [Quarantine](/guide/durability/quarantine) |
-| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` (`replayed`, `discarded`) | Quarantined messages an operator resolved | [Quarantine](/guide/durability/quarantine) |
+| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` (a reject reason code, for example `UnknownContract`, `RetriesExhausted`, `UnreadableOutboxRow`) | Rejected messages and parked outbox rows written to the quarantine. A redelivery of one already quarantined is not counted | [Quarantine](/guide/durability/quarantine) |
+| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` (`replayed`, `released`, `discarded`) | Quarantined messages an operator resolved. `released` is an outbox row put back in the outbox | [Quarantine](/guide/durability/quarantine) |
 | `sinew.retention.deleted` | Counter | `{row}` | `sinew.kind` (`outbox`, `inbox`, `quarantine`, `receipt`) | Rows the retention loop deleted | [Retention](/guide/messaging/retention) |
 | `sinew.retention.failures` | Counter | `{failure}` | `sinew.kind` | Retention runs of one kind that threw | [Retention](/guide/messaging/retention) |
 

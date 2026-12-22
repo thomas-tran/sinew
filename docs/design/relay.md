@@ -9,7 +9,7 @@ verified: 5457b84
 # Relay design
 
 ::: info Status
-Built: the polling relay (one lease per shard, fencing tokens, claims in commit order, a per-shard backoff with jitter, a send time limit of half the lease) on the in-memory, PostgreSQL and EF Core (PostgreSQL and SQL Server) stores. Tested on .NET 10 and .NET 11. Verified against: the store conformance kit, PostgreSQL 17.6, SQL Server 2022 on LocalDB. Not verified: any real broker or real Azure service. Not built: CDC mode, the member heartbeat and fair-share rebalancing, wake-up by local signal or `NOTIFY`, eager send, the sweeper, resharding with epochs, partition-based cleanup, the circuit breaker, per-tenant fair scheduling, the `Sinew:Relay:*` configuration keys and the Kafka transport. Sections that describe them are marked "Not built" and are design intent only. See [outbox and relay](/guide/messaging/outbox-and-relay) for the built behaviour. Decision records: [ADR M2](/adr/M2-outbox-ordering).
+Built: the polling relay (one lease per shard, fencing tokens, claims in commit order, a per-shard backoff with jitter, a send time limit of half the lease) on the in-memory, PostgreSQL and EF Core (PostgreSQL and SQL Server) stores. Tested on .NET 10 and .NET 11. Verified against: the store conformance kit, PostgreSQL 17.6, SQL Server on LocalDB (2022; the outbox quarantine on 2025). Not verified: any real broker or real Azure service. Not built: CDC mode, the member heartbeat and fair-share rebalancing, wake-up by local signal or `NOTIFY`, eager send, the sweeper, resharding with epochs, partition-based cleanup, the circuit breaker, per-tenant fair scheduling, the `Sinew:Relay:*` configuration keys and the Kafka transport. Sections that describe them are marked "Not built" and are design intent only. See [outbox and relay](/guide/messaging/outbox-and-relay) for the built behaviour. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M18](/adr/M18-outbox-quarantine).
 :::
 
 The relay moves committed outbox rows from a service's own database to a transport. It is the only component that turns "committed in the database" into "accepted by the broker", so its correctness defines whether a durable message can be lost, duplicated or reordered on the way out.
@@ -139,7 +139,8 @@ lease = renew the held lease, or acquire; if none: skip
 rows  = CLAIM(shard, fence = lease.FencingToken, limit = BatchSize, claim time = LeaseTtl)
 if rows is empty: done
 group rows by destination, in claim order
-  (a row whose envelope cannot be read blocks this shard: release all rows, back off, other shards continue)
+  (a row that cannot be prepared blocks this shard: release all rows, back off, other shards continue)
+  (UnreadableRows = Quarantine: first park each damaged row, then renew the lease and go on with the other rows)
 for each group:
     from the second group on: renew the lease; if it is gone, stop
     send the group with a time limit of LeaseTtl / 2
@@ -214,6 +215,18 @@ A per-instance timer (`Relay:SweepInterval`, default 1 s) would cover what signa
 3. Every `Relay:CleanupInterval`: detach or drop outbox partitions whose rows are all `sent` and older than `Relay:SentRetention`. Rows that are still `ready` keep a partition attached.
 
 Built instead: the polling loop above visits every shard each cycle, and the retention loop deletes old sent rows in batches when `RetentionOptions.SentOutbox` is set.
+
+### Damaged rows
+
+Built, and off by default ([ADR M18](/adr/M18-outbox-quarantine)). With `UnreadableRowPolicy.Quarantine`, a claim that cannot be prepared is checked row by row. A row is damaged when no build can read its envelope: it is not JSON of the stored form, a required attribute is missing or invalid, or its text is not valid UTF-8. An envelope that names a format, CloudEvents version or encryption scheme this build does not know is not damaged, and blocks the shard under either policy.
+
+1. Each damaged row is moved with `IOutboxQuarantineStore.QuarantineOutboxAsync`: one transaction that deletes the row, matched by sequence, fence and unsent status as in `MARK_SENT`, and inserts the quarantine record.
+2. The relay renews the lease, because the moves took time, and stops if it is gone.
+3. The other rows are prepared again and sent. If one of them still cannot be prepared, the shard is blocked as usual.
+
+The record uses the `quarantine` table with the consumer name `sinew.outbox-relay` and the reason `UnreadableOutboxRow`. Its `envelope` column holds a versioned JSON object with the outbox columns and the damaged envelope in Base64; its `payload` column holds the payload. If an active record already holds the message ID, the new record has none, because the unique index allows one and refusing the move would block the shard.
+
+A release (`QuarantineService.ReplayAsync`) checks that the envelope is readable and names the row's own message ID and tenant, then resolves the record and stages the row in one transaction. The row keeps its shard, unless the shard count is now lower; then the shard is computed again.
 
 ### Sharding and resharding
 
@@ -315,6 +328,7 @@ What it does not cover:
 - Handlers declared `HandlerIsIdempotent` can see a late duplicate of an earlier message after a later one; they must write with a version check.
 - Order across a regional failover is not guaranteed for keys in flight ([cells and regions](/guide/hyperscale/cells-and-regions)).
 - Rows of one key sent to different destinations: each destination gets them in order, but the relay may send a later row to one destination before an earlier row to another.
+- A damaged row, when `RelayOptions.UnreadableRows` is `Quarantine`. The relay parks the row and sends the later rows of its key without it; a released row gets a new `sequence`, so it is sent after them. Points 2 and 3 above then hold for the rows that are left. See [damaged rows](#damaged-rows).
 - A sender that breaks the prefix property (see [sender contract](#sender-contract)). The relay cannot undo a later envelope the broker accepted; it resends from the first failed index and logs event 104.
 
 ## Concurrency and failure analysis
@@ -329,6 +343,9 @@ What it does not cover:
 | Broker unavailable | Send exceptions | Per-shard exponential backoff; rows are released | Rows stay `ready`; nothing lost |
 | Partial batch failure | `SendBatchException.FailedIndexes` | Rows before the lowest failed index are marked; the rest are released | Prefix property per batch |
 | A row whose envelope cannot be read | Exception while preparing the claim | The shard is blocked and backs off (event 102, `sinew.relay.shard.failures`); other shards continue | Order of the blocked shard is kept; an operator repairs or removes the row |
+| A damaged row, `UnreadableRows` is `Quarantine` | `EnvelopeFormat.IsDamaged` after a failed preparation | The row is parked and the shard goes on (event 106, `sinew.relay.rows.quarantined`) | The row is in the outbox or the quarantine, never both; order of its key is given up |
+| The store fails while a row is parked | The move throws | The shard is blocked and backs off (event 107); the rows are released | Nothing is parked on a failure that says nothing about the row |
+| The lease is lost while rows are parked | The move matches no row, or the renewal after the last move fails | The relay stops the shard and sends nothing | Fenced writes |
 | Store outage | The cycle throws | The run loop backs off and retries (event 101) | Committed rows survive |
 | Store outage after the claim (mark or release throws) | The cycle throws | The shard waits one lease time, so the stranded claims lapse, then the next claim starts at the lowest unsent row | A later row of a key is never sent ahead of a stranded earlier one |
 | Shutdown during a send | Cancellation | Unmarked rows are released and the lease is released, each within 5 seconds; a release that fails or times out is logged (event 105) and the claim and lease lapse on their own | No wait for the claim time; stopping does not throw |
@@ -367,6 +384,7 @@ Built: `RelayOptions`, set with `SinewMessagingBuilder.ConfigureRelay`. The shar
 | `Shards` | 1 | Must equal the stager's count; set on the builder |
 | `BatchSize` | 100 | Rows claimed per shard and cycle |
 | `LeaseTtl` | 30 s | Shard lease and row claim time. A send gets half of it |
+| `UnreadableRows` | `Block` | `Quarantine` parks a damaged row; see [damaged rows](#damaged-rows) |
 | `BackoffInitial` | 500 ms | Delay after the first failed send of a shard |
 | `BackoffMax` | 30 s | Longest delay |
 | `Jitter` | random | Returns 0 to 1; tests set a constant |
@@ -393,18 +411,19 @@ Built metrics (meter `Sinew`):
 | `sinew.relay.resent` | Counter | Rows sent after an earlier failed attempt |
 | `sinew.relay.lease.lost` | Counter | Lease lost or fenced; tag `sinew.shard` |
 | `sinew.relay.shard.failures` | Counter | Attempts that found a row the relay could not prepare |
+| `sinew.relay.rows.quarantined` | Counter | Damaged rows moved to the quarantine; tag `sinew.shard` |
 | `sinew.relay.leases.held` | Observable gauge | Shard leases this relay holds |
 | `sinew.relay.shards.backing_off` | Observable gauge | Shards skipped until a backoff passes |
 | `sinew.relay.shards.failing` | Observable gauge | Shards blocked by an unreadable row |
 | `sinew.relay.cycle.age` | Observable gauge | Seconds since the last completed cycle |
 
-Traces: one `send {destination}` span per batch, with a link to each message's producer span (from the stored `traceparent`). Logs: event 100 (a send failed, rows released), 101 (a cycle failed), 102 (a shard is blocked by an unreadable row) and 104 (a sender accepted a message after one it did not). There is no log for a lease acquired or lost; the metric counts lost leases. The relay health check is `OutboxRelayHealthCheck`. The names and meanings are in the [metrics reference](/reference/metrics).
+Traces: one `send {destination}` span per batch, with a link to each message's producer span (from the stored `traceparent`). Logs: event 100 (a send failed, rows released), 101 (a cycle failed), 102 (a shard is blocked by an unreadable row) 104 (a sender accepted a message after one it did not), 106 (a damaged row was parked; names the quarantine ID) and 107 (a row could not be parked). There is no log for a lease acquired or lost; the metric counts lost leases. The relay health check is `OutboxRelayHealthCheck`. The names and meanings are in the [metrics reference](/reference/metrics).
 
 Not built: `sinew.relay.circuit.state`, `sinew.cdc.lag`, `sinew.cdc.retained` (the earlier design's `relay.cdc.slot_retained_bytes`), the `database`, `transport` and `tenant` tags, and logs for circuit transitions, epoch changes and slot recreation.
 
 ## Testing
 
-Built, in `tests/Sinew.Messaging.Tests` (`OutboxRelayTests`, `FailureMatrix/RelayFailureTests`): sending the stored bytes, sending a row once, rolled-back and not-yet-due rows, a failing transport with backoff and resend under the same ID, a partial batch with per-key order, the prefix-property error log, a send that outlasts half the lease, lease renewal between destinations and loss to another relay, two tenants with one message ID, a crash after send with a later resend, two relays at once, a lease lost between send and mark, cancellation, an unreadable row that blocks only its own shard, and the backoff curve. The store conformance kit runs the claim, fencing and commit-order cases (CK-S19 among them) against the in-memory, PostgreSQL and EF Core stores. See [testing strategy](/design/testing-strategy) for the case IDs.
+Built, in `tests/Sinew.Messaging.Tests` (`OutboxRelayTests`, `FailureMatrix/RelayFailureTests`): sending the stored bytes, sending a row once, rolled-back and not-yet-due rows, a failing transport with backoff and resend under the same ID, a partial batch with per-key order, the prefix-property error log, a send that outlasts half the lease, lease renewal between destinations and loss to another relay, two tenants with one message ID, a crash after send with a later resend, two relays at once, a lease lost between send and mark, cancellation, an unreadable row that blocks only its own shard, and the backoff curve. `FailureMatrix/RelayQuarantineTests` and `Lifecycle/OutboxQuarantineReleaseTests` cover parking and releasing a damaged row: the default, the rows that must not be parked, a store failure and a crash before and after the move, a lost lease, and cancellation. The store conformance kit runs the claim, fencing and commit-order cases (CK-S19 among them) against the in-memory, PostgreSQL and EF Core stores. See [testing strategy](/design/testing-strategy) for the case IDs.
 
 Not built: the seeded deterministic simulator, the scale suite (throughput targets, a 60 second broker outage, resharding under load) and CDC conformance cases.
 

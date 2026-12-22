@@ -98,6 +98,15 @@ public static class LifecycleSetup
     }
     // #endregion circuit-breaker
 
+    // #region quarantine-outbox-rows
+    public static void QuarantineDamagedOutboxRows(SinewMessagingBuilder messaging)
+    {
+        // The relay moves an outbox row whose stored envelope is damaged to the quarantine and goes on with the shard.
+        // Later messages of that row's ordering key are then sent without it.
+        messaging.ConfigureRelay(relay => relay.UnreadableRows = UnreadableRowPolicy.Quarantine);
+    }
+    // #endregion quarantine-outbox-rows
+
     // #region quarantine-subscription
     public static void QuarantinePoisonMessages(SinewMessagingBuilder messaging)
     {
