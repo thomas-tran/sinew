@@ -32,7 +32,7 @@ namespace Sinew.Transport.RabbitMq;
 /// the dead-letter queue when <see cref="RabbitMqOptions.DeadLetterQueue"/> is on, and dropped otherwise.
 /// </para>
 /// </remarks>
-public sealed class RabbitMqTransport : ITransport
+public sealed class RabbitMqTransport : ITransport, ITransportTopology
 {
     // How long the client may spend recovering a connection before a caller replaces it. A connection the broker closed for a reason that
     // recovery does not handle never comes back, and without this limit every caller would fail until the process restarted.
@@ -127,18 +127,15 @@ public sealed class RabbitMqTransport : ITransport
         ValidateSubscription(subscription);
 
         var destination = Resolve(subscription.Source);
-        string queue;
+        var queue = ConsumedQueue(destination, subscription.Subscription);
         if (destination.Kind == RabbitMqEntityKind.Exchange)
         {
-            queue = _options.SubscriptionMappings.FirstOrDefault(m => m.Destination == subscription.Source && m.Consumer == subscription.Subscription)?.QueueName
-                ?? $"{destination.EntityName}.{subscription.Subscription}";
             await EnsureExchangeAsync(destination.EntityName, ct).ConfigureAwait(false);
             await EnsureQueueAsync(queue, subscription.Ordered, ct).ConfigureAwait(false);
             await BindAsync(queue, destination.EntityName, ct).ConfigureAwait(false);
         }
         else
         {
-            queue = destination.EntityName;
             await EnsureQueueAsync(queue, subscription.Ordered, ct).ConfigureAwait(false);
         }
 
@@ -162,6 +159,38 @@ public sealed class RabbitMqTransport : ITransport
             await connection.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeSender(SenderDescriptor route)
+    {
+        var destination = Resolve(route.Destination);
+        return [new(EntityRight.Send, destination.Kind == RabbitMqEntityKind.Exchange ? "exchange" : "queue", destination.EntityName)];
+    }
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeReceiver(SubscriptionDescriptor subscription)
+    {
+        var queue = ConsumedQueue(Resolve(subscription.Source), subscription.Subscription);
+        List<EntityAccess> access = [new(EntityRight.Receive, "queue", queue)];
+        if (_options.DeadLetterQueue)
+        {
+            access.Add(new EntityAccess(EntityRight.Send, "queue", DeadQueue(queue)));
+        }
+
+        // An ordered receiver holds a retry instead of sending it to a retry queue.
+        if (!subscription.Ordered)
+        {
+            access.AddRange(_retrySteps.Select(step => new EntityAccess(EntityRight.Send, "queue", RetryQueue(queue, step))));
+        }
+
+        return access;
+    }
+
+    private string ConsumedQueue(RabbitMqDestination destination, string consumer) =>
+        destination.Kind == RabbitMqEntityKind.Queue
+            ? destination.EntityName
+            : _options.SubscriptionMappings.FirstOrDefault(m => m.Destination == destination.Destination && m.Consumer == consumer)?.QueueName
+                ?? $"{destination.EntityName}.{consumer}";
 
     internal static string DeadQueue(string queue) => queue + ".dead";
 

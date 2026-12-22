@@ -48,3 +48,27 @@ Sinew.Messaging.UnreadableRowPolicy.Quarantine = 1 -> Sinew.Messaging.Unreadable
 const Sinew.Messaging.RejectReason.UnreadableOutboxRow = "UnreadableOutboxRow" -> string!
 Sinew.Messaging.InMemoryMessageStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
 Sinew.Messaging.InMemoryMessageStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Messaging.EntityAccess
+Sinew.Messaging.EntityAccess.<Clone>$() -> Sinew.Messaging.EntityAccess!
+Sinew.Messaging.EntityAccess.Deconstruct(out Sinew.Messaging.EntityRight Right, out string! Kind, out string! Entity) -> void
+Sinew.Messaging.EntityAccess.Entity.get -> string!
+Sinew.Messaging.EntityAccess.Entity.init -> void
+Sinew.Messaging.EntityAccess.EntityAccess(Sinew.Messaging.EntityRight Right, string! Kind, string! Entity) -> void
+Sinew.Messaging.EntityAccess.Equals(Sinew.Messaging.EntityAccess? other) -> bool
+Sinew.Messaging.EntityAccess.Kind.get -> string!
+Sinew.Messaging.EntityAccess.Kind.init -> void
+Sinew.Messaging.EntityAccess.Right.get -> Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityAccess.Right.init -> void
+Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityRight.Receive = 1 -> Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityRight.Send = 0 -> Sinew.Messaging.EntityRight
+Sinew.Messaging.ITransportTopology
+Sinew.Messaging.ITransportTopology.DescribeReceiver(Sinew.Messaging.SubscriptionDescriptor! subscription) -> System.Collections.Generic.IReadOnlyList<Sinew.Messaging.EntityAccess!>!
+Sinew.Messaging.ITransportTopology.DescribeSender(Sinew.Messaging.SenderDescriptor! route) -> System.Collections.Generic.IReadOnlyList<Sinew.Messaging.EntityAccess!>!
+Sinew.Messaging.MessagingTopology
+Sinew.Messaging.MessagingTopology.ToJson() -> string!
+override Sinew.Messaging.EntityAccess.Equals(object? obj) -> bool
+override Sinew.Messaging.EntityAccess.GetHashCode() -> int
+override Sinew.Messaging.EntityAccess.ToString() -> string!
+static Sinew.Messaging.EntityAccess.operator !=(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
+static Sinew.Messaging.EntityAccess.operator ==(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool

@@ -120,6 +120,7 @@ public static class MessagingServiceCollectionExtensions
             sp.GetService<ILogger<OutboxRelay>>()));
         services.AddSingleton(sp => SubscriptionConsumers.CreateQuarantineService(sp, subscriptions));
         services.AddSingleton(sp => new SubscriptionSinks(sp, subscriptions));
+        services.AddSingleton(sp => MessagingTopology.Create(contracts, subscriptions, directDestinations, stagerOptions.Shards, sp.GetRequiredService<ITransport>()));
         services.AddScoped<StoreTransactionAccessor>();
         // Transient: the scheduler keeps no state of its own, so each resolution is as good as another process's instance.
         services.AddTransient(sp => new RecurringScheduler(

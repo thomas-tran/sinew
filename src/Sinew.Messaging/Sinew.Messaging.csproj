@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Sinew.Messaging.Tests" />
+    <InternalsVisibleTo Include="Sinew.Tool" />
   </ItemGroup>
 
 </Project>

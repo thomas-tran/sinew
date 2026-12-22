@@ -20,6 +20,15 @@ internal sealed record SubscriptionRegistration(string Destination, string Consu
     /// <see cref="SubscriptionOptions.MaxInFlight"/> does not apply to it.
     /// </summary>
     public int MaxInFlight => Batch is { } batch ? batch.Options.MaxSize * batch.Options.MaxConcurrentBatches : Options.MaxInFlight;
+
+    /// <summary>The subscription as the transport sees it.</summary>
+    public SubscriptionDescriptor ToDescriptor() => new()
+    {
+        Subscription = Consumer,
+        Source = Destination,
+        MaxInFlight = MaxInFlight,
+        Ordered = Options.OrderedByKey,
+    };
 }
 
 /// <summary>
@@ -94,13 +103,7 @@ internal sealed class ReceiverHostedService(
                 // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
                 var breaker = subscription.Options.CircuitBreaker is { } settings ? new CircuitBreaker(settings, time) : null;
                 var sink = SubscriptionConsumers.CreateSink(services, subscription, breaker);
-                var descriptor = new SubscriptionDescriptor
-                {
-                    Subscription = subscription.Consumer,
-                    Source = subscription.Destination,
-                    MaxInFlight = subscription.MaxInFlight,
-                    Ordered = subscription.Options.OrderedByKey,
-                };
+                var descriptor = subscription.ToDescriptor();
                 var receiver = new SupervisedReceiver(
                     subscription.Consumer,
                     ct => transport.CreateReceiverAsync(descriptor, sink, ct),

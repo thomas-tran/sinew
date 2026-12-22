@@ -46,6 +46,9 @@ public abstract class ContractEntry
     /// <summary>Whether this service only receives the contract. An inbound-only contract can have a name written by another system, in any case; it cannot be staged.</summary>
     public bool InboundOnly { get; }
 
+    /// <summary>Whether the contract was registered with an ordering key.</summary>
+    internal abstract bool HasOrderingKey { get; }
+
     internal abstract byte[] Encode(object message);
 
     internal abstract object Decode(ReadOnlyMemory<byte> payload);
@@ -67,6 +70,8 @@ internal sealed class ContractEntry<T>(
 {
     // Read here because every registration path builds an entry, so none can leave a marked type in clear text.
     private static bool IsMarkedEncrypted => typeof(T).IsDefined(typeof(EncryptedAttribute), inherit: true);
+
+    internal override bool HasOrderingKey => orderingKey is not null;
 
     internal override byte[] Encode(object message)
     {
