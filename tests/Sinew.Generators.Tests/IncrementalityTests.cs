@@ -80,6 +80,39 @@ public class IncrementalityTests
     }
 
     [Fact]
+    public void Unrelated_edit_reuses_every_step_when_the_project_has_batch_handlers()
+    {
+        var first = GeneratorRun.ExecuteAll(
+            "Shop.Orders", BatchScenarios.MessagingStub, BatchScenarios.MixedLifetimes, "namespace Shop.Returns;" + RegisterByHand("string"));
+
+        var second = first.Edit(_ => first.WithSource("namespace Shop.Unrelated; public sealed class Helper { public int Add(int a, int b) => a + b; }"));
+
+        AssertReused(second, SinewGenerator.Steps.Types);
+        AssertReused(second, SinewGenerator.Steps.BatchRegistrations);
+        AssertOutputsReused(second);
+    }
+
+    [Fact]
+    public void Registering_a_batch_handler_by_hand_removes_it_from_the_module()
+    {
+        var first = GeneratorRun.ExecuteAll("Shop.Orders", BatchScenarios.MessagingStub, BatchScenarios.MixedLifetimes);
+
+        var second = first.Edit(_ => first.WithSource("namespace Shop.Orders;" + RegisterByHand("OrderPlaced")));
+
+        Assert.Contains("ImportOrders", first.GeneratedSource("Sinew.Module.g.cs"), System.StringComparison.Ordinal);
+        Assert.DoesNotContain("ImportOrders", second.GeneratedSource("Sinew.Module.g.cs"), System.StringComparison.Ordinal);
+        Assert.Contains("ImportStock", second.GeneratedSource("Sinew.Module.g.cs"), System.StringComparison.Ordinal);
+    }
+
+    private static string RegisterByHand(string contract) => $$"""
+         public static class Setup
+        {
+            public static void Configure(Microsoft.Extensions.DependencyInjection.IServiceCollection services) =>
+                Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<Sinew.Messaging.IBatchHandler<{{contract}}>>(services, static _ => null!);
+        }
+        """;
+
+    [Fact]
     public void Adding_a_handler_changes_the_event_route()
     {
         var first = GeneratorRun.Execute(Scenarios.OrderPlacedEvent);

@@ -39,7 +39,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 | Message scheduler | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
 | `PrefetchCount`, `ConcurrentMessageLimit` | `SubscriptionOptions.MaxInFlight` |
 | Partitioning, session-based ordering | `SubscriptionOptions.OrderedByKey` on a transport that supports it |
-| Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
+| Batch consumers | `IBatchHandler<T>`, registered by the generated module, with `SubscribeBatch<T>` |
 | Filters, `UseConsumeFilter` | `IBeforeHandler<T>`, `IAfterHandler<,>`, `IBehavior<,>`, `[Use]` |
 | Request client (`IRequestClient<T>`) | Not built over a broker. In process, `IDispatcher.SendAsync` returns a response |
 | `MassTransitStateMachine<T>` | `Saga<TState>` and a `SagaDefinition`. `CorrelateById` or `CorrelateBy` becomes the correlation function of the definition. `Initially` and `During(state)` become a guard on a stage field of the state, and `TransitionTo` an assignment to it. `Send(new Uri("queue:..."))` becomes `Send(message)`, which goes to the contract's destination. `Finalize` becomes `Complete()`, which keeps a tombstone (7 days by default) instead of deleting the row. State is stored as one JSON value, not as columns. An event that arrives in the wrong stage is ignored by your guard; MassTransit faults it |

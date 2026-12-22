@@ -30,7 +30,7 @@ Per-message overhead matters when the work is a bulk write: a search-index updat
 
 ### Batch subscriptions are a messaging feature
 
-`IBatchHandler<T>` is subscribed through the messaging builder. The batch closes at `MaxSize` messages or after `MaxWait`, one tenant at a time. Failure isolation re-runs each message alone when a batch fails. The settings, defaults and failure behaviour are on [batch processing](/guide/messaging/batch-processing).
+The generator finds a class that implements `IBatchHandler<T>` and the module registers it; [your own registration is used instead when there is one](/guide/messaging/batch-processing#how-the-handler-is-registered). It is subscribed through the messaging builder. The batch closes at `MaxSize` messages or after `MaxWait`, one tenant at a time. Failure isolation re-runs each message alone when a batch fails. The settings, defaults and failure behaviour are on [batch processing](/guide/messaging/batch-processing).
 
 ## Using it
 
@@ -52,7 +52,7 @@ A batch holds one tenant's messages and runs as that tenant's workload caller. `
 
 - No local batch handler and no timed collection of local messages.
 - A subscription cannot be both a batch subscription and ordered: the host refuses it at start. See [ordered processing](/guide/messaging/ordered-processing).
-- The generator does not discover `IBatchHandler<T>`; you register it in DI.
+- One batch handler per contract. Two in a project are [SNW0018](/reference/analyzers#snw0018), because a batch goes to one handler.
 - Not verified against a real broker.
 
 ## Compare and choose

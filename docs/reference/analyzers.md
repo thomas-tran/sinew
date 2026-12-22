@@ -31,6 +31,7 @@ All diagnostics use the category `Sinew`.
 | `SNW0012` | Error | Behavior cannot be applied to this message | A behavior named by `[Use]` has constraints that the message does not satisfy | None | Generator |
 | `SNW0016` | Warning | Validator, authorizer or hook has no handler in this project | A validator, resource authorizer or hook is written for a message (or a base type of one) that no handler in the same project handles. It is not registered and never runs. A message declared in the project with no handler at all is SNW0001 instead | None | Generator |
 | `SNW0017` | Warning | Behavior is applied to events only | The `Namespace` of an `[assembly: ApplyBehavior]` matches only events in the project, or holds other messages but the behavior's constraints leave it only events. An event route has no behaviors, so the behavior never runs. A behavior without a `Namespace` is not reported, nor is a namespace that matches no message at all | None | Generator |
+| `SNW0018` | Error | Contract has more than one batch handler | Two or more classes in the project implement `IBatchHandler<T>` for one contract, and the project does not register `IBatchHandler<T>` for it itself | None | Generator |
 | `SNW0201` | Warning | Blocking on async in a handler | A handler, behavior or hook blocks a thread on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`). A task known to be complete is still reported | Convert to await | Analyzer `BlockingOnAsyncAnalyzer` |
 | `SNW0601` | Warning | Message with personal data is not encrypted | A message with `[Message]`, or an `IIntegrationEvent`, has a `[PersonalData]` property, on itself, a base type or a type it holds, and neither it nor a base type is `[Encrypted]` | Add [Encrypted] | Analyzer `PersonalDataWithoutEncryptionAnalyzer` |
 
@@ -41,6 +42,12 @@ All diagnostics use the category `Sinew`.
 | Generate handler stub | `SNW0001` | `GenerateHandlerStubCodeFixProvider` | Inserts a handler class for the message |
 | Convert to await | `SNW0201` | `AwaitInsteadOfBlockingCodeFixProvider` | Rewrites the blocking call as an await |
 | Add [Encrypted] | `SNW0601` | `AddEncryptedAttributeCodeFixProvider` | Adds `[Encrypted]` to the message type. The service then needs a key provider to start |
+
+## SNW0018
+
+A batch subscription hands each batch to one handler, so with two the generated module registers neither. Remove one, or register the one to use. The generator recognizes a registration by the text `IBatchHandler<OrderPlaced>` in a call that takes the `IServiceCollection`, for example `services.AddScoped<IBatchHandler<OrderPlaced>, ImportOrders>()`, and then leaves that contract alone: no registration and no diagnostic. It sees only the project it runs in. If another project registers the handler, move that line into this project, or list the ID in `NoWarn` here.
+
+Only classes that the module could register count. A private, protected, file-local or generic batch handler is not reported.
 
 ## SNW0601
 

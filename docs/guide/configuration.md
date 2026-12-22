@@ -56,7 +56,7 @@ When the host starts:
 |---|---|
 | `OrderedByKey` needs a transport that orders | An ordered subscription on Azure Storage Queues, or on Service Bus without sessions |
 | A batch subscription fits the transport's batch limit | `MaxSize` times `MaxConcurrentBatches` above `TransportCapabilities.MaxBatchSize` |
-| A batch subscription has a handler | No `IBatchHandler<T>` registered |
+| A batch subscription has a handler | No `IBatchHandler<T>` for the contract, or one from each of two modules |
 | `QuarantineRejected` and `UseRetention()` have a store that supports them | `UseRetention()` with a store that does not implement `IRetentionStore` |
 
 ::: info Not built

@@ -372,7 +372,8 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **One span with links per batch, no per-message spans.** A message's trace links to the batch span; it has no child span for its handling.
 - **`MaxBatchSize` is declared by no transport.** Storage Queues fetches 32 per poll, but that is the adapter's choice, so no limit is enforced there. A host check exists and is tested with a wrapper transport.
 - **A batch runs under its first message's cancellation token**, and a stop can wait up to `MaxWait` for a partial batch. A message already in a running batch cannot be withdrawn; its redelivery is an inbox duplicate.
-- **Not built:** item-level reject, ordered batches, generator discovery of `IBatchHandler<T>`, `[Batch]` and `[Dedupe]`.
+- **Not built:** item-level reject, ordered batches, `[Batch]` and `[Dedupe]`.
+- **The generated module registers batch handlers under a service key (2026-12-23), and the host uses a registration without a key first.** An application that registers its own handler keeps it, whatever the order of the calls. Review: two candidates in one project that are registered from another project are the new build error SNW0018 (ADR M13, addendum).
 - **Ordering is per process or active consumer.** The in-memory transport declares `SingleActiveConsumer`; it is the only transport here that accepts an ordered subscription, and it was tested only in memory.
 - **A retried ordered message is retried in the process, holding its key and receiver slot.** A policy that never gives up parks the key for ever; this is not capped on purpose.
 - **After a consumer exception the key is held until the failed message returns or `RetryMaxDelay` passes.** A property test found the overtaking this prevents. A transport that redelivers later than the expiry can still be overtaken.

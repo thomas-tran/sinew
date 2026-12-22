@@ -9,7 +9,7 @@ verified: 5457b84
 # Handler
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors, the analyzer SNW0201 and `Sinew.Testing`. Verified against: the in-process dispatcher and the test host. Not built: `IMessageContext`, pure handlers, a `[Transactional]` unit of work, handler discovery of `IBatchHandler<T>` by the generator. Decision records: [ADR S1](/adr/S1-route-lookup-and-interceptors), [ADR S2](/adr/S2-struct-next-pipeline).
+Built. Tested on .NET 10 and .NET 11: command, query, event and stream handlers, handler lifetimes, generic handlers, hooks, behaviors, the analyzer SNW0201 and `Sinew.Testing`. Verified against: the in-process dispatcher and the test host. Not built: `IMessageContext`, pure handlers, a `[Transactional]` unit of work. Decision records: [ADR S1](/adr/S1-route-lookup-and-interceptors), [ADR S2](/adr/S2-struct-next-pipeline).
 :::
 
 A handler is the class that does the work for one message type. You need it for every command, query and event.

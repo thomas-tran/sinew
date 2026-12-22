@@ -111,8 +111,8 @@ public enum HandlerLifetime
 
 /// <summary>
 /// Chooses the lifetime the generated module registers a handler with. Without it a handler is
-/// <see cref="HandlerLifetime.Scoped"/>. Validators, authorizers, hooks and behaviors are always scoped; the attribute on a
-/// class that implements none of the handler contracts is ignored and reported.
+/// <see cref="HandlerLifetime.Scoped"/>. Batch handlers of <c>Sinew.Messaging</c> are handlers too. Validators, authorizers, hooks and
+/// behaviors are always scoped; the attribute on a class that implements none of the handler contracts is ignored and reported.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class HandlerLifetimeAttribute : Attribute

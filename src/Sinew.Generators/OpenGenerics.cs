@@ -86,7 +86,7 @@ internal static class TypeShapes
         type is INamedTypeSymbol named ? MessageFactory.Ancestors(named) : EquatableArray<string>.Empty;
 
     // Public or internal all the way up, for the type and every argument. A private nested type cannot be written in generated code.
-    private static bool IsNameable(ITypeSymbol type) => type switch
+    internal static bool IsNameable(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => IsNameable(array.ElementType),
         INamedTypeSymbol named => named.TypeKind != TypeKind.Error

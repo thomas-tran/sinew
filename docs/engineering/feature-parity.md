@@ -54,7 +54,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Open-generic handlers | **Built** for closed generic messages written in the project (`Sinew.Generators/OpenGenerics.cs`); inferred-only types and types written in another project get no route; SNW0007 and SNW0008 report the rest. Migration pages state the limits | not supported (per `from-wolverine.md`) | - | Y (notifications) | ? | Y | |
 | Handler lifetimes configurable (singleton/scoped/transient) | **Built**: `[HandlerLifetime]` per handler class; the module registers `TryAddScoped`, `TryAddSingleton` or `TryAddTransient` (`Sinew.Generators/EventAndModuleEmitter.cs`). No assembly-wide default | scoped per message; static handlers | - | scoped cache | Y (singleton default, transient, scoped) | transient | |
 | Compile-time handler discovery / source generator | **Built**: `SinewGenerator` | N: runtime codegen (Roslyn), `codegen write` for pre-gen | N | ? | Y | N | |
-| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016, SNW0017 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
+| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016 to SNW0018 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
 | Convention-based handlers (no interface) | **Gap by choice** (explicit interfaces) | Y | - | - | - | - | |
 | Method injection into handlers | **Gap by choice** (constructor injection) | Y | - | - | - | - | |
 | Cascading messages from return values | **Designed** (pure handler `Handled<T>`, `from-wolverine.md`) | Y | - | - | - | - | |
@@ -99,9 +99,9 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Durable local queues | **Designed** (`local-queues.md`) | Y | - | - | - | - | |
 | Sequential / parallel local queues, max parallelism | **Designed** | Y | - | - | - | - | |
 | Partitioned sequential messaging (per-key order) | **Designed** (`partitioning.md`); store sharding by ordering key **Built** (`MessageStager.ShardOf`) | Y (v5+; local, sharded external, global) | - | - | - | - | MT partitioner |
-| Batch handlers | **Designed** (`handlers/batching.md`: "not defined anywhere in src") | Y (size, trigger time, coalesce, group) | - | - | - | - | MT: not on page read |
+| Batch handlers | **Built** (updated 2026-12-23): `IBatchHandler<T>` and `SubscribeBatch<T>` with size and time triggers; the generator registers the handler | Y (size, trigger time, coalesce, group) | - | - | - | - | MT: not on page read |
 | Claim check for large messages | **Designed** (`durability/claim-check.md`) | - | - | - | - | - | MT message data Y, NSB data bus (not on page read), Re (not read) |
-| Message-body encryption | **Designed** (`security/encryption.md`; named work item in `stages.md`) | ? (404 on page tried) | - | - | - | - | Re / NSB: not verified |
+| Message-body encryption | **Built** (updated 2026-12-23): `[Encrypted]` or `AddContract(..., encrypt: true)` | ? (404 on page tried) | - | - | - | - | Re / NSB: not verified |
 | Compression | **Designed** in part (envelope doc mentions) | ? | - | - | - | - | |
 | Broker priority queues | **Designed** (mentions found; not verified as a feature) | - | - | - | - | - | |
 | Transport SPI + conformance kit | **Built**: `ITransport`, `TransportCapabilities`, `TransportConformanceTests`, `StoreConformanceTests` | Y (doc on building a transport) | - | - | - | - | |
@@ -226,8 +226,8 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 5. **Scheduling API and recurring messages.** Store and saga timeouts exist; user-facing `ScheduleAsync`, cancel, and cron do not.
 6. **Idempotency (HTTP and handler level).** Only the inbox dedupe is built.
 7. **Partitioned sequential messaging.** Wolverine has it since v5. Named work item.
-8. **Batch handlers.** Named work item; Wolverine has size and time triggers and poison isolation.
-9. **Message-body encryption.** Named work item.
+8. ~~**Batch handlers.**~~ Built: size and time triggers and failure isolation.
+9. ~~**Message-body encryption.**~~ Built.
 10. **Durable local queues.** Wolverine's local queues are a main selling point for the in-process case.
 11. **Additional stores** (SQL Server, EF Core, Cosmos, DynamoDB).
 12. **Observability completion**: messaging spans, health checks, the metrics page's unemitted instruments.

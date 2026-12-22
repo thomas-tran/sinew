@@ -44,7 +44,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 |---|---|
 | Transactional outbox and inbox | `Sinew.Messaging`: outbox, relay, inbox; stores `UsePostgreSql(...)` and `UseEntityFrameworkCore<TContext>()` |
 | Consumer registration | `SinewMessagingBuilder.Subscribe(destination, consumer, configure)` and `UseHost(...)` |
-| Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
+| Batch consumers | `IBatchHandler<T>`, registered by the generated module, with `SubscribeBatch<T>` |
 | Per-key ordering (Wolverine partitioning, Service Bus sessions) | `SubscriptionOptions.OrderedByKey`, with a transport that declares ordering; see [ordered processing](/guide/messaging/ordered-processing) |
 | Scheduled and delayed messages | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
 | Error policies, retries | `IFailurePolicy`, `FailurePolicies.ExponentialRetry`, `BrokerManaged`, `Custom`. No circuit breaker. |

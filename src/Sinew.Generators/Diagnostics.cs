@@ -73,6 +73,15 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         description: "[assembly: ApplyBehavior] wraps the routes of commands, queries and stream queries. An event route runs its handlers without behaviors, so a namespace filter that matches only events applies the behavior to nothing. A behavior without a namespace filter is not reported.");
 
+    public static readonly DiagnosticDescriptor MultipleBatchHandlers = new(
+        "SNW0018",
+        "Contract has more than one batch handler",
+        "'{0}' has {1} batch handlers: {2}. A batch subscription calls one, so none is registered. Remove all but one, or register the one to use yourself in this project.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "The generated module registers the IBatchHandler<T> of a contract. With two there is no right choice. A registration of IBatchHandler<T> for the contract that is written in this project, for example services.AddScoped<IBatchHandler<OrderPlaced>, ImportOrders>(), is used instead and turns this rule off for it.");
+
     public static readonly DiagnosticDescriptor SingletonWithScopedDependency = new(
         "SNW0005",
         "Singleton handler depends on a scoped service",

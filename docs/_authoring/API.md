@@ -27,8 +27,8 @@ Message attributes:
 | `[PersonalData]` (on a property) | A label that SNW0601 checks (built). Redaction is not built |
 | `[Access(Policy = "Orders.Place", Callers = CallerKinds.User \| CallerKinds.Agent)]` | Access policy; `Callers` default `User \| Service \| Workload` (Agent, Device and System opt in; transport-consumed routes need `Workload`) |
 | `[Transactional]` | Run in a unit of work |
-| `[Idempotent]` (commands) / `[Idempotent(Window = "24:00:00")]` | API idempotency receipts |
-| `[Dedupe(DedupeStrategy.Inbox \| OffsetCheckpoint \| HandlerIsIdempotent)]`, `[Dedupe(Key = nameof(X.EventId))]` | Consumer dedupe strategy / business key |
+| `[Idempotent]` (commands) / `[Idempotent(Window = "24:00:00")]` | API idempotency receipts (not built; `.WithIdempotency()` on the route is, see [ADR M5](../adr/M5-scheduling-and-idempotency.md)) |
+| `[Dedupe(DedupeStrategy.Inbox \| OffsetCheckpoint \| HandlerIsIdempotent)]`, `[Dedupe(Key = nameof(X.EventId))]` | Consumer dedupe strategy / business key (not built; `SubscriptionOptions.Dedupe` is, see [ADR M13](../adr/M13-batch-processing-and-ordered-consumption.md)) |
 | `[Admission(Priority.Critical \| High \| Normal \| BestEffort)]` | Admission priority |
 | `[RateLimit("per-user", PermitsPerSecond = 5)]` | Admission rate limit |
 | `[Timeout(Seconds = 30)]` | Handler timeout |
@@ -48,8 +48,8 @@ public interface IEventHandler<TEvent> where TEvent : IEvent
 { ValueTask HandleAsync(TEvent evt, CancellationToken ct); }
 public interface IStreamQueryHandler<TQuery, TItem> where TQuery : IStreamQuery<TItem>
 { IAsyncEnumerable<TItem> HandleAsync(TQuery query, CancellationToken ct); }
-public interface IBatchHandler<TEvent> where TEvent : IEvent
-{ ValueTask HandleAsync(ReadOnlyMemory<TEvent> batch, CancellationToken ct); }
+public interface IBatchHandler<T> where T : notnull   // Sinew.Messaging
+{ ValueTask HandleAsync(MessageBatch<T> batch, CancellationToken ct); }
 ```
 
 Handler attributes: `[Batch(MaxSize = 1000, MaxWaitMilliseconds = 50)]`, `[Subscribe("pricing.au.*")]`, `[LocalQueue("loyalty", Ordered = true, MaxParallelism = 16, Mode = LocalQueueMode.Durable)]`, `[Retry(3)]`, `[Timeout(...)]`, `[Use(typeof(FraudCheck<,>))]`.
@@ -255,7 +255,7 @@ TestCaller.User(id), TestCaller.Agent(agentId, actingFor: userId), TestCaller.Sy
 
 ## Analyzer IDs
 
-SNW0001 no handler; SNW0002 multiple handlers for command/query; SNW0003 broadcast message type with no handler; SNW0101 route bound to HTTP, gRPC or MCP without `[Access]` (transport-consumed routes without `[Access]` get implicit Workload-only access); SNW0102 no stable `[Message]` name; SNW0103 access widened; SNW0104 breaking schema change; SNW0201 blocking on async; SNW0202 integration event outside transactional route; SNW0204 HttpClient call without idempotency key on durable route; SNW0301 more than one `[OrderingKey]`; SNW0302 order-breaking error action on ordered route; SNW0303 topic literal matches no declared pattern; SNW0401 saga handler async or does I/O; SNW0402 saga message without correlation property; SNW0403 after-commit hook writes through unit of work; SNW0501 cross-module internal call; SNW0601 personal data without `[Encrypted]` on transport route.
+SNW0001 no handler; SNW0002 multiple handlers for command/query; SNW0003 broadcast message type with no handler; SNW0018 more than one batch handler for a contract (built); SNW0101 route bound to HTTP, gRPC or MCP without `[Access]` (transport-consumed routes without `[Access]` get implicit Workload-only access); SNW0102 no stable `[Message]` name; SNW0103 access widened; SNW0104 breaking schema change; SNW0201 blocking on async; SNW0202 integration event outside transactional route; SNW0204 HttpClient call without idempotency key on durable route; SNW0301 more than one `[OrderingKey]`; SNW0302 order-breaking error action on ordered route; SNW0303 topic literal matches no declared pattern; SNW0401 saga handler async or does I/O; SNW0402 saga message without correlation property; SNW0403 after-commit hook writes through unit of work; SNW0501 cross-module internal call; SNW0601 personal data without `[Encrypted]` on transport route.
 
 ## Running scenario messages
 

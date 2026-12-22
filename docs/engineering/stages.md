@@ -24,7 +24,7 @@ Built from rows 2 and 3 (details in the sections below): the Azure Storage Queue
 |---|---|
 | Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]`, `[HandlerLifetime]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
-| Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016`, `SNW0017` |
+| Source generator | Handler discovery, batch handlers included, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` to `SNW0018` |
 | `Sinew.Testing` | `TestHost`, which also runs hosted services after `StartHostedServicesAsync`, `FakeDispatcher`, `TestCaller`, `MessageLog`. With `UseSharedInMemoryTransport` and `WaitForSettlementAsync` of the in-memory transport, one test runs several services on one broker (2026-12-23, `TestHostMessagingTests` and `SettlementWaitTests`, `net10.0` and `net11.0`) |
 | Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
@@ -46,7 +46,7 @@ Built since this list was written:
 
 Still not built:
 
-- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` and `SNW0017`, and the analyzers `SNW0201` and `SNW0601`, exist.
+- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0016` to `SNW0018`, and the analyzers `SNW0201` and `SNW0601`, exist.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1). Not re-checked for this edit.
 - Tenant catalog, per-tenant stores, row-level security and fair scheduling. The tenant is carried on the caller and the envelope and is part of every stored key (`docs/guide/multi-tenancy.md`).
@@ -494,6 +494,7 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 | Area | What exists |
 |---|---|
 | Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on). `[Access]` on the contract is checked once per batch (added 2026-12-23) |
+| Batch handler registration | The generated module registers the `IBatchHandler<T>` classes of its project with the lifetime from `[HandlerLifetime]`; a registration without a key is used instead. `SNW0018` for two handlers of one contract. Tests: `BatchHandlerTests`, `DiscoveredBatchHandlerTests`, `IncrementalityTests`, on net10.0 and net11.0 on 2026-12-23 (Windows, SDKs 10.0.116 and 11.0.101) |
 | Batch subscription | `SubscribeBatch<T>` with `BatchOptions` (`MaxSize`, `MaxWait`, `MaxConcurrentBatches`, `IsolateFailures`, `LeaseRenewInterval`); size and time triggers; per-tenant batches; `MaxBatchSize` capability checked at host start; `MaxInFlight` refused |
 | Leases | `LeaseKeeper`: one loop renews every held message |
 | Telemetry | One `process` span per batch with links; `sinew.batch.size`, `.wait`, `.duration`, `.isolations` |
@@ -510,7 +511,7 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 
 ### Not built
 
-- Item-level reject, ordered batches, per-message spans, generator discovery of `IBatchHandler<T>`, `[Batch]`, `[Dedupe]`.
+- Item-level reject, ordered batches, per-message spans, `[Batch]`, `[Dedupe]` (recommended against on 2026-12-23, not reviewed: ADR M13, addendum).
 - `SenderDescriptor.Ordered` set by the relay; a limit for Storage Queues' `MaxBatchSize`.
 - Ordering across processes (depends on the transport).
 - Any real broker, including Service Bus.
@@ -790,7 +791,7 @@ The same sample now also calls `UseHost()` and `Subscribe(...)` and stages one m
 
 On 2026-12-10 `samples/MessagingAot` gained two checks that start the consumer host (`Host.CreateEmptyApplicationBuilder`, `UseHost()`, `Subscribe(...)`, an `IEventHandler` found by the generator), stage one event and wait for the handler: one with the PostgreSQL store and one with the Storage Queues transport. Both `samples/MessagingAot` and `samples/ShopApi` now target `net10.0` and `net11.0`, and the `native-aot` job in CI publishes and runs each for both (`-f net10.0` and `-f net11.0`, locked restore). Result (Windows 11 x64, SDK 11.0.101, PostgreSQL 17.6 and Azurite 3.38.0 in Docker, locked-mode restore): `net10.0` with ILCompiler 10.0.16 and `net11.0` with ILCompiler 11.0.1 both publish with no warnings, and `MessagingAot` passes all 7 checks and `ShopApi` all 16 on each, as does the trimmed (`PublishTrimmed`) variant of `MessagingAot` on each. The Linux `native-aot` jobs in CI (ubuntu-latest, PostgreSQL and Azurite containers) passed for both frameworks on commit `cd99461`.
 
-On 2026-12-23 `samples/MessagingAot` gained a check that a contract marked `[Encrypted]` is still encrypted after trimming, since the attribute is read by reflection at registration. It needs no service.
+On 2026-12-23 `samples/MessagingAot` gained a check that a contract marked `[Encrypted]` is still encrypted after trimming, since the attribute is read by reflection at registration, and one that a batch handler registered by the generated module receives a batch. Neither needs a service.
 
 ### Aspire sample
 

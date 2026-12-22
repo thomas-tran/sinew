@@ -222,8 +222,8 @@ public sealed class SinewMessagingBuilder
         AddSubscription(destination, consumer, configure, batch: null);
 
     /// <summary>
-    /// Receives the messages of one contract sent to a destination in batches and hands each batch to the <see cref="IBatchHandler{T}"/>
-    /// registered in dependency injection. A batch closes when it holds <see cref="BatchOptions.MaxSize"/> messages or
+    /// Receives the messages of one contract sent to a destination in batches and hands each batch to its <see cref="IBatchHandler{T}"/>,
+    /// the one you register or else the one a generated module registers. A batch closes when it holds <see cref="BatchOptions.MaxSize"/> messages or
     /// <see cref="BatchOptions.MaxWait"/> after its first message arrived. It holds one tenant's messages. The inbox records, the
     /// handler's writes and the messages it stages commit in one transaction per batch; settlement is per message. Other contracts on the
     /// destination are rejected as having no handler. Needs <see cref="UseHost"/>.
