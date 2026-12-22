@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using Sinew.Messaging;
 using Xunit;
 
 namespace Sinew.Store.EntityFrameworkCore.Tests;
@@ -28,6 +29,20 @@ public abstract class SchemaTests(ITestDatabase database)
         await using var check = env.Services.CreateAsyncScope();
         var db = check.ServiceProvider.GetRequiredService<TestDb>();
         Assert.Equal(1, await CountVersionRowsAsync(db, env.Schema));
+    }
+
+    [Fact]
+    public async Task The_store_reads_the_clock_of_the_server_with_its_offset()
+    {
+        await using var env = await TestEnvironment.CreateAsync(database);
+        var store = env.Services.GetRequiredService<EfCoreMessageStore<TestDb>>();
+
+        var first = await ((IStoreClock)store).GetStoreTimeAsync(TestEnvironment.Ct);
+        var second = await ((IStoreClock)store).GetStoreTimeAsync(TestEnvironment.Ct);
+
+        // The server is on this machine or in a container on it. The tolerance is below the smallest step between time zones, so a lost offset fails.
+        Assert.InRange(first, DateTimeOffset.UtcNow.AddMinutes(-14), DateTimeOffset.UtcNow.AddMinutes(14));
+        Assert.True(second >= first);
     }
 
     [Fact]

@@ -47,6 +47,7 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.relay.leases.held` | Observable gauge | `{lease}` | none | Shard leases this relay holds. 0 on a standby instance and before the first cycle | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `sinew.relay.shards.backing_off` | Observable gauge | `{shard}` | none | Shards the relay skips until a backoff passes after a failed send | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `sinew.relay.shards.failing` | Observable gauge | `{shard}` | none | Shards whose last attempt found a row the relay could not prepare. Above 0 needs an operator | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `sinew.clock.skew` | Observable gauge | `s` | none | Host time minus database time, as last measured. Only for stores that implement `IStoreClock` | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
 | `sinew.relay.cycle.age` | Observable gauge | `s` | none | Seconds since the relay last completed a cycle. No value before the first cycle | [Outbox runbook](/guide/operations/outbox-runbook) |
 
 ## Consumer
@@ -129,6 +130,6 @@ The messaging tags and their exact values are described in [Messaging telemetry]
 
 | Check class | Registered with | Unhealthy when | Degraded when | Explained in |
 |---|---|---|---|---|
-| `OutboxRelayHealthCheck` | `AddCheck<OutboxRelayHealthCheck>` | The relay has not completed a cycle, cycles keep failing, a shard is blocked by an unreadable row, or no cycle completed within the lease lifetime | Shards are backing off after a failed send | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `OutboxRelayHealthCheck` | `AddCheck<OutboxRelayHealthCheck>` | The relay has not completed a cycle, cycles keep failing, a shard is blocked by an unreadable row, or no cycle completed within the lease lifetime | Shards are backing off after a failed send, or the host clock is too far from the database clock | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `MessageStoreHealthCheck` | `AddCheck<MessageStoreHealthCheck>` | The store does not accept a transaction | Never | [Failure behaviour](/guide/operations/failure-behaviour) |
 | `ReceiversHealthCheck` | `AddCheck<ReceiversHealthCheck>` | A receiver is waiting to be replaced after its delivery loop died | A circuit breaker paused a receiver | [Consumer host](/guide/messaging/consumer-host) |

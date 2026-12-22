@@ -6,3 +6,4 @@ Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.get 
 Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.set -> void
 static Sinew.Store.EntityFrameworkCore.EfCoreMessagingRegistration.UseEntityFrameworkCore<TContext>(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Action<Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
 Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.Services.get -> System.IServiceProvider?
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>

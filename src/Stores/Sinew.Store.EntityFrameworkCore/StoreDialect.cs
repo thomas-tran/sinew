@@ -92,6 +92,9 @@ internal abstract partial class StoreDialect
 
     public abstract string AddQuarantine { get; }
 
+    /// <summary>Reads the clock of the database server.</summary>
+    public abstract string StoreTime { get; }
+
     /// <summary>Counts the unsent due rows and finds the earliest due time, ignoring rows an open transaction is still writing. Parameter: now.</summary>
     public abstract string OutboxBacklog { get; }
 

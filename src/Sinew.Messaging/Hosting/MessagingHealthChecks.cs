@@ -23,7 +23,8 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
     /// <inheritdoc />
     /// <remarks>
     /// Unhealthy: no cycle has completed yet, the last cycles failed, a shard is blocked by a row it cannot prepare for sending
-    /// (the other shards keep sending), or none completed within the lease lifetime (a stalled relay holds leases it no longer renews). Degraded: a shard is backing off after a failed send. Holding no lease because another
+    /// (the other shards keep sending), or none completed within the lease lifetime (a stalled relay holds leases it no longer renews). Degraded: a shard is backing off after a failed send, or this host's clock
+    /// is further from the database clock than <see cref="MessagingHostOptions.MaxClockSkew"/>. Holding no lease because another
     /// instance holds them is a healthy standby, not a fault. Messages waiting in the outbox are not measured here.
     /// </remarks>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
@@ -36,6 +37,11 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
             ["shards_backing_off"] = status.ShardsBackingOff,
             ["shards_failing"] = status.ShardsFailing,
         };
+
+        if (status.ClockSkew is { } measured)
+        {
+            data["clock_skew_seconds"] = measured.Skew.TotalSeconds;
+        }
 
         if (status.LastCycleCompletedAt is not { } last)
         {
@@ -66,6 +72,12 @@ public sealed class OutboxRelayHealthCheck : IHealthCheck
         {
             return Task.FromResult(HealthCheckResult.Degraded(
                 $"{status.ShardsBackingOff} outbox shards are backing off after a failed send.", data: data));
+        }
+
+        if (status.ClockSkew is { IsOverLimit: true } skew)
+        {
+            return Task.FromResult(HealthCheckResult.Degraded(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The clock of this host is {skew.Skew.TotalSeconds:0.0} seconds from the database clock, more than {skew.Limit.TotalSeconds:0.0}. Messages can be sent early, late or twice."), data: data));
         }
 
         return Task.FromResult(HealthCheckResult.Healthy(

@@ -118,6 +118,14 @@ internal sealed class MessagingTelemetry
             "Seconds since the relay last completed a cycle. A value above the lease lifetime means a stalled relay. No value before the first cycle.");
     }
 
+    /// <summary>Publishes the last measured difference between the host clock and the database clock.</summary>
+    public void ObserveClockSkew(Func<double?> skew) =>
+        _meter.CreateObservableGauge(
+            "sinew.clock.skew",
+            () => skew() is { } seconds ? [new Measurement<double>(seconds)] : Array.Empty<Measurement<double>>(),
+            "s",
+            "Host time minus database time, as last measured. Positive when this host is ahead. Reported only for stores that implement IStoreClock.");
+
     public void Staged(string staging) =>
         _staged.Add(1, new KeyValuePair<string, object?>("sinew.staging", staging));
 

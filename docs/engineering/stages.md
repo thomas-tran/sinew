@@ -730,7 +730,7 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 ### Not built
 
 - No real Azure outage or database failover. Storage Queues is cut at the network level between the SDK and Azurite; Service Bus uses a switch on the fake namespace; one terminated connection stands in for a database failure.
-- No clock-skew guard: nothing detects hosts whose clocks disagree.
+- No clock-skew guard: a host whose clock disagrees with the database logs a warning and reports it (`ClockSkewProbe`), and keeps working.
 - Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
 - No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.

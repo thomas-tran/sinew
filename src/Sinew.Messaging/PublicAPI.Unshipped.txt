@@ -23,3 +23,9 @@ Sinew.Messaging.CircuitBreakerOptions.ShouldCount.set -> void
 Sinew.Messaging.ReceiverState.Paused = 4 -> Sinew.Messaging.ReceiverState
 Sinew.Messaging.SubscriptionOptions.CircuitBreaker.get -> Sinew.Messaging.CircuitBreakerOptions?
 Sinew.Messaging.SubscriptionOptions.CircuitBreaker.set -> void
+Sinew.Messaging.IStoreClock
+Sinew.Messaging.IStoreClock.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>
+Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.set -> void
+Sinew.Messaging.MessagingHostOptions.MaxClockSkew.get -> System.TimeSpan?
+Sinew.Messaging.MessagingHostOptions.MaxClockSkew.set -> void

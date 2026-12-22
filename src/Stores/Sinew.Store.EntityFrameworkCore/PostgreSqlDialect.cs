@@ -99,6 +99,8 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     public override string ListQuarantine { get; }
 
+    public override string StoreTime => "SELECT clock_timestamp()";
+
     public override string OutboxBacklog { get; }
 
     public override string DeleteSentOutbox { get; }

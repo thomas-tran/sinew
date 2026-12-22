@@ -175,7 +175,7 @@ Not built: `Missed.RunAll` and its `MaxCatchUp`, the overlap policy and its `in_
 
 Built: every due-time decision uses the `TimeProvider` the store and scheduler were given. The stores receive the current time as a parameter and do not call the database clock, so there is one time source per decision and tests are deterministic. All stored times are UTC.
 
-Not built: the skew guard. The design measured the offset to the database clock every 60 seconds and, above `Clock:MaxSkew` (2 s), logged an error and stopped taking relay and recurring leases. Without it, a host whose clock differs from other hosts' sends a message early or late by that difference.
+The offset to the database clock is measured and reported ([failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected)). Not built: the guard that acts on it. The design measured the offset to the database clock every 60 seconds and, above `Clock:MaxSkew` (2 s), logged an error and stopped taking relay and recurring leases. Without it, a host whose clock differs from other hosts' sends a message early or late by that difference.
 
 ### Time in tests
 
@@ -228,7 +228,7 @@ Built:
 
 Logs: event 300 (a tick failed) and 307 (one schedule could not stage its occurrence).
 
-Not built: `sinew.schedule.pending`, `sinew.schedule.lateness`, `sinew.schedule.promoted`, `sinew.recurring.fired`, `sinew.recurring.skipped`, `sinew.clock.skew`, and audit records of pause, resume, trigger and orphaning.
+Not built: `sinew.schedule.pending`, `sinew.schedule.lateness`, `sinew.schedule.promoted`, `sinew.recurring.fired`, `sinew.recurring.skipped`, and audit records of pause, resume, trigger and orphaning.
 
 ## Testing
 

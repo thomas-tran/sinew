@@ -75,6 +75,8 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `RunRecurring` | `bool` | `false` | any | Runs the recurring schedules | [Scheduling](/guide/messaging/scheduling#recurring-messages) |
 | `ShutdownTimeout` | `TimeSpan` | `00:00:25` | zero or more; keep it below `HostOptions.ShutdownTimeout` (30 s); zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `BacklogSampleInterval` | `TimeSpan` | `00:00:15` | zero turns sampling off | How often backlog gauges query the store and broker | [Metrics reference](/reference/metrics) |
+| `ClockProbeInterval` | `TimeSpan` | `00:05:00` | zero turns the comparison off | How often the host clock is compared with the database clock | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
+| `MaxClockSkew` | `TimeSpan?` | `null` (a twelfth of `LeaseTtl`, 2.5 s) | above zero | Difference above which the host warns | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
 | `MaintenanceInterval` | `TimeSpan` | `00:01:00` | above zero | Time between maintenance runs | [Retention](/guide/messaging/retention) |
 | `SagaPurgeBatchSize` | `int` | `500` | at least 1 | Saga tombstones deleted per run | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
 | `ReceiverRestartMinDelay` | `TimeSpan` | `00:00:01` | above zero | First wait before replacing a dead receiver | [Consumer host](/guide/messaging/consumer-host) |

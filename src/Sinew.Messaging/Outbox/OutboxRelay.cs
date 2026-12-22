@@ -76,7 +76,11 @@ internal readonly record struct RelayStatus(
     int LeasesHeld,
     int ShardsBackingOff,
     int ShardsFailing,
-    TimeSpan LeaseTtl);
+    TimeSpan LeaseTtl)
+{
+    /// <summary>The last comparison of the host clock with the database clock, or <see langword="null"/> when none was made.</summary>
+    public ClockSkewSample? ClockSkew { get; init; }
+}
 
 /// <summary>What one relay cycle did.</summary>
 /// <param name="Sent">Rows the broker accepted and the store marked sent.</param>
@@ -95,6 +99,7 @@ public sealed class OutboxRelay : IDisposable
     private readonly ITransport _transport;
     private readonly TimeProvider _time;
     private readonly RelayOptions _options;
+    private ClockSkewSample? _clockSkew;
     private readonly WireProfiles _profiles;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
@@ -655,6 +660,8 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
+    internal void ReportClockSkew(ClockSkewSample sample) => Volatile.Write(ref _clockSkew, sample);
+
     internal RelayStatus GetStatus()
     {
         var now = _time.GetUtcNow();
@@ -686,7 +693,10 @@ public sealed class OutboxRelay : IDisposable
             held,
             backingOff,
             failing,
-            _options.LeaseTtl);
+            _options.LeaseTtl)
+        {
+            ClockSkew = Volatile.Read(ref _clockSkew),
+        };
     }
 
     private void RecordCycleCompleted()

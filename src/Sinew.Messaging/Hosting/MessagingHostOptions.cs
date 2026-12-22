@@ -36,6 +36,19 @@ public sealed class MessagingHostOptions
     /// </summary>
     public TimeSpan BacklogSampleInterval { get; set; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>
+    /// How often the host compares its clock with the clock of the database, when the store can tell the time (<see cref="IStoreClock"/>).
+    /// The difference is the gauge <c>sinew.clock.skew</c>. Above <see cref="MaxClockSkew"/> it is logged as a warning and
+    /// <see cref="OutboxRelayHealthCheck"/> is degraded. <see cref="TimeSpan.Zero"/> turns the comparison off. Default five minutes.
+    /// </summary>
+    public TimeSpan ClockProbeInterval { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The largest accepted difference between the host clock and the database clock. <see langword="null"/>, the default, is a twelfth of
+    /// <see cref="RelayOptions.LeaseTtl"/> (2.5 seconds unless changed), which keeps two hosts within a sixth of it.
+    /// </summary>
+    public TimeSpan? MaxClockSkew { get; set; }
+
     /// <summary>The time between maintenance runs. Default one minute.</summary>
     public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromMinutes(1);
 

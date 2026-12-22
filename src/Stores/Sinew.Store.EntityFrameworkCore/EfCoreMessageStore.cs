@@ -22,7 +22,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// Every time-dependent decision uses the <see cref="TimeProvider"/> the store was created with, passed as a parameter.
 /// </remarks>
 /// <typeparam name="TContext">The application's context type. Its model must call <see cref="SinewModelBuilderExtensions.AddSinewMessaging"/>.</typeparam>
-public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
+public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock
     where TContext : DbContext
 {
     private readonly IServiceScopeFactory _scopes;
@@ -203,6 +203,22 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         ct.ThrowIfCancellationRequested();
         return new ValueTask<int>(0);
     }
+
+    /// <inheritdoc />
+    public async ValueTask<DateTimeOffset> GetStoreTimeAsync(CancellationToken ct) =>
+        await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.StoreTime);
+            await using (command.ConfigureAwait(false))
+            {
+                var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    await reader.ReadAsync(ct).ConfigureAwait(false);
+                    return reader.GetFieldValue<DateTimeOffset>(0);
+                }
+            }
+        }, ct).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async ValueTask<OutboxBacklog> GetOutboxBacklogAsync(CancellationToken ct)

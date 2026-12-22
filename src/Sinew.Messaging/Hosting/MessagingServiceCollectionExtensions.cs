@@ -145,7 +145,7 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {
-            AddHost(services, hostOptions, subscriptions, retention, recurringDefinitions.Count > 0);
+            AddHost(services, hostOptions, relayOptions, subscriptions, retention, recurringDefinitions.Count > 0);
         }
 
         return services;
@@ -153,10 +153,18 @@ public static class MessagingServiceCollectionExtensions
 
     // Registration order is start order and the reverse is stop order: maintenance, relay, recurring schedules, then receivers. On stop
     // the receivers drain first and the schedules end next, so what they staged is still sent by the relay's final cycle.
-    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention, bool hasRecurring)
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, RelayOptions relayOptions, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention, bool hasRecurring)
     {
         services.AddSingleton(options);
         services.AddSingleton(sp => new ReceiverMonitor(sp.GetRequiredService<MessagingTelemetry>()));
+        services.AddSingleton<IHostedService>(sp => new ClockSkewProbe(
+            sp.GetRequiredService<IMessageStore>(),
+            options,
+            relayOptions,
+            sp.GetRequiredService<MessagingTelemetry>(),
+            sp.GetRequiredService<TimeProvider>(),
+            options.RunRelay ? sp.GetRequiredService<OutboxRelay>() : null,
+            sp.GetService<ILogger<ClockSkewProbe>>()));
         if (options.RunMaintenance)
         {
             services.AddSingleton<IHostedService, MaintenanceHostedService>();

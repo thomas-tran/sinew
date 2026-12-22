@@ -22,7 +22,7 @@ public sealed class PostgreSqlStoreOptions
 /// other and never claim the same row. Every time-dependent decision uses the <see cref="TimeProvider"/> the store was
 /// created with, passed to PostgreSQL as a parameter.
 /// </summary>
-public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
+public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly TimeProvider _time;
@@ -241,6 +241,18 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
         command.Parameters.AddWithValue("now", _time.GetUtcNow());
         command.Parameters.AddWithValue("max", maxRows);
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<DateTimeOffset> GetStoreTimeAsync(CancellationToken ct)
+    {
+        using var command = _dataSource.CreateCommand("SELECT clock_timestamp()");
+        var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await using (reader.ConfigureAwait(false))
+        {
+            await reader.ReadAsync(ct).ConfigureAwait(false);
+            return reader.GetFieldValue<DateTimeOffset>(0);
+        }
     }
 
     /// <inheritdoc />

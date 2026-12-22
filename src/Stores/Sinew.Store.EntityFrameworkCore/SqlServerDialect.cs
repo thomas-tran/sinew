@@ -158,6 +158,8 @@ internal sealed class SqlServerDialect : StoreDialect
 
     public override string ListQuarantine { get; }
 
+    public override string StoreTime => "SELECT SYSDATETIMEOFFSET()";
+
     public override string OutboxBacklog { get; }
 
     public override string DeleteSentOutbox { get; }

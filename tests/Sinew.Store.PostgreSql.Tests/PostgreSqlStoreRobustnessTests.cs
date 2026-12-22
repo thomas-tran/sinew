@@ -35,6 +35,18 @@ public sealed class PostgreSqlStoreRobustnessTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_store_reads_the_clock_of_the_server_and_not_its_own()
+    {
+        var (source, store, _) = await StartAsync();
+        await using var _ = source;
+
+        // The store's own clock is fixed in the past; the server's is the container's. The tolerance is below the smallest step between time zones.
+        var time = await ((IStoreClock)store).GetStoreTimeAsync(Ct);
+
+        Assert.InRange(time, DateTimeOffset.UtcNow.AddMinutes(-14), DateTimeOffset.UtcNow.AddMinutes(14));
+    }
+
+    [Fact]
     public async Task A_claim_that_cannot_read_a_row_leaves_no_row_claimed()
     {
         var (source, store, schema) = await StartAsync();

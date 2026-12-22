@@ -45,8 +45,8 @@ In the guarantee column, "at least once" means the message can arrive again, and
 | Store outage during retention or maintenance | The failing kind is counted and logged; other kinds and the next interval run | Not affected | `sinew.retention.failures`, logs 300 and 310 | Restore the store. Tables grow while retention cannot run |
 | Cancellation mid-batch | The batch handler's token is cancelled, nothing in the batch commits, and the cancellation reaches the transport so the broker redelivers. The next host handles the whole batch | At least once | Stop logs | Nothing |
 | Cancellation mid-ordered-key | The key's later messages do not run. The next host takes the key and handles it in order, with no repeated commit | At least once, order kept | Stop logs | Nothing |
-| Clock skew on scheduled messages | Due times are compared with the clock of whichever process asks. A relay clock ahead sends early by the skew; one behind sends late by the skew and loses nothing. A consumer clock ahead of `ExpiresIn` rejects the message as `Expired` | At least once | Nothing: skew is not detected | Run NTP on every host. Treat scheduled times as accurate to the skew between hosts |
-| Relay clock far ahead of the lease length | The relay can take a lease another relay still holds, so a row can be sent twice. The inbox still handles it once | At least once delivery, effectively once effect | `sinew.relay.lease.lost`, `sinew.duplicates` | Keep clock skew at or below one sixth of `LeaseTtl` (5 s by default). See [clock skew tolerance](#clock-skew-tolerance) |
+| Clock skew on scheduled messages | Due times are compared with the clock of whichever process asks. A relay clock ahead sends early by the skew; one behind sends late by the skew and loses nothing. A consumer clock ahead of `ExpiresIn` rejects the message as `Expired` | At least once | `sinew.clock.skew`; warning log 342 | Run NTP on every host. Treat scheduled times as accurate to the skew between hosts |
+| Relay clock far ahead of the lease length | The relay can take a lease another relay still holds, so a row can be sent twice. The inbox still handles it once | At least once delivery, effectively once effect | `sinew.clock.skew`, relay check degraded, `sinew.relay.lease.lost`, `sinew.duplicates` | Keep clock skew at or below one sixth of `LeaseTtl` (5 s by default). See [clock skew tolerance](#clock-skew-tolerance) |
 | A connection dies inside a staging transaction | The publish fails to the caller and both the business row and the event roll back together | Nothing sent | The exception at the call site | Retry the request |
 | An outbox row cannot be decoded | Characterised as a **limit** for the bad row's own shard, isolated from the others. The relay gives the claimed batch back, logs event 102, counts `sinew.relay.shard.failures`, backs that shard off and carries on with the other shards in the same cycle; the cycle does not throw. The rows behind the bad one in the same shard wait, so a key order never inverts. Outbox rows have no quarantine | Rows in the bad shard are delayed until an operator acts. Other shards are not delayed | Log 102 (error), `sinew.relay.shard.failures`, `sinew.relay.shards.failing`, relay check unhealthy | Follow the [outbox runbook](/guide/operations/outbox-runbook): remove or repair the row. A row written by a newer build (envelope version above the relay's) is not corrupt: upgrade the relay instead |
 
@@ -93,7 +93,7 @@ Tests drive a message through every path above (a failed send, a resend, a deliv
 
 ## Clock skew tolerance
 
-Sinew does not use the database clock. Every lease, claim and due decision uses the `TimeProvider` of the host that makes the call, and the store passes that time to SQL as a parameter (the PostgreSQL store has no SQL `now()`). Two hosts with different clocks can therefore disagree about whether a lease is still live or a message is due. Nothing detects this.
+Sinew does not use the database clock. Every lease, claim and due decision uses the `TimeProvider` of the host that makes the call, and the store passes that time to SQL as a parameter (the PostgreSQL store has no SQL `now()`). Two hosts with different clocks can therefore disagree about whether a lease is still live or a message is due. The host measures the difference and warns, but it does not correct for it.
 
 What skew does:
 
@@ -108,13 +108,22 @@ What to do:
 - If you change `LeaseTtl`, change the limit with it, in the same ratio. A shorter `LeaseTtl` makes the limit tighter.
 - Treat scheduled times as accurate only to the skew between hosts.
 
-Not built: a check that compares a host clock with the database clock, a warning, or a health-check state for skew. The owner deferred it until after 1.0. Until then, monitor clock offset with your platform's tools.
+### How skew is detected
+
+Every process that calls `UseHost()` reads the clock of the database at start and then every five minutes, and compares it with its own.
+
+- The gauge `sinew.clock.skew` is host time minus database time in seconds. It is positive when the host is ahead.
+- Above the limit the host logs a warning (event 342), and `OutboxRelayHealthCheck` is degraded where the relay runs. The relay keeps sending: stopping it would turn a possible duplicate into a certain delay.
+- The limit is `MaxClockSkew`, by default a twelfth of `LeaseTtl` (2.5 seconds). Two hosts that are each within it of the database are within a sixth of each other, which is the limit above.
+- The measurement can be wrong by half the round trip. The host takes the fastest of three and warns only when the skew is over the limit even with that error.
+
+Set `ClockProbeInterval` to zero to turn it off. The PostgreSQL and Entity Framework Core stores can tell the time, through the optional `IStoreClock`. The in-memory store has no other clock to compare with and reports nothing.
 
 ## What is not covered
 
 - **No real Azure outage or database failover.** A Storage Queues outage is a TCP proxy that closes every connection between the Azure SDK and Azurite, so the SDK, the transport, the relay and the consumer are real and the network is cut. A Service Bus outage is a switch on the fake namespace, which fails operations the way an unreachable service does but is not the real SDK's network stack. A real outage on Azure Service Bus, a real storage account or a database that fails over has not been tested. PostgreSQL failure is simulated by terminating one connection, not by stopping the server.
 - **Soak and chaos.** Each test injects one fault once. Release gate 6 (24 hours with injected faults) is separate and not part of this page.
-- **Skew is not detected or guarded.** No check compares host clocks. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox). See [Clock skew tolerance](#clock-skew-tolerance) for the limit to keep.
+- **Skew is reported, not guarded.** A host with a wrong clock logs a warning and keeps working. A relay clock far ahead of `LeaseTtl` can send a row twice (handled once by the inbox). See [Clock skew tolerance](#clock-skew-tolerance) for the limit to keep.
 - **Outbox rows have no quarantine.** An unreadable row blocks its own shard until someone removes or repairs it (see the [outbox runbook](/guide/operations/outbox-runbook)). Other shards keep sending. The owner deferred an opt-in outbox quarantine until after 1.0.
 - **Handler exception text is not redacted.** See above.
 - **Side effects outside the handler's transaction.** Sinew cannot make an HTTP call or a second database effectively once. It tells the handler the idempotency key.
