@@ -60,7 +60,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 
 | Concept | Sinew |
 |---|---|
-| Wolverine `describe`, `codegen` | `sinew manifest` and `sinew explain` (`Sinew.Tool`). No code generation step: the source generator runs in the build. |
+| Wolverine `describe`, `check-env`, `codegen` | `sinew manifest`, `sinew explain`, `sinew topology` for a file the service writes, and `sinew environment check`, which checks the SDK, runtimes and package versions and no broker or database (`Sinew.Tool`). No code generation step: the source generator runs in the build. |
 | Resource setup by the framework | Service Bus topology mode: `Existing` (default, creates nothing and checks at start), `CreateMissing` (explicit), `ExistingUnchecked` |
 | Test harness | `Sinew.Testing` (`TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog`). `TestHost` can run the consumer host, and `WaitForSettlementAsync` on the in-memory transport waits for a consumed message ([testing](/guide/testing#testing-messaging)); `Sinew.Testing.Conformance` for transports and stores |
 

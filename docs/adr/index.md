@@ -49,6 +49,12 @@ These are design records, not usage pages. Each one says what was decided, why, 
 | [S4](/adr/S4-generator-on-the-dotnet-10-sdk) | The generator builds against Roslyn 5.0 and runs in the .NET 10 SDK |
 | [P1](/adr/P1-public-api-shape-rules-for-1-0) | Public API shape rules for 1.0 |
 
+## Tooling
+
+| Record | Decision |
+|---|---|
+| [T1](/adr/T1-topology-and-environment-check) | The service writes its messaging topology to a file, `sinew topology` reads it, and `sinew environment check` states only what can be read (proposed, not reviewed) |
+
 ## Not built
 
 | Record | Decision |

@@ -2,7 +2,7 @@
 
 What is built, what comes after 1.0, and what is only a decision to make. [Stages](stages.md) records how each built item was verified. The [version 1.0 plan](v1-plan.md) lists the release gates. The [feature-parity matrix](feature-parity.md) compares Sinew with other libraries.
 
-Updated 2026-12-10, against `develop`.
+Updated 2026-12-23, against `develop`.
 
 ## Where things stand
 
@@ -77,7 +77,6 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
 - **Recurring schedules and idempotency receipts on the EF Core store.**
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, and ordering across processes.
-- **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.
   - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
@@ -93,7 +92,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 ## Decisions, not commitments
 
-Each of these needs an ADR with an answer, and the answer may be "not built". Only the three attributes in the first rows have one: a recommendation by the implementer that the owner has not reviewed.
+Each of these needs an ADR with an answer, and the answer may be "not built". Where a row names an ADR, its answer is a recommendation by the implementer that the owner has not reviewed.
 
 | Item | Why it is open |
 |---|---|
@@ -104,6 +103,9 @@ Each of these needs an ADR with an answer, and the answer may be "not built". On
 | Stream ingestion (3.2): Kafka or Event Hubs into handlers | Windowing and stateful operators belong to an existing runtime (ADR A1); needs a Kafka or Event Hubs transport |
 | Durable Task and Microsoft Agent Framework bridge (ADR A1) | Sinew as the policy-checked tool layer and the idempotent side-effect layer, never a rewrite of the durable runtime |
 | Monitoring UI, kill switch, gRPC binding, other DI containers, type-forwarding aliases | Not designed |
+| An endpoint for the messaging topology and `sinew topology --url` ([ADR T1](../adr/T1-topology-and-environment-check.md)) | Recommendation: do not build it until a user asks. The topology changes only with a release, so the file from the build says the same, and an endpoint shows internal names. If built, it takes a required policy as `MapSinewQuarantine` does. Proposed by the implementer on 2026-12-23, not reviewed |
+| Role assignments, Bicep or Terraform from the topology, and a comparison with a broker (ADR T1) | Recommendation: do not build them. They need the scope, the principal and the credentials, which the tool does not have and should not ask for. The rights in `topology.json` are data a template can read. Proposed by the implementer on 2026-12-23, not reviewed |
+| A check of the broker, the database schema or credentials in `sinew environment check` (ADR T1) | Recommendation: do not build it. The tool would need the service's configuration and secrets; the host checks these at start. Proposed by the implementer on 2026-12-23, not reviewed |
 | Redis, NATS and Pulsar transports; MySQL, Oracle and RavenDB stores | Accept the gap or route through Dapr |
 
 ## What is not promised

@@ -206,7 +206,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 | `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New in `1.0.0-rc.2` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
-| `Sinew.Tool` | The `sinew` CLI: route manifest, `explain` and quarantine commands |
+| `Sinew.Tool` | The `sinew` CLI: route manifest, `explain`, messaging topology, environment check and quarantine commands |
 
 </details>
 

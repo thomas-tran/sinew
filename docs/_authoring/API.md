@@ -122,6 +122,8 @@ Validation: `IValidator<TMessage>` with `ValueTask<ValidationResult> ValidateAsy
 
 Route manifest: `IRouteManifest` (resolved from DI) has `Routes` (`IReadOnlyList<RouteDescriptor>`, each with a `Pipeline` list of stage names) and `ToJson()`. The CLI is `sinew manifest`, `sinew manifest check --baseline <file> [--fail-on widening,narrowing,changed|any]` and `sinew explain <message>`. The generator also emits one `[assembly: SinewRoute(...)]` attribute per route (not for user code).
 
+Messaging topology: `MessagingTopology` (resolved from DI, registered by `AddSinewMessaging`) has `ToJson()`. A transport may implement `ITransportTopology` (`DescribeSender(SenderDescriptor)`, `DescribeReceiver(SubscriptionDescriptor)`, both returning `IReadOnlyList<EntityAccess>`; `EntityAccess(EntityRight Right, string Kind, string Entity)`; `EntityRight.Send | Receive`). The CLI is `sinew topology <file>`, `sinew topology check <file> --baseline <file>` and `sinew environment check [<target>...] [--configuration] [--framework]`.
+
 ## Caller identity
 
 `ICallerContext`: `Kind` (`CallerKind.User | Service | Workload | System | Agent | Device`), `UserId`, `ServiceId`, `Tenant`, `Deadline` (DateTimeOffset?), `ActingFor` (for agents), `Claims`. `CallerContext.System("job-name")`. `CallerKinds` flags enum for `[Access(Callers = ...)]`.

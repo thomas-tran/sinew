@@ -162,8 +162,9 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Multi-tenancy: tenant on caller / envelope | **Built**: `ICallerContext.Tenant`, `EnvelopeHeader.Tenant`, outbox/saga keys include tenant | Y | |
 | Multi-tenancy: DB per tenant, catalog, transports per tenant | **Designed** (`design/multi-tenancy.md`) | Y (Marten; RabbitMQ, ASB per tenant) | |
 | Tenant-scoped invocation | **Designed** (`ForTenant(...)`) | Y (`InvokeForTenantAsync`) | |
-| CLI: describe config | **Built**: `sinew explain`, `sinew manifest`, `sinew manifest check` (`Sinew.Tool/SinewCli.cs`) | Y (`describe`, `describe-routing`, `describe-handlers`, `capabilities`, `check-env`, `resources`, `storage`) | |
-| CLI: resource setup, storage admin, env check | **Designed** (`diagnostics.md`: `topology`, store scripts) | Y | |
+| CLI: describe config | **Built**: `sinew explain`, `sinew manifest`, `sinew manifest check` (`Sinew.Tool/SinewCli.cs`), `sinew topology` for a file the service writes | Y (`describe`, `describe-routing`, `describe-handlers`, `capabilities`, `check-env`, `resources`, `storage`) | |
+| CLI: env check | **Built**: `sinew environment check` (SDK, runtimes, one Sinew version). No check of a broker or a database | Y (`check-env`) | |
+| CLI: resource setup, storage admin | **Designed** (`diagnostics.md`: store commands) | Y | |
 | Reviewed route manifest, breaking-change gate | **Built**: `RouteManifest`, `ManifestDiff`, `manifest check` | - | |
 | Analyzers | **Built**: SNW0201 (blocking on async) and SNW0601 (personal data without `[Encrypted]`) + code fixes; other rules **Designed** (`reference/analyzers.md`) | - | |
 | Serverless hosting | **Designed**, deferred | - | |
@@ -233,7 +234,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 12. **Observability completion**: messaging spans, health checks, the metrics page's unemitted instruments.
 13. **Multi-tenancy runtime** (catalog, per-tenant stores and transports, `ForTenant`).
 14. **Admission control and rate limiting** beyond the deadline check; HTTP 429 mapping.
-15. **CLI**: `topology`, resource setup, quarantine commands, env check. Wolverine's `describe`, `check-env`, `resources` set the expectation.
+15. **CLI**: resource setup. The quarantine commands, `topology` and an environment check are built. Wolverine's `describe`, `check-env`, `resources` set the expectation.
 16. **Workflow packages** (Durable Task, Temporal, Dapr Workflow).
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
 18. **`MapStream` (SSE), admin endpoints** in `Sinew.AspNetCore`.

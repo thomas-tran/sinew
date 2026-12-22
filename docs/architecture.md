@@ -41,7 +41,7 @@ Without a shared structure, in-process calls and broker messages get different a
 | `Sinew.Messaging.KeyVault` | Key Vault key provider | Messaging |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller` | Sinew |
 | `Sinew.Testing.Conformance` | Store and transport conformance kits | Messaging |
-| `Sinew.Tool` | `sinew` CLI: route manifest, manifest check, explain, quarantine commands | Sinew |
+| `Sinew.Tool` | `sinew` CLI: route manifest, manifest check, explain, topology, environment check, quarantine commands | Sinew, Sinew.Messaging |
 
 Transports and stores are separate packages, so the core never depends on a cloud SDK. Every store and transport must pass the conformance kit.
 

@@ -68,6 +68,18 @@ The default differs from Service Bus, where nothing is created unless you ask. A
 
 Queues are quorum queues, which are replicated and count deliveries. Set `QueueType = RabbitMqQueueType.Classic` for a single-node or development broker. A classic queue has no delivery count: the count is 1 for a first delivery and 2 after any redelivery, so `MaxDeliveryAttempts` counts retries only through the adapter's own retry copies.
 
+### Permissions of the RabbitMQ user
+
+[`sinew topology`](/guide/diagnostics#topology) lists the queues and exchanges the relay and each consumer send to and receive from, with the retry and dead-letter queues. RabbitMQ grants `configure`, `write` and `read` on names, so the list translates as follows:
+
+| In the list | RabbitMQ permission |
+|---|---|
+| `send` to an `exchange` | `write` on that exchange |
+| `send` to a `queue` | `write` on `amq.default`, the default exchange, which the adapter publishes through. A `write` on the queue has no effect here |
+| `receive` from a `queue` | `read` on that queue |
+
+`CreateMissing` also declares and binds, which needs `configure` and more; see [access control](https://www.rabbitmq.com/docs/access-control) in the RabbitMQ documentation. These permissions were taken from that page and not tested against a restricted user.
+
 ## Options
 
 | Option | Default | Meaning |

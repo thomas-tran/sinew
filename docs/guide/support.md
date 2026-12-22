@@ -21,7 +21,7 @@ Policy, in force from the first release candidate, `1.0.0-rc.1` (published 2026-
 | Is there commercial support? | No. Help is through GitHub issues, best effort, with no response-time guarantee |
 | Where do I report a vulnerability? | [SECURITY.md](https://github.com/thomas-tran/sinew/blob/develop/SECURITY.md), not an issue |
 
-Sinew follows Semantic Versioning, and every `Sinew.*` package has the same version (derived from the release tag by MinVer). Mixing versions in one application is not tested.
+Sinew follows Semantic Versioning, and every `Sinew.*` package has the same version (derived from the release tag by MinVer). Mixing versions in one application is not tested; [`sinew environment check`](/guide/diagnostics#environment-check) reports it.
 
 | Change | Version part |
 |---|---|

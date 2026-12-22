@@ -151,7 +151,7 @@ The TLS and at-rest statements are guidance. The startup refusal for disabled ce
 ### Workload identity and secrets per cloud
 
 ::: warning Partly built
-Guidance only. The code uses `DefaultAzureCredential` in the Azure Service Bus registration and the Key Vault provider. `Security:WarnOnSharedKeys` and `dotnet sinew topology` are not built, and no AWS or Google Cloud adapter exists.
+Guidance only. The code uses `DefaultAzureCredential` in the Azure Service Bus registration and the Key Vault provider. [`sinew topology`](/guide/diagnostics#topology) lists the rights each identity needs. `Security:WarnOnSharedKeys` is not built, no command writes role assignments, and no AWS or Google Cloud adapter exists.
 :::
 
 The rule: no shared keys in configuration when a workload identity exists. In `Production`, startup warns when a connection string contains a shared access key or password (`Security:WarnOnSharedKeys`, default `true`).
@@ -166,7 +166,7 @@ The rule: no shared keys in configuration when a workload identity exists. In `P
 
 On-premises: a RabbitMQ user per service and vhost with per-exchange permissions; Kafka SASL/SCRAM or mutual TLS with topic ACLs; secrets from the organization's vault.
 
-Least privilege per route: the relay identity needs send rights only on the destinations of the service's routes; the consumer identity needs receive rights only on its subscriptions. The manifest lists both sets, so `dotnet sinew topology` can emit role assignments next to the topology.
+Least privilege per route: the relay identity needs send rights only on the destinations of the service's routes; the consumer identity needs receive rights only on its subscriptions. The route manifest lists neither set, because destinations and subscriptions are configured at run time. The service writes both with `MessagingTopology.ToJson()`, and `sinew topology` shows them with the right, the entity and the identity. A consumer can also need a send right, for a retry or a dead-letter queue ([ADR T1](/adr/T1-topology-and-environment-check)). Granting the rights stays in your infrastructure templates.
 
 ### Not built: Audit
 

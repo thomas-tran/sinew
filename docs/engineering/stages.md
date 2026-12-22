@@ -855,3 +855,29 @@ In Release on `net10.0` and `net11.0`: `Sinew.Messaging.Tests` (1092), `Sinew.As
 The first of two full EF Core runs on `net10.0` had one failure: `SqlServerClaimTests.Every_plan_compiled_for_concurrent_claims_seeks_the_ready_index_without_a_sort` timed out while it read the plan cache of the shared LocalDB instance. It then passed three times alone and in the second full run.
 
 **Not verified:** the SQL Server container image, a process or database killed during a move, a rolling upgrade with 1.0.0 hosts, Native AOT of the new code, a deployed service.
+
+## Topology and environment check (ADR T1)
+
+Decisions and options: [ADR T1](../adr/T1-topology-and-environment-check.md), proposed by the implementer on 2026-12-23, not reviewed; implemented. User page: [diagnostics](../guide/diagnostics.md).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Library | `MessagingTopology` in `Sinew.Messaging`: contracts sent, subscriptions, and the send and receive rights of the relay, the application and each consumer, as canonical JSON (`topologyVersion` 1). `ITransportTopology` on the Service Bus, Storage Queues and RabbitMQ transports. Tests: `MessagingTopologyTests`, `TransportTopologyTests`, `RabbitMqTopologyTests` (configuration only, no broker) |
+| `sinew topology` | Shows a file, or compares it with a baseline and exits 1 on any difference. `TopologyCommandTests` reads files that a real container wrote |
+| `sinew environment check` | SDK 10.0.100 or later, the runtimes of a target under its roll-forward setting, one version of the Sinew packages. `EnvironmentCommandTests` uses a scripted `dotnet`, and `PackageMetadataTests` keeps the package list complete |
+| Docs | Diagnostics guide, a compiled sample in `samples/DocSamples/Topology.cs` with a test |
+
+### Not built
+
+- An endpoint for the topology, role assignments, and any comparison with a broker. Recommendations are in the [roadmap](roadmap.md#decisions-not-commitments).
+- Rights to create or inspect entities, and filtering by what one process of a split deployment runs.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101, Docker Desktop running)
+
+Run in Release: `Sinew.Tool.Tests` (194), `Sinew.Messaging.Tests` (1055), `DocSamples.Tests` (91), and the Service Bus, Storage Queues, RabbitMQ and Azure Functions transport tests on .NET 10 and .NET 11; the 61 Service Bus emulator tests were skipped, because they are opt-in. `Sinew.Messaging`, the three transports and `Sinew.Tool` packed with package validation against 1.0.0. A console project that references the packed packages wrote a topology file, and the packed tool, installed in an empty folder, showed it, compared it, and checked that project's build output.
+
+All 18 packages packed, and `Sinew.Repository.Tests` (411, .NET 10) passed on them. The Native AOT publish of `samples/MessagingAot` for `net10.0` had no warnings, and the executable passed its checks that need no service.
+
+Not verified: Linux, a real broker, a RabbitMQ user or a Service Bus identity limited to the listed rights.
