@@ -53,7 +53,7 @@ public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
         }
     }
 
-    private ServiceProvider Compose(string destination, Handled handled)
+    private ServiceProvider Compose(string destination, Handled handled, Action<SinewMessagingBuilder>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(handled);
@@ -64,6 +64,7 @@ public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
             messaging.UseInMemoryStore();
             messaging.UseRabbitMq(broker.Uri, options => options.Queue(destination));
             messaging.AddContract(EndToEndJson.Default.OrderPlaced, destination: destination);
+            configure?.Invoke(messaging);
         });
         // #endregion register
         return services.BuildServiceProvider(validateScopes: true);
@@ -128,6 +129,41 @@ public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
         Assert.Equal(0, second.Sent);
         Assert.Equal(1, handled.Runs);
         Assert.Equal(orderId, handled.Last!.OrderId);
+    }
+
+    /// <summary>The host starts its relay before its receivers, so the first send may create the queue.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_ordered_subscription_starts_on_a_queue_its_relay_created_only_when_the_relay_keeps_order(bool keepOrder)
+    {
+        var destination = RabbitMqFixture.NewQueueName();
+        using var handled = new Handled();
+        await using var provider = Compose(destination, handled, messaging => _ = keepOrder ? messaging.KeepOrder(destination) : messaging);
+        await PlaceAsync(provider, Ct);
+        await provider.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+
+        async Task ReceiveAsync()
+        {
+            await using var receiver = await provider.GetRequiredService<RabbitMqTransport>().CreateReceiverAsync(
+                new SubscriptionDescriptor { Subscription = "inventory", Source = destination, Ordered = true },
+                new SettledSignal(Consumer(provider, handled, failFirst: 0), handled),
+                Ct);
+            await receiver.StartAsync(Ct);
+            await handled.WaitAsync(Ct);
+        }
+
+        if (keepOrder)
+        {
+            await ReceiveAsync();
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(ReceiveAsync);
+            Assert.Contains("agree on ordering", failure.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(keepOrder ? 1 : 0, handled.Runs);
     }
 
     [Fact]

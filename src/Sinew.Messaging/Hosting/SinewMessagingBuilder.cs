@@ -27,6 +27,7 @@ public sealed class SinewMessagingBuilder
     private IWireProfile? _defaultProfile;
     private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _directDestinations = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _orderedDestinations = new(StringComparer.Ordinal);
     private readonly List<Action<TraceContextOptions>> _traceContext = [];
     private TraceContextOptions? _builtTraceContext;
 
@@ -437,6 +438,21 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
+    /// Tells the transport that messages sent to a destination keep their order per ordering key. Call it in every service that sends to
+    /// a destination that a subscription reads with <see cref="SubscriptionOptions.OrderedByKey"/>. RabbitMQ then creates the queue with a
+    /// single active consumer, and Service Bus refuses a destination that is not mapped to an entity with sessions. A process that runs
+    /// the ordered subscription itself does not need it. The relay refuses to start when the transport cannot order.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder KeepOrder(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        _orderedDestinations.Add(destination);
+        return this;
+    }
+
+    /// <summary>
     /// Changes the names of the broker properties that carry the trace context, for every route and wire profile. Calls accumulate and
     /// run in order. See <see cref="TraceContextOptions"/>.
     /// </summary>
@@ -470,17 +486,40 @@ public sealed class SinewMessagingBuilder
 
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
     {
-        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
-        foreach (var destination in _directDestinations)
+        RequireKnown(_directDestinations, knownDestinations, nameof(PublishDirect));
+        return _directDestinations;
+    }
+
+    // A process that receives has already checked that the transport can order these subscriptions, so an ordered sender is safe there.
+    // One that does not receive keeps the senders it had before KeepOrder existed.
+    internal IReadOnlySet<string> BuildOrderedDestinations(IEnumerable<string> knownDestinations)
+    {
+        RequireKnown(_orderedDestinations, knownDestinations, nameof(KeepOrder));
+        return _host is { RunReceivers: true }
+            ? _orderedDestinations.Concat(_subscriptions.Where(s => s.Options.OrderedByKey).Select(s => s.Destination)).ToHashSet(StringComparer.Ordinal)
+            : _orderedDestinations;
+    }
+
+    // Only for KeepOrder. The receiver checks an ordered subscription itself, and its message names the subscription.
+    internal ITransport RequireOrdering(ITransport transport)
+    {
+        if (_orderedDestinations.Count > 0 && transport.Capabilities.Ordering == OrderingModel.None)
         {
-            if (!known.Contains(destination))
-            {
-                throw new InvalidOperationException(
-                    $"PublishDirect was called for destination '{destination}', but no registered contract uses it. Check the spelling, or register the contract first.");
-            }
+            throw new InvalidOperationException(
+                $"KeepOrder was called for destination '{_orderedDestinations.Order(StringComparer.Ordinal).First()}', but transport '{transport.Name}' cannot order messages (it declares OrderingModel.None). Use a transport that orders, such as Service Bus with sessions, or remove the call.");
         }
 
-        return _directDestinations;
+        return transport;
+    }
+
+    private static void RequireKnown(HashSet<string> configured, IEnumerable<string> knownDestinations, string method)
+    {
+        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
+        if (configured.FirstOrDefault(destination => !known.Contains(destination)) is { } unknown)
+        {
+            throw new InvalidOperationException(
+                $"{method} was called for destination '{unknown}', but no registered contract uses it. Check the spelling, or register the contract first.");
+        }
     }
 
     internal WireProfiles BuildWireProfiles(IEnumerable<string> knownDestinations)

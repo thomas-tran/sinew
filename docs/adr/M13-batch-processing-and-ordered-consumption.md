@@ -98,7 +98,7 @@ No change was needed for order. The key-to-shard hash is stable, a shard is clai
 - An item-level reject from a batch handler; ordered batches; per-message spans. Generator discovery of `IBatchHandler<T>` was on this list and is built: see the [addendum](#addendum-2026-12-23-the-generator-registers-batch-handlers).
 - `[Batch]` and `[Dedupe]` attributes named in the roadmap: see the [addendum](#addendum-2026-12-23-batch-and-dedupe-attributes).
 - Ordering across several consumer processes, which depends on the transport.
-- Setting `SenderDescriptor.Ordered` from the relay, and `MaxBatchSize` for Storage Queues.
+- `MaxBatchSize` for Storage Queues. (`SenderDescriptor.Ordered` is set since 2026-12-23: see the addendum.)
 - Any real broker; the Service Bus adapter is on another branch and was not tried. Native AOT of the new code (`Sinew.Messaging` is already marked compatible, and the new code uses no reflection, but no publish was run here). Any benchmark of batching or ordering cost.
 
 ## Addendum, 2026-12-23: the generator registers batch handlers
@@ -139,3 +139,13 @@ Accepted on 2026-12-07.
 | The fault hold (`RetryMaxDelay`) trades overtaking against blocking | It is a named setting with the trade-off in the guide, and it defaults to the retry maximum so it matches the policy | A broker that redelivers later than the hold can still be overtaken |
 | A failing batch costs up to N+1 handler runs, and a database outage multiplies it | Isolation is a setting (`IsolateFailures`, on by default), so a user with expensive handlers turns it off. The inbox makes the reruns safe | The cost is real while the database is down. A circuit breaker is not built |
 | Batch size is checked against `MaxBatchSize`, which Storage Queues leaves unset | An oversize batch is refused at host start where a limit is declared. Storage Queues' 32 per poll is an adapter choice, so an unset limit means a smaller effective batch, not loss | Declaring 32 is a follow-up |
+
+## Addendum, 2026-12-23: ordered senders
+
+**Status:** proposed by the implementer on 2026-12-23, not reviewed by the owner. Built.
+
+`KeepOrder(destination)` on the messaging builder makes the relay and the direct publisher create the sender of that destination with `SenderDescriptor.Ordered`. In a process that runs receivers, the destination of an `OrderedByKey` subscription is ordered without the call.
+
+**Why it matters.** Section 10 says no adopter is unprotected. That holds for the order of messages, but on RabbitMQ the relay may create the queue. The host starts the relay before the receivers, so even in one process the queue could be created without a single active consumer, and the ordered subscription then failed to start.
+
+**Why it is not taken from the contract's ordering key.** A 1.0 application may register an ordering key and send to Storage Queues or to a Service Bus queue without sessions. Both refuse an ordered sender, so a derived flag would stop its sends after an upgrade. For the same reason a process that only registers an ordered subscription and does not run it keeps its unordered sender.

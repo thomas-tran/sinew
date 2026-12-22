@@ -80,6 +80,7 @@ public static class MessagingServiceCollectionExtensions
         var directDestinations = builder.BuildDirectDestinations(contracts.Entries.Select(e => e.Destination));
         var relayOptions = builder.BuildRelayOptions();
         relayOptions.WireProfiles = wireProfiles;
+        relayOptions.OrderedDestinations = builder.BuildOrderedDestinations(contracts.Entries.Select(e => e.Destination));
         var serviceName = builder.ServiceName;
         var propagateBaggage = builder.BuildPropagateBaggage();
         services.AddSingleton(new TraceBaggageOption(propagateBaggage));
@@ -105,15 +106,16 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton(sp => new MessagingTelemetry(sp.GetService<IMeterFactory>()));
         services.AddSingleton(sp => new DirectSender(
             sp.GetRequiredService<MessageSerializer>(),
-            sp.GetRequiredService<ITransport>(),
+            builder.RequireOrdering(sp.GetRequiredService<ITransport>()),
             wireProfiles,
             builder.Shards,
+            relayOptions.OrderedDestinations,
             sp.GetRequiredService<MessagingTelemetry>(),
             sp.GetService<ILoggerFactory>()?.CreateLogger<DirectSender>()));
         services.AddSingleton(sp => new DirectRoutes(sp.GetRequiredService<ContractRegistry>(), directDestinations));
         services.AddSingleton(sp => new OutboxRelay(
             sp.GetRequiredService<IMessageStore>(),
-            sp.GetRequiredService<ITransport>(),
+            builder.RequireOrdering(sp.GetRequiredService<ITransport>()),
             sp.GetRequiredService<TimeProvider>(),
             relayOptions,
             sp.GetService<IMeterFactory>(),

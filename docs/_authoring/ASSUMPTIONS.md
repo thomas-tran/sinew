@@ -378,7 +378,7 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **A retried ordered message is retried in the process, holding its key and receiver slot.** A policy that never gives up parks the key for ever; this is not capped on purpose.
 - **After a consumer exception the key is held until the failed message returns or `RetryMaxDelay` passes.** A property test found the overtaking this prevents. A transport that redelivers later than the expiry can still be overtaken.
 - **The in-memory ordered receiver pauses after a sink failure** until every delivery in flight has returned, including other keys'.
-- **The relay never sets `SenderDescriptor.Ordered`.** Order per key holds through the shard and commit order, but a transport that needs the flag (sessions) does not get it.
+- **The relay sets `SenderDescriptor.Ordered` only for `KeepOrder(destination)`** and for the destinations of ordered subscriptions the process runs. It is not derived from a contract's ordering key.
 - **A scheduled message is ordered by due time**, not staging order.
 - **Not verified:** any real broker, Service Bus, Native AOT of the new code, benchmarks.
 ## Service Bus transport and Functions adapter (roadmap 1.8)

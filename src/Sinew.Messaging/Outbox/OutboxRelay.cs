@@ -72,6 +72,9 @@ public sealed class RelayOptions
     /// </summary>
     public UnreadableRowPolicy UnreadableRows { get; set; } = UnreadableRowPolicy.Block;
 
+    /// <summary>The destinations whose senders are created as ordered (<see cref="SinewMessagingBuilder.KeepOrder"/>).</summary>
+    internal IReadOnlySet<string> OrderedDestinations { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+
     internal void Validate()
     {
         if (!Enum.IsDefined(UnreadableRows))
@@ -730,7 +733,7 @@ public sealed class OutboxRelay : IDisposable
     {
         if (!_senders.TryGetValue(destination, out var sender))
         {
-            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards }, ct).ConfigureAwait(false);
+            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards, Ordered = _options.OrderedDestinations.Contains(destination) }, ct).ConfigureAwait(false);
             _senders[destination] = sender;
         }
 

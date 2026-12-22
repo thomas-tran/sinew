@@ -51,6 +51,7 @@ internal sealed class DirectSender(
     ITransport transport,
     WireProfiles profiles,
     int shards,
+    IReadOnlySet<string> orderedDestinations,
     MessagingTelemetry telemetry,
     ILogger? logger = null) : IDisposable
 {
@@ -117,7 +118,7 @@ internal sealed class DirectSender(
         {
             if (!_senders.TryGetValue(destination, out var sender))
             {
-                sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = shards }, ct).ConfigureAwait(false);
+                sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = shards, Ordered = orderedDestinations.Contains(destination) }, ct).ConfigureAwait(false);
                 _senders[destination] = sender;
             }
 

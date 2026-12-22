@@ -512,7 +512,7 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 ### Not built
 
 - Item-level reject, ordered batches, per-message spans, `[Batch]`, `[Dedupe]` (recommended against on 2026-12-23, not reviewed: ADR M13, addendum).
-- `SenderDescriptor.Ordered` set by the relay; a limit for Storage Queues' `MaxBatchSize`.
+- A limit for Storage Queues' `MaxBatchSize`. (`SenderDescriptor.Ordered` is set by `KeepOrder(destination)` since 2026-12-23; tests: `OrderedDestinationTests`.)
 - Ordering across processes (depends on the transport).
 - Any real broker, including Service Bus.
 

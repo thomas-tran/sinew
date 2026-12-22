@@ -70,5 +70,6 @@ Sinew.Messaging.MessagingTopology.ToJson() -> string!
 override Sinew.Messaging.EntityAccess.Equals(object? obj) -> bool
 override Sinew.Messaging.EntityAccess.GetHashCode() -> int
 override Sinew.Messaging.EntityAccess.ToString() -> string!
+Sinew.Messaging.SinewMessagingBuilder.KeepOrder(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!
 static Sinew.Messaging.EntityAccess.operator !=(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
 static Sinew.Messaging.EntityAccess.operator ==(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
