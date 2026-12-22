@@ -27,7 +27,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// form they need a database transaction that the application has already begun.
 /// </summary>
 /// <typeparam name="TContext">The application's context type.</typeparam>
-public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuarantineTransaction
+public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuarantineTransaction, IScopedStoreTransaction
     where TContext : DbContext
 {
     private readonly StoreDialect _dialect;
@@ -56,6 +56,9 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
     /// inbox record and staged messages. In a joined transaction it is the application's context.
     /// </summary>
     public TContext Context { get; }
+
+    /// <summary>The scope <see cref="Context"/> was resolved in, for an owned transaction of a store with <see cref="EfCoreStoreOptions.ShareContextWithHandlers"/>; otherwise <see langword="null"/>.</summary>
+    public IServiceProvider? Services { get; internal init; }
 
     /// <inheritdoc />
     public async ValueTask StageAsync(OutboxMessage message, CancellationToken ct)

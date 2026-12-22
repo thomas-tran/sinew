@@ -572,6 +572,14 @@
           "Sinew.Messaging": "[1.0.0, )"
         }
       },
+      "sinew.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )",
+          "Microsoft.Extensions.Hosting.Abstractions": "[10.0.16, )",
+          "Sinew": "[1.0.0, )"
+        }
+      },
       "sinew.testing.conformance": {
         "type": "Project",
         "dependencies": {
@@ -1191,6 +1199,13 @@
         "dependencies": {
           "Npgsql": "[11.0.0, )",
           "Sinew.Messaging": "[1.0.0, )"
+        }
+      },
+      "sinew.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "[11.0.0, )",
+          "Sinew": "[1.0.0, )"
         }
       },
       "sinew.testing.conformance": {

@@ -1,1 +1,8 @@
 #nullable enable
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.EfCoreMessageStore(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes, System.TimeProvider! time, Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions! options) -> void
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.EfCoreStoreOptions() -> void
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.get -> bool
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.set -> void
+static Sinew.Store.EntityFrameworkCore.EfCoreMessagingRegistration.UseEntityFrameworkCore<TContext>(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Action<Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.Services.get -> System.IServiceProvider?

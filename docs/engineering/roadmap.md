@@ -78,7 +78,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, ordering across processes, and a clock-skew probe ([decisions](v1-decisions.md) item 4).
 - **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
-  - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
+  - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.
   - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
   - No documented recipe to create a database and the Sinew tables on first start.
 

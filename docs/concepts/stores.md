@@ -34,7 +34,7 @@ A store can start its own transaction or join yours. The PostgreSQL store joins 
 
 ### Optional capabilities
 
-Beyond the core contract a store may implement optional interfaces that the library tests for: `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore` and `IOutboxBacklogStore`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
+Beyond the core contract a store may implement optional interfaces that the library tests for: `IScopedStoreTransaction`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore` and `IOutboxBacklogStore`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
 
 ### Schema ownership
 

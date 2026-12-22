@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Sinew.Messaging;
 using Sinew.Store.EntityFrameworkCore;
 
 namespace Sinew.Store.EntityFrameworkCore.Tests;
@@ -13,6 +14,11 @@ internal static class EfCoreSamples
             .UseSqlServer(connectionString)
             .UseSinewMessaging();
     // #endregion options
+
+    // #region share-context
+    internal static void Register(SinewMessagingBuilder messaging) =>
+        messaging.UseEntityFrameworkCore<TestDb>(store => store.ShareContextWithHandlers = true);
+    // #endregion share-context
 }
 
 // #region migration

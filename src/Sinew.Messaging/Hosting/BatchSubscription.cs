@@ -62,10 +62,10 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
             }
         }
 
-        var scope = scopes.CreateAsyncScope();
+        var scope = DeliveryScope.For(batch.HasTransaction ? batch.Transaction : null, scopes);
         await using (scope.ConfigureAwait(false))
         {
-            var services = scope.ServiceProvider;
+            var services = scope.Services;
             services.GetRequiredService<ICallerContextAccessor>().Set(
                 CallerContext.Create(CallerKind.Workload, "consumer", serviceId: "consumer:" + consumer, tenant: tenant));
             if (Access is not null)

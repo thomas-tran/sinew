@@ -63,6 +63,24 @@ A `MessageConsumer` handler receives an `EfCoreStoreTransaction<TContext>` as `c
 
 This needs a context without a retrying execution strategy. EF Core refuses reads and saves through a context that has `EnableRetryOnFailure` while a transaction it did not start inside the strategy is open, and the store holds this transaction open across calls, so such a `SaveChangesAsync` throws `InvalidOperationException`. The store itself is not affected, because it writes with raw SQL. Give the store a context type that is configured without the retry strategy, or write the handler's data with ADO.NET commands on `Context.Database.GetDbConnection()` and the current transaction.
 
+### Inject the context into the handler
+
+With the [consumer host](/guide/messaging/consumer-host) a handler is a class, and it usually gets its `DbContext`, or a repository that has one, by injection. Turn on `ShareContextWithHandlers` so that this is the context of the message's transaction:
+
+<<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#share-context{csharp}
+
+The host then runs the handler in the DI scope of the store transaction. What an `IEventHandler<T>` or `IBatchHandler<T>` saves commits with the inbox record and the events it publishes, or not at all.
+
+::: warning The option is off by default
+Without it the injected context is a different instance with a connection of its own. Its `SaveChangesAsync` commits at once, so when the delivery fails later and is repeated, the write happens twice, with no error. The default keeps the behaviour of 1.0. Turn the option on in a new application, or write through `((EfCoreStoreTransaction<TContext>)transactions.Current!).Context`.
+:::
+
+Before you turn it on in an existing application, check three things:
+
+- The context has no retrying execution strategy, for the reason above. Handlers that saved through their own context until now start to throw.
+- A handler that must keep a write when the message fails, such as an attempt log, needs a context from a scope it creates itself.
+- Handlers of one event that run in [parallel](/guide/handlers/events) get a scope each, as before, and their contexts are outside the transaction. Use the sequential strategy, which is the default.
+
 ## Create the tables
 
 The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, a sequence object and filtered indexes on SQL Server, binary collations on key columns. The model therefore maps them but excludes them from migrations, and the package owns the DDL. Pick one:

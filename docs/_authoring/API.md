@@ -227,7 +227,7 @@ public sealed record TransportCapabilities(
 
 Consumer host subscriptions on `SinewMessagingBuilder`: `Subscribe(destination, consumer, configure)`, `SubscribeBatch<T>(destination, consumer, configureBatch, configure)` and `SubscribeSagas(destination, consumer, sagas => sagas.Add(definition).Add(services => definition).Configure(options), configure)`. `UseHost(host => host.RunRecurring = true)` also runs the schedules registered with `Recurring<T>(name, schedule, message, missed)`.
 
-Optional store transaction interfaces, tested with `is`: `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve; in-memory and PostgreSQL).
+Optional store transaction interfaces, tested with `is`: `IScopedStoreTransaction` (the DI scope a handler of the consumer host runs in; EF Core store with `UseEntityFrameworkCore<TContext>(store => store.ShareContextWithHandlers = true)`), `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve; in-memory and PostgreSQL).
 
 Store SPI: `IMessageStore`, `IDedupeStore`, `IIdempotencyStore`, `ISagaStore`, `IQuarantineStore`, `IUnitOfWork` (see architecture doc 7.6), `ITenantCatalog`, `ILeaseStore` (`TryAcquireAsync(resource, owner, ttl)` returning `Lease` with `FencingToken` long; `RenewAsync`, `ReleaseAsync`).
 

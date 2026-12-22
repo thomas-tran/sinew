@@ -27,6 +27,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _time;
+    private readonly bool _sharesContext;
 
     // Derived from the model on first use. Two threads may both derive it; the result is the same immutable value.
     private StoreDialect? _dialect;
@@ -35,9 +36,20 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     /// <param name="scopes">Creates the scopes in which <typeparamref name="TContext"/> is resolved.</param>
     /// <param name="time">The clock.</param>
     public EfCoreMessageStore(IServiceScopeFactory scopes, TimeProvider time)
+        : this(scopes, time, new EfCoreStoreOptions())
+    {
+    }
+
+    /// <summary>Creates a store with settings.</summary>
+    /// <param name="scopes">Creates the scopes in which <typeparamref name="TContext"/> is resolved.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="options">The settings, read once here.</param>
+    public EfCoreMessageStore(IServiceScopeFactory scopes, TimeProvider time, EfCoreStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(options);
+        _sharesContext = options.ShareContextWithHandlers;
         _scopes = scopes;
         _time = time;
     }
@@ -54,7 +66,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
             var context = scope.ServiceProvider.GetRequiredService<TContext>();
             var dialect = DialectOf(context);
             var transaction = await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-            return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope, transaction);
+            return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope, transaction) { Services = _sharesContext ? scope.ServiceProvider : null };
         }
         catch
         {

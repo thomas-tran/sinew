@@ -59,6 +59,12 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Shards` | `int` | `1` | at least 1; must equal the relay `Shards` | Number of outbox shards | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the relay | Refuses at staging a message a route profile cannot write | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
+## EfCoreStoreOptions (UseEntityFrameworkCore)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `ShareContextWithHandlers` | `bool` | `false` | needs a context without a retrying execution strategy | A `DbContext` injected into a handler is the context of the message's transaction | [Entity Framework Core store](/guide/stores/entity-framework-core#inject-the-context-into-the-handler) |
+
 ## MessagingHostOptions (UseHost)
 
 | Property | Type | Default | Valid range | Effect | Explained in |

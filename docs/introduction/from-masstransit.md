@@ -112,7 +112,7 @@ The limits: the trial used `1.0.0-rc.1.3`, which has no RabbitMQ transport (it i
 
 | Area | Check |
 |---|---|
-| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice. With the Entity Framework Core store, write through the consumer's context, `((EfCoreStoreTransaction<TContext>)transactions.Current!).Context`, not a `DbContext` injected into the handler. The injected one is a different instance: its writes commit outside the inbox transaction, with no error |
+| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice. With the Entity Framework Core store, turn on `ShareContextWithHandlers` ([guide](/guide/stores/entity-framework-core#inject-the-context-into-the-handler)), so a `DbContext` injected into the handler is the transaction's. It is off by default: the injected context is then a different instance and its writes commit outside the inbox transaction, with no error |
 | Outbox | Sinew stages in your store transaction. There is no bus outbox that intercepts `Publish` for you: you stage explicitly |
 | Redelivery and `_error` | A rejected message is parked in the quarantine table, not in a queue. Storage Queues has no dead-letter queue at all. The default policy is 5 attempts with exponential backoff, then reject; MassTransit with no retry configured sends a failure to `_error` at once |
 | Consumer concurrency | `MaxInFlight` defaults to 1. Raise it per subscription; ordered subscriptions need `OrderedByKey` and a transport with ordering. Storage Queues has none |
