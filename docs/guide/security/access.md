@@ -68,7 +68,18 @@ Nested dispatch from a handler uses the same caller context.
 
 Mark the message with `[Access(Policy = "...", Callers = ...)]`, register the policy with `AddAuthorizationBuilder().AddPolicy(...)`, and call `AddSinewAspNetCore()` so the evaluator exists. Compiled examples are in `samples/ShopApi` and on the [HTTP endpoints](/guide/http) page.
 
-A background job that dispatches must set a caller first: create a scope, then call `ICallerContextAccessor.Set(CallerContext.System("reason"))`. A dispatch without one is denied.
+### Background jobs
+
+A background service, a job or start-up code has no user, so a dispatch or a `PublishAsync` in it is denied with `no-caller-context`. Create its scope with `CreateSystemScope`, an extension method on `IServiceScopeFactory` and `IServiceProvider`:
+
+<<< @/../samples/DocSamples/Handlers.cs#nightly-job{csharp}
+
+- The caller of the scope is `CallerContext.System("nightly-stock-audit")`. The guard still applies: a route with `[Access]` must list `System` in `Callers`, and its policy must allow it.
+- The reason is required. A blank one throws `ArgumentException` before a scope exists.
+- Each call writes event ID 3 at level Information to the log category `Sinew.Audit`, with the reason. Use a constant such as the job name, never personal data. Keep the category enabled, because the log is the only record.
+- Create a scope for each run and dispose it. The scope of a request keeps its own caller, so do not use a system scope to get around a denial in a request.
+
+There is no default system caller, and no option to turn one on. With a default, an entry point that forgot to set a caller would run as the system instead of being denied, and an anonymous request to a hand-written endpoint is such an entry point.
 
 ### Resource authorization
 

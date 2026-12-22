@@ -9,7 +9,7 @@ verified: 5457b84
 # Caller identity and access design
 
 ::: info Status
-Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed (a policy that throws or does not exist denies with `policy-denied` and logs event 100), `IResourceAuthorizer<T>`, the HTTP caller (user or service, deadline from the request timeout) for mapped routes and, with `UseSinewCaller()`, for every other endpoint, the consumer host's `Workload` caller, the access check that runs before a stored idempotent response is returned, and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant resolver and catalog and their checks, a deadline propagated by a service caller, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Nothing here ran against a real identity provider. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
+Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, `CreateSystemScope(reason)` with its audit log event, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed (a policy that throws or does not exist denies with `policy-denied` and logs event 100), `IResourceAuthorizer<T>`, the HTTP caller (user or service, deadline from the request timeout) for mapped routes and, with `UseSinewCaller()`, for every other endpoint, the consumer host's `Workload` caller, the access check that runs before a stored idempotent response is returned, and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant resolver and catalog and their checks, a deadline propagated by a service caller, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Nothing here ran against a real identity provider. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
 :::
 
 Every dispatch carries an explicit caller: who is calling, for which tenant, with what deadline. Entry adapters establish it from verified sources only, the access guard checks it against the route's declared access, and resource authorizers check ownership. This page defines the caller model, the adapter rules, policy evaluation and caching, agent identity, system elevation and the threats the design addresses. The user-facing view is in [access](/guide/security/access).
@@ -105,14 +105,14 @@ The design also names a route ordinal as the key of the decision cache; neither 
 3. **Tenant is resolved, then checked (not built).** The design has a tenant resolver read a verified source and a tenant catalog confirm that the tenant exists and is active, with 404 on HTTP and quarantine (`TenantUnknown`) on messages. Today the HTTP adapter sets no tenant, and the consumer host takes the tenant from the envelope without a check.
 4. **Deadlines are set by the adapter.** HTTP derives the deadline from the ASP.NET Core request timeout that applies to the endpoint, when the timeout middleware is running. Consumers and jobs set none. Not built: MCP deadlines, and for `Service` callers a propagated deadline header clamped to `Admission:MaxDeadline`.
 5. **Raw credentials never enter the context.** `Claims` holds the verified claims of the principal, not the bearer token, cookie or API key. The MCP binding, which would keep the inbound token in an internal scoped holder solely for token exchange, is not built.
-6. **No caller, no dispatch.** A dispatch in a scope where no adapter set a caller fails the access guard with `Denied` (detail `no-caller-context`), including on internal routes. A hosted service must create a scope and set `CallerContext.System("job-name")`.
+6. **No caller, no dispatch.** A dispatch in a scope where no adapter set a caller fails the access guard with `Denied` (detail `no-caller-context`), including on internal routes. A hosted service creates its scope with `CreateSystemScope("job-name")`. There is no default system caller: with one, an entry point that forgot to set a caller would run as the system instead of being denied.
 
 | Adapter | Kind rule |
 |---|---|
 | ASP.NET Core bindings | `User` when the principal has a subject and the token does not say `idtyp = app`, otherwise `Service`; a principal with neither subject nor client ID has no caller. An Entra app-only token on the allowlist maps to `Service` first ([Entra app-only callers](/guide/security/entra-app-only)). The rule is not replaceable per host |
 | `UseSinewCaller()` | The rule of the row above, for endpoints that Sinew did not map ([below](#endpoints-that-sinew-did-not-map)) |
 | Consumer host | Always `Workload` |
-| Background jobs | `System`, set by the job's own code with `CallerContext.System(reason)` inside a scope it creates. No framework component does this for recurring messages or saga timeouts; those arrive through the consumer host as `Workload` |
+| Background jobs | `System`, from `CreateSystemScope(reason)`, which the job's own code calls. No framework component does this for recurring messages or saga timeouts; those arrive through the consumer host as `Workload` |
 | MCP tools | Always `Agent` (adapter not built) |
 | IoT ingress | Always `Device` (adapter not built) |
 | Test host | Whatever `TestCaller.*` specifies |
@@ -222,13 +222,25 @@ sequenceDiagram
 5. **No passthrough.** The inbound token is never forwarded. Downstream HTTP calls made while handling an agent call obtain a separate token through token exchange (RFC 8693, or Microsoft Entra on-behalf-of). Durable messages carry no token at all; the receiving service sees a `Workload` caller.
 6. Every agent call is audited with agent ID, user, tool, route, tenant and decision. A new agent-callable route appears in the manifest diff as a widening.
 
-### Not built: System callers and elevation
+### System callers
+
+`CreateSystemScope(reason)` on `IServiceScopeFactory` and `IServiceProvider` is how a background job dispatches. It checks the reason, creates a scope, sets `CallerContext.System(reason)` and writes event ID 3 with the reason to the log category `Sinew.Audit`. The service ID of the caller is `system:{reason}`. If the caller cannot be set, the scope is disposed and the error is thrown.
+
+| Alternative | Why not |
+|---|---|
+| A default system caller for a scope without one | It turns "no caller, no dispatch" into "no caller, run as the system" for every entry point that forgot to set one |
+| An option that turns that default on | The same, and the setting is far from the code it affects |
+| A method that runs a delegate in a scope | It hides the scope that `DbContext` and other scoped services share, and adds a second shape for the same thing |
+| `dispatcher.AsSystem(reason)` (below) | It elevates inside a scope that has another caller, and needs the audit record with the origin first |
+
+`CallerContext.System(reason)` with `ICallerContextAccessor.Set` still works and writes no audit event.
+
+### Not built: Elevation
 
 ::: warning Not built
-`CallerContext.System(reason)` is built. `AsSystem`, `ForTenant`, the audit record, the `Sinew.Audit` category, `IAuditSink` and the manifest `systemElevations` entry are design intent. They do not exist in `src/` and were not verified.
+`AsSystem`, `ForTenant`, the audit record below, `IAuditSink` and the manifest `systemElevations` entry are design intent. They do not exist in `src/` and were not verified. The `Sinew.Audit` category has one event, from `CreateSystemScope`.
 :::
 
-- `CallerContext.System(reason)` is how a background job dispatches, in a scope the job creates. The reason is required and becomes the service ID `system:{reason}`. The audit record that would carry it is not built.
 - `dispatcher.AsSystem(reason)` returns a dispatcher bound to a `System` context whose origin is the current caller. For the duration of each call it pushes the elevated context onto the scope's caller stack and pops it afterwards, so nested calls and injected `ICallerContext` see `System`.
 - The target route must accept `System` in `Callers`; otherwise the call is denied. Elevation is never implicit.
 - `ForTenant(tenantId)` is allowed only when the effective caller is `System`, and only for an active tenant in the catalog.

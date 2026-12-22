@@ -151,7 +151,7 @@ These MediatR members have no public member in the compatibility package, so cod
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `DispatchFailedException`, code `no-caller-context`, on the first `Send` | The scope has no caller | Call `ICallerContextAccessor.Set(CallerContext.System("reason"))` in a console or worker. In a web host, call `app.UseSinewCaller()` for controllers and hand-written endpoints; an unauthenticated request still has no caller |
+| `DispatchFailedException`, code `no-caller-context`, on the first `Send` | The scope has no caller | Create the scope with `CreateSystemScope("reason")` in a console or worker. In a web host, call `app.UseSinewCaller()` for controllers and hand-written endpoints; an unauthenticated request still has no caller |
 | Scope validation error when resolving `IMediator` | `IMediator` is scoped and was injected into a singleton | Create a scope with `IServiceScopeFactory`, or make the consumer scoped |
 | Build error `SNW0001` or `SNW0002` | A request has no handler, or two | Add the handler or remove the duplicate |
 | `route-not-found` for a generic request | The closed type is not written in the project that holds the handler | Write the closed type there, or use a non-generic request |

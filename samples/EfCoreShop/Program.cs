@@ -32,9 +32,8 @@ await using var receiver = await Inventory.SubscribeAsync(provider, stopping.Tok
 // The relay sends committed rows. A real service runs it from a hosted service; here it runs for the length of the demo.
 var relayLoop = provider.GetRequiredService<OutboxRelay>().RunAsync(stopping.Token);
 
-await using (var scope = provider.CreateAsyncScope())
+await using (var scope = provider.CreateSystemScope("efcore-shop-demo"))
 {
-    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("efcore-shop-demo"));
     var receipt = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new PlaceOrder("SKU-1", 2));
     Console.WriteLine($"Order {receipt.OrderId} committed with its OrderPlaced event.");
 }

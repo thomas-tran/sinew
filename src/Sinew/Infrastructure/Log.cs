@@ -10,4 +10,7 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Finally hook {Hook} of route {Route} failed. The original outcome is unchanged.")]
     public static partial void FinallyHookFailed(this ILogger logger, string route, string hook, Exception exception);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "A scope was created for the system caller, with the reason {Reason}.")]
+    public static partial void SystemScopeCreated(this ILogger logger, string reason);
 }

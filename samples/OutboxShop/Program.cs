@@ -28,9 +28,8 @@ await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimePr
 await host.StartAsync();
 // #endregion run-host
 
-await using (var scope = host.Services.CreateAsyncScope())
+await using (var scope = host.Services.CreateSystemScope("outbox-shop-demo"))
 {
-    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("outbox-shop-demo"));
     var receipt = await scope.ServiceProvider.GetRequiredService<IDispatcher>().SendAsync(new PlaceOrder("SKU-1", 2));
     Console.WriteLine($"Order {receipt.OrderId} committed with its OrderPlaced event.");
 }

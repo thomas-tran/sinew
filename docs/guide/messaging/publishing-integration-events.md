@@ -44,6 +44,14 @@ The order row and the event commit together or not at all. The accessor belongs 
 
 If no transaction is in use, `PublishAsync` stages the event in a short transaction of its own and commits before it returns. The event is durable, but it is not atomic with anything else you wrote. That is right for an event with no business write behind it, and wrong if you forgot to call `Use`. Nothing fails in that case, so watch the counter `sinew.outbox.publish` with tag `sinew.staging` = `own-transaction`.
 
+### Outside a request or a handler
+
+A background service, start-up code or a job has no caller, so `PublishAsync` is denied with `no-caller-context`. Create the scope with `CreateSystemScope` and give the reason:
+
+<<< @/../samples/OutboxShop/OrderImport.cs#publish-outside-a-handler{csharp}
+
+If the job also writes business data, send a command instead and let its handler write and publish in one transaction. There is no setting for a default system caller; [access](/guide/security/access#background-jobs) says why.
+
 ## Send and consume
 
 The relay claims committed rows and sends them ([outbox and relay](/guide/messaging/outbox-and-relay)). A subscription of the [consumer host](/guide/messaging/consumer-host) hands each message to your `IEventHandler<T>`, in one transaction with its inbox record ([consumer and inbox](/guide/messaging/consumer-and-inbox)). With the PostgreSQL store, the handler gets the connection and transaction through `StoreTransactionAccessor.Current`, so its own writes commit with the inbox record.

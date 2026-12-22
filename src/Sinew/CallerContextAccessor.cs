@@ -28,7 +28,7 @@ internal sealed class CallerContextAccessor : ICallerContextAccessor
     public ICallerContext Current => _current
         ?? throw new InvalidOperationException(
             "No caller context is set for this scope. An entry adapter (HTTP binding, consumer host, job runner or test host) must call ICallerContextAccessor.Set before dispatching. "
-            + "A hosted service should create a scope and set CallerContext.System(\"job-name\").");
+            + "A hosted service should create its scope with CreateSystemScope(\"job-name\").");
 
     public void Set(ICallerContext caller)
     {

@@ -158,6 +158,20 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_event_published_outside_a_handler_is_staged_and_delivered()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var shop = await StartShopAsync(database);
+        var import = new OrderImport(shop.Host.Services.GetRequiredService<IServiceScopeFactory>());
+
+        await import.AnnounceAsync(new OrderPlaced(Guid.NewGuid(), "SKU-1", 2), Ct);
+        await shop.Signal.WaitForAsync(1);
+        await shop.Host.StopAsync(Ct);
+
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "reservations", Ct));
+    }
+
+    [Fact]
     public async Task An_order_the_handler_refuses_stages_no_event()
     {
         await using var database = await NewDatabaseAsync();

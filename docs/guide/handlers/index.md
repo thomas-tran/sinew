@@ -26,7 +26,7 @@ Register Sinew and the generated module of the project, then dispatch from anywh
 
 <<< @/../samples/DocSamples/Handlers.cs#quick-start-caller{csharp}
 
-`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host, the HTTP bindings of `Sinew.AspNetCore`, its `UseSinewCaller()` for controllers and hand-written endpoints (see [HTTP endpoints](/guide/http)), and the consumer host, which runs a received message as a workload caller; a program can also set `CallerContext.System(reason)` itself.
+`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host, the HTTP bindings of `Sinew.AspNetCore`, its `UseSinewCaller()` for controllers and hand-written endpoints (see [HTTP endpoints](/guide/http)), and the consumer host, which runs a received message as a workload caller; a background job or a program creates its scope with `CreateSystemScope(reason)`.
 
 ## Handler interfaces
 
@@ -131,7 +131,7 @@ There is no assembly-wide default lifetime. A project-wide singleton default wou
 
 **The handler runs in the caller's DI scope.** Sinew does not create a scope per dispatch. In an ASP.NET Core request the handler would share the request's scope, so it receives the same `DbContext` as the endpoint and any other handler dispatched in that request. Nested dispatch (`SendAsync` from inside a handler) shares the scope too. The parallel event strategy is the one exception: each handler gets a child scope with the caller copied. See [events](/guide/handlers/events).
 
-Where your code is the entry, you create the scope and set the caller. A background job does it like this:
+Where your code is the entry, you create the scope and name the reason. `CreateSystemScope` gives it the system caller and writes the reason to the audit log ([background jobs](/guide/security/access#background-jobs)):
 
 <<< @/../samples/DocSamples/Handlers.cs#nightly-job{csharp}
 

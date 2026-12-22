@@ -136,8 +136,7 @@ public static class Walkthrough
 
         // An entry adapter would create a scope per request and set the verified caller once.
         // This program is its own entry, so it runs as the system caller and says why.
-        await using var scope = provider.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("walkthrough"));
+        await using var scope = provider.CreateSystemScope("walkthrough");
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
         var product = await dispatcher.SendAsync(new GetProduct("LAMP-01"));

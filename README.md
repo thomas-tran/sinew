@@ -117,9 +117,8 @@ var services = new ServiceCollection()
 await using var provider = services.BuildServiceProvider(validateScopes: true);
 
 // An entry adapter creates a scope per request and sets the verified caller once. This program is its own entry.
-await using (var scope = provider.CreateAsyncScope())
+await using (var scope = provider.CreateSystemScope("sample-startup"))
 {
-    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-startup"));
     var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
     var product = await dispatcher.SendAsync(new GetProduct("SKU-1"));

@@ -66,7 +66,7 @@ On the message path, the receiver checks the envelope before any handler runs an
 | `User` | ASP.NET Core binding, `UseSinewCaller()` | A signed-in shopper |
 | `Service` | ASP.NET Core binding, `UseSinewCaller()`, Entra app-only option | Another application calling your API |
 | `Workload` | Consumer host | A handler running a received message |
-| `System` | `CallerContext.System(reason)` | A job or recurring schedule |
+| `System` | `CreateSystemScope(reason)`, or `CallerContext.System(reason)` in a scope of your own | A job, a background service or start-up code |
 | `Agent`, `Device` | No built adapter | Reserved |
 
 ## Using it

@@ -126,7 +126,7 @@ Messaging topology: `MessagingTopology` (resolved from DI, registered by `AddSin
 
 ## Caller identity
 
-`ICallerContext`: `Kind` (`CallerKind.User | Service | Workload | System | Agent | Device`), `UserId`, `ServiceId`, `Tenant`, `Deadline` (DateTimeOffset?), `ActingFor` (for agents), `Claims`. `CallerContext.System("job-name")`. `CallerKinds` flags enum for `[Access(Callers = ...)]`.
+`ICallerContext`: `Kind` (`CallerKind.User | Service | Workload | System | Agent | Device`), `UserId`, `ServiceId`, `Tenant`, `Deadline` (DateTimeOffset?), `ActingFor` (for agents), `Claims`. `CallerContext.System("job-name")`; `CreateSystemScope("job-name")` on `IServiceScopeFactory` and `IServiceProvider` returns an `AsyncServiceScope` with that caller and logs event 3 to `Sinew.Audit`. `CallerKinds` flags enum for `[Access(Callers = ...)]`.
 
 `app.UseSinewCaller()` (`Sinew.AspNetCore`) gives every endpoint that Sinew did not map (controllers, Razor Pages, hand-written handlers) the caller a mapped route has. No caller for an unauthenticated request. Not for SignalR hub methods.
 

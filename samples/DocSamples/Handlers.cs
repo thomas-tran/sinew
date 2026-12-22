@@ -206,8 +206,7 @@ public sealed class NightlyStockAudit(IServiceScopeFactory scopes)
 {
     public async Task<int> RunAsync(CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("nightly-stock-audit"));
+        await using var scope = scopes.CreateSystemScope("nightly-stock-audit");
         var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
         return await dispatcher.SendAsync(new AuditStockLevels(Threshold: 1), ct);
     }

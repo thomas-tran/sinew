@@ -378,7 +378,7 @@ Traces: the activity source is `Sinew`. Each dispatch starts one `dispatch {rout
 
 Not built: `sinew.dispatch.active`, `sinew.uow.commit.duration`, `sinew.hook.after_commit.failures`, the `sinew.caller.kind` tag and a sampling ratio per route.
 
-Logs: event ID 1 is an unhandled handler exception on a route, and event ID 2 is a failing finally hook.
+Logs: event ID 1 is an unhandled handler exception on a route, and event ID 2 is a failing finally hook. Event ID 3, in the category `Sinew.Audit`, is a scope that `CreateSystemScope` created.
 
 ## Testing
 
