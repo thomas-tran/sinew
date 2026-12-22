@@ -57,7 +57,7 @@ One `process` span per batch, a new root with a link to each message's producer 
 
 ### 5. Batches are per tenant, leases are renewed
 
-A handler runs as one tenant's workload caller, so the sink keeps one open batch per tenant. One loop (`LeaseKeeper`) renews the leases of all held messages. It is separate from the consumer's hook renewal, which is unchanged.
+A handler runs as one tenant's workload caller, so the sink keeps one open batch per tenant. Amended 2026-12-23: the host checks `[Access]` on the contract once per batch before it calls the handler. It reads the attribute from the type at startup, because a contract with only a batch handler has no generated route (threat model F19). One loop (`LeaseKeeper`) renews the leases of all held messages. It is separate from the consumer's hook renewal, which is unchanged.
 
 ## Decisions: ordered consumption
 

@@ -32,7 +32,7 @@ Each item has the message and its `ConsumeContext`. `batch.Transaction` is the s
 | `IsolateFailures` | What a failing batch does. Default `true` |
 | `LeaseRenewInterval` | How often held messages have their lease extended. Default 10 seconds |
 
-A batch closes when it reaches `MaxSize` or when `MaxWait` has passed, whichever comes first. A batch holds one tenant's messages, because a handler runs as one tenant's workload caller. Other contracts sent to the same destination are rejected as having no handler, so give a batch subscription its own destination.
+A batch closes when it reaches `MaxSize` or when `MaxWait` has passed, whichever comes first. A batch holds one tenant's messages, because a handler runs as one tenant's workload caller. `[Access]` on the contract is checked once per batch, as for a single delivery; a denial goes to the failure policy. Other contracts sent to the same destination are rejected as having no handler, so give a batch subscription its own destination.
 
 ## What commits, and what is settled
 

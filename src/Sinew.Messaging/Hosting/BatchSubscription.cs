@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,11 +40,14 @@ internal sealed class BatchSubscription<T>(BatchOptions options) : BatchSubscrip
 
 /// <summary>
 /// Hands a batch to its <see cref="IBatchHandler{T}"/> in a DI scope with a workload caller and the batch transaction current, the
-/// way <see cref="EventDelivery"/> does for one message.
+/// way <see cref="EventDelivery"/> does for one message, and after the same access check on the contract's <see cref="AccessAttribute"/>.
 /// </summary>
 internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consumer)
     where T : notnull
 {
+    // Read from the type once, because a contract with only a batch handler has no generated route to take it from.
+    private static readonly RouteDescriptor? Access = DescribeAccess();
+
     public async ValueTask HandleAsync(MessageBatch<T> batch, CancellationToken ct)
     {
         // The caller identity carries one tenant, so a batch with two would run some of its messages as the wrong tenant. The batching
@@ -64,6 +68,11 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
             var services = scope.ServiceProvider;
             services.GetRequiredService<ICallerContextAccessor>().Set(
                 CallerContext.Create(CallerKind.Workload, "consumer", serviceId: "consumer:" + consumer, tenant: tenant));
+            if (Access is not null)
+            {
+                await services.GetRequiredService<ILocalEventDelivery>().RequireAccessAsync(Access, ct).ConfigureAwait(false);
+            }
+
             var accessor = services.GetRequiredService<StoreTransactionAccessor>();
             using var binding = batch.HasTransaction
                 ? accessor.Use(batch.Transaction)
@@ -71,4 +80,9 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
             await services.GetRequiredService<IBatchHandler<T>>().HandleAsync(batch, ct).ConfigureAwait(false);
         }
     }
+
+    private static RouteDescriptor? DescribeAccess() =>
+        typeof(T).GetCustomAttribute<AccessAttribute>(inherit: false) is { } access
+            ? new RouteDescriptor(typeof(T).FullName ?? typeof(T).Name, RouteKind.Event, AccessLevel.Protected, access.Policy, access.Callers)
+            : null;
 }

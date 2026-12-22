@@ -46,7 +46,7 @@ Per-message overhead matters when the work is a bulk write: a search-index updat
 
 ## Security considerations
 
-A batch holds one tenant's messages and runs as that tenant's workload caller. `[Access]` on the contract is not checked for a batch handler: the consumer host calls `IBatchHandler<T>` directly, so a single delivery of the same event is checked and a batch is not (open finding F19 in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md)). A local bulk command goes through the same access check as any command: put `[Access]` on it.
+A batch holds one tenant's messages and runs as that tenant's workload caller. `[Access]` on the contract is checked once for the batch, before the handler runs, with the same rules as a single delivery of the event. A denial is a handler failure and goes to the failure policy. A local bulk command goes through the same access check as any command: put `[Access]` on it.
 
 ## Limits and non-goals
 

@@ -490,7 +490,7 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 
 | Area | What exists |
 |---|---|
-| Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on) |
+| Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on). `[Access]` on the contract is checked once per batch (added 2026-12-23) |
 | Batch subscription | `SubscribeBatch<T>` with `BatchOptions` (`MaxSize`, `MaxWait`, `MaxConcurrentBatches`, `IsolateFailures`, `LeaseRenewInterval`); size and time triggers; per-tenant batches; `MaxBatchSize` capability checked at host start; `MaxInFlight` refused |
 | Leases | `LeaseKeeper`: one loop renews every held message |
 | Telemetry | One `process` span per batch with links; `sinew.batch.size`, `.wait`, `.duration`, `.isolations` |

@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Security
+
+- A batch subscription checks `[Access]` on its contract, once per batch, before the handler runs. Before, `SubscribeBatch` called `IBatchHandler<T>` with no access check, although a single delivery of the same event was checked (threat model F19). If a contract with a batch handler has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its batches are now denied and go to the failure policy. A contract without `[Access]` is not affected.
+
 ## [1.0.0] - 2026-12-14
 
 The first stable release. It contains everything in `1.0.0-rc.1` to `1.0.0-rc.3` and one addition to the HTTP binding. From this version a 1.x release adds public API and removes none ([SUPPORT.md](SUPPORT.md)). The release candidates get no fixes; use `1.0.0`.

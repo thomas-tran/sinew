@@ -62,7 +62,7 @@ Nested dispatch from a handler uses the same caller context.
 - **A route without `[Access]`.** It runs for any caller context of any kind. `MapCommand` and `MapQuery` refuse at startup to map such a route to HTTP, but nothing stops in-process code, a job or a message handler from dispatching it.
 - **`[Access]` without `Policy`.** Only the caller kind is checked. The default `Callers` includes `Workload`, so an event route with a default `[Access]` accepts every message the consumer host delivers.
 - **Who the caller is.** The guard trusts the caller context it is given. `ICallerContextAccessor.Set` accepts any `ICallerContext`, so code in the process can dispatch as any caller.
-- **Batch handlers.** The consumer host sets the `Workload` caller and calls `IBatchHandler<T>` directly, not through a route, so `[Access]` is not checked for a batch.
+- **Handlers wired by hand.** A delegate passed to `MessageConsumer.Handle` or `HandleBatch` is not a route, so `[Access]` on its contract is not checked. `Subscribe` and `SubscribeBatch` do check it.
 
 ## Using it
 
