@@ -178,7 +178,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 - PostgreSQL and EF Core stores, in-memory, Azure Storage Queues, Azure Service Bus and RabbitMQ transports, with conformance test kits for writing your own.
 
 **Integration**
-- ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
+- ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request, and the same identity for MVC controllers and your own endpoints (`UseSinewCaller`).
 - Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready, for dispatch and messaging.
 - An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://thomas-tran.github.io/sinew/guide/ai-assistants)).
 

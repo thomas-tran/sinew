@@ -141,7 +141,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Minimal API endpoints from messages | **Built**: `MapCommand`, `MapQuery` (`AspNetCore/SinewEndpointRouteBuilderExtensions.cs`) | Y (`WolverineFx.Http`) | MN: no |
 | Stream endpoint (SSE) | **Designed**: `MapStream` (`design/http-adapter.md`: not built) | - | |
 | ProblemDetails mapping | **Built**: `ProblemWriter`, `HttpFailure` | Y | |
-| Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator` | - | |
+| Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator`; `UseSinewCaller` for MVC controllers and hand-written endpoints | - | |
 | Idempotency keys on HTTP | **Designed** | - | |
 | HTTP rate limiting (429) | **Designed**, not built (`design/http-adapter.md`) | - | |
 | OpenAPI metadata | **Built**: parameters, body, responses and operation ID of mapped routes (`AspNetCore/RequestParameter.cs`, `AspNetCore/OperationIds.cs`) | Y (inferred) | |

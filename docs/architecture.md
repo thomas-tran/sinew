@@ -31,7 +31,7 @@ Without a shared structure, in-process calls and broker messages get different a
 | `Sinew.Abstractions` | Message and handler interfaces, caller types, attributes | none |
 | `Sinew` | Dispatcher, pipeline, access guard, generator, analyzers | Abstractions |
 | `Sinew.Validation` | Adapter over `Microsoft.Extensions.Validation` | Sinew |
-| `Sinew.AspNetCore` | `MapCommand`, `MapQuery`, callers from claims, idempotent POST | Sinew, Messaging |
+| `Sinew.AspNetCore` | `MapCommand`, `MapQuery`, callers from claims (`UseSinewCaller` for other endpoints), idempotent POST | Sinew, Messaging |
 | `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher | Sinew |
 | `Sinew.Messaging` | Outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption, quarantine, in-memory store | Sinew, Abstractions |
 | `Sinew.Interop` | Plain-property wire profile for partner systems | Messaging |

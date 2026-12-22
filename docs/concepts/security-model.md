@@ -26,7 +26,7 @@ Without a model, anything that can reach a dispatcher can call any handler, and 
 
 ### Caller kinds
 
-`CallerKind` has six values: `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. The ASP.NET Core binding produces `User` and `Service` callers. `CallerContext.System(reason)` produces a `System` caller for jobs. The consumer host runs handlers with a `Workload` caller. `Agent` and `Device` kinds exist, and `TestCaller` can make them, but no built adapter sets them.
+`CallerKind` has six values: `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. The ASP.NET Core binding produces `User` and `Service` callers, and `UseSinewCaller()` gives controllers and hand-written endpoints the same ones. `CallerContext.System(reason)` produces a `System` caller for jobs. The consumer host runs handlers with a `Workload` caller. `Agent` and `Device` kinds exist, and `TestCaller` can make them, but no built adapter sets them.
 
 ### Access levels
 
@@ -63,8 +63,8 @@ On the message path, the receiver checks the envelope before any handler runs an
 
 | Caller kind | Set by | Typical use |
 |---|---|---|
-| `User` | ASP.NET Core binding | A signed-in shopper |
-| `Service` | ASP.NET Core binding, Entra app-only option | Another application calling your API |
+| `User` | ASP.NET Core binding, `UseSinewCaller()` | A signed-in shopper |
+| `Service` | ASP.NET Core binding, `UseSinewCaller()`, Entra app-only option | Another application calling your API |
 | `Workload` | Consumer host | A handler running a received message |
 | `System` | `CallerContext.System(reason)` | A job or recurring schedule |
 | `Agent`, `Device` | No built adapter | Reserved |

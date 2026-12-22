@@ -881,3 +881,26 @@ Run in Release: `Sinew.Tool.Tests` (194), `Sinew.Messaging.Tests` (1055), `DocSa
 All 18 packages packed, and `Sinew.Repository.Tests` (411, .NET 10) passed on them. The Native AOT publish of `samples/MessagingAot` for `net10.0` had no warnings, and the executable passed its checks that need no service.
 
 Not verified: Linux, a real broker, a RabbitMQ user or a Service Bus identity limited to the listed rights.
+
+## Callers outside mapped routes and first start
+
+User pages: [HTTP endpoints](../guide/http.md#controllers-and-hand-written-endpoints).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| `UseSinewCaller()` (`Sinew.AspNetCore`) | A middleware that replaces the selected endpoint with one that sets the caller first. `HttpCaller.From(HttpContext, ...)` computes the caller for it and for the mapped routes. Tests: `SinewCallerTests` (18 cases): the same caller as a mapped route for five kinds of token, no caller for an anonymous request or a refused token, the action's request timeout as the deadline, a caller already set, a wrong place in the pipeline, and a mapped route that still computes its caller once |
+
+### Not built
+
+- A caller for SignalR hub methods.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+| Check | Status |
+|---|---|
+| `Sinew.AspNetCore.Tests`, Release | 242 passed on `net10.0` and on `net11.0` |
+| Native AOT | `samples/ShopApi`, which now has a hand-written endpoint, published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 19 checks on each |
+| Razor Page and SignalR hub | Run once by hand on `net10.0`, not part of the test suite: the page dispatched as the signed-in user and an anonymous request was denied; the hub method was denied with `no-caller-context` |
+| Not verified | A real identity provider; Blazor; the Linux `native-aot` job in CI with this change |

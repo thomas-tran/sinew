@@ -118,7 +118,7 @@ The limits: the trial used `1.0.0-rc.1.3`, which has no RabbitMQ transport (it i
 | Consumer concurrency | `MaxInFlight` defaults to 1. Raise it per subscription; ordered subscriptions need `OrderedByKey` and a transport with ordering. Storage Queues has none |
 | Message identity | A message ID longer than 128 characters is refused at staging |
 | Saga state | Saga handlers are synchronous and do no I/O. Port async saga code to commands handled elsewhere. A finished saga, failed or not, is kept as a tombstone for the saga retention (7 days by default) |
-| A dispatch with no caller | An endpoint with no authenticated user, or a background job, has no caller, and `PublishAsync` of an integration event is denied with `no-caller-context`. Set one first with `ICallerContextAccessor.Set(CallerContext.System("order-api"))` ([access](/guide/security/access)) |
+| A dispatch with no caller | An endpoint with no authenticated user, a controller or hand-written endpoint without `app.UseSinewCaller()`, and a background job have no caller, and `PublishAsync` of an integration event is denied with `no-caller-context`. A web host calls [`UseSinewCaller()`](/guide/http#controllers-and-hand-written-endpoints). A job sets one first with `ICallerContextAccessor.Set(CallerContext.System("order-api"))` ([access](/guide/security/access)) |
 | Naming | Queue names are explicit. Check the destination spelling of every contract |
 
 ## Troubleshooting

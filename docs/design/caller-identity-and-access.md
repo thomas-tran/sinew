@@ -9,7 +9,7 @@ verified: 5457b84
 # Caller identity and access design
 
 ::: info Status
-Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed (a policy that throws or does not exist denies with `policy-denied` and logs event 100), `IResourceAuthorizer<T>`, the HTTP caller (user or service, deadline from the request timeout), the consumer host's `Workload` caller, the access check that runs before a stored idempotent response is returned, and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant resolver and catalog and their checks, a deadline propagated by a service caller, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Nothing here ran against a real identity provider. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
+Built: `ICallerContext`, the six `CallerKind` values, `CallerContext.System(reason)`, the scoped accessor with one identity per scope, the access guard (no caller, caller kind, policy through `IAccessPolicyEvaluator`), the ASP.NET Core policy evaluator that fails closed (a policy that throws or does not exist denies with `policy-denied` and logs event 100), `IResourceAuthorizer<T>`, the HTTP caller (user or service, deadline from the request timeout) for mapped routes and, with `UseSinewCaller()`, for every other endpoint, the consumer host's `Workload` caller, the access check that runs before a stored idempotent response is returned, and `TestCaller`. Tested on .NET 10 and .NET 11. Not built: the access decision cache, `AsSystem` and `ForTenant`, the audit record and sink, the MCP and IoT adapters, the tenant resolver and catalog and their checks, a deadline propagated by a service caller, `Sinew:Access:*` and `Sinew:Admission:MaxDeadline` configuration, the `sinew.access.*` metrics and `Envelope:PropagateOriginSubject`. Those sections are marked and were not verified. Nothing here ran against a real identity provider. Where this page and the [access guide](/guide/security/access) differ, the guide and the code win.
 :::
 
 Every dispatch carries an explicit caller: who is calling, for which tenant, with what deadline. Entry adapters establish it from verified sources only, the access guard checks it against the route's declared access, and resource authorizers check ownership. This page defines the caller model, the adapter rules, policy evaluation and caching, agent identity, system elevation and the threats the design addresses. The user-facing view is in [access](/guide/security/access).
@@ -110,11 +110,25 @@ The design also names a route ordinal as the key of the decision cache; neither 
 | Adapter | Kind rule |
 |---|---|
 | ASP.NET Core bindings | `User` when the principal has a subject and the token does not say `idtyp = app`, otherwise `Service`; a principal with neither subject nor client ID has no caller. An Entra app-only token on the allowlist maps to `Service` first ([Entra app-only callers](/guide/security/entra-app-only)). The rule is not replaceable per host |
+| `UseSinewCaller()` | The rule of the row above, for endpoints that Sinew did not map ([below](#endpoints-that-sinew-did-not-map)) |
 | Consumer host | Always `Workload` |
 | Background jobs | `System`, set by the job's own code with `CallerContext.System(reason)` inside a scope it creates. No framework component does this for recurring messages or saga timeouts; those arrive through the consumer host as `Workload` |
 | MCP tools | Always `Agent` (adapter not built) |
 | IoT ingress | Always `Device` (adapter not built) |
 | Test host | Whatever `TestCaller.*` specifies |
+
+### Endpoints that Sinew did not map
+
+`UseSinewCaller()` covers MVC controllers, Razor Pages and hand-written minimal API handlers. It is a middleware that does not read the user. It replaces the selected endpoint with one of the same route, order, metadata and name whose delegate first sets the caller and then runs the original delegate. `HttpCaller.From(HttpContext, ...)` computes the caller for it and for the mapped routes, so there is one copy of the rules.
+
+| Alternative | Why not |
+|---|---|
+| A middleware that sets the caller itself | Authorization can replace the user after it, when an endpoint names its own authentication scheme. Placed too early, it would dispatch as the user of the default scheme, with no error |
+| An MVC filter | Controllers and Razor Pages only, and it needs MVC options |
+| An endpoint filter | Minimal APIs and controllers, not Razor Pages, and it must be added to each group |
+| An accessor that reads `IHttpContextAccessor` | An `AsyncLocal`, which this design [rejects](#why-there-is-no-asynclocal) |
+
+Invariants: an unauthenticated request, or a token that names nobody, sets no caller, so the guard denies its dispatches. A caller already set for the scope is kept. An endpoint of `MapCommand` or `MapQuery` is not replaced. A wrong place in the pipeline can only lose the caller (before routing), never change it. A SignalR hub method has a scope of its own and no adapter.
 
 ### Access guard
 

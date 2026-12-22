@@ -49,8 +49,11 @@ builder.Services.AddSinew().AddShopApiModule().AddSinewAspNetCore();
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseSinewCaller();
 app.MapCommand<PlaceOrder, OrderReceipt>("/orders");
 app.MapQuery<GetProduct, ProductDto>("/products/{sku}");
+app.MapGet("/handwritten/{sku}", async (string sku, IDispatcher dispatcher, CancellationToken ct) =>
+    (await dispatcher.TrySendAsync(new GetProduct(sku), ct)).IsSuccess ? Results.Ok() : Results.Forbid());
 app.MapSinewQuarantine("Quarantine.Admin");
 app.MapOpenApi();
 
@@ -88,6 +91,8 @@ Expect("place order without scope", (await Send(HttpMethod.Post, "/orders", "sub
 Expect("place order invalid", (await Send(HttpMethod.Post, "/orders", "sub=alice;scope=orders.write", new PlaceOrder(cart, ""))).StatusCode, HttpStatusCode.BadRequest);
 Expect("get product", (await Send(HttpMethod.Get, "/products/SKU-1", "sub=alice")).StatusCode, HttpStatusCode.OK);
 Expect("get missing product", (await Send(HttpMethod.Get, "/products/SKU-9", "sub=alice")).StatusCode, HttpStatusCode.NotFound);
+Expect("hand-written endpoint dispatches as the shopper", (await Send(HttpMethod.Get, "/handwritten/SKU-1", "sub=alice")).StatusCode, HttpStatusCode.OK);
+Expect("hand-written endpoint anonymous", (await Send(HttpMethod.Get, "/handwritten/SKU-1", null)).StatusCode, HttpStatusCode.Forbidden);
 
 using (var openApi = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")))
 {

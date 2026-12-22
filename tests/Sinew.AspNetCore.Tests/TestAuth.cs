@@ -41,3 +41,14 @@ internal sealed class TestAuthHandler(IOptionsMonitor<AuthenticationSchemeOption
         return Task.CompletedTask;
     }
 }
+
+/// <summary>A second scheme that signs every request in as another user, for an endpoint that names its own scheme.</summary>
+internal sealed class OtherSchemeHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "other-user")], Scheme.Name));
+        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+    }
+}

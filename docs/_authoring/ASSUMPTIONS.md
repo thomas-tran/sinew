@@ -460,3 +460,10 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **The default operation ID is the route ID**, with its namespace, as the source generator design says. It is long, but it is unique per message and already public as `route` in a problem. `WithName` replaces it.
 - **The first mapping of a message keeps the ID and later mappings get none.** Mapping a second version of a route therefore does not change the ID of the first.
 - **A body is documented as required only when the binder refuses a request without it.** For a record without `required` members it is optional, although the schema lists its constructor parameters as required. The document follows the binder, not what the author probably meant.
+
+## Callers for endpoints that Sinew did not map
+
+- **`UseSinewCaller()` is one middleware for controllers, Razor Pages and hand-written handlers**, not an MVC filter plus an endpoint filter. It wraps the selected endpoint instead of reading the user, so its place in the pipeline cannot select the wrong user. The alternatives are on the [design page](../design/caller-identity-and-access.md#endpoints-that-sinew-did-not-map).
+- **It covers every endpoint once it is on.** There is no attribute to opt one endpoint out. An application that wants less calls it inside `UseWhen` or `Map`. The cost of the choice: an app-only token that is not on the allowlist is counted and logged at endpoints that never dispatch.
+- **An internal route can be dispatched from a controller.** The guard accepts any caller for a message without `[Access]`, as it does from any in-process code. The guide warns about it; nothing checks it.
+- **SignalR hub methods are not covered**, because a hub method has its own scope. A hub filter would work, but it needs a rule for a connection that outlives its token.

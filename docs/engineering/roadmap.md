@@ -78,7 +78,8 @@ Each is named in the status box of its page. The ones that can lose data or weak
 - **Ordering across processes** on a transport that hands one key to several receivers. RabbitMQ (one active consumer) and Service Bus sessions keep a key at one receiver already.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.
-  - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
+  - No caller adapter for SignalR hub methods, which run in a scope of their own.
+  - No default system caller for `PublishAsync` outside a handler.
   - No documented recipe to create a database and the Sinew tables on first start.
 
 ### 3. New adapters and stores

@@ -9,7 +9,7 @@ verified: 3a2d6c4
 # HTTP adapter design
 
 ::: warning Design target, not built
-Nothing on this page exists in `Sinew.AspNetCore` or in any `PublicAPI.*.txt` file. The built behaviour is in the guide [HTTP endpoints](/guide/http); where this page and the guide disagree, the guide and the code are right. This text was moved here from the guide so the design is kept. Names, defaults and statuses below are intent and may change. The built package has `MapCommand`, `MapQuery`, `WithIdempotency`, `AddSinewAspNetCore`, `AddSinewEntraAppOnly` and `MapSinewQuarantine`.
+Nothing on this page exists in `Sinew.AspNetCore` or in any `PublicAPI.*.txt` file. The built behaviour is in the guide [HTTP endpoints](/guide/http); where this page and the guide disagree, the guide and the code are right. This text was moved here from the guide so the design is kept. Names, defaults and statuses below are intent and may change. The built package has `MapCommand`, `MapQuery`, `WithIdempotency`, `AddSinewAspNetCore`, `AddSinewEntraAppOnly`, `UseSinewCaller` and `MapSinewQuarantine`.
 :::
 
 ## Streaming with Server-Sent Events

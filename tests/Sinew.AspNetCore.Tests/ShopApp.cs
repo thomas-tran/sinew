@@ -43,7 +43,8 @@ internal sealed class ShopApp : IAsyncDisposable
         Action<IServiceCollection>? services = null,
         string environment = "Production",
         bool addSinewAspNetCore = true,
-        bool addProblemDetails = true)
+        bool addProblemDetails = true,
+        Action<WebApplication>? first = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseTestServer();
@@ -70,6 +71,7 @@ internal sealed class ShopApp : IAsyncDisposable
         services?.Invoke(builder.Services);
 
         var app = builder.Build();
+        first?.Invoke(app);
         app.UseAuthentication();
         app.UseAuthorization();
         map(app);

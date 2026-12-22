@@ -26,7 +26,7 @@ Register Sinew and the generated module of the project, then dispatch from anywh
 
 <<< @/../samples/DocSamples/Handlers.cs#quick-start-caller{csharp}
 
-`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host, the HTTP bindings of `Sinew.AspNetCore` (see [HTTP endpoints](/guide/http)) and the consumer host, which runs a received message as a workload caller; a program can also set `CallerContext.System(reason)` itself.
+`IDispatcher` is scoped. It is created inside a DI scope that has a caller; a dispatch in a scope with no caller is denied with `no-caller-context`. An entry adapter sets the caller once per scope. The adapters are the test host, the HTTP bindings of `Sinew.AspNetCore`, its `UseSinewCaller()` for controllers and hand-written endpoints (see [HTTP endpoints](/guide/http)), and the consumer host, which runs a received message as a workload caller; a program can also set `CallerContext.System(reason)` itself.
 
 ## Handler interfaces
 

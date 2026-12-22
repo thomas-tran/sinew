@@ -26,7 +26,7 @@ The guard sits before validation. Without it, anything that can reach a dispatch
 
 ### Caller kind
 
-`CallerKind` has the values `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. `CallerKinds` is the matching flags enum used in `[Access]`. The ASP.NET Core binding produces `User` and `Service` callers, and `CallerContext.System(reason)` produces a `System` caller. The messaging consumer host runs each received event and each batch as a `Workload` caller with service ID `consumer:{name}`, no claims, and the tenant from the message envelope. No built entry adapter sets `Agent` or `Device`; code and `TestCaller` can create them.
+`CallerKind` has the values `User`, `Service`, `Workload`, `System`, `Agent` and `Device`. `CallerKinds` is the matching flags enum used in `[Access]`. The ASP.NET Core binding produces `User` and `Service` callers, for mapped routes and, with [`UseSinewCaller()`](/guide/http#controllers-and-hand-written-endpoints), for controllers and hand-written endpoints, and `CallerContext.System(reason)` produces a `System` caller. The messaging consumer host runs each received event and each batch as a `Workload` caller with service ID `consumer:{name}`, no claims, and the tenant from the message envelope. No built entry adapter sets `Agent` or `Device`; code and `TestCaller` can create them.
 
 ### Access level
 
@@ -59,7 +59,7 @@ Nested dispatch from a handler uses the same caller context.
 
 ### What the guard does not check
 
-- **A route without `[Access]`.** It runs for any caller context of any kind. `MapCommand` and `MapQuery` refuse at startup to map such a route to HTTP, but nothing stops in-process code, a job or a message handler from dispatching it.
+- **A route without `[Access]`.** It runs for any caller context of any kind. `MapCommand` and `MapQuery` refuse at startup to map such a route to HTTP, but nothing stops in-process code, a controller, a job or a message handler from dispatching it.
 - **`[Access]` without `Policy`.** Only the caller kind is checked. The default `Callers` includes `Workload`, so an event route with a default `[Access]` accepts every message the consumer host delivers.
 - **Who the caller is.** The guard trusts the caller context it is given. `ICallerContextAccessor.Set` accepts any `ICallerContext`, so code in the process can dispatch as any caller.
 - **Handlers wired by hand.** A delegate passed to `MessageConsumer.Handle` or `HandleBatch` is not a route, so `[Access]` on its contract is not checked. `Subscribe` and `SubscribeBatch` do check it.
