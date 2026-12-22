@@ -41,4 +41,10 @@ public static class RejectReason
     /// contract, and a payload too short to hold a nonce and tag all look the same on purpose, so the receiver is no oracle.
     /// </summary>
     public const string DecryptFailed = "DecryptFailed";
+
+    /// <summary>
+    /// The relay could not read the stored envelope of an outbox row and moved the row to the quarantine
+    /// (<see cref="UnreadableRowPolicy.Quarantine"/>). The message was never sent.
+    /// </summary>
+    public const string UnreadableOutboxRow = "UnreadableOutboxRow";
 }

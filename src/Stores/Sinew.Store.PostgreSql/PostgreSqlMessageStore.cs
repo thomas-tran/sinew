@@ -22,7 +22,7 @@ public sealed class PostgreSqlStoreOptions
 /// other and never claim the same row. Every time-dependent decision uses the <see cref="TimeProvider"/> the store was
 /// created with, passed to PostgreSQL as a parameter.
 /// </summary>
-public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock
+public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock, IOutboxQuarantineStore
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly TimeProvider _time;
@@ -45,7 +45,9 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
     public ILeaseStore Leases => this;
 
     /// <inheritdoc />
-    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => await BeginOwnedAsync(ct).ConfigureAwait(false);
+
+    private async ValueTask<PostgreSqlStoreTransaction> BeginOwnedAsync(CancellationToken ct)
     {
         var connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         try
@@ -268,6 +270,49 @@ public sealed class PostgreSqlMessageStore : IMessageStore, ILeaseStore, IRetent
         }
     }
 
+    /// <inheritdoc />
+    public async ValueTask<bool> QuarantineOutboxAsync(ClaimedOutboxMessage row, long fence, QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(entry);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.RemoveClaimedAsync(row.Sequence, fence, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (!await transaction.AddQuarantineAsync(entry, ct).ConfigureAwait(false)
+            && !await transaction.AddQuarantineAsync(entry with { MessageId = null }, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The quarantine record was not written, so the outbox row stays where it is.");
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxReleaseOutcome> ReleaseQuarantinedOutboxAsync(string quarantineId, OutboxMessage message, string releasedBy, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.ResolveQuarantineAsync(quarantineId, QuarantineStatus.Replayed, releasedBy, null, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.NotActive;
+        }
+
+        if (await transaction.OutboxHoldsAsync(message.Tenant, message.MessageId, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.MessageIdInUse;
+        }
+
+        await transaction.StageAsync(message, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return OutboxReleaseOutcome.Released;
+    }
+
     // The cutoff is computed here, from the store's clock, and passed as a parameter, like every other time decision of the store.
     // A row is deleted only when strictly older than the cutoff, so a row exactly at the age is kept.
     private async ValueTask<int> DeleteOlderThanAsync(string statement, TimeSpan minAge, int maxRows, CancellationToken ct)
@@ -375,6 +420,8 @@ internal sealed class Sql
             VALUES (@message_id, @tenant, @message_type, @contract_version, @destination, @topic, @ordering_key, @shard, @envelope, @payload, @payload_hash, @due_at)
             """;
         CancelStaged = $"DELETE FROM {schema}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
+        RemoveClaimed = $"DELETE FROM {schema}.outbox WHERE sequence = @sequence AND claim_fence = @fence AND status = 0";
+        OutboxHolds = $"SELECT 1 FROM {schema}.outbox WHERE tenant = @tenant AND message_id = @message_id";
         RecordInbox = $"INSERT INTO {schema}.inbox (tenant, consumer, message_id, payload_hash, handled_at) VALUES (@tenant, @consumer, @message_id, @hash, @now) ON CONFLICT DO NOTHING";
         ReadInbox = $"SELECT payload_hash FROM {schema}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         ReplaceInboxHash = $"UPDATE {schema}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
@@ -488,6 +535,10 @@ internal sealed class Sql
     public string Stage { get; }
 
     public string CancelStaged { get; }
+
+    public string RemoveClaimed { get; }
+
+    public string OutboxHolds { get; }
 
     public string RecordInbox { get; }
 
@@ -863,6 +914,22 @@ public sealed class PostgreSqlStoreTransaction : IStoreTransaction, IReceiptTran
         command.Parameters.AddWithValue("by", resolvedBy);
         command.Parameters.Add(Nullable("note", NpgsqlDbType.Text, note));
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    internal async ValueTask<bool> RemoveClaimedAsync(long sequence, long fence, CancellationToken ct)
+    {
+        using var command = Command(_sql.RemoveClaimed);
+        command.Parameters.AddWithValue("sequence", sequence);
+        command.Parameters.AddWithValue("fence", fence);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    internal async ValueTask<bool> OutboxHoldsAsync(string? tenant, string messageId, CancellationToken ct)
+    {
+        using var command = Command(_sql.OutboxHolds);
+        command.Parameters.AddWithValue("tenant", tenant ?? string.Empty);
+        command.Parameters.AddWithValue("message_id", messageId);
+        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
     }
 
     private static QuarantineRecord ReadQuarantine(NpgsqlDataReader reader)

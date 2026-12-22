@@ -356,6 +356,32 @@ public sealed class EfCoreStoreTransaction<TContext> : IStoreTransaction, IQuara
         }
     }
 
+    internal async ValueTask<bool> RemoveClaimedAsync(long sequence, long fence, CancellationToken ct)
+    {
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.Counted(_dialect.RemoveClaimed))
+            .With("sequence", DbType.Int64, sequence)
+            .With("fence", DbType.Int64, fence);
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+        }
+    }
+
+    internal async ValueTask<bool> OutboxHoldsAsync(string? tenant, string messageId, CancellationToken ct)
+    {
+        EnsureOpen();
+        var (connection, transaction) = Raw();
+        var command = Db.Command(connection, transaction, _dialect.OutboxHolds)
+            .With("tenant", DbType.String, tenant ?? string.Empty)
+            .With("message_id", DbType.String, messageId);
+        await using (command.ConfigureAwait(false))
+        {
+            return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
+        }
+    }
+
     // The column order is StoreDialect.QuarantineColumns.
     private static QuarantineRecord ReadQuarantine(DbDataReader reader)
     {

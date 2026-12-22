@@ -22,7 +22,7 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// Every time-dependent decision uses the <see cref="TimeProvider"/> the store was created with, passed as a parameter.
 /// </remarks>
 /// <typeparam name="TContext">The application's context type. Its model must call <see cref="SinewModelBuilderExtensions.AddSinewMessaging"/>.</typeparam>
-public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock
+public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock, IOutboxQuarantineStore
     where TContext : DbContext
 {
     private readonly IServiceScopeFactory _scopes;
@@ -58,7 +58,9 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public ILeaseStore Leases => this;
 
     /// <inheritdoc />
-    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => await BeginOwnedAsync(ct).ConfigureAwait(false);
+
+    private async ValueTask<EfCoreStoreTransaction<TContext>> BeginOwnedAsync(CancellationToken ct)
     {
         var scope = _scopes.CreateAsyncScope();
         try
@@ -239,6 +241,49 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
                 }
             }
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> QuarantineOutboxAsync(ClaimedOutboxMessage row, long fence, QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(entry);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.RemoveClaimedAsync(row.Sequence, fence, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (!await transaction.AddQuarantineAsync(entry, ct).ConfigureAwait(false)
+            && !await transaction.AddQuarantineAsync(entry with { MessageId = null }, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The quarantine record was not written, so the outbox row stays where it is.");
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxReleaseOutcome> ReleaseQuarantinedOutboxAsync(string quarantineId, OutboxMessage message, string releasedBy, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.ResolveQuarantineAsync(quarantineId, QuarantineStatus.Replayed, releasedBy, null, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.NotActive;
+        }
+
+        if (await transaction.OutboxHoldsAsync(message.Tenant, message.MessageId, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.MessageIdInUse;
+        }
+
+        await transaction.StageAsync(message, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return OutboxReleaseOutcome.Released;
     }
 
     // The cutoff comes from the store's clock and is passed as a parameter, like every other time decision. A row is deleted only when

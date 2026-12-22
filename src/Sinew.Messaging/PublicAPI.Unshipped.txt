@@ -29,3 +29,16 @@ Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.get -> System.TimeSpan
 Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.set -> void
 Sinew.Messaging.MessagingHostOptions.MaxClockSkew.get -> System.TimeSpan?
 Sinew.Messaging.MessagingHostOptions.MaxClockSkew.set -> void
+Sinew.Messaging.IOutboxQuarantineStore
+Sinew.Messaging.IOutboxQuarantineStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IOutboxQuarantineStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.MessageIdInUse = 2 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.NotActive = 1 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.Released = 0 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.UnreadableRowPolicy.Block = 0 -> Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.UnreadableRowPolicy.Quarantine = 1 -> Sinew.Messaging.UnreadableRowPolicy
+const Sinew.Messaging.RejectReason.UnreadableOutboxRow = "UnreadableOutboxRow" -> string!
+Sinew.Messaging.InMemoryMessageStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.InMemoryMessageStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>

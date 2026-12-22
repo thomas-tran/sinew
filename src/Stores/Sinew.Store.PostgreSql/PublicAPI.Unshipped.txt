@@ -1,2 +1,4 @@
 #nullable enable
 Sinew.Store.PostgreSql.PostgreSqlMessageStore.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.PostgreSql.PostgreSqlMessageStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>

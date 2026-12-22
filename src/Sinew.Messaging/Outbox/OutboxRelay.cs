@@ -9,6 +9,23 @@ using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging;
 
+/// <summary>What <see cref="OutboxRelay"/> does with a claimed outbox row whose stored envelope is damaged.</summary>
+public enum UnreadableRowPolicy
+{
+    /// <summary>
+    /// The row blocks its shard until an operator repairs or removes it. Other shards continue. No message is sent ahead of the row, so
+    /// per-key order holds.
+    /// </summary>
+    Block = 0,
+
+    /// <summary>
+    /// The row is moved to the quarantine and the rest of the shard continues. This breaks per-key order for the row's ordering key: the
+    /// later messages of the key are sent without it, and it is sent after them if an operator releases it. Needs a store that implements
+    /// <see cref="IOutboxQuarantineStore"/>.
+    /// </summary>
+    Quarantine = 1,
+}
+
 /// <summary>Settings for <see cref="OutboxRelay"/>.</summary>
 public sealed class RelayOptions
 {

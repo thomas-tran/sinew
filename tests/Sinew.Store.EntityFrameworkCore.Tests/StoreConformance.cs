@@ -150,6 +150,29 @@ public abstract class OwnedQuarantineConformance(ITestDatabase database, Action<
     }
 }
 
+/// <summary>Runs the outbox quarantine kit against the EF Core store.</summary>
+public abstract class OwnedOutboxQuarantineConformance(ITestDatabase database, Action<IServiceCollection>? configure = null) : OutboxQuarantineStoreConformanceTests
+{
+    private TestEnvironment? _environment;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _environment = await TestEnvironment.CreateAsync(database, time, configure);
+        return _environment.Store;
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_environment is not null)
+        {
+            await _environment.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+}
+
 /// <summary>Runs the retention and backlog kit against the EF Core store.</summary>
 public abstract class OwnedRetentionConformance(ITestDatabase database) : RetentionStoreConformanceTests
 {
@@ -178,6 +201,12 @@ public sealed class PostgreSqlOwnedQuarantineConformance(PostgresFixture databas
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerOwnedQuarantineConformance(SqlServerFixture database) : OwnedQuarantineConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlOutboxQuarantineConformance(PostgresFixture database) : OwnedOutboxQuarantineConformance(database);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerOutboxQuarantineConformance(SqlServerFixture database) : OwnedOutboxQuarantineConformance(database);
 
 [Trait("Category", "Integration")]
 public sealed class PostgreSqlOwnedRetentionConformance(PostgresFixture database) : OwnedRetentionConformance(database);
@@ -219,3 +248,6 @@ public sealed class SqlServerNoCountJoinedConformance(SqlServerFixture database)
 
 [Trait("Category", "Integration")]
 public sealed class SqlServerNoCountQuarantineConformance(SqlServerFixture database) : OwnedQuarantineConformance(database, NoCount.On);
+
+[Trait("Category", "Integration")]
+public sealed class SqlServerNoCountOutboxQuarantineConformance(SqlServerFixture database) : OwnedOutboxQuarantineConformance(database, NoCount.On);

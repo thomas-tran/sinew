@@ -33,6 +33,8 @@ internal abstract partial class StoreDialect
             VALUES (@message_id, @tenant, @message_type, @contract_version, @destination, @topic, @ordering_key, @shard, @envelope, @payload, @payload_hash, @due_at, @stage_ordinal)
             """;
         CancelStaged = $"DELETE FROM {S}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
+        RemoveClaimed = $"DELETE FROM {S}.outbox WHERE sequence = @sequence AND claim_fence = @fence AND status = 0";
+        OutboxHolds = $"SELECT 1 FROM {S}.outbox WHERE tenant = @tenant AND message_id = @message_id";
         ReadInbox = $"SELECT payload_hash FROM {S}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         ReplaceInboxHash = $"UPDATE {S}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
@@ -63,6 +65,10 @@ internal abstract partial class StoreDialect
     public string Stage { get; }
 
     public string CancelStaged { get; }
+
+    public string RemoveClaimed { get; }
+
+    public string OutboxHolds { get; }
 
     public string ReadInbox { get; }
 
