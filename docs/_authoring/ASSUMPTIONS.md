@@ -469,3 +469,11 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **There is no default system caller, and no option for one.** `CreateSystemScope(reason)` is the short form instead. The roadmap asked for a default; it would turn a forgotten caller into a system caller.
 - **`CreateSystemScope` audits with a log event** (`Sinew.Audit`, event 3, Information), not with a record. The audit sink of the design does not exist. `CallerContext.System(reason)` with `Set` is unchanged and logs nothing, so existing jobs are not audited until they change.
 - **SignalR hub methods are not covered**, because a hub method has its own scope. A hub filter would work, but it needs a rule for a connection that outlives its token.
+
+## First start: the database and the tables
+
+- **A recipe, not an API.** Creating a database needs an identity, a server and options that the library does not know, and the locked, idempotent `EnsureAsync` already covers the tables.
+- **The database is created without a lock.** The recipe accepts that another instance was first. On PostgreSQL that is `42P04` or `23505`; for EF Core it looks again up to ten times, because SQL Server and PostgreSQL report the race differently.
+- **EF Core business tables come from a migration, the Sinew tables from `EnsureAsync`.** An applied migration does not run again, so a later version of the script would need a new one. The script inside a migration stays documented for pipelines that only apply migrations.
+- **The migration in `samples/EfCoreShop` is written by hand**, with no designer file and no snapshot, so that one file serves both providers. EF Core then skips its check for model changes without a migration.
+- **Nothing checks the tables at start.** The guide points to the relay health check. A start-up check like `VerifyOnStartup` of the Key Vault provider would be new API with a default to decide, so it was not added.

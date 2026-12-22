@@ -5,7 +5,7 @@ using Sinew.Store.EntityFrameworkCore;
 
 namespace Sinew.Store.EntityFrameworkCore.Tests;
 
-// Compiled so the guide page can show them. Nothing here runs; it only has to build against the public API.
+// Compiled so the guide page can show them. MigrationSampleTests runs the migration.
 internal static class EfCoreSamples
 {
     // #region options

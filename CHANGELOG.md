@@ -34,6 +34,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - `sinew environment check [<target>...]` checks that the .NET SDK can build with Sinew, that the runtimes a built target names are installed, and that the target has one version of the Sinew packages.
 - `app.UseSinewCaller()` in `Sinew.AspNetCore` gives MVC controllers, Razor Pages and hand-written minimal API handlers the caller that a route mapped with `MapCommand` or `MapQuery` has, so they can inject `IDispatcher`. Before, their dispatches were denied with `no-caller-context` unless the application set a caller itself. An unauthenticated request still has no caller. It is opt-in, and mapped routes are not affected. SignalR hub methods are not covered.
 - `CreateSystemScope(reason)` on `IServiceScopeFactory` and `IServiceProvider` creates a scope with the system caller, for `SendAsync` or `PublishAsync` in a background service, a job or start-up code. The reason is required and is written to the log category `Sinew.Audit` (event ID 3, Information). A scope without a caller is still denied: there is no default system caller.
+- The guide [Create the database and tables](docs/guide/stores/first-start.md) has a tested recipe for the first start with the PostgreSQL store and the EF Core store: several instances at once, a deployment step with an identity of its own, and the grants for the service's role. No API was added. `samples/EfCoreShop` creates its business tables with a migration; before, a second start failed because the tables existed.
 
 ### Fixed
 

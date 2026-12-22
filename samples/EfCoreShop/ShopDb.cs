@@ -1,4 +1,5 @@
 using System;
+using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -48,13 +49,34 @@ public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options
 public static class ShopDatabase
 {
     // #region create-schema
+    // Run it in the deployment step, or at start in development. Safe on every start and from several instances at once.
     public static async Task EnsureAsync(ShopDb db, TimeProvider time, CancellationToken ct)
     {
-        // Creates the Sinew tables and records the schema version. Safe on every start and from several instances at once.
-        await EfCoreSchema.EnsureAsync(db, time, ct);
+        await CreateDatabaseAsync(db, ct);
 
-        // The business tables are the application's own; a real service creates them with its EF Core migrations.
-        await db.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(ct);
+        // The business tables. EF Core takes a lock, so instances that start together apply a migration once.
+        await db.Database.MigrateAsync(ct);
+
+        // The Sinew tables, and the record of their schema version. The library takes a lock of its own.
+        await EfCoreSchema.EnsureAsync(db, time, ct);
+    }
+
+    private static async Task CreateDatabaseAsync(DbContext db, CancellationToken ct)
+    {
+        // MigrateAsync also creates a missing database, but before it takes its lock. On SQL Server one of two instances then fails.
+        var creator = db.GetService<IRelationalDatabaseCreator>();
+        for (var attempt = 1; !await creator.ExistsAsync(ct); attempt++)
+        {
+            try
+            {
+                await creator.CreateAsync(ct);
+            }
+            catch (DbException) when (attempt < 10)
+            {
+                // Usually another instance is creating it. The loop looks again, and the last attempt throws.
+                await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
+            }
+        }
     }
     // #endregion create-schema
 }

@@ -278,6 +278,7 @@ function siteSidebar() {
           collapsed: true,
           items: [
             { text: 'Store contract and in-memory', link: '/guide/stores/message-store' },
+            { text: 'Create the database and tables', link: '/guide/stores/first-start' },
             { text: 'PostgreSQL message store', link: '/guide/stores/postgresql-message-store' },
             { text: 'PostgreSQL', link: '/guide/stores/postgresql' },
             { text: 'SQL Server', link: '/guide/stores/sql-server' },

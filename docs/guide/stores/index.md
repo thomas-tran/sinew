@@ -34,7 +34,7 @@ The PostgreSQL store and the EF Core store both default to the schema `sinew` an
 
 ## How it works
 
-Registration is one call on the messaging builder. The store does not create tables for you at registration; you run the schema script at start or in a migration.
+Registration is one call on the messaging builder. The store does not create tables for you at registration; you run the schema script from a deployment step or at start. [Create the database and tables](/guide/stores/first-start) has a recipe for each store.
 
 | Store | Package | Registration | Tables created by |
 |---|---|---|---|
@@ -79,6 +79,7 @@ The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for Post
 |---|---|---|
 | Store unavailable during a publish | The publish throws; nothing is staged | Retry the request |
 | Store unavailable in the relay | The cycle fails and is retried after backoff; see [failure behaviour](/guide/operations/failure-behaviour) | Restore the database |
+| The tables do not exist | The host starts, the relay cycle fails and `OutboxRelayHealthCheck` is unhealthy | [Create them](/guide/stores/first-start); the relay recovers without a restart |
 | Schema version newer than the package | `EnsureAsync` refuses | Upgrade the package |
 | Schema owned by the other store | `EnsureAsync` refuses before committing | Use a different schema name |
 

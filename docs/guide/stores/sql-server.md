@@ -22,7 +22,7 @@ Sinew supports SQL Server only through the [EF Core message store](/guide/stores
 ## Steps
 
 1. Map the tables with `modelBuilder.AddSinewMessaging(schema)` and register the store with `UseEntityFrameworkCore<TContext>()`, as shown on the [EF Core store](/guide/stores/entity-framework-core) page.
-2. Create the tables with `EfCoreSchema.EnsureAsync` at start, or put `EfCoreSchema.Script` in a migration. The script for the default schema is `scripts/sql/efcore-sqlserver.sql` in the repository.
+2. Create the tables with `EfCoreSchema.EnsureAsync` at start, or put `EfCoreSchema.Script` in a migration. The script for the default schema is `scripts/sql/efcore-sqlserver.sql` in the repository. [Create the database and tables](/guide/stores/first-start) has the complete recipe.
 3. Publish through `store.Join(db)` and `StoreTransactionAccessor.Use`, then call `SaveChangesAsync`. The outbox row commits with your business rows.
 
 The complete example is on the EF Core page and in `samples/EfCoreShop`, which runs on both providers.

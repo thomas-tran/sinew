@@ -88,7 +88,9 @@ The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, 
 
 <<< @/../samples/EfCoreShop/ShopDb.cs#create-schema{csharp}
 
-**Inside a migration.** `EfCoreSchema.Script(provider, schema)` returns the same idempotent SQL. Put it in a migration so your pipeline applies it with the rest:
+The sample also creates the database and applies the migrations of the business tables. [Create the database and tables](/guide/stores/first-start) explains it, and why production should run it from a deployment step.
+
+**Inside a migration.** `EfCoreSchema.Script(provider, schema)` returns the same idempotent SQL. Put it in a migration so your pipeline applies it with the rest. It does not record the schema version; `EnsureAsync` does:
 
 <<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#migration{csharp}
 
@@ -136,7 +138,7 @@ Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque s
 
 ## Database permissions
 
-The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables above. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Whether a login without the creation rights can run `EnsureAsync` against an existing schema was not tested; use a migration for such a login.
+The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables above. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Do not run `EnsureAsync` with the login of the application: it runs the creation script each time, also when the tables exist. That was tested on the PostgreSQL ADO.NET store, which is refused, and not on this store.
 
 ## Behaviour to know about
 

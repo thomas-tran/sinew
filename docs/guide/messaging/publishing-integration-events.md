@@ -30,7 +30,7 @@ Call `AddSinewMessaging` after `AddSinew()`. It needs a store, a transport and t
 
 `AddSinewMessaging` throws when the store or the transport is missing, and when it is called twice. A type with `[Message]` that is not registered with `AddContract` fails at publish time and stages nothing. `AddContract` throws for a type without `[Message]`.
 
-`UseInMemoryStore()` keeps everything in memory for tests. `UsePostgreSql` takes your `NpgsqlDataSource`; create the tables once at start with `PostgreSqlSchema.EnsureAsync` (see [PostgreSQL message store](/guide/stores/postgresql-message-store)). `Shards` is set on the builder and applies to the stager and the relay together.
+`UseInMemoryStore()` keeps everything in memory for tests. `UsePostgreSql` takes your `NpgsqlDataSource`; create the tables once at start with `PostgreSqlSchema.EnsureAsync` (see [create the database and tables](/guide/stores/first-start)). `Shards` is set on the builder and applies to the stager and the relay together.
 
 ## Publish in the transaction that holds your writes
 
