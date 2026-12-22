@@ -119,7 +119,7 @@ A downstream outage used to spend the delivery attempts of every message and the
 | B | Leave it to a resilience pipeline inside the handler | Rejected as the only answer. It fails fast, but the message still fails and is retried. It stays the right tool for a single outbound call. |
 | C | **Stop the receiver and start a new one after the break** | Chosen. The messages stay in the broker. The supervisor that replaces a dead receiver already does both halves, for every transport. |
 
-The consumer records each outcome where it calls the failure policy, so in-process retries of an ordered subscription and the isolated messages of a batch count too. After the break one outcome decides: a success closes the breaker, a failure opens it again. The trial is not limited to one message, so a pause can cost up to `MaxInFlight` attempts; limiting it would need a second receiver with other settings. State is per instance. It is off by default.
+The consumer records each outcome where it calls the failure policy, so in-process retries of an ordered subscription and the isolated messages of a batch count too. After the break one outcome decides: a success closes the breaker, a failure opens it again. The trial is not limited to one message, and messages keep arriving until the receiver has stopped, so a pause can cost a few attempts; limiting it would need a second receiver with other settings. State is per instance. It is off by default.
 
 ## Consequences
 

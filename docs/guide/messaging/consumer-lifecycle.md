@@ -101,7 +101,7 @@ It is off until you set it. The values shown are the defaults.
 
 - **What counts.** A delivery fails when its handler, its `OnSucceeded` hook or the message store threw. Refused messages, `RejectMessageException` and duplicates do not count. Set `ShouldCount` to count only some exceptions, such as those of one remote service.
 - **When it opens.** At least `MinimumDeliveries` ended within `SamplingDuration` and `FailureRatio` of them failed. The host then stops the receiver, waits for the handlers in flight, and receives nothing for `BreakDuration`.
-- **When it closes.** The receiver starts again on its own. The first delivery that succeeds closes the breaker; the first that fails opens it for another `BreakDuration`. Up to `MaxInFlight` messages are handled at once in that moment, so each pause can cost that many attempts.
+- **When it closes.** The receiver starts again on its own. The first delivery that succeeds closes the breaker; the first that fails opens it for another `BreakDuration`. The host reacts to that failure by stopping the receiver, and messages that arrive before it has stopped are still handled. Each pause can therefore cost a few attempts.
 - **What you see.** `ReceiversHealthCheck` is degraded, not unhealthy, because a restart of the process would not help. `sinew.receiver.running` is 0, `sinew.receiver.pauses` counts the pauses, and log events 324 and 325 mark the start and end.
 
 Each instance of a service counts its own deliveries and pauses alone. In a batch subscription every message of a failed batch counts, so choose `MinimumDeliveries` above the batch size. The breaker needs the receivers of `UseHost()`: it does nothing in an Azure Functions worker, where the platform delivers.

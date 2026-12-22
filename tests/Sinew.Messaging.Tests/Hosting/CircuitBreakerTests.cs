@@ -159,8 +159,9 @@ public class CircuitBreakerTests
         var entered = shared.Probe.Entered.Count;
         await app.StopAsync(Ct);
 
-        // Three deliveries open it; one more, after the pause, is enough to open it again.
-        Assert.Equal(4, entered);
+        // Three deliveries open it and one after the pause opens it again. The others may already be on their way before the receiver
+        // has stopped, but each message is delivered at most once per run of the receiver.
+        Assert.InRange(entered, 4, 6);
     }
 
     [Fact]
