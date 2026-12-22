@@ -304,14 +304,13 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 - A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
 - The `[Expires]` attribute and `PublishOptions.DeliverAt`. Expiry is built as `StageOptions.ExpiresIn`.
 - `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, time-partitioned receipt drop.
-- Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
 - On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
 - The EF Core store does not implement the two capability interfaces yet.
 - Message IDs are strings now (see [string identity and wire profiles](#string-identity-and-wire-profiles-roadmap-1-6)); schedule IDs no longer convert.
 
 ### Where code differs from the design
 
-The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring schedule, `[Idempotent]` on the message, and a receipt returned only after the access check. The code uses `IMessageScheduler`, a version compare-and-set, `.WithIdempotency()` on the route, and checks access inside the dispatch only. The pages carry a note where they differ. The full list is in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
+The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring schedule, `[Idempotent]` on the message, and a receipt returned only after the access check. The code uses `IMessageScheduler`, a version compare-and-set and `.WithIdempotency()` on the route. At first it checked access inside the dispatch only; since `1.0.0-rc.2` a replay runs the access steps of the route first, as designed ([threat model](threat-model.md) F18). The pages carry a note where they differ. The full list is in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 

@@ -80,7 +80,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Retry with backoff in consumer | **Built**: `MaxDeliveryAttempts`, `RetryBaseDelay/MaxDelay` (`Consumer/MessageConsumer.cs`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
 | Per-exception retry policies, schedule retry, requeue, discard | **Designed** (`guide/handlers/error-handling.md`: "no error policy engine") | Y | - | - | - | - | Br Y (Polly), MT Y |
 | Circuit breaker | **Built**: `SubscriptionOptions.CircuitBreaker` pauses the receiver (`Hosting/CircuitBreaker.cs`) | Y | - | - | - | - | Br Y, MT Y |
-| Dead-letter / quarantine store with replay | **Designed** (`guide/durability/quarantine.md`). Built only as a reject outcome with `RejectReason`; `Conformance` file says quarantine not covered | Y (table, API, replay) | - | - | - | - | CAP dashboard retry, NSB error queue + ServicePulse, MT (error queue) |
+| Dead-letter / quarantine store with replay | **Built**: `QuarantineRejected`, `QuarantineService` (list, get, replay, discard) in all three stores, with a conformance kit. Not built: bulk replay, fingerprint grouping, replay rate limits | Y (table, API, replay) | - | - | - | - | CAP dashboard retry, NSB error queue + ServicePulse, MT (error queue) |
 | Fault events (`Fault<T>`) | **Designed** (mentioned in error-handling page) | Y | - | - | - | - | MT Y (from MassTransit docs knowledge, not read here) |
 | Poison key parking for ordered routes | **Designed** (`OnPoison.ParkKey`, `partitioning.md`) | - | - | - | - | - | |
 | Scheduled / delayed messages | **Partly built**: store contract has `DueAt`, `CancelStagedAsync`; saga timeouts schedule via stager. No dispatcher `ScheduleAsync`. Rest **Designed** (`design/scheduling.md`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
@@ -142,11 +142,11 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Stream endpoint (SSE) | **Designed**: `MapStream` (`design/http-adapter.md`: not built) | - | |
 | ProblemDetails mapping | **Built**: `ProblemWriter`, `HttpFailure` | Y | |
 | Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator`; `UseSinewCaller` for MVC controllers and hand-written endpoints | - | |
-| Idempotency keys on HTTP | **Designed** | - | |
+| Idempotency keys on HTTP | **Built**: `WithIdempotency` on a mapped route, with receipts in the in-memory and PostgreSQL stores (not in the EF Core store) | - | |
 | HTTP rate limiting (429) | **Designed**, not built (`design/http-adapter.md`) | - | |
 | OpenAPI metadata | **Built**: parameters, body, responses and operation ID of mapped routes (`AspNetCore/RequestParameter.cs`, `AspNetCore/OperationIds.cs`) | Y (inferred) | |
 | API versioning helpers | **Gap** (delegated to ASP.NET Core) | Y | |
-| Dead-letter admin endpoints | **Designed** | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
+| Dead-letter admin endpoints | **Built**: `MapSinewQuarantine` (list, get, replay, discard) behind a required authorization policy; `sinew quarantine` calls them | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
 | gRPC services from handlers | **Gap**: gRPC is mentioned as an alternative to request/reply, not as a binding | Y (docs mention gRPC; page not read) | |
 | SignalR | **Designed** (helpers) | Y (transport) | MT integration |
 | DI: Microsoft.Extensions.DependencyInjection / ASP.NET Core | **Built**: `AddSinew`, generated `Add{Name}Module`, scoped dispatcher | Y | MN: also Autofac, SimpleInjector, StructureMap, Ninject. Sinew supports MS DI only |
@@ -223,9 +223,9 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 1. **Dispatcher-to-outbox integration** (`PublishAsync`/`SendAsync` staging, `[Message]` routes, unit of work). Without it the outbox is a library, not a framework feature. Every messaging competitor has it integrated.
 2. **Real transports.** In-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ exist. Kafka and SQS are the next expected by users.
 3. **Consumer host** (hosted service that wires transport, inbox, handlers, settlement). `MessageConsumer` is a sink only. Batching, partitioning and local queues depend on it.
-4. **Error policy engine, quarantine and replay, circuit breaker.** Today a consumer retries and rejects. Wolverine, MassTransit, NSB and CAP all offer operator replay.
+4. **Error policy engine, circuit breaker.** Quarantine with operator replay is built (`QuarantineService`, `MapSinewQuarantine`, `sinew quarantine`).
 5. **Scheduling API and recurring messages.** Store and saga timeouts exist; user-facing `ScheduleAsync`, cancel, and cron do not.
-6. **Idempotency (HTTP and handler level).** Only the inbox dedupe is built.
+6. **Handler-level idempotency** (`[Idempotent]`). The inbox dedupe, `IdempotentExecutor` and `WithIdempotency` on HTTP routes are built.
 7. **Partitioned sequential messaging.** Wolverine has it since v5. Named work item.
 8. ~~**Batch handlers.**~~ Built: size and time triggers and failure isolation.
 9. ~~**Message-body encryption.**~~ Built.
@@ -237,7 +237,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 15. **CLI**: resource setup. The quarantine commands, `topology` and an environment check are built. Wolverine's `describe`, `check-env`, `resources` set the expectation.
 16. **Workflow packages** (Durable Task, Temporal, Dapr Workflow).
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
-18. **`MapStream` (SSE), admin endpoints** in `Sinew.AspNetCore`.
+18. **`MapStream` (SSE)** in `Sinew.AspNetCore`.
 19. **Analyzers** SNW0101-SNW0501 other than SNW0201.
 20. **Other codecs** (Protobuf, MessagePack, Avro), claim check, `Sinew.AI`, Aspire, serverless.
 

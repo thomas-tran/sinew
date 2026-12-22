@@ -150,7 +150,7 @@ Read top to bottom. Each arrow is one step in time. Solid arrows are calls, dash
 - Delivery is at least once. The inbox protects effects committed in the handler's own transaction, not calls to outside systems.
 - Two transactions that stage the same ordering key at once can commit in the opposite order of their sequence numbers ([outbox and relay](/guide/messaging/outbox-and-relay)).
 - The inbox, the receipt and the saga tombstone are kept for a window. A duplicate that arrives after the window is not recognised, so size the windows to the longest time a message can be delayed.
-- A receipt is scoped to the route, caller and tenant, and a caller who lost access after the first request can still replay that stored response within the window ([idempotency receipts](/guide/durability/idempotency-receipts)).
+- A receipt is scoped to the route, caller and tenant. A repeat runs the access steps of the route before it gets the stored response, so a caller who lost access gets the denial ([idempotency receipts](/guide/durability/idempotency-receipts)).
 - AspireShop runs on Azure Storage Queues through Azurite: no per-key ordering and no dead-letter queue. Not verified: a real broker or cloud.
 - Not built in Sinew: stock rules. The conditional update is application SQL.
 
