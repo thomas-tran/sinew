@@ -98,6 +98,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 |---|---|
 | Tests, whole solution | About 5,700 tests pass on `net10.0` and `net11.0`, on Linux and Windows in CI. The SQL Server and Docker-based tests run only where the database or Docker is available; the rest are skipped with a message that says why |
 | Native AOT publish and run | `net10.0` and `net11.0` for the seven packages in the verified set, with no warnings; see [Production hardening](#production-hardening) |
+| Long route file names | On 2026-12-23 (Windows, SDKs 10.0.116 and 11.0.101) a project with `EmitCompilerGeneratedFiles` and closed generic messages of over 255 characters built and ran, with the same file names on both SDKs. Before the file name was limited to 120 characters it failed with `CS0016`, seen on SDK 11.0.101 |
 | Coverage | Collected in CI (`--coverage`, Cobertura files in the test results artifact). The 90% line and 85% branch targets are in [engineering standards](engineering-standards.md); no CI step enforces them. Figures per assembly are in the [test plan](test-plan-dispatch.md) |
 | Package validation (`dotnet pack`) | Runs on every pack, against the baseline set in `build/Packaging.props` (see [release mechanics](release-mechanics.md)) |
 | Release workflow | Published `1.0.0-rc.1` and `1.0.0-rc.1.3` with all 17 packages, and `1.0.0-rc.2`, `1.0.0-rc.3` and `1.0.0` with all 18. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |

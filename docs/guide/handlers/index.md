@@ -222,7 +222,7 @@ The nullable annotation of a type argument is ignored: `Echo<string>` and `Echo<
 
 ## What the generator emits
 
-You never edit generated code, but you can read it. Set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` and look under `obj/`. This is the route for `PlaceOrder` from the [middleware sample](/guide/handlers/middleware), shortened (type names without `global::`, constructor and descriptor elided). The internal names and shapes are not a public API.
+You never edit generated code, but you can read it. Set `<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>` and look under `obj/`. A route's file is named after its message; when the name is over 120 characters, as a closed generic message can make it, the end is replaced by a hash. This is the route for `PlaceOrder` from the [middleware sample](/guide/handlers/middleware), shortened (type names without `global::`, constructor and descriptor elided). The internal names and shapes are not a public API.
 
 ```text
 internal sealed class DocSamples_Middleware_PlaceOrder_Route : Route<PlaceOrder, OrderReceipt>

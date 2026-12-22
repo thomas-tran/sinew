@@ -51,6 +51,17 @@ public class IncrementalityTests
     }
 
     [Fact]
+    public void Unrelated_edit_reuses_every_step_when_route_file_names_are_shortened()
+    {
+        var first = GeneratorRun.Execute(OpenGenericScenarios.LongClosedNames, "Northwind.Catalog");
+
+        var second = first.Edit(_ => first.WithSource("namespace Shop.Unrelated; public sealed class Helper { public int Add(int a, int b) => a + b; }"));
+
+        AssertReused(second, SinewGenerator.Steps.ClosedMessages);
+        AssertOutputsReused(second);
+    }
+
+    [Fact]
     public void Adding_a_query_to_the_namespace_of_the_events_removes_SNW0017()
     {
         var first = GeneratorRun.Execute(Scenarios.AssemblyBehaviorOverEventsAndQueries(", Namespace = \"Shop.Events\""), "Shop");

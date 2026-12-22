@@ -73,12 +73,12 @@ public sealed class SinewGenerator : IIncrementalGenerator
 
         foreach (var route in plan.Routes)
         {
-            Add(output, $"Routes/{Naming.RouteClass(route.Message.Fqn)}.g.cs", RouteEmitter.Emit(route));
+            Add(output, "Routes/" + Naming.RouteFile(route.Message.Fqn), RouteEmitter.Emit(route));
         }
 
         foreach (var evt in plan.Events)
         {
-            Add(output, $"Routes/{Naming.EventRouteClass(evt.Event.Fqn)}.g.cs", EventAndModuleEmitter.EmitEventRoute(evt));
+            Add(output, "Routes/" + Naming.EventRouteFile(evt.Event.Fqn), EventAndModuleEmitter.EmitEventRoute(evt));
         }
 
         Add(output, "Sinew.Module.g.cs", EventAndModuleEmitter.EmitModule(plan));

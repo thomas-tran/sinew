@@ -15,6 +15,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 ### Fixed
 
 - `[assembly: ApplyBehavior]` skips a route that does not satisfy the behavior's constraints in three cases where the generated code did not compile: a `struct` constraint with a nullable value type such as `int?` (`CS0453`), an `unmanaged` constraint (`CS8377`), and a `new()` constraint with a type that has `required` members (`CS9040`). `[Use]` reports `SNW0012` for them. A generic handler with a `struct` constraint is no longer closed over a nullable value type. Base type and interface constraints on `TResult` have filtered routes since `1.0.0-rc.3`; the middleware and Mediator.Net pages said they did not.
+- A project that sets `EmitCompilerGeneratedFiles` builds when a closed generic message has a very long name. The route's file was named after the whole message, and Windows refuses a file name over 255 characters, so the build failed with `CS0016`. A route file name over 120 characters is now cut and ends in a stable hash of the full name. Shorter names and the generated class names are unchanged.
 
 ### Security
 

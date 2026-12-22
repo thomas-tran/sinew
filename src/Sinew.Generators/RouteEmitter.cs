@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -345,6 +346,33 @@ internal static class Naming
     public static string RouteClass(string fqn) => Identifier(fqn) + "_Route";
 
     public static string EventRouteClass(string fqn) => Identifier(fqn) + "_EventRoute";
+
+    public static string RouteFile(string fqn) => FileName(Identifier(fqn), "_Route.g.cs");
+
+    public static string EventRouteFile(string fqn) => FileName(Identifier(fqn), "_EventRoute.g.cs");
+
+    // A file system limits one file name to 255 characters, and with EmitCompilerGeneratedFiles a longer one fails the build (CS0016).
+    // The limit here is lower because editors and other tools may still limit the whole path to 260.
+    private const int MaxFileNameLength = 120;
+
+    // Only the file name is shortened. The class keeps its full name, so a stack trace still names the message.
+    private static string FileName(string identifier, string suffix)
+    {
+        if (identifier.Length + suffix.Length <= MaxFileNameLength)
+        {
+            return identifier + suffix;
+        }
+
+        var ending = "_" + StableHash(identifier) + suffix;
+        return identifier.Substring(0, MaxFileNameLength - ending.Length) + ending;
+    }
+
+    // string.GetHashCode differs from one process to the next, which would rename the file on every build.
+    private static string StableHash(string text)
+    {
+        using var sha = SHA256.Create();
+        return string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(text)).Take(8).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+    }
 
     public static string Literal(string? value) => value is null ? "null" : SymbolDisplay.FormatLiteral(value, quote: true);
 

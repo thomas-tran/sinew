@@ -71,6 +71,7 @@ The generator is `src/Sinew.Generators/SinewGenerator.cs`, an `IIncrementalGener
 | `Sinew.Module.g.cs` | The `Add{Name}Module()` extension that registers handlers with the lifetime chosen by `[HandlerLifetime]` and adds each route to the route table, and `[assembly: SinewModule("{Name}")]` |
 | `Sinew.Manifest.g.cs` | `[assembly: SinewRoute]` attributes that `sinew manifest` reads without loading the host |
 
+- `{name}` is the message's full name as an identifier plus `_Route` or `_EventRoute`. A file name over 120 characters, which a closed generic message can reach, is cut and ends in 16 hex digits of a SHA-256 hash of the whole name, so it stays unique and the same in every build. The class in the file keeps the full name. A file system refuses a name over 255 characters, and `EmitCompilerGeneratedFiles` then failed the build with `CS0016`.
 - The module name defaults to the last assembly name segment. Set `<SinewModuleName>` to avoid a clash; it is the only MSBuild property the generator reads (`buildTransitive/Sinew.props`).
 - You register each module by calling `AddSinew()` and its own `Add{Name}Module()`. A single generated registration for all referenced projects is not built.
 - Diagnostics reported by the generator: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016 and SNW0017. SNW0201 (blocking on async) is a separate analyzer with two code fixes. See the [analyzers reference](/reference/analyzers).
