@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace Sinew.Tool;
@@ -23,6 +25,17 @@ internal static class Display
                 span[i] = char.IsControl(source[i]) ? '?' : source[i];
             }
         });
+
+    /// <summary>Writes a header and rows in columns as wide as their longest cell. Every cell goes through <see cref="Safe"/>.</summary>
+    public static void WriteTable(TextWriter output, string[] header, IEnumerable<string[]> rows)
+    {
+        var lines = rows.Select(row => row.Select(Safe).ToArray()).Prepend(header).ToList();
+        var widths = Enumerable.Range(0, header.Length).Select(column => lines.Max(line => line[column].Length)).ToArray();
+        foreach (var line in lines)
+        {
+            output.WriteLine(string.Join("  ", line.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
+        }
+    }
 
     /// <summary>Removes <c>user:password@</c> from an address as typed, so a credential in <c>--url</c> never reaches the terminal or a CI log.</summary>
     public static string WithoutUserInfo(string address)

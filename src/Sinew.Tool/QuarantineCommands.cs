@@ -376,17 +376,8 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         }
 
         string[] header = ["ID", "CONSUMER", "REASON", "TENANT", "DELIVERIES", "STATUS", "QUARANTINED"];
-        var rows = items
-            .Select(i => new[] { i.QuarantineId, i.Consumer, i.Reason, i.Tenant is { Length: > 0 } ? i.Tenant : "-", i.DeliveryCount.ToString(CultureInfo.InvariantCulture), i.Status, Time(i.QuarantinedAt) }
-                .Select(Display.Safe).ToArray())
-            .Prepend(header)
-            .ToList();
-        var widths = Enumerable.Range(0, header.Length).Select(column => rows.Max(row => row[column].Length)).ToArray();
-        foreach (var row in rows)
-        {
-            output.WriteLine(string.Join("  ", row.Select((cell, column) => cell.PadRight(widths[column]))).TrimEnd());
-        }
-
+        Display.WriteTable(output, header, items
+            .Select(i => new[] { i.QuarantineId, i.Consumer, i.Reason, i.Tenant is { Length: > 0 } ? i.Tenant : "-", i.DeliveryCount.ToString(CultureInfo.InvariantCulture), i.Status, Time(i.QuarantinedAt) }));
         output.WriteLine(items.Length == 1 ? "1 quarantined message." : $"{items.Length} quarantined messages.");
     }
 

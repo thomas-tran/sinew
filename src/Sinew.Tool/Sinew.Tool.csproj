@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sinew\Sinew.csproj" />
+    <ProjectReference Include="..\Sinew.Messaging\Sinew.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

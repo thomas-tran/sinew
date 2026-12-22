@@ -22,6 +22,9 @@ internal static class SinewCli
               (comma separated: widening, narrowing, changed, or any; default any, so the committed manifest never goes stale).
           sinew explain <message full name> (<target>... | --manifest <file>)
               Prints the pipeline stages of one route.
+        {TopologyCommands.CommandSummary}
+              Shows what a service sends and receives and which identity needs which right on the broker, or compares that with a committed file.
+              <file> is what the service wrote with MessagingTopology.ToJson(): destinations are configured at run time, so an assembly has none.
         {QuarantineCommands.CommandSummary}
               Lists, reads, replays or discards the messages a service parked in its quarantine, through the endpoints the service maps with
               MapSinewQuarantine. --url is the address it maps, for example https://inventory.example.com/sinew/quarantine. The bearer token is
@@ -78,6 +81,8 @@ internal static class SinewCli
                 return WriteManifest(Parse(args[1..]), output, error, resolver);
             case "explain":
                 return Explain(Parse(args[1..]), output, resolver);
+            case "topology":
+                return TopologyCommands.Run(args[1..], output);
             case "quarantine":
                 return await quarantine.RunAsync(args[1..], output, error).ConfigureAwait(false);
             default:

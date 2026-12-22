@@ -460,9 +460,4 @@ public class CliTests
     {
         public HostResult Run(IReadOnlyList<string> arguments) => new(0, TestAssembly.Path + Environment.NewLine);
     }
-
-    private sealed class NoDotNetHost : IDotNetHost
-    {
-        public HostResult Run(IReadOnlyList<string> arguments) => throw new InvalidOperationException("The tests pass assemblies, so dotnet must not be started.");
-    }
 }
