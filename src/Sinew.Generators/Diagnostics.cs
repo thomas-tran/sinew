@@ -64,6 +64,15 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         description: "A project registers a validator, authorizer or hook only on a route it generates, and a route is generated in the project that holds the message's handler. In another project this type is ignored without an error, so a resource authorizer that is meant to protect the route never runs.");
 
+    public static readonly DiagnosticDescriptor BehaviorOverEventsOnly = new(
+        "SNW0017",
+        "Behavior is applied to events only",
+        "Behavior '{0}' never runs: the only messages in namespace '{1}' that it could apply to in this project are events, and an event route has no behaviors. Put the code in the event handler, or name a namespace that holds commands or queries.",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: "[assembly: ApplyBehavior] wraps the routes of commands, queries and stream queries. An event route runs its handlers without behaviors, so a namespace filter that matches only events applies the behavior to nothing. A behavior without a namespace filter is not reported.");
+
     public static readonly DiagnosticDescriptor SingletonWithScopedDependency = new(
         "SNW0005",
         "Singleton handler depends on a scoped service",

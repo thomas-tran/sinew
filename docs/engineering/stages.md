@@ -24,7 +24,7 @@ Built from rows 2 and 3 (details in the sections below): the Azure Storage Queue
 |---|---|
 | Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]`, `[HandlerLifetime]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
-| Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` |
+| Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016`, `SNW0017` |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
 | Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
@@ -46,7 +46,7 @@ Built since this list was written:
 
 Still not built:
 
-- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0016`, and the analyzer `SNW0201`, exist.
+- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` and `SNW0017`, and the analyzer `SNW0201`, exist.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1). Not re-checked for this edit.
 - Tenant catalog, per-tenant stores, row-level security and fair scheduling. The tenant is carried on the caller and the envelope and is part of every stored key (`docs/guide/multi-tenancy.md`).

@@ -10,6 +10,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 - `SubscribeSagas(destination, consumer, sagas => ...)` runs sagas in the consumer host. The receiver is supervised, reported to the health check and drained like that of any subscription, and `QuarantineService` can replay a message a saga rejected. Before, a saga needed a hosted service written by hand.
 - `MessagingHostOptions.RunRecurring` runs the recurring schedules in the consumer host. It is off by default, so an application that runs `RecurringScheduler.RunAsync` itself is not affected.
+- The generator reports `SNW0017`, a warning, for an `[assembly: ApplyBehavior]` whose `Namespace` leaves the behavior only events. An event route has no behaviors, so the attribute was ignored with no diagnostic. A namespace that also holds commands or queries the behavior fits, a namespace with no messages and an attribute without a `Namespace` are not reported. The rule is new and a warning, so a build with warnings as errors may fail on a behavior that never ran.
 
 ### Fixed
 

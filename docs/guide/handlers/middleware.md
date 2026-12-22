@@ -136,7 +136,7 @@ Behaviors are applied in two ways, both resolved at build time:
 | Attribute | `[Use(typeof(FraudCheck<,>), Order = 300)]` on a message | That route |
 | Assembly | `[assembly: ApplyBehavior(typeof(TenantAudit<,>), Namespace = "...", Order = 200)]` | Every route whose message is in the namespace |
 
-A constraint on the behavior filters the routes it can apply to: a base type or interface, `class`, `struct`, `unmanaged` or `new()`, on `TMessage` or on `TResult`. An assembly-wide behavior is skipped on a route that does not satisfy its constraints. A command without a result has the result type `Unit`. A nullable annotation does not exclude a route: a behavior with `where TResult : class` applies to a query that returns `string?`, and the compiler reports its nullability warning in the generated code. Behaviors and hooks run on command, query and stream routes only: an event route runs telemetry, admission, access and the handlers, and `ApplyBehavior` over an event namespace is ignored without a diagnostic. `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
+A constraint on the behavior filters the routes it can apply to: a base type or interface, `class`, `struct`, `unmanaged` or `new()`, on `TMessage` or on `TResult`. An assembly-wide behavior is skipped on a route that does not satisfy its constraints. A command without a result has the result type `Unit`. A nullable annotation does not exclude a route: a behavior with `where TResult : class` applies to a query that returns `string?`, and the compiler reports its nullability warning in the generated code. Behaviors and hooks run on command, query and stream routes only: an event route runs telemetry, admission, access and the handlers, so `ApplyBehavior` over a namespace where it matches only events never runs, and the build warns (SNW0017). `[Use]` on a message that does not satisfy the constraint is a build error (SNW0012).
 
 ### Ordering
 
@@ -188,6 +188,7 @@ The test host runs the generated pipeline, so a test proves that the middleware 
 |---|---|---|
 | `error SNW0011` | `[Use]` names a type that is not an open generic behavior with two type parameters | Use `typeof(Timing<,>)` |
 | `error SNW0012` | The message does not satisfy the behavior's constraints | Relax the constraint or remove `[Use]` |
+| `warning SNW0017` | The `Namespace` of `[assembly: ApplyBehavior]` leaves the behavior only events, which have no behaviors | Put the code in the event handler, or name a namespace with commands or queries |
 | A behavior never runs | Its constraints exclude the message, or it is not applied by `[Use]` or `ApplyBehavior` | Check the applied list in `sinew explain` |
 
 ## Security considerations

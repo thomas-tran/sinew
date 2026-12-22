@@ -38,6 +38,37 @@ public class IncrementalityTests
     }
 
     [Fact]
+    public void Unrelated_edit_reuses_every_step_when_a_behavior_is_applied_to_events_only()
+    {
+        var first = GeneratorRun.Execute(Scenarios.AssemblyBehaviorOverEventsAndQueries(", Namespace = \"Shop.Events\""), "Shop");
+        Assert.Single(first.Diagnostics);
+
+        var second = first.Edit(_ => first.WithSource("namespace Shop.Unrelated; public sealed class Helper { public int Add(int a, int b) => a + b; }"));
+
+        AssertReused(second, SinewGenerator.Steps.Types);
+        AssertReused(second, SinewGenerator.Steps.Assembly);
+        AssertOutputsReused(second);
+    }
+
+    [Fact]
+    public void Adding_a_query_to_the_namespace_of_the_events_removes_SNW0017()
+    {
+        var first = GeneratorRun.Execute(Scenarios.AssemblyBehaviorOverEventsAndQueries(", Namespace = \"Shop.Events\""), "Shop");
+
+        var second = first.Edit(_ => first.WithSource("""
+            namespace Shop.Events;
+            public sealed record GetReceipt(string Id) : Sinew.IQuery<string>;
+            public sealed class GetReceiptHandler : Sinew.IQueryHandler<GetReceipt, string>
+            {
+                public System.Threading.Tasks.ValueTask<string> HandleAsync(GetReceipt query, System.Threading.CancellationToken ct) => new(query.Id);
+            }
+            """));
+
+        Assert.Equal("SNW0017", Assert.Single(first.Diagnostics).Id);
+        Assert.Empty(second.Diagnostics);
+    }
+
+    [Fact]
     public void Adding_a_handler_changes_the_event_route()
     {
         var first = GeneratorRun.Execute(Scenarios.OrderPlacedEvent);

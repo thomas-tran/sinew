@@ -34,7 +34,7 @@ Mediator.Net and Sinew both put an in-process mediator in front of handlers. Sin
 | `IEventHandler<TEvent>` | `IEventHandler<T>`. Handlers run in type-name order |
 | `IReceiveContext<T>.Message` | The message argument. The caller is the injectable `ICallerContext`. An in-process handler has no message ID or other envelope data |
 | `context.PublishAsync(...)` inside a handler | Inject `IDispatcher`, or stage an integration event through the outbox |
-| Pipes (`ConfigureCommandReceivePipe`, global pipe) | Behaviors (`IBehavior<,>`, `[Use]`, `[assembly: ApplyBehavior]`) and hooks (`IBeforeHandler<T>`, `IAfterHandler<,>`, `IFinallyHandler<T>`) for commands and queries. See [middleware](/guide/handlers/middleware). Event routes have no behaviors or hooks: `ConfigureEventReceivePipe` has no equivalent, and `ApplyBehavior` over an event namespace is silently ignored. Log inside the handler or at the publisher |
+| Pipes (`ConfigureCommandReceivePipe`, global pipe) | Behaviors (`IBehavior<,>`, `[Use]`, `[assembly: ApplyBehavior]`) and hooks (`IBeforeHandler<T>`, `IAfterHandler<,>`, `IFinallyHandler<T>`) for commands and queries. See [middleware](/guide/handlers/middleware). Event routes have no behaviors or hooks: `ConfigureEventReceivePipe` has no equivalent, and `ApplyBehavior` over a namespace with only events does nothing and is reported as a warning (`SNW0017`). Log inside the handler or at the publisher |
 | `IPipeSpecification<TContext>` | A behavior. `BeforeExecute` is code before `next`, `AfterExecute` code after it, `OnException` a `catch`, `ShouldExecute` a check on the message type or a constraint, and `context.Result` the returned value. A global pipe becomes one `[assembly: ApplyBehavior]` with an `Order`, and applies per project: a test project with its own routes needs its own |
 | `MediatorBuilder` and `RegisterHandlers(assembly)` | `AddSinew()` and the generated `Add{Project}Module()`, which the source generator writes from the handlers it finds at build time |
 | Handlers resolved from Autofac or the container | The Microsoft container. Handlers are scoped by default; `[HandlerLifetime]` changes one. Autofac can stay: register Sinew in a `ServiceCollection` and call `builder.Populate(services)` |
@@ -93,6 +93,7 @@ The limits: the database-backed integration tests and the web API were built but
 |---|---|---|
 | `DispatchFailedException`, code `no-caller-context` | The scope has no caller | Set one in a console or worker; a web host sets it per request |
 | Build error `SNW0001` or `SNW0002` | A message has no handler, or two | Add the handler or remove the duplicate |
+| Build warning `SNW0017` | An event pipe was moved to `[assembly: ApplyBehavior]` over an event namespace, and events have no behaviors | Move the code into the event handler or the publisher |
 | `route-not-found` | The handler is in an assembly Sinew did not see at build time, or nothing handles the message | Reference the project that holds it, and call its generated module method, or add the handler |
 | `CS0433` for `ServiceCollection` | An older `Microsoft.Extensions.DependencyInjection` is referenced | Move every `Microsoft.Extensions.*` reference to 10.x |
 | A handler sees an unexpected scope | Handlers are scoped by default | Mark a stateless one `[HandlerLifetime(HandlerLifetime.Singleton)]` |

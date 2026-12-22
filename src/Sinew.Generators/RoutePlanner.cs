@@ -71,6 +71,7 @@ internal static class RoutePlanner
         var routes = PlanRoutes(impls, declared, closed, assembly, diagnostics);
         ReportExtensionsWithoutHandler(impls, declared, closed, diagnostics);
         var events = PlanEvents(impls, declared, assembly);
+        diagnostics.AddRange(BehaviorMatcher.ReportOverEventsOnly(assembly, MessagesHere(impls, declared, closed, events)));
         LifetimeRules.Check(impls, [.. routes], [.. events], diagnostics);
         var moduleName = assembly.ModuleNameOverride is { } configured && !string.IsNullOrWhiteSpace(configured)
             ? ModuleName(configured, fromAssembly: false)
@@ -186,6 +187,17 @@ internal static class RoutePlanner
                 Diagnostics.ExtensionWithoutHandler, impl.Location?.ToLocation(), Short(impl.ImplFqn), Describe(impl.Kind), Short(fqn)));
         }
     }
+
+    // A referenced event that no handler here receives is left out: it says nothing about what this project applies a behavior to.
+    private static List<MessageFact> MessagesHere(
+        List<ImplFact> impls,
+        List<(MessageFact Message, LocationInfo? Location)> declared,
+        IReadOnlyList<ClosedMessageFact> closed,
+        List<EventPlan> events) =>
+        [.. declared.Select(d => d.Message),
+            .. closed.Where(c => c.IsDeclaredHere).Select(c => c.Message),
+            .. impls.Where(i => LifetimeReader.IsHandler(i.Kind)).Select(i => i.Message),
+            .. events.Select(e => e.Event)];
 
     private static string Describe(ImplKind kind) => kind switch
     {

@@ -283,6 +283,60 @@ public class DiagnosticTests
         Assert.DoesNotContain("AuditResult", run.GeneratedSource("Shop_Orders_CancelOrder_Route.g.cs"), System.StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(", Namespace = \"Shop.Events\"", "IMessage")]
+    [InlineData(", Namespace = \"Shop.Events.*\", Order = 5", "IMessage")]
+    [InlineData(", Namespace = \"Shop.Events.Unhandled\"", "IMessage")]
+    [InlineData(", Namespace = \"Shop.Events\"", "ICommand<TResult>")]
+    [InlineData(", Namespace = \"Shop.Mixed\"", "IEvent")]
+    [InlineData(", Namespace = \"Shop.Mixed\"", "IAudited")]
+    public void ApplyBehavior_over_a_namespace_where_it_matches_only_events_reports_SNW0017_at_the_attribute(string arguments, string constraint)
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorOverEventsAndQueries(arguments, constraint), "Shop");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0017", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Contains("'Audit'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+        Assert.Equal(4, diagnostic.Location.GetLineSpan().StartLinePosition.Line); // the [assembly: ...] line, after the four usings
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Theory]
+    [InlineData("", "IMessage")]
+    [InlineData("", "IEvent")]
+    [InlineData(", Namespace = \"*\"", "IEvent")]
+    [InlineData(", Namespace = \"Shop\"", "IMessage")]
+    [InlineData(", Namespace = \"Shop.Mixed\"", "IMessage")]
+    [InlineData(", Namespace = \"Shop.Mixed\"", "ICommand<TResult>")]
+    [InlineData(", Namespace = \"Shop.Billing\"", "IMessage")]
+    public void ApplyBehavior_without_a_filter_or_over_a_namespace_with_more_than_events_does_not_report_SNW0017(string arguments, string constraint)
+    {
+        var run = GeneratorRun.Execute(Scenarios.AssemblyBehaviorOverEventsAndQueries(arguments, constraint), "Shop");
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
+    public void ApplyBehavior_over_the_namespace_of_a_referenced_event_that_is_handled_here_reports_SNW0017()
+    {
+        var run = GeneratorRun.ExecuteWithReference("Shop.Handlers", "Shop.Contracts", Scenarios.ContractsAssembly, Scenarios.AssemblyBehaviorOverAReferencedEvent);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0017", diagnostic.Id);
+        Assert.Contains("'Shop.Contracts'", diagnostic.GetMessage(), System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplyBehavior_over_a_referenced_namespace_with_an_event_and_a_query_that_are_handled_here_does_not_report_SNW0017()
+    {
+        var run = GeneratorRun.ExecuteWithReference("Shop.Handlers", "Shop.Contracts", Scenarios.MixedContractsAssembly, Scenarios.AssemblyBehaviorOverAReferencedEventAndQuery);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+    }
+
     [Fact]
     public void Use_with_a_behavior_that_swaps_the_contract_arguments_reports_SNW0011()
     {

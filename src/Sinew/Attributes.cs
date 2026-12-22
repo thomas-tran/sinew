@@ -5,7 +5,7 @@ namespace Sinew;
 
 /// <summary>
 /// Applies an open generic <see cref="IBehavior{TMessage, TResult}"/> to every route in the assembly whose
-/// message satisfies the behavior's constraints. Lower <see cref="Order"/> runs first; ties are broken by type name.
+/// message satisfies the behavior's constraints. Events have no behaviors. Lower <see cref="Order"/> runs first; ties are broken by type name.
 /// </summary>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
 public sealed class ApplyBehaviorAttribute : Attribute

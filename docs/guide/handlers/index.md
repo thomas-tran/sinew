@@ -270,6 +270,7 @@ The generator reports these at build time. These are the IDs the code reports.
 | SNW0011 | Error | A type named by `[Use]` or `[assembly: ApplyBehavior]` is not an open generic behavior with two type parameters |
 | SNW0012 | Error | The behavior named by `[Use]` has constraints the message does not satisfy |
 | SNW0016 | Warning | A validator, resource authorizer or hook is for a message whose handler is in another project, so it is not registered and never runs |
+| SNW0017 | Warning | An `[assembly: ApplyBehavior]` names a namespace where it matches only events, which have no behaviors, so it never runs |
 | SNW0201 | Warning | A handler, behavior or hook blocks on a task (`.Result`, `.Wait()`, `.GetAwaiter().GetResult()`); reported by `Sinew.Analyzers`, with a code fix that awaits |
 
 SNW0016 means a validator, resource authorizer or hook sits in a project that has no handler for its message. A project registers these only on the routes it generates, and a route is generated where the handler is, so the type is ignored and, for an authorizer, the route is not protected. Move the type into the project that holds the handler. A warning does not fail the build unless warnings are errors; to make this one fail it, set `dotnet_diagnostic.SNW0016.severity = error` in `.editorconfig`.
