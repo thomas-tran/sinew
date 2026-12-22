@@ -73,7 +73,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 - **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
 - **Recurring schedules and idempotency receipts on the EF Core store.**
-- **`[Encrypted]` and analyzer SNW0601,** `[Idempotent]`, `[Batch]`, `[Dedupe]`, and discovery of batch handlers by the generator.
+- **`[Idempotent]`, `[Batch]`, `[Dedupe]`,** and discovery of batch handlers by the generator.
 - **Ordering:** `SenderDescriptor.Ordered` set by the relay, and ordering across processes.
 - **CLI:** `topology` and an environment check.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
@@ -84,7 +84,7 @@ Each is named in the status box of its page. The ones that can lose data or weak
 ### 3. New adapters and stores
 
 - A dedicated ADO.NET SQL Server store, if benchmarks show the EF Core overhead matters on the relay path; a Cosmos DB store.
-- A claim-check blob store and `[PersonalData]` marking (the pointer property and its rule are built).
+- A claim-check blob store (the pointer property and its rule are built). `[PersonalData]` is built as a label that SNW0601 checks; redaction is not.
 - A Kafka transport, which is cloud-neutral and may come earlier if a user needs it; then Amazon and Google, which stay plans until the Azure stack is verified against real services.
 - AWS KMS and Google Cloud KMS key providers; Azure Monitor and Container Apps hosting packages.
 - The eBay-style bidding ebook (D4), which needs batching, ordering and sagas.

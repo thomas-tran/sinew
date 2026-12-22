@@ -23,7 +23,7 @@ public sealed class MessageSerializerOptions
     public int MaxPayloadBytes { get; set; } = 1024 * 1024;
 
     /// <summary>
-    /// Supplies the keys for contracts registered with encryption. Required when any contract is encrypted. A service that only
+    /// Supplies the keys for encrypted contracts. Required when any contract is encrypted. A service that only
     /// receives may also set it to read encrypted messages of contracts it did not mark encrypted.
     /// </summary>
     public IMessageKeyProvider? KeyProvider { get; set; }
@@ -150,7 +150,7 @@ public sealed class MessageSerializer
         if (contracts.FirstEncryptedContract is { } encrypted && _keys is null)
         {
             throw new InvalidOperationException(
-                $"Contract '{encrypted}' is registered with encryption but there is no key provider. Set MessageSerializerOptions.KeyProvider (for example a StaticMessageKeyProvider in tests) or register the contract without encrypt.");
+                $"Contract '{encrypted}' is encrypted (encrypt: true, or [Encrypted] on its type) but there is no key provider. Set MessageSerializerOptions.KeyProvider, for example to a StaticMessageKeyProvider in tests.");
         }
     }
 

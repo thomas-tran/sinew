@@ -10,12 +10,21 @@ using Sinew.Transport.InMemory;
 namespace Sinew.Messaging.Tests.DocSamples;
 
 #region encrypted-contract
-// The record is the same whether or not it is encrypted. Encryption is chosen where the contract is registered.
+// [Encrypted] holds for every service that registers the type. [PersonalData] is a label that analyzer SNW0601 checks.
+[Encrypted]
 [Message("shipping.shipment-requested", Version = 1)]
-public sealed record ShipmentRequested(Guid OrderId, string RecipientName, string AddressLine);
+public sealed record ShipmentRequested(
+    Guid OrderId,
+    [property: PersonalData] string RecipientName,
+    [property: PersonalData] string AddressLine);
 #endregion encrypted-contract
 
+// Stands for a contract whose type comes from another team's package.
+[Message("carrier.parcel-delivered", Version = 1)]
+public sealed record ParcelDelivered(string TrackingNumber, string SignedBy);
+
 [JsonSerializable(typeof(ShipmentRequested))]
+[JsonSerializable(typeof(ParcelDelivered))]
 internal sealed partial class EncryptionSamplesJson : JsonSerializerContext
 {
 }
@@ -24,8 +33,6 @@ internal sealed partial class EncryptionSamplesJson : JsonSerializerContext
 internal static class EncryptionSamples
 {
     #region register-encryption
-    // encrypt: true makes this contract's payload ciphertext in the outbox, on the broker and in the inbox.
-    // The receiver refuses a plaintext message for a contract registered this way.
     public static IServiceCollection AddShippingMessaging(IServiceCollection services, IConfiguration configuration) =>
         services.AddSinewMessaging(messaging =>
         {
@@ -35,9 +42,17 @@ internal static class EncryptionSamples
             // CurrentKeyId and Keys:{id} are read from this section on every message, so a configuration reload rotates the key.
             messaging.UseKeyProvider(new ConfigurationMessageKeyProvider(configuration.GetSection("Sinew:Encryption")));
 
-            messaging.AddContract(EncryptionSamplesJson.Default.ShipmentRequested, destination: "shipping", encrypt: true);
+            // The type is marked [Encrypted], so its payload is ciphertext in the outbox, on the broker and in the inbox,
+            // and a plaintext message for it is refused.
+            messaging.AddContract(EncryptionSamplesJson.Default.ShipmentRequested, destination: "shipping");
         });
     #endregion register-encryption
+
+    #region encrypt-at-registration
+    // For a type you cannot mark, ask for encryption where you register it. Every service that registers it has to do the same.
+    public static void AddCarrierContract(SinewMessagingBuilder messaging) =>
+        messaging.AddContract(EncryptionSamplesJson.Default.ParcelDelivered, destination: "carrier", encrypt: true);
+    #endregion encrypt-at-registration
 
     #region rotate-keys
     // Rotation: the new key is current, the old key still decrypts what is already in the outbox and on the broker.

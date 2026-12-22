@@ -72,7 +72,10 @@ public sealed class SinewMessagingBuilder
     /// <param name="typeInfo">Generated JSON metadata for <typeparamref name="T"/>, from a <c>JsonSerializerContext</c>.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
-    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>.</param>
+    /// <param name="encrypt">
+    /// Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>. A type marked
+    /// with <see cref="EncryptedAttribute"/> is encrypted even when this is <see langword="false"/>.
+    /// </param>
     /// <param name="inboundOnly">The service only receives this contract, so its wire name may be written by another system (any case). See <see cref="ContractRegistryBuilder"/>.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">The type has no <see cref="MessageAttribute"/>, or the wire name and version or the type is already registered.</exception>
@@ -101,8 +104,8 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
-    /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c>, and lets a
-    /// service that only receives read encrypted messages of contracts it did not mark encrypted.
+    /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c> or its type is
+    /// marked with <see cref="EncryptedAttribute"/>, and lets a service that only receives read encrypted messages of contracts it did not mark encrypted.
     /// </summary>
     /// <param name="provider">The key provider. It is a singleton and is called on every encrypted send and receive, so it should cache.</param>
     /// <returns>This builder.</returns>

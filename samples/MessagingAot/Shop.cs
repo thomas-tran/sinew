@@ -14,12 +14,17 @@ public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity);
 // Source-generated metadata: the messaging packages take a JsonTypeInfo, so no reflection-based JSON runs in the published binary.
 [JsonSerializable(typeof(OrderPlaced))]
 [JsonSerializable(typeof(OrderReserved))]
+[JsonSerializable(typeof(ShipmentRequested))]
 internal sealed partial class ShopJson : JsonSerializerContext
 {
 }
 
 [Message("orders.order-reserved", Version = 1)]
 public sealed record OrderReserved(Guid Id, string Sku) : IEvent;
+
+[Encrypted]
+[Message("shipping.shipment-requested", Version = 1)]
+public sealed record ShipmentRequested(Guid OrderId, [property: PersonalData] string RecipientName);
 
 public sealed class HostedSignal
 {

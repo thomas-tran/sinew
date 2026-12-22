@@ -88,7 +88,7 @@ To publish it, see [publishing integration events](/guide/messaging/publishing-i
 |---|---|---|---|
 | `MessageSerializerOptions.MaxPayloadBytes` | 1 MiB | positive | Larger payloads are refused as `Oversize` |
 | `MessageSerializerOptions.ServiceName` | entry assembly name | text | Becomes the envelope `source`, `/services/{name}` |
-| `MessageSerializerOptions.KeyProvider` | none | an `IMessageKeyProvider` | Required when a contract is registered with `encrypt: true` |
+| `MessageSerializerOptions.KeyProvider` | none | an `IMessageKeyProvider` | Required when a contract is encrypted: `[Encrypted]` on the type or `encrypt: true` |
 | `[Message]` `Version` | 1 | 1 or more | Part of the contract identity |
 
 The full list is in the [configuration reference](/reference/configuration).
@@ -105,7 +105,7 @@ The full list is in the [configuration reference](/reference/configuration).
 
 ## Security considerations
 
-A receiver parses only types you registered, so a payload cannot select its own type. The envelope is plaintext metadata: the tenant, correlation ID and business key are readable on the broker. Contracts registered with `encrypt: true` encrypt only the payload. See the [security model](/concepts/security-model).
+A receiver parses only types you registered, so a payload cannot select its own type. The envelope is plaintext metadata: the tenant, correlation ID and business key are readable on the broker. `[Encrypted]` on the type, or `encrypt: true` on the registration, encrypts only the payload. See the [security model](/concepts/security-model).
 
 ## Limits and non-goals
 

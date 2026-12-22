@@ -20,6 +20,7 @@ using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 var failures = new List<string>();
 
 await Check("outbox to in-memory transport to consumer", () => RunPipelineAsync(static m => { m.UseInMemoryStore(); m.UseInMemoryTransport(); }, deadline.Token));
+await Check("a contract marked [Encrypted] is encrypted", () => EncryptedContractAsync(deadline.Token));
 await Check("PostgreSQL store reaches the socket", () => PostgreSqlReachesSocketAsync(deadline.Token));
 await Check("Storage Queues transport reaches the socket", () => StorageQueuesReachesSocketAsync(deadline.Token));
 
@@ -122,6 +123,28 @@ static async Task RunPipelineAsync(Action<SinewMessagingBuilder> infrastructure,
     await relay;
 
     Expect(reservations.Count == 1, $"Expected one reservation, found {reservations.Count}.");
+}
+
+// The attribute is read by reflection when the contract is registered. Trimming must not remove it, or the payload would be plaintext.
+static async Task EncryptedContractAsync(CancellationToken ct)
+{
+    await using var provider = new ServiceCollection()
+        .AddSinewMessaging(messaging =>
+        {
+            messaging.UseInMemoryStore();
+            messaging.UseInMemoryTransport();
+            messaging.UseKeyProvider(new StaticMessageKeyProvider(MessageKey.Generate("aot-smoke")));
+            messaging.AddContract(ShopJson.Default.ShipmentRequested, destination: "shipping");
+        })
+        .BuildServiceProvider(validateScopes: true);
+    var serializer = provider.GetRequiredService<MessageSerializer>();
+    var message = new ShipmentRequested(Guid.CreateVersion7(), "Alex Example");
+
+    var sent = await serializer.SerializeAsync(message, ct: ct);
+    var received = await serializer.DeserializeAsync(sent.Header, sent.Payload, ct);
+
+    Expect(sent.Header.Encryption?.KeyId == "aot-smoke", "The payload was not encrypted.");
+    Expect(Equals(message, received.Message), "The encrypted message did not survive the round trip.");
 }
 
 // Starts the consumer host (relay and receivers as hosted services), stages an event and waits for the IEventHandler it reaches.

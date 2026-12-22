@@ -53,7 +53,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 | MassTransit state machines and routing slips; NServiceBus saga data and timeouts API | Not built. `Saga<TState>` is the only workflow construct. |
 | Local queues | Not built |
 | Claim check | Not built; the pointer attribute is carried and never resolved |
-| Message encryption | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider`; see [encryption](/guide/security/encryption) |
+| Message encryption | `[Encrypted]` on the message, or `AddContract<T>(..., encrypt: true)`, with an `IMessageKeyProvider`; see [encryption](/guide/security/encryption) |
 | Idempotent receive | Inbox dedupe (`DedupeStrategies`), `IdempotentExecutor`, `.WithIdempotency()` on HTTP routes |
 
 **Tooling and tests**

@@ -37,7 +37,7 @@ Items that this list named when stage 1 was written and that exist now are liste
 Built since this list was written:
 
 - `StreamAsync` and stream behaviors (`IStreamQuery<T>`, `IStreamBehavior<,>`; guide: `guide/handlers/streaming.md`).
-- The `SNW0201` analyzer (blocking on async) and its code fixes (convert to await, generate a handler stub), in `Sinew.Analyzers` and `Sinew.Analyzers.CodeFixes`.
+- The analyzers `SNW0201` (blocking on async) and `SNW0601` (personal data in a message that is not encrypted), with the code fixes convert to await, generate a handler stub and add `[Encrypted]`, in `Sinew.Analyzers` and `Sinew.Analyzers.CodeFixes`.
 - MediatR compatibility shims, in the package `Sinew.Compat.MediatR` (tests: `tests/Sinew.Compat.MediatR.Tests`; sample: `samples/Migration.FromMediatR`).
 - The validation adapter over `Microsoft.Extensions.Validation` (DataAnnotations), in the package `Sinew.Validation`. Sinew's own `IValidator<T>` remains the primary path.
 - An entry adapter that creates user callers, in `Sinew.AspNetCore` (`HttpCaller`, `MapCommand`, `MapQuery`, idempotent POST, Entra app-only callers).
@@ -46,7 +46,7 @@ Built since this list was written:
 
 Still not built:
 
-- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` and `SNW0017`, and the analyzer `SNW0201`, exist.
+- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` and `SNW0017`, and the analyzers `SNW0201` and `SNW0601`, exist.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1). Not re-checked for this edit.
 - Tenant catalog, per-tenant stores, row-level security and fair scheduling. The tenant is carried on the caller and the envelope and is part of every stored key (`docs/guide/multi-tenancy.md`).
@@ -336,7 +336,7 @@ The repository uses the SHA-256 object format (64-character commit IDs). Pushes 
 Package `Sinew.Store.EntityFrameworkCore`, for SQL Server and PostgreSQL. Decisions and limits: [ADR M4](../adr/M4-efcore-store.md). Guide: [EF Core message store](/guide/stores/entity-framework-core).
 ## Message-body encryption (roadmap 2.3)
 
-Contracts registered with `encrypt: true` have their payload encrypted with AES-256-GCM. Decisions, threat model and options: [ADR M6](../adr/M6-message-encryption.md). Guide: [message-body encryption](../guide/security/encryption.md). Sinew supplies the control; it does not certify compliance and it does not hold keys.
+Contracts whose type is marked `[Encrypted]`, or that are registered with `encrypt: true`, have their payload encrypted with AES-256-GCM. Decisions, threat model and options: [ADR M6](../adr/M6-message-encryption.md). Guide: [message-body encryption](../guide/security/encryption.md). Sinew supplies the control; it does not certify compliance and it does not hold keys.
 
 ### Built and tested
 
@@ -367,6 +367,8 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 | Envelope | `EnvelopeHeader.Encryption` (`PayloadEncryption`: key ID, algorithm `A256GCM`, scheme version 1) as extension attributes `sinewencalg`, `sinewenckeyid`, `sinewencver`. Encrypted envelopes use format version 2 (`EnvelopeFormat.EncryptedVersion`); plaintext envelopes are unchanged at version 1. Golden files for both |
 | Serializer | `SerializeAsync` and `DeserializeAsync`; `MessageSerializerOptions.KeyProvider`; the synchronous `Serialize` throws for an encrypted contract and `Deserialize` refuses an encrypted message. Associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, and tenant. Payload hash is over the ciphertext |
 | Registration | `AddContract<T>(..., encrypt: true)`, `ContractRegistryBuilder.Add(..., encrypt: true)`, `SinewMessagingBuilder.UseKeyProvider`. A service with an encrypted contract and no provider fails at registration |
+| Attributes (`Sinew.Abstractions`) | `[Encrypted]` on the message type encrypts the contract on every registration path, whatever `encrypt` says, and is inherited. `[PersonalData]` on a property is a label only. Tests: `EncryptedAttributeTests`, on net10.0 and net11.0 on 2026-12-23 |
+| Analyzer | `SNW0601` (warning) with the code fix "Add [Encrypted]": a message that leaves the process has a `[PersonalData]` property and is not `[Encrypted]`. It does not see `encrypt: true`. Tests: `PersonalDataWithoutEncryptionAnalyzerTests`, `AddEncryptedAttributeCodeFixTests` |
 | Reject reasons | `EncryptionRequired`, `UnknownKey`, `DecryptFailed`; a provider exception propagates so the transport redelivers |
 | Stager and consumer | One-line change each: the stager calls `SerializeAsync`, the consumer calls `DeserializeAsync` |
 | Tests | 192 in `Sinew.Messaging.Tests` (unit, CsCheck properties with a fixed seed, in-memory end to end, golden files, a capturing logger for log content, compiled doc samples) and 5 on PostgreSQL that search the stored row, the relay's bytes and the inbox record as raw bytes |
@@ -374,7 +376,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 ### Not built
 
 - AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow. The Azure Key Vault provider is a separate package: see "Azure Key Vault key provider (M9)" below.
-- `[Encrypted]` attribute, `[PersonalData]` classification and redaction, analyzer SNW0601.
+- Redaction or masking of `[PersonalData]` properties.
 - Encryption of claim-check blobs (claim check is not built).
 - A per-key message counter metric. The rotation rule (2^30 messages per key) is the operator's to enforce until it exists.
 - Field-level encryption.
@@ -611,7 +613,7 @@ CI (`native-aot` job) publishes and runs the sample without services, then with 
 
 What the run does not show:
 
-- Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and message-body encryption.
+- Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and key providers other than the static one. Encryption with `[Encrypted]` is covered since 2026-12-23.
 - `net11.0`: the sample built `net10.0` only when this was written. The AOT runs on `net10.0` and `net11.0`, on Windows and Linux, are in [Production hardening](#production-hardening).
 - Linux and macOS: the publish ran on win-x64 locally. The Linux run is the CI job.
 - `Sinew.Store.EntityFrameworkCore` does not claim AOT or trimming (EF Core does not support them); `Sinew.Compat.MediatR`, `Sinew.Testing` and `Sinew.Testing.Conformance` do not claim it either.
@@ -787,6 +789,8 @@ A deployed service behind a real identity provider.
 The same sample now also calls `UseHost()` and `Subscribe(...)` and stages one message; the hosted relay and the hosted consumer deliver it to an `IEventHandler` before the sample exits. The run passed on 2026-12-09 (16 checks, exit code 0, no publish warnings). The store and transport there are in memory; the next paragraph covers PostgreSQL and Storage Queues under the host.
 
 On 2026-12-10 `samples/MessagingAot` gained two checks that start the consumer host (`Host.CreateEmptyApplicationBuilder`, `UseHost()`, `Subscribe(...)`, an `IEventHandler` found by the generator), stage one event and wait for the handler: one with the PostgreSQL store and one with the Storage Queues transport. Both `samples/MessagingAot` and `samples/ShopApi` now target `net10.0` and `net11.0`, and the `native-aot` job in CI publishes and runs each for both (`-f net10.0` and `-f net11.0`, locked restore). Result (Windows 11 x64, SDK 11.0.101, PostgreSQL 17.6 and Azurite 3.38.0 in Docker, locked-mode restore): `net10.0` with ILCompiler 10.0.16 and `net11.0` with ILCompiler 11.0.1 both publish with no warnings, and `MessagingAot` passes all 7 checks and `ShopApi` all 16 on each, as does the trimmed (`PublishTrimmed`) variant of `MessagingAot` on each. The Linux `native-aot` jobs in CI (ubuntu-latest, PostgreSQL and Azurite containers) passed for both frameworks on commit `cd99461`.
+
+On 2026-12-23 `samples/MessagingAot` gained a check that a contract marked `[Encrypted]` is still encrypted after trimming, since the attribute is read by reflection at registration. It needs no service.
 
 ### Aspire sample
 

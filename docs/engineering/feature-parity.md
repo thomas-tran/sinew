@@ -165,7 +165,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | CLI: describe config | **Built**: `sinew explain`, `sinew manifest`, `sinew manifest check` (`Sinew.Tool/SinewCli.cs`) | Y (`describe`, `describe-routing`, `describe-handlers`, `capabilities`, `check-env`, `resources`, `storage`) | |
 | CLI: resource setup, storage admin, env check | **Designed** (`diagnostics.md`: `topology`, store scripts) | Y | |
 | Reviewed route manifest, breaking-change gate | **Built**: `RouteManifest`, `ManifestDiff`, `manifest check` | - | |
-| Analyzers | **Built**: SNW0201 (blocking on async) + code fixes; other rules **Designed** (`reference/analyzers.md`) | - | |
+| Analyzers | **Built**: SNW0201 (blocking on async) and SNW0601 (personal data without `[Encrypted]`) + code fixes; other rules **Designed** (`reference/analyzers.md`) | - | |
 | Serverless hosting | **Designed**, deferred | - | |
 | Aspire integration | **Designed** (`Sinew.Aspire`) | - | |
 | MCP / AI agent tools | **Designed** (`Sinew.AI`) | LLM callouts exist (`LlmCallout`, seen on the AOT page; scope not read) | |
@@ -237,7 +237,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 16. **Workflow packages** (Durable Task, Temporal, Dapr Workflow).
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
 18. **`MapStream` (SSE), admin endpoints** in `Sinew.AspNetCore`.
-19. **Analyzers** SNW0101-SNW0601 other than SNW0201.
+19. **Analyzers** SNW0101-SNW0501 other than SNW0201.
 20. **Other codecs** (Protobuf, MessagePack, Avro), claim check, `Sinew.AI`, Aspire, serverless.
 
 ## Where Sinew goes beyond

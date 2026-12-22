@@ -27,7 +27,7 @@ Why one broker and the stores above: "production ready" needs a real broker and 
 
 ## Adoption beside an existing messaging system
 
-The interop brief SG-01 to SG-16 was decided on 2026-12-06 ([interop-adoption.md](interop-adoption.md) has the per-gap verdicts). Its public-type changes (string IDs, wire profiles, the settlement decision) went in before the API freeze, and all of it is built. After 1.0: a blob claim-check store and `[PersonalData]` marking.
+The interop brief SG-01 to SG-16 was decided on 2026-12-06 ([interop-adoption.md](interop-adoption.md) has the per-gap verdicts). Its public-type changes (string IDs, wire profiles, the settlement decision) went in before the API freeze, and all of it is built. After 1.0: a blob claim-check store. `[PersonalData]` marking was built on 2026-12-23.
 
 ## Why Azure Storage Queues is in 1.0
 

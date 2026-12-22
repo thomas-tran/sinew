@@ -52,7 +52,7 @@ The public API and the documented behaviour are the same. `Sinew.Validation` sit
 | `Sinew.Store.EntityFrameworkCore` | Not claimed (EF Core does not support it) | None |
 | `Sinew.Validation`, Service Bus and Functions packages, `Sinew.Compat.MediatR`, `Sinew.Testing` | Not claimed | None |
 
-The `AotClaimTests` test fails when a package claims AOT without a run behind it. Not covered by the runs: code paths the samples do not reach (sagas, scheduling, idempotency, health checks, encryption).
+The `AotClaimTests` test fails when a package claims AOT without a run behind it. Not covered by the runs: code paths the samples do not reach (sagas, scheduling, idempotency, health checks, the Key Vault and configuration key providers).
 
 ## How it works
 

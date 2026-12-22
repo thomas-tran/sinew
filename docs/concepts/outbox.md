@@ -101,7 +101,7 @@ See the [configuration reference](/reference/configuration).
 
 ## Security considerations
 
-Outbox rows hold the encoded payload in your database, so database access control protects them. Register a contract with `encrypt: true` to store and send an AES-256-GCM ciphertext; the row, the relay's bytes and the inbox record then hold no plaintext. The tenant leads every key. See the [security model](/concepts/security-model).
+Outbox rows hold the encoded payload in your database, so database access control protects them. Mark a message `[Encrypted]`, or register it with `encrypt: true`, to store and send an AES-256-GCM ciphertext; the row, the relay's bytes and the inbox record then hold no plaintext. The tenant leads every key. See the [security model](/concepts/security-model).
 
 ## Limits and non-goals
 

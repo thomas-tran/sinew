@@ -73,7 +73,7 @@ public static class MessagingServiceCollectionExtensions
 
         if (contracts.FirstEncryptedContract is { } encrypted)
         {
-            RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted: call UseKeyProvider(...). Without one it could not be sent or read");
+            RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted (encrypt: true, or [Encrypted] on its type): call UseKeyProvider(...). Without one it could not be sent or read");
         }
 
         var wireProfiles = builder.BuildWireProfiles(contracts.Entries.Select(e => e.Destination));
