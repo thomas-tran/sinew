@@ -98,7 +98,7 @@ Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: n
 
 The schema version is 1 (`EfCoreSchema.CurrentVersion`). The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
 
-**Upgrading from 1.0.0.** Later versions add the tables `receipt` and `recurring` without a new schema version. `EnsureAsync` creates them at the next start. If a migration creates your tables, add a new migration that runs `EfCoreSchema.Script` again; it changes only what is missing. An application that uses neither [idempotency receipts](/guide/durability/idempotency-receipts) nor [recurring schedules](/guide/messaging/scheduling#recurring-messages) keeps working without them.
+**Upgrading from 1.0.0.** Later versions add the tables `receipt` and `recurring` without a new schema version. `EnsureAsync` creates them at the next start. If a migration creates your tables, add a new migration that runs `EfCoreSchema.Script` again; it changes only what is missing. If the application runs under a role of its own, grant that role the same rights on the two new tables. An application that uses neither [idempotency receipts](/guide/durability/idempotency-receipts) nor [recurring schedules](/guide/messaging/scheduling#recurring-messages) keeps working without them.
 
 ## Ordering
 
