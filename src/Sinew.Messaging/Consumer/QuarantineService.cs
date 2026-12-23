@@ -263,7 +263,7 @@ public sealed class QuarantineService
     internal static IQuarantineTransaction Quarantine(IStoreTransaction transaction) =>
         transaction as IQuarantineTransaction
         ?? throw new InvalidOperationException(
-            "The message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does: the in-memory and PostgreSQL stores do.");
+            "The message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does: the in-memory, PostgreSQL and EF Core stores do.");
 
     // A replay is not a broker delivery: there is no lock to renew and nothing to settle. The consumer returns its decision to the caller.
     private sealed class DetachedMessage : IReceivedMessage

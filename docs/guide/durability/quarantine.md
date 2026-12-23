@@ -9,7 +9,7 @@ verified: d6af5f1
 # Quarantine
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine and outbox quarantine conformance kits. Not verified: any real broker, deletion at large table sizes. Not built: fingerprints and grouping, replay rate limits, an audit trail separate from the record. The operator endpoints (`MapSinewQuarantine`) and the `sinew quarantine` commands are built. The built tool is tested against the real endpoints in memory and against the Aspire shop's inventory service on PostgreSQL and Azurite; neither has run against a deployed service behind a real identity provider. A Native AOT publish of a sample that maps the endpoints runs without warnings on Windows and in CI on Linux. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision), [ADR M18](/adr/M18-outbox-quarantine) (outbox rows, not yet reviewed by the owner).
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory store, PostgreSQL 17.6 in Docker, the EF Core store on PostgreSQL and SQL Server (LocalDB), through the quarantine and outbox quarantine conformance kits. Not verified: any real broker, deletion at large table sizes. Not built: fingerprints of exceptions, bulk discard, an audit trail separate from the record. The operator endpoints (`MapSinewQuarantine`) and the `sinew quarantine` commands are built. The built tool is tested against the real endpoints in memory and against the Aspire shop's inventory service on PostgreSQL and Azurite; neither has run against a deployed service behind a real identity provider. A Native AOT publish of a sample that maps the endpoints runs without warnings on Windows and in CI on Linux. Decision records: [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M14](/adr/M14-retention-and-receiver-supervision), [ADR M18](/adr/M18-outbox-quarantine) (outbox rows, not yet reviewed by the owner).
 :::
 
 Quarantine keeps a message that a consumer rejected, in the service's own message store, so an operator can fix the cause and replay it or give it up. It is off by default and is switched on per subscription. The relay can keep damaged [outbox rows](#outbox-rows) there too, which is a separate option.
@@ -115,15 +115,35 @@ export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admi
 sinew quarantine list --url https://inventory.example.com/sinew/quarantine --consumer inventory --reason unknown-sku
 sinew quarantine show q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
 sinew quarantine replay q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
+sinew quarantine list --group --url https://inventory.example.com/sinew/quarantine
+sinew quarantine replay --all --consumer inventory --reason unknown-sku --rate 5 --url https://inventory.example.com/sinew/quarantine
 sinew quarantine discard q-0193a1f2 --note "Test order from the load rehearsal" --url https://inventory.example.com/sinew/quarantine
 ```
 
 The tool reads the bearer token from `SINEW_TOKEN`, or from the variable named by `--token-env`. There is no option that takes the token on the command line, so it cannot reach shell history or a process listing. It refuses to send a token over plain `http` to any host but localhost, and it does not follow redirects. `--json` prints the response body unchanged for scripts.
 
+#### Many messages at once
+
+After an outage or a bad deployment, first see what there is. `list --group` counts the records that have the same consumer, reason and description, largest group first, with the ID of the oldest one. The description comes from the refusal, so messages with one cause usually share it. A description that contains a value, such as an order number, puts each message in a group of its own.
+
+Then replay. `replay --all` lists the active records that match `--consumer`, `--reason` and `--tenant`, and replays them one at a time, oldest first:
+
+| Option | Default | Effect |
+|---|---|---|
+| `--rate` | 10 | The most replays per second, from 0.01 to 1000. A slow handler makes it slower, because the next replay waits for the last one |
+| `--stop-after` | 1 | How many failures end the run. A failure is any outcome that leaves the record active. A record that someone else resolved first is not one |
+| `--max` | 100 | How many records to read, 1000 at most. The tool says when more may be waiting |
+
+The default stops at the first failure, so a cause that is not fixed costs one failed replay instead of a hundred. The failed record stays the oldest, and the next run starts with it: fix or discard it first, or raise `--stop-after`.
+
+Replaying oldest first keeps the order in which messages were parked. Messages that were handled in the meantime ran before them, and with `--stop-after` above 1 a later message of the same key runs although an earlier one failed. A handler that needs strict order per key has to check it.
+
+The service has no bulk call: the tool sends one request per message, so every replay has its own transaction and its own entry against the caller. From code, loop over `ListAsync` and `ReplayAsync` in the same way.
+
 | Exit code | Meaning |
 |---|---|
-| 0 | Done: listed, shown, replayed and handled, released to the outbox, or discarded |
-| 1 | The operation ran and did not succeed: `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer`, `Unreadable`, `AlreadyInOutbox`, or a record that does not exist |
+| 0 | Done: listed, shown, replayed and handled, released to the outbox, or discarded. For `replay --all`: no replay failed |
+| 1 | The operation ran and did not succeed: `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer`, `Unreadable`, `AlreadyInOutbox`, or a record that does not exist. For `replay --all`: at least one replay failed |
 | 2 | The tool could not do it: bad arguments, no route to the service, 401, 403, 400, a server error, or a URL that is not the quarantine endpoint |
 
 ## Configuration
@@ -157,7 +177,8 @@ Payloads are returned as stored, so an encrypted payload stays encrypted. A list
 
 ## Limits and non-goals
 
-- Not built: fingerprints and grouping, replay rate limits and stop-after-failure (so `sinew quarantine` has no `--rate` or `--since`), a parked-key state, native dead-letter mirroring, an audit trail separate from the record, per-tenant operator scoping, replay or discard of many records in one call.
+- Not built: a fingerprint of the exception (`list --group` uses the reason and the description), a `--since` filter, a parked-key state, native dead-letter mirroring, an audit trail separate from the record, per-tenant operator scoping, discard of many records, an endpoint that replays many records in one call.
+- The rate limit is the tool's. Two operators who run `replay --all` at the same time each have their own. A record is still replayed once.
 - Outbox rows are parked only when `RelayOptions.UnreadableRows` is `Quarantine`. By default a damaged row blocks its shard. See the [outbox runbook](/guide/operations/outbox-runbook).
 - Resolved records stay until [retention](/guide/messaging/retention) deletes them.
 

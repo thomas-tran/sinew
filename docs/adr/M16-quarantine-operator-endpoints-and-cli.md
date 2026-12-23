@@ -9,7 +9,7 @@ verified: 8e73fa3
 # M16: Quarantine operator endpoints and the `sinew quarantine` commands
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the real endpoints and the real CLI in one process (in-memory store, in-memory transport, test server), and the CLI against a stand-in server. Also verified: a Native AOT publish of `samples/ShopApi` that maps and calls the endpoints (Windows, no warnings), and the Aspire inventory service on PostgreSQL and Azurite. Not verified: a deployed service behind a real identity provider, the Linux AOT job in CI. Not built: fingerprints and grouping, replay rate limits, per-tenant operator scoping, bulk replay.
+Built. Tested on .NET 10 and .NET 11. Verified against: the real endpoints and the real CLI in one process (in-memory store, in-memory transport, test server), and the CLI against a stand-in server. Also verified: a Native AOT publish of `samples/ShopApi` that maps and calls the endpoints (Windows, no warnings), and the Aspire inventory service on PostgreSQL and Azurite. Not verified: a deployed service behind a real identity provider, the Linux AOT job in CI. Not built: per-tenant operator scoping, bulk discard, a fingerprint of the exception. The addendum adds paced replay and grouping to the tool.
 :::
 
 **Status:** Accepted by the product owner on 2026-12-09; implemented · **Roadmap:** 1.0 (the quarantine CLI named in the plan) · **Scope:** `Sinew.AspNetCore` (`MapSinewQuarantine`), `Sinew.Tool` (`quarantine`), the guide pages [Quarantine](/guide/durability/quarantine) and [Diagnostics](/guide/diagnostics)
@@ -72,4 +72,19 @@ Bearer token from `SINEW_TOKEN` or the variable `--token-env` names. There is no
 
 ## Revisit when
 
-An adopter needs per-tenant operators, bulk replay, or a rate limit on replay. Each is additive to the endpoints.
+An adopter needs per-tenant operators, or replays so many messages that one request each is too slow. Each is additive to the endpoints.
+
+## Addendum 2026-12-23: many messages at once
+
+**Status:** Implemented; not yet reviewed by the product owner.
+
+After an outage an operator has hundreds of records with one cause. The tool now has `replay --all` (`--rate`, `--stop-after`, and the filters of `list`) and `list --group`.
+
+| Option | For | Against |
+|---|---|---|
+| **A. The tool loops over the existing endpoints (chosen)** | No new endpoint, option or store change; one transaction and one audit entry per message; works against a 1.0 service; stopping the tool stops the replay | The rate limit is per run of the tool, not per service; one request per message |
+| B. A bulk endpoint in the service | One request; a limit for the whole service | A request that runs for minutes, or a job with its own state, progress and cancellation; a restart half way needs an answer |
+
+It stops after one failure by default: when the cause is not fixed, every replay fails, and each one runs a handler. `--rate` defaults to 10 per second so a replay does not compete with live traffic for the database that has just recovered.
+
+Grouping uses the consumer, the reason and the description. A fingerprint of the exception (type and top frame) would need a new column in every store and would change with a refactoring of the handler. The description already carries the text of the refusal.

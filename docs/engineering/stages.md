@@ -771,12 +771,13 @@ Decisions and options: [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cl
 |---|---|
 | Endpoints | `MapSinewQuarantine(policy, pattern)` in `Sinew.AspNetCore`: list, read, replay, discard as `RequestDelegate` handlers with a source-generated JSON context. A blank policy throws; mapping without `AddSinewMessaging` throws. The actor is the `sub` claim, else the name identifier; replay and discard answer 403 without one. List and read never return the payload or envelope |
 | CLI | `sinew quarantine list`, `show`, `replay`, `discard` with `--url`, filters, `--note`, `--json`, `--token-env`. The token comes only from an environment variable, is refused over http to a remote host, and redirects are not followed. Exit codes 0, 1 (the operation did not succeed), 2 (the tool could not do it) |
+| CLI, many messages (added 2026-12-23) | `sinew quarantine replay --all` with the list filters, `--rate` (10 per second) and `--stop-after` (1 failure), one request per message, oldest first; `list --group` counts records with one consumer, reason and description ([ADR M16, addendum](../adr/M16-quarantine-operator-endpoints-and-cli.md#addendum-2026-12-23-many-messages-at-once)) |
 | Tests | `QuarantineEndpointTests` (authorization of all four endpoints, filters, bounds, actor, replay outcomes), `QuarantineCommandTests` (requests, output, token rules, exit codes against a stand-in server), `QuarantineEndToEndTests` (the real tool against the real endpoints). A mutation check on `RequireAuthorization` and on the plain-http refusal failed the expected tests |
 | Docs | Quarantine guide, diagnostics, threat model F1, [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md), a compiled mapping sample in `samples/DocSamples/QuarantineAdmin.cs` |
 
 ### Not built
 
-- Tenant scoping of operators, bulk replay, replay rate limits, fingerprint grouping.
+- Tenant scoping of operators, bulk discard, a replay endpoint for many records, a fingerprint of the exception.
 
 ### Not verified
 

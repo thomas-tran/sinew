@@ -131,7 +131,9 @@ Built. The quarantine commands call the endpoints a service maps with `MapSinewQ
 export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
 
 sinew quarantine list --url https://inventory.example.com/sinew/quarantine --reason unknown-sku
+sinew quarantine list --group --url https://inventory.example.com/sinew/quarantine
 sinew quarantine replay q-0193a1f2 --url https://inventory.example.com/sinew/quarantine
+sinew quarantine replay --all --reason unknown-sku --rate 5 --url https://inventory.example.com/sinew/quarantine
 sinew quarantine discard q-0193a1f2 --note "Test order from the load rehearsal" --url https://inventory.example.com/sinew/quarantine
 ```
 
@@ -141,7 +143,7 @@ q-0193a1f2  inventory  unknown-sku  -       3           active  2026-12-09 08:15
 1 quarantined message.
 ```
 
-Not built, and not accepted by the tool: `--since`, `--group-by`, `--rate`, `--fingerprint`. Replay goes through the consumer's inbox, so deduplication still applies.
+`replay --all` replays one message at a time, at most `--rate` per second, and stops at the first failure unless `--stop-after` allows more. Not built, and not accepted by the tool: `--since`, `--fingerprint`. Replay goes through the consumer's inbox, so deduplication still applies.
 
 ## Startup checks
 

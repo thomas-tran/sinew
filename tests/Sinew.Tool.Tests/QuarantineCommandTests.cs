@@ -547,6 +547,146 @@ public class QuarantineCommandTests
         Assert.Contains("--token", result.Error, StringComparison.Ordinal);
     }
 
+    /// <summary>Lists the given records and answers each replay with the outcome scripted for its ID, or Handled.</summary>
+    private static FakeServer Quarantine(string[] ids, Dictionary<string, string>? outcomes = null) => new((request, _) =>
+    {
+        if (request.Method == HttpMethod.Get)
+        {
+            return Json(HttpStatusCode.OK, $"[{string.Join(',', ids.Select(id => Item(id)))}]");
+        }
+
+        var outcome = outcomes?.GetValueOrDefault(request.RequestUri!.Segments[^2].TrimEnd('/')) ?? "Handled";
+        return Json(outcome is "NotActive" or "Unreadable" ? HttpStatusCode.Conflict : HttpStatusCode.OK, $$"""{"outcome":"{{outcome}}"}""");
+    });
+
+    private static string[] Replayed(FakeServer server) =>
+        [.. server.Calls.Where(c => c.Request.Method == HttpMethod.Post).Select(c => c.Request.RequestUri!.Segments[^2].TrimEnd('/'))];
+
+    [Fact]
+    public void Replay_all_replays_the_active_records_that_match_oldest_first_and_counts_them()
+    {
+        var server = Quarantine(["q-1", "q-2", "q-3"]);
+
+        var result = Run(server, Token, "quarantine", "replay", "--all", "--consumer", "inventory", "--reason", "bad-sku", "--max", "50", "--rate", "1000", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal($"{Url}?consumer=inventory&reason=bad-sku&max=50", server.Calls[0].Request.RequestUri!.AbsoluteUri);
+        Assert.Equal(["q-1", "q-2", "q-3"], Replayed(server));
+        Assert.EndsWith("3 of 3 messages replayed.\n", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Replay_all_stops_at_the_first_failure_and_says_how_many_were_not_tried()
+    {
+        var server = Quarantine(["q-1", "q-2", "q-3", "q-4"], new() { ["q-2"] = "StillFailing" });
+
+        var result = Run(server, Token, "quarantine", "replay", "--all", "--rate", "1000", "--url", Url);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(["q-1", "q-2"], Replayed(server));
+        Assert.Contains("1 of 4 messages replayed, 1 failed. Stopped after 1 failure; 2 not tried.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Replay_all_goes_on_until_the_number_of_failures_given()
+    {
+        var server = Quarantine(["q-1", "q-2", "q-3", "q-4"], new() { ["q-1"] = "StillFailing", ["q-3"] = "Unreadable" });
+
+        var result = Run(server, Token, "quarantine", "replay", "--all", "--stop-after", "2", "--rate", "1000", "--url", Url);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(["q-1", "q-2", "q-3"], Replayed(server));
+        Assert.Contains("1 of 4 messages replayed, 2 failed. Stopped after 2 failures; 1 not tried.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Replay_all_does_not_count_a_record_someone_else_resolved_as_a_failure()
+    {
+        var server = Quarantine(["q-1", "q-2"], new() { ["q-1"] = "NotActive" });
+
+        var result = Run(server, Token, "quarantine", "replay", "--all", "--rate", "1000", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("1 of 2 messages replayed, 1 already resolved.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Replay_all_waits_between_two_replays()
+    {
+        var server = Quarantine(["q-1", "q-2", "q-3"]);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Run(server, Token, "quarantine", "replay", "--all", "--rate", "5", "--url", Url);
+
+        // Two waits of 200 ms. A timer may fire a little early.
+        Assert.True(watch.Elapsed > TimeSpan.FromMilliseconds(350), $"Took {watch.Elapsed}.");
+    }
+
+    [Fact]
+    public void Replay_all_says_when_more_messages_may_be_waiting()
+    {
+        var result = Run(Quarantine(["q-1", "q-2"]), Token, "quarantine", "replay", "--all", "--max", "2", "--rate", "1000", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Only the oldest 2 were read; more may be waiting. Run the command again, or raise --max.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Replay_all_of_nothing_is_a_success()
+    {
+        var result = Run(Quarantine([]), Token, "quarantine", "replay", "--all", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("No quarantined messages.\n", result.Output);
+    }
+
+    [Theory]
+    [InlineData("--all takes no message ID", "replay", "q-1", "--all")]
+    [InlineData("--all is an option of 'replay'", "discard", "q-1", "--all")]
+    [InlineData("--rate", "replay", "--all", "--rate", "0")]
+    [InlineData("--rate", "replay", "--all", "--rate", "fast")]
+    [InlineData("--rate needs --all", "replay", "q-1", "--rate", "5")]
+    [InlineData("--stop-after", "replay", "--all", "--stop-after", "0")]
+    [InlineData("--status", "replay", "--all", "--status", "all")]
+    [InlineData("--group is an option of 'list'", "replay", "q-1", "--group")]
+    [InlineData("--group", "list", "--group", "--json")]
+    public void Options_that_do_not_fit_are_exit_2_and_nothing_is_sent(string expected, params string[] args)
+    {
+        var server = Quarantine(["q-1"]);
+
+        var result = Run(server, Token, ["quarantine", .. args, "--url", Url]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(expected, result.Error, StringComparison.Ordinal);
+        Assert.Empty(server.Calls);
+    }
+
+    [Fact]
+    public void List_grouped_counts_the_records_with_one_cause_largest_group_first()
+    {
+        var other = Item("q-4").Replace("bad-sku", "RetriesExhausted", StringComparison.Ordinal).Replace("The SKU is not in the catalogue.", "The database is down.", StringComparison.Ordinal);
+        var server = new FakeServer((_, _) => Json(HttpStatusCode.OK, $"[{other},{Item("q-1")},{Item("q-2", tenant: "acme")}]"));
+
+        var result = Run(server, Token, "quarantine", "list", "--group", "--url", Url);
+
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Matches(@"^COUNT\s+CONSUMER\s+REASON\s+OLDEST\s+FIRST ID\s+DESCRIPTION", lines[0]);
+        Assert.Matches(@"^2\s+inventory\s+bad-sku\s+2026-12-09 08:15:02Z\s+q-1\s+The SKU is not in the catalogue\.", lines[1]);
+        Assert.Matches(@"^1\s+inventory\s+RetriesExhausted\s+2026-12-09 08:15:02Z\s+q-4\s+The database is down\.", lines[2]);
+        Assert.Equal("3 quarantined messages in 2 groups.", lines[3]);
+    }
+
+    [Fact]
+    public void List_grouped_says_when_it_may_not_have_seen_every_record()
+    {
+        var server = Quarantine(["q-1", "q-2"]);
+
+        var result = Run(server, Token, "quarantine", "list", "--group", "--max", "2", "--url", Url);
+
+        Assert.Contains("Only the oldest 2 were read; raise --max to count more.", result.Output, StringComparison.Ordinal);
+    }
+
     private sealed class NoDotNetHost : IDotNetHost
     {
         public HostResult Run(IReadOnlyList<string> arguments) => throw new InvalidOperationException("The quarantine commands call an endpoint, so dotnet must not be started.");

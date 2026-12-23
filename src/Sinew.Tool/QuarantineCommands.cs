@@ -22,13 +22,20 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
     private const string DefaultTokenVariable = "SINEW_TOKEN";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    private static readonly string[] ValueOptions = ["--url", "--consumer", "--reason", "--tenant", "--status", "--max", "--note", "--token-env"];
-    private static readonly string[] FlagOptions = ["--json"];
+    private static readonly string[] ValueOptions = ["--url", "--consumer", "--reason", "--tenant", "--status", "--max", "--note", "--rate", "--stop-after", "--token-env"];
+    private static readonly string[] ReplayAllOptions = ["--rate", "--stop-after"];
+    private static readonly string[] FlagOptions = ["--json", "--all", "--group"];
+
+    // The endpoint returns this many records when --max is not given.
+    private const int DefaultMax = 100;
+    private const double DefaultRate = 10;
+    private const double MaxRate = 1000;
 
     internal const string CommandSummary = """
-          sinew quarantine list [--consumer <name>] [--reason <code>] [--tenant <id>] [--status active|replayed|discarded|all] [--max <n>] [--json] --url <endpoint>
+          sinew quarantine list [--consumer <name>] [--reason <code>] [--tenant <id>] [--status active|replayed|discarded|all] [--max <n>] [--json | --group] --url <endpoint>
           sinew quarantine show <id> [--json] --url <endpoint>
           sinew quarantine replay <id> --url <endpoint>
+          sinew quarantine replay --all [--consumer <name>] [--reason <code>] [--tenant <id>] [--max <n>] [--rate <per second>] [--stop-after <failures>] --url <endpoint>
           sinew quarantine discard <id> [--note <text>] --url <endpoint>
         """;
 
@@ -63,12 +70,15 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         }
 
         var arguments = CliArguments.Parse(args[1..], ValueOptions, FlagOptions, Usage);
-        var wantsId = command != "list";
+        RequireFittingOptions(command, arguments);
+        var all = arguments.Flag("--all");
+        var wantsId = command != "list" && !all;
         if (arguments.Positional.Count != (wantsId ? 1 : 0))
         {
-            throw new ToolException($"{(wantsId ? $"'{command}' needs exactly one message ID" : "'list' takes no message ID")}.{Environment.NewLine}{Usage}");
+            throw new ToolException($"{(wantsId ? $"'{command}' needs exactly one message ID" : all ? "--all takes no message ID" : "'list' takes no message ID")}.{Environment.NewLine}{Usage}");
         }
 
+        var pace = ReadPace(arguments);
         var url = ReadUrl(arguments);
         var token = ReadToken(arguments);
         var service = new Endpoint(url, token, this);
@@ -76,9 +86,60 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         {
             "list" => await service.ListAsync(arguments, output).ConfigureAwait(false),
             "show" => await service.ShowAsync(arguments.Positional[0], arguments.Flag("--json"), output, error).ConfigureAwait(false),
+            "replay" when all => await service.ReplayAllAsync(arguments, pace, output, error).ConfigureAwait(false),
             "replay" => await service.ReplayAsync(arguments.Positional[0], output, error).ConfigureAwait(false),
             _ => await service.DiscardAsync(arguments.Positional[0], arguments.Value("--note"), output, error).ConfigureAwait(false),
         };
+    }
+
+    /// <summary>How fast to replay many messages, and how many failures end the run.</summary>
+    private readonly record struct Pace(TimeSpan Interval, int StopAfter);
+
+    private static void RequireFittingOptions(string command, CliArguments arguments)
+    {
+        if (arguments.Flag("--all") && command != "replay")
+        {
+            throw new ToolException($"--all is an option of 'replay'.{Environment.NewLine}{Usage}");
+        }
+
+        if (arguments.Flag("--group") && command != "list")
+        {
+            throw new ToolException($"--group is an option of 'list'.{Environment.NewLine}{Usage}");
+        }
+
+        if (arguments.Flag("--group") && arguments.Flag("--json"))
+        {
+            throw new ToolException("--group prints a table. Use it without --json, or group the output of --json yourself.");
+        }
+
+        if (arguments.Flag("--all") && arguments.Value("--status") is not null)
+        {
+            throw new ToolException("--status does not apply to 'replay --all': only active messages can be replayed.");
+        }
+
+        if (!arguments.Flag("--all") && ReplayAllOptions.FirstOrDefault(option => arguments.Value(option) is not null) is { } alone)
+        {
+            throw new ToolException($"{alone} needs --all.{Environment.NewLine}{Usage}");
+        }
+    }
+
+    private static Pace ReadPace(CliArguments arguments)
+    {
+        var rate = DefaultRate;
+        if (arguments.Value("--rate") is { } rateText
+            && (!double.TryParse(rateText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out rate) || rate is not (>= 0.01 and <= MaxRate)))
+        {
+            throw new ToolException($"--rate is the most messages to replay per second: a number from 0.01 to {MaxRate:0}, for example 5 or 0.5.");
+        }
+
+        var stopAfter = 1;
+        if (arguments.Value("--stop-after") is { } stopText
+            && (!int.TryParse(stopText, NumberStyles.None, CultureInfo.InvariantCulture, out stopAfter) || stopAfter < 1))
+        {
+            throw new ToolException("--stop-after is the number of failures that end the run: a whole number of at least 1.");
+        }
+
+        return new Pace(TimeSpan.FromSeconds(1 / rate), stopAfter);
     }
 
     private static Uri ReadUrl(CliArguments arguments)
@@ -115,6 +176,32 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
         public async Task<int> ListAsync(CliArguments arguments, TextWriter output)
         {
+            var response = await FetchListAsync(arguments).ConfigureAwait(false);
+            if (arguments.Flag("--json"))
+            {
+                output.WriteLine(response.Body);
+                return 0;
+            }
+
+            var items = Read<QuarantineItem[]>(response);
+            if (arguments.Flag("--group"))
+            {
+                WriteGroups(items, MaxOf(arguments), output);
+            }
+            else
+            {
+                WriteTable(items, output);
+            }
+
+            return 0;
+        }
+
+        // The endpoint validates --max, so once it has answered, a value that was given is a number.
+        private static int MaxOf(CliArguments arguments) =>
+            int.TryParse(arguments.Value("--max"), NumberStyles.None, CultureInfo.InvariantCulture, out var given) ? given : DefaultMax;
+
+        private async Task<Response> FetchListAsync(CliArguments arguments)
+        {
             var query = new List<string>();
             foreach (var (option, name) in new[] { ("--consumer", "consumer"), ("--reason", "reason"), ("--tenant", "tenant"), ("--status", "status"), ("--max", "max") })
             {
@@ -125,20 +212,54 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             }
 
             var response = await SendAsync(HttpMethod.Get, query.Count == 0 ? _root : $"{_root}?{string.Join('&', query)}", null).ConfigureAwait(false);
-            if (response.Status != HttpStatusCode.OK)
-            {
-                throw Failure(response);
-            }
+            return response.Status == HttpStatusCode.OK ? response : throw Failure(response);
+        }
 
-            if (arguments.Flag("--json"))
+        public async Task<int> ReplayAllAsync(CliArguments arguments, Pace pace, TextWriter output, TextWriter error)
+        {
+            var items = Read<QuarantineItem[]>(await FetchListAsync(arguments).ConfigureAwait(false));
+            if (items.Length == 0)
             {
-                output.WriteLine(response.Body);
+                output.WriteLine("No quarantined messages.");
                 return 0;
             }
 
-            var items = Read<QuarantineItem[]>(response);
-            WriteTable(items, output);
-            return 0;
+            // One at a time and oldest first, so messages of one ordering key are replayed in the order they were parked.
+            var (replayed, failed, tried) = (0, 0, 0);
+            foreach (var item in items)
+            {
+                if (tried++ > 0)
+                {
+                    await Task.Delay(pace.Interval).ConfigureAwait(false);
+                }
+
+                switch (await ReplayOneAsync(item.QuarantineId, output, error).ConfigureAwait(false))
+                {
+                    case ReplayResult.Replayed:
+                        replayed++;
+                        break;
+                    case ReplayResult.Failed:
+                        failed++;
+                        break;
+                }
+
+                if (failed == pace.StopAfter)
+                {
+                    break;
+                }
+            }
+
+            var resolved = tried - replayed - failed;
+            var summary = $"{replayed} of {items.Length} messages replayed"
+                + (resolved > 0 ? $", {resolved} already resolved" : string.Empty)
+                + (failed > 0 ? $", {failed} failed" : string.Empty) + ".";
+            output.WriteLine(tried == items.Length ? summary : $"{summary} Stopped after {failed} {(failed == 1 ? "failure" : "failures")}; {items.Length - tried} not tried.");
+            if (tried == items.Length && items.Length >= MaxOf(arguments))
+            {
+                output.WriteLine($"Only the oldest {items.Length} were read; more may be waiting. Run the command again, or raise --max.");
+            }
+
+            return failed == 0 ? 0 : 1;
         }
 
         public async Task<int> ShowAsync(string id, bool json, TextWriter output, TextWriter error)
@@ -165,7 +286,10 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             return 0;
         }
 
-        public async Task<int> ReplayAsync(string id, TextWriter output, TextWriter error)
+        public async Task<int> ReplayAsync(string id, TextWriter output, TextWriter error) =>
+            await ReplayOneAsync(id, output, error).ConfigureAwait(false) == ReplayResult.Replayed ? 0 : 1;
+
+        private async Task<ReplayResult> ReplayOneAsync(string id, TextWriter output, TextWriter error)
         {
             var response = await SendAsync(HttpMethod.Post, $"{Path(id)}/replay", null).ConfigureAwait(false);
             if (response.Code is not (200 or 404 or 409) || ReadOutcome(response) is not { } outcome)
@@ -177,28 +301,28 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
             {
                 case "Handled":
                     output.WriteLine($"Replayed {id}: the consumer handled it and the record is resolved.");
-                    return 0;
+                    return ReplayResult.Replayed;
                 case "Released":
                     output.WriteLine($"Released {id}: the message is back in the outbox and the relay sends it. The record is resolved.");
-                    return 0;
+                    return ReplayResult.Replayed;
                 case "AlreadyInOutbox":
                     error.WriteLine($"'{id}' was not released: the outbox already holds a message with its ID. Discard the record if that message replaces it.");
-                    return 1;
+                    return ReplayResult.Failed;
                 case "StillFailing":
                     error.WriteLine($"The consumer still fails '{id}'. It stays quarantined. Fix the cause and replay it again, or discard it.");
-                    return 1;
+                    return ReplayResult.Failed;
                 case "NotFound":
                     error.WriteLine($"No quarantined message '{id}'.");
-                    return 1;
+                    return ReplayResult.AlreadyResolved;
                 case "NotActive":
                     error.WriteLine($"Message '{id}' was already replayed or discarded.");
-                    return 1;
+                    return ReplayResult.AlreadyResolved;
                 case "UnknownConsumer":
                     error.WriteLine($"The service at {_root} does not run the consumer that rejected '{id}'. Call the service that owns that consumer.");
-                    return 1;
+                    return ReplayResult.Failed;
                 case "Unreadable":
                     error.WriteLine($"This version of the service cannot read the stored message '{id}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service. An outbox row can be repaired first (see the outbox runbook).");
-                    return 1;
+                    return ReplayResult.Failed;
                 default:
                     throw new ToolException($"The service answered with the outcome '{Display.Safe(outcome)}', which this version of the tool does not know. Upgrade the tool.");
             }
@@ -349,6 +473,15 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    private enum ReplayResult
+    {
+        Replayed,
+        Failed,
+
+        /// <summary>Someone else replayed or discarded it first, or retention deleted it afterwards. There is nothing left to do.</summary>
+        AlreadyResolved,
+    }
+
     private sealed record DiscardBody(string Note);
 
     private sealed record QuarantineItem(
@@ -379,6 +512,30 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
         Display.WriteTable(output, header, items
             .Select(i => new[] { i.QuarantineId, i.Consumer, i.Reason, i.Tenant is { Length: > 0 } ? i.Tenant : "-", i.DeliveryCount.ToString(CultureInfo.InvariantCulture), i.Status, Time(i.QuarantinedAt) }));
         output.WriteLine(items.Length == 1 ? "1 quarantined message." : $"{items.Length} quarantined messages.");
+    }
+
+    // The description says why, without message content, so records with one cause usually share it.
+    private static void WriteGroups(QuarantineItem[] items, int max, TextWriter output)
+    {
+        if (items.Length == 0)
+        {
+            output.WriteLine("No quarantined messages.");
+            return;
+        }
+
+        var groups = items
+            .GroupBy(i => (i.Consumer, i.Reason, i.Description))
+            .Select(g => (g.Key, Count: g.Count(), First: g.MinBy(i => i.QuarantinedAt)!))
+            .OrderByDescending(g => g.Count)
+            .ToArray();
+        string[] header = ["COUNT", "CONSUMER", "REASON", "OLDEST", "FIRST ID", "DESCRIPTION"];
+        Display.WriteTable(output, header, groups
+            .Select(g => new[] { g.Count.ToString(CultureInfo.InvariantCulture), g.Key.Consumer, g.Key.Reason, Time(g.First.QuarantinedAt), g.First.QuarantineId, g.Key.Description ?? "-" }));
+        output.WriteLine($"{items.Length} quarantined {(items.Length == 1 ? "message" : "messages")} in {groups.Length} {(groups.Length == 1 ? "group" : "groups")}.");
+        if (items.Length >= max)
+        {
+            output.WriteLine($"Only the oldest {items.Length} were read; raise --max to count more.");
+        }
     }
 
     private static void WriteDetails(QuarantineItem item, TextWriter output)

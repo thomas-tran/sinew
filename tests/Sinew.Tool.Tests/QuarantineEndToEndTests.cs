@@ -209,6 +209,22 @@ public class QuarantineEndToEndTests
     }
 
     [Fact]
+    public async Task Replay_all_resolves_what_can_be_replayed_and_leaves_the_rest_active()
+    {
+        await using var service = await Service.StartAsync();
+        await service.AddRepairedOutboxRowAsync("q-1");
+        await service.AddAsync("q-2", consumer: "not-here");
+
+        var replay = service.Run("ops-1", "quarantine", "replay", "--all", "--rate", "100", "--url", Address);
+        var left = service.Run("ops-1", "quarantine", "list", "--group", "--url", Address);
+
+        Assert.Equal(1, replay.ExitCode);
+        Assert.Contains("1 of 2 messages replayed, 1 failed.", replay.Output, StringComparison.Ordinal);
+        Assert.Contains("q-2", left.Output, StringComparison.Ordinal);
+        Assert.Contains("1 quarantined message in 1 group.", left.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Show_prints_one_record()
     {
         await using var service = await Service.StartAsync();

@@ -74,7 +74,7 @@ These are runs, not code. Each needs something that was not available: an Azure 
 
 Each is named in the status box of its page. The ones that can lose data or weaken security come first.
 
-- **Replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
+- **Parking an ordering key in the store** behind a retried or quarantined message, so that its later messages wait across restarts and processes. `OrderedByKey` holds a key in memory while a message is retried. It needs a parked-key state in every store ([ADR M18](../adr/M18-outbox-quarantine.md)).
 - **Ordering across processes** on a transport that hands one key to several receivers. RabbitMQ (one active consumer) and Service Bus sessions keep a key at one receiver already.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
   - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.
