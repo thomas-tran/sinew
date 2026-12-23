@@ -174,7 +174,71 @@ public static class EnvelopeFormat
             error = "The envelope is not valid JSON.";
             return false;
         }
+        catch (InvalidOperationException)
+        {
+            // The parser checks the encoding of a string only when it is read.
+            error = "The envelope holds text that is not valid UTF-8.";
+            return false;
+        }
     }
+
+    /// <summary>
+    /// Whether the bytes are an envelope no build can read. An envelope this build cannot read but that claims a format this build does
+    /// not know is not damaged: a newer build may have written it, and that build reads it.
+    /// </summary>
+    internal static bool IsDamaged(ReadOnlySpan<byte> bytes, [NotNullWhen(true)] out string? problem)
+    {
+        if (TryRead(bytes, out _, out problem) || ClaimsAnUnknownFormat(bytes))
+        {
+            problem = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    // Parses with the default limits, because a newer format may nest deeper or repeat a name.
+    private static bool ClaimsAnUnknownFormat(ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(bytes.ToArray());
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && (Claims(root, Attributes.SpecVersion, value => value != "1.0")
+                    || Claims(root, Attributes.FormatVersion, value => !IsReadableVersion(value, out _))
+                    || Claims(root, Attributes.EncryptionAlgorithm, value => value != PayloadEncryption.AesGcm256)
+                    || Claims(root, Attributes.EncryptionVersion, value => !IsReadableScheme(value, out _)));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool Claims(JsonElement root, string attribute, Func<string, bool> isUnknown)
+    {
+        if (!root.TryGetProperty(attribute, out var value))
+        {
+            return false;
+        }
+
+        try
+        {
+            return value.ValueKind != JsonValueKind.String || isUnknown(value.GetString()!);
+        }
+        catch (InvalidOperationException)
+        {
+            // Not valid UTF-8, so what it claims cannot be told. The caller must not treat that as damage it is sure of.
+            return true;
+        }
+    }
+
+    private static bool IsReadableVersion(string text, out int version) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out version) && version is >= 1 and <= EncryptedVersion;
+
+    private static bool IsReadableScheme(string text, out int scheme) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out scheme) && PayloadEncryption.IsReadable(scheme);
 
     /// <summary>Builds a header from attribute name and value pairs. Shared by the stored form and the transport header mapping.</summary>
     internal static bool TryBuild(
@@ -202,7 +266,7 @@ public static class EnvelopeFormat
 
         var parsedVersion = 0;
         if (attributes.TryGetValue(Attributes.FormatVersion, out var formatVersion)
-            && (!int.TryParse(formatVersion, NumberStyles.None, CultureInfo.InvariantCulture, out parsedVersion) || parsedVersion < 1 || parsedVersion > EncryptedVersion))
+            && !IsReadableVersion(formatVersion, out parsedVersion))
         {
             error = "The envelope format version " + WireText.Quote(formatVersion) + " is not supported; this build reads versions 1 to " + EncryptedVersion.ToString(CultureInfo.InvariantCulture) + ".";
             return false;
@@ -331,7 +395,7 @@ public static class EnvelopeFormat
             return false;
         }
 
-        if (!int.TryParse(attributes[Attributes.EncryptionVersion], NumberStyles.None, CultureInfo.InvariantCulture, out var scheme) || !PayloadEncryption.IsReadable(scheme))
+        if (!IsReadableScheme(attributes[Attributes.EncryptionVersion], out var scheme))
         {
             error = "The envelope encryption scheme version is not supported; this build reads versions "
                 + PayloadEncryption.FirstVersion.ToString(CultureInfo.InvariantCulture) + " to " + PayloadEncryption.CurrentVersion.ToString(CultureInfo.InvariantCulture) + ".";

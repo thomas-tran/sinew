@@ -30,7 +30,7 @@ Per-message overhead matters when the work is a bulk write: a search-index updat
 
 ### Batch subscriptions are a messaging feature
 
-`IBatchHandler<T>` is subscribed through the messaging builder. The batch closes at `MaxSize` messages or after `MaxWait`, one tenant at a time. Failure isolation re-runs each message alone when a batch fails. The settings, defaults and failure behaviour are on [batch processing](/guide/messaging/batch-processing).
+The generator finds a class that implements `IBatchHandler<T>` and the module registers it; [your own registration is used instead when there is one](/guide/messaging/batch-processing#how-the-handler-is-registered). It is subscribed through the messaging builder. The batch closes at `MaxSize` messages or after `MaxWait`, one tenant at a time. Failure isolation re-runs each message alone when a batch fails. The settings, defaults and failure behaviour are on [batch processing](/guide/messaging/batch-processing).
 
 ## Using it
 
@@ -46,13 +46,13 @@ Per-message overhead matters when the work is a bulk write: a search-index updat
 
 ## Security considerations
 
-A batch holds one tenant's messages and runs as that tenant's workload caller. `[Access]` on the contract is not checked for a batch handler: the consumer host calls `IBatchHandler<T>` directly, so a single delivery of the same event is checked and a batch is not (open finding F19 in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md)). A local bulk command goes through the same access check as any command: put `[Access]` on it.
+A batch holds one tenant's messages and runs as that tenant's workload caller. `[Access]` on the contract is checked once for the batch, before the handler runs, with the same rules as a single delivery of the event. A denial is a handler failure and goes to the failure policy. A local bulk command goes through the same access check as any command: put `[Access]` on it.
 
 ## Limits and non-goals
 
 - No local batch handler and no timed collection of local messages.
 - A subscription cannot be both a batch subscription and ordered: the host refuses it at start. See [ordered processing](/guide/messaging/ordered-processing).
-- The generator does not discover `IBatchHandler<T>`; you register it in DI.
+- One batch handler per contract. Two in a project are [SNW0018](/reference/analyzers#snw0018), because a batch goes to one handler.
 - Not verified against a real broker.
 
 ## Compare and choose

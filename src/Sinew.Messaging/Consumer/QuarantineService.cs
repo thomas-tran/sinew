@@ -26,12 +26,19 @@ public enum ReplayOutcome
 
     /// <summary>The stored envelope could not be read back (written by a newer version, or damaged). The record stays active; discard it or replay it with a newer version.</summary>
     Unreadable,
+
+    /// <summary>The record is an outbox row the relay parked, and the row is in the outbox again with its original message ID. The relay sends it. The record is now <see cref="QuarantineStatus.Replayed"/>.</summary>
+    Released,
+
+    /// <summary>The record is an outbox row the relay parked, and the outbox already holds a message with its ID. The record stays active; discard it if that message replaces it.</summary>
+    AlreadyInOutbox,
 }
 
 /// <summary>
 /// Lists, replays and discards the messages consumers parked in the quarantine (<see cref="MessageConsumerOptions.QuarantineRejected"/>).
 /// A replay runs the stored message through the same consumer that rejected it, with the same wire profile, allowlist, dedupe and
-/// handler, so a message that was refused for a bug the service has since fixed is handled the normal way.
+/// handler, so a message that was refused for a bug the service has since fixed is handled the normal way. The damaged outbox rows the
+/// relay parked (<see cref="UnreadableRowPolicy.Quarantine"/>) are here too: a replay puts one back in the outbox.
 /// </summary>
 /// <remarks>
 /// A replay resolves the record in the transaction that runs the handler, so the record says <see cref="QuarantineStatus.Replayed"/>
@@ -54,13 +61,15 @@ public sealed class QuarantineService
     private readonly Func<string, MessageConsumer?> _consumers;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
+    private readonly int _outboxShards;
 
-    internal QuarantineService(IMessageStore store, Func<string, MessageConsumer?> consumers, MessagingTelemetry telemetry, ILogger<QuarantineService>? logger = null)
+    internal QuarantineService(IMessageStore store, Func<string, MessageConsumer?> consumers, MessagingTelemetry telemetry, ILogger<QuarantineService>? logger = null, int outboxShards = 1)
     {
         _store = store;
         _consumers = consumers;
         _telemetry = telemetry;
         _logger = logger;
+        _outboxShards = outboxShards;
     }
 
     /// <summary>Lists quarantined messages, oldest first.</summary>
@@ -88,13 +97,16 @@ public sealed class QuarantineService
         return await Quarantine(transaction).GetQuarantineAsync(quarantineId, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Runs a quarantined message through its consumer again.</summary>
+    /// <summary>
+    /// Runs a quarantined message through its consumer again, or puts an outbox row the relay parked
+    /// (<see cref="RejectReason.UnreadableOutboxRow"/>) back in the outbox with its original message ID, for the relay to send.
+    /// </summary>
     /// <param name="quarantineId">The ID.</param>
     /// <param name="actor">Who replays it. Recorded on the record when the replay succeeds, and written to the log. Use a stable identifier (a user ID or a service name), not free text, and not personal data you would not keep: Sinew does not check or hide it.</param>
     /// <param name="ct">Cancels the call.</param>
-    /// <returns>What happened. Only <see cref="ReplayOutcome.Handled"/> resolves the record.</returns>
+    /// <returns>What happened. Only <see cref="ReplayOutcome.Handled"/> and <see cref="ReplayOutcome.Released"/> resolve the record.</returns>
     /// <exception cref="ArgumentException"><paramref name="actor"/> is empty.</exception>
-    /// <exception cref="InvalidOperationException">The store does not support quarantine.</exception>
+    /// <exception cref="InvalidOperationException">The store does not support quarantine, or the record is an outbox row and the store does not implement <see cref="IOutboxQuarantineStore"/>.</exception>
     public async ValueTask<ReplayOutcome> ReplayAsync(string quarantineId, string actor, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(actor);
@@ -110,6 +122,11 @@ public sealed class QuarantineService
         }
 
         var entry = record.Entry;
+        if (ParkedOutboxRow.Is(entry))
+        {
+            return await ReleaseAsync(entry, actor, ct).ConfigureAwait(false);
+        }
+
         if (_consumers(entry.Consumer) is not { } consumer)
         {
             return ReplayOutcome.UnknownConsumer;
@@ -163,6 +180,51 @@ public sealed class QuarantineService
         return ReplayOutcome.Handled;
     }
 
+    private async ValueTask<ReplayOutcome> ReleaseAsync(QuarantineEntry entry, string actor, CancellationToken ct)
+    {
+        if (_store is not IOutboxQuarantineStore store)
+        {
+            throw new InvalidOperationException(
+                $"The record is an outbox row, and {_store.GetType().Name} cannot put it back in the outbox (it does not implement IOutboxQuarantineStore).");
+        }
+
+        // A row that is still damaged would be parked again, or block the shard of a relay that does not park.
+        if (!ParkedOutboxRow.TryRead(entry, out var row)
+            || !EnvelopeFormat.TryRead(row.Envelope.Span, out var header, out _)
+            || header.Id != row.MessageId
+            || (header.Tenant ?? string.Empty) != (row.Tenant ?? string.Empty))
+        {
+            if (_logger is not null)
+            {
+                QuarantineLog.Unreadable(_logger, entry.QuarantineId, entry.Consumer);
+            }
+
+            return ReplayOutcome.Unreadable;
+        }
+
+        // No relay claims a shard past the shard count, which may have been lowered since the row was staged.
+        if (row.Shard >= _outboxShards)
+        {
+            row = row with { Shard = MessageStager.ShardOf(row.Tenant, row.OrderingKey ?? row.MessageId, _outboxShards) };
+        }
+
+        switch (await store.ReleaseQuarantinedOutboxAsync(entry.QuarantineId, row, actor, ct).ConfigureAwait(false))
+        {
+            case OutboxReleaseOutcome.NotActive:
+                return ReplayOutcome.NotActive;
+            case OutboxReleaseOutcome.MessageIdInUse:
+                return ReplayOutcome.AlreadyInOutbox;
+            default:
+                _telemetry.QuarantineResolved("released");
+                if (_logger is not null)
+                {
+                    QuarantineLog.Released(_logger, entry.QuarantineId, actor);
+                }
+
+                return ReplayOutcome.Released;
+        }
+    }
+
     /// <summary>Gives a quarantined message up: it will not be handled. The record is kept, as <see cref="QuarantineStatus.Discarded"/>.</summary>
     /// <param name="quarantineId">The ID.</param>
     /// <param name="actor">Who discards it. Recorded on the record and written to the log; see <see cref="ReplayAsync"/> for what to put here.</param>
@@ -201,7 +263,7 @@ public sealed class QuarantineService
     internal static IQuarantineTransaction Quarantine(IStoreTransaction transaction) =>
         transaction as IQuarantineTransaction
         ?? throw new InvalidOperationException(
-            "The message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does: the in-memory and PostgreSQL stores do.");
+            "The message store does not support quarantine (its transactions do not implement IQuarantineTransaction). Use a store that does: the in-memory, PostgreSQL and EF Core stores do.");
 
     // A replay is not a broker delivery: there is no lock to renew and nothing to settle. The consumer returns its decision to the caller.
     private sealed class DetachedMessage : IReceivedMessage
@@ -234,6 +296,9 @@ internal static partial class QuarantineLog
 
     [LoggerMessage(EventId = 214, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer}, which has no message store, and the record was resolved by someone else meanwhile.")]
     public static partial void ResolvedDuringReplay(ILogger logger, string quarantineId, string consumer);
+
+    [LoggerMessage(EventId = 215, Level = LogLevel.Information, Message = "Quarantined outbox row {QuarantineId} was put back in the outbox by {Actor}.")]
+    public static partial void Released(ILogger logger, string quarantineId, string actor);
 }
 
 /// <summary>A replay found its quarantine record already resolved when it tried to claim it. Nothing was handled.</summary>

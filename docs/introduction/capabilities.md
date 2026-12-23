@@ -38,7 +38,7 @@ A capability is something you can use today with the packages in this repository
 |---|---|---|
 | Access rule on every route, with caller kinds | Built | [Access](/guide/security/access) |
 | Route manifest and a CI check | Built | [Manifest](/guide/security/manifest) |
-| Message-body encryption (AES-256-GCM), Key Vault key provider | Built | [Encryption](/guide/security/encryption) |
+| Message-body encryption (AES-256-GCM) with `[Encrypted]`, a warning for unencrypted `[PersonalData]`, Key Vault key provider | Built | [Encryption](/guide/security/encryption) |
 | Rate limiting | Not built | |
 
 ### Messaging (layer 3)

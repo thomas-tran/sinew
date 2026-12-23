@@ -23,18 +23,20 @@ internal static class Extraction
         var nameable = SymbolMatching.IsNameable(type);
         var declared = nameable ? MessageFactory.TryCreate(type) : null;
         var impls = type.AllInterfaces.Select(i => ReadImpl(type, i)).OfType<ImplFact>().ToEquatableArray();
-        if (declared is null && impls.Count == 0)
+        var batchHandlers = nameable ? BatchHandlerReader.Read(type) : EquatableArray<BatchHandlerFact>.Empty;
+        if (declared is null && impls.Count == 0 && batchHandlers.Count == 0)
         {
             return null;
         }
 
-        var lifetime = LifetimeReader.Read(type, impls.Any(i => LifetimeReader.IsHandler(i.Kind)), out var ignoredLifetime);
+        var lifetime = LifetimeReader.Read(type, batchHandlers.Count > 0 || impls.Any(i => LifetimeReader.IsHandler(i.Kind)), out var ignoredLifetime);
         if (lifetime != LifetimeFact.Scoped)
         {
             impls = impls.Select(i => i with { Lifetime = lifetime }).ToEquatableArray();
+            batchHandlers = batchHandlers.Select(h => h with { Lifetime = lifetime }).ToEquatableArray();
         }
 
-        return new TypeFacts(declared, LocationInfo.From(type.Locations.FirstOrDefault()), impls, type.Name, nameable, ignoredLifetime);
+        return new TypeFacts(declared, LocationInfo.From(type.Locations.FirstOrDefault()), impls, type.Name, nameable, ignoredLifetime, BatchHandlers: batchHandlers);
     }
 
     public static AssemblyFacts ReadAssembly(Compilation compilation)

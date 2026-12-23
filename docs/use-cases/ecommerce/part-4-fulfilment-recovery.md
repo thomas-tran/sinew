@@ -151,7 +151,7 @@ The framework's tests cover quarantine and the saga: [quarantine tests](https://
 
 ## Limits and what is not built
 
-- The consumer host does not subscribe sagas. The quarantine endpoints of the inventory service do not cover the saga's queue.
+- The sample uses `1.0.0`, whose consumer host does not subscribe sagas (`SubscribeSagas` came later). The quarantine endpoints of the inventory service do not cover the saga's queue.
 - Saga handlers are synchronous and cannot do I/O.
 - A late reservation is only compensated while the saga record or its tombstone exists, or through the `NotFound` handler afterwards. Keep the retention longer than the latest a reply can arrive, including operator replay ([sagas](/guide/sagas)).
 - Not built in Sinew; application code: the warehouse adapter, dispatch status tracking, payment confirmation and refunds.

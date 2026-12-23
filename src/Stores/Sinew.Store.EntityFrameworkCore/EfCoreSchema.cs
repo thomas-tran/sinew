@@ -108,7 +108,7 @@ public static class EfCoreSchema
 
     private static async Task<bool> IsOwnedByAdoStoreAsync(DbConnection connection, DbTransaction transaction, StoreDialect dialect, CancellationToken ct)
     {
-        var exists = Db.Command(connection, transaction, dialect.SchemaVersionTableExists);
+        var exists = Db.Command(connection, transaction, dialect.TableExists("schema_version"));
         await using (exists.ConfigureAwait(false))
         {
             if (!Convert.ToBoolean(await exists.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture))

@@ -38,7 +38,7 @@ namespace Sinew.Transport.AzureServiceBus;
 /// The transport owns the <see cref="ServiceBusClient"/> it is given and disposes it.
 /// </para>
 /// </remarks>
-public sealed class AzureServiceBusTransport : ITransport
+public sealed class AzureServiceBusTransport : ITransport, ITransportTopology
 {
     private readonly AzureServiceBusOptions _options;
     private readonly ServiceBusClient _client;
@@ -178,7 +178,7 @@ public sealed class AzureServiceBusTransport : ITransport
         }
         else
         {
-            var subscriptionName = _subscriptionNames.GetValueOrDefault((destination.Destination, subscription.Subscription), subscription.Subscription);
+            var subscriptionName = SubscriptionName(destination, subscription.Subscription);
             await _topology.EnsureSubscriptionAsync(destination, subscriptionName, ct).ConfigureAwait(false);
             source = new ReceiveSource(destination.EntityName, subscriptionName);
         }
@@ -189,6 +189,31 @@ public sealed class AzureServiceBusTransport : ITransport
 
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _client.DisposeAsync();
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeSender(SenderDescriptor route)
+    {
+        var destination = Resolve(route.Destination);
+        return [new(EntityRight.Send, destination.Kind == ServiceBusEntityKind.Queue ? "queue" : "topic", destination.EntityName)];
+    }
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeReceiver(SubscriptionDescriptor subscription)
+    {
+        var destination = Resolve(subscription.Source);
+        if (destination.Kind == ServiceBusEntityKind.Topic)
+        {
+            return [new(EntityRight.Receive, "subscription", $"{destination.EntityName}/{SubscriptionName(destination, subscription.Subscription)}")];
+        }
+
+        var receive = new EntityAccess(EntityRight.Receive, "queue", destination.EntityName);
+
+        // The receiver of a queue without sessions delays a retry by sending a scheduled copy to the same queue.
+        return destination.RequiresSession ? [receive] : [receive, receive with { Right = EntityRight.Send }];
+    }
+
+    private string SubscriptionName(ServiceBusDestination destination, string consumer) =>
+        _subscriptionNames.GetValueOrDefault((destination.Destination, consumer), consumer);
 
     private ServiceBusDestination Resolve(string destination)
     {

@@ -27,11 +27,14 @@ internal sealed class TargetResolver
         _notice = notice;
     }
 
+    /// <summary>Whether the target is a project file or a folder, which is built, and not a built assembly.</summary>
+    public static bool IsProject(string target) => target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || Directory.Exists(target);
+
     public string ResolveAssembly(string target, string configuration, string? framework)
     {
         if (File.Exists(target))
         {
-            return target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ? BuildAndLocate(target, configuration, framework) : target;
+            return IsProject(target) ? BuildAndLocate(target, configuration, framework) : target;
         }
 
         if (Directory.Exists(target))

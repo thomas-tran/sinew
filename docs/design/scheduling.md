@@ -9,7 +9,7 @@ verified: 5457b84
 # Scheduling design
 
 ::: info Status
-Built and tested on .NET 10 and .NET 11, in memory and on PostgreSQL (recurring schedules need a store whose transaction implements `IRecurringTransaction`: the in-memory and the PostgreSQL store; the EF Core store has none): `IMessageScheduler` with `ScheduleAsync` (a time or a delay) and `CancelScheduledAsync` (before the relay claims the row), expiry counted from the due time (`StageOptions.ExpiresIn`, refused by the receiver as `Expired`), and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`), advanced by a version compare-and-set in the staging transaction. Verified against: unit tests, the store conformance kit and PostgreSQL 17.6. Differences from the earlier design: the entry point is `IMessageScheduler`, not `IDispatcher`; scheduled rows live in the outbox, not in a separate table; the cron dialect is the one in the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation tombstone, the `[Expires]` attribute, `Overlap`, pause, resume, trigger, time zones, `RunAll`, the clock skew guard, delivery-time retries (`ThenSchedule`), the `sinew schedule` commands and every `Sinew:Scheduling:*` key. Nothing starts the recurring scheduler for you: run `RecurringScheduler.RunAsync` yourself. Sections that describe unbuilt parts are marked "Not built". Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built and tested on .NET 10 and .NET 11, in memory, on PostgreSQL and on the EF Core store (recurring schedules need a store whose transaction implements `IRecurringTransaction`, as these do): `IMessageScheduler` with `ScheduleAsync` (a time or a delay) and `CancelScheduledAsync` (before the relay claims the row), expiry counted from the due time (`StageOptions.ExpiresIn`, refused by the receiver as `Expired`), and recurring schedules (interval and cron, `Missed.RunOnce` and `Missed.Skip`), advanced by a version compare-and-set in the staging transaction. Verified against: unit tests, the store conformance kit, PostgreSQL 17.6 and SQL Server on LocalDB. Differences from the earlier design: the entry point is `IMessageScheduler`, not `IDispatcher`; scheduled rows live in the outbox, not in a separate table; the cron dialect is the one in the [scheduling guide](/guide/messaging/scheduling); cancel after the claim is a no-op with no tombstone. Not built: promotion buckets, native broker hand-off, the cancellation tombstone, the `[Expires]` attribute, `Overlap`, pause, resume, trigger, time zones, `RunAll`, the clock skew guard, delivery-time retries (`ThenSchedule`), the `sinew schedule` commands and every `Sinew:Scheduling:*` key. The consumer host runs the recurring scheduler when `MessagingHostOptions.RunRecurring` is set (default off). Sections that describe unbuilt parts are marked "Not built". Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 A scheduled message is an outbox row with a due time, so scheduling and cancelling commit atomically with business data. A recurring message is staged once per due time across the cluster. This page covers storage, cancellation, recurring schedules and clocks, and records the parts of the design that are not built.
@@ -175,7 +175,7 @@ Not built: `Missed.RunAll` and its `MaxCatchUp`, the overlap policy and its `in_
 
 Built: every due-time decision uses the `TimeProvider` the store and scheduler were given. The stores receive the current time as a parameter and do not call the database clock, so there is one time source per decision and tests are deterministic. All stored times are UTC.
 
-Not built: the skew guard. The design measured the offset to the database clock every 60 seconds and, above `Clock:MaxSkew` (2 s), logged an error and stopped taking relay and recurring leases. Without it, a host whose clock differs from other hosts' sends a message early or late by that difference.
+The offset to the database clock is measured and reported ([failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected)). Not built: the guard that acts on it. The design measured the offset to the database clock every 60 seconds and, above `Clock:MaxSkew` (2 s), logged an error and stopped taking relay and recurring leases. Without it, a host whose clock differs from other hosts' sends a message early or late by that difference.
 
 ### Time in tests
 
@@ -228,7 +228,7 @@ Built:
 
 Logs: event 300 (a tick failed) and 307 (one schedule could not stage its occurrence).
 
-Not built: `sinew.schedule.pending`, `sinew.schedule.lateness`, `sinew.schedule.promoted`, `sinew.recurring.fired`, `sinew.recurring.skipped`, `sinew.clock.skew`, and audit records of pause, resume, trigger and orphaning.
+Not built: `sinew.schedule.pending`, `sinew.schedule.lateness`, `sinew.schedule.promoted`, `sinew.recurring.fired`, `sinew.recurring.skipped`, and audit records of pause, resume, trigger and orphaning.
 
 ## Testing
 

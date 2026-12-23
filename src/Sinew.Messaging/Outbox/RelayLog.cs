@@ -19,4 +19,10 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 105, Level = LogLevel.Warning, Message = "Relay {Instance} could not {Action} while stopping or cancelling. The claim or lease lapses on its own and the next owner then takes the rows.")]
     public static partial void ReleaseFailed(ILogger logger, Exception exception, string instance, string action);
+
+    [LoggerMessage(EventId = 106, Level = LogLevel.Error, Message = "Relay {Instance} moved a damaged row of outbox shard {Shard} to the quarantine as {QuarantineId} and goes on with the shard. Later messages of its ordering key are sent without it. Release or discard the record (see the outbox runbook).")]
+    public static partial void RowQuarantined(ILogger logger, string instance, int shard, string quarantineId);
+
+    [LoggerMessage(EventId = 107, Level = LogLevel.Error, Message = "Relay {Instance} could not move a damaged row of outbox shard {Shard} to the quarantine. The row stays in the outbox, and the shard is blocked and backs off; other shards continue.")]
+    public static partial void RowNotQuarantined(ILogger logger, Exception exception, string instance, int shard);
 }

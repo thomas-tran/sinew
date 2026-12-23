@@ -7,11 +7,16 @@ using System.Threading.Tasks;
 namespace Sinew.Messaging;
 
 /// <summary>
-/// Handles a batch of messages of one contract. Register it in dependency injection, for example
-/// <c>services.AddScoped&lt;IBatchHandler&lt;OrderPlaced&gt;, OrderPlacedBatchHandler&gt;()</c>, and subscribe with
-/// <see cref="SinewMessagingBuilder.SubscribeBatch{T}"/>. A new instance is resolved in a new scope for each batch, with a workload
-/// caller for the consumer and the batch transaction current in the scope, so work that publishes through the dispatcher joins it.
+/// Handles a batch of messages of one contract. Subscribe it with <see cref="SinewMessagingBuilder.SubscribeBatch{T}"/>. The generated
+/// module of the project registers a public or internal class that is not generic, scoped or with the lifetime of its
+/// <see cref="HandlerLifetimeAttribute"/>. The handler is resolved in a new scope for each batch, with a workload caller for the consumer
+/// and the batch transaction current in the scope, so work that publishes through the dispatcher joins it.
 /// </summary>
+/// <remarks>
+/// A registration you write, for example <c>services.AddScoped&lt;IBatchHandler&lt;OrderPlaced&gt;, OrderPlacedBatchHandler&gt;()</c>, is
+/// used instead of the generated one, whatever the order of the calls. A contract has one batch handler: two in a project are SNW0018, and
+/// two from different modules stop the host from starting unless you register the one to use.
+/// </remarks>
 /// <typeparam name="T">The message type.</typeparam>
 public interface IBatchHandler<T>
     where T : notnull

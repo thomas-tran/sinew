@@ -153,6 +153,29 @@ CREATE TABLE IF NOT EXISTS {{qschema}}.saga (
 );
 CREATE INDEX IF NOT EXISTS saga_purge ON {{qschema}}.saga (purge_after) WHERE status = 1;
 
+-- Idempotency receipts. The primary key is the duplicate check: a concurrent claim of the same key waits for the first transaction, then
+-- sees its outcome. "result" is NULL between claim and completion, inside one transaction. Rows past expires_at are ignored by claims.
+CREATE TABLE IF NOT EXISTS {{qschema}}.receipt (
+    tenant       text        NOT NULL DEFAULT '',
+    scope        text        NOT NULL,
+    receipt_key  text        NOT NULL,
+    request_hash bytea       NOT NULL,
+    result       bytea       NULL,
+    expires_at   timestamptz NOT NULL,
+    PRIMARY KEY (tenant, scope, receipt_key)
+);
+CREATE INDEX IF NOT EXISTS receipt_expiry ON {{qschema}}.receipt (expires_at);
+
+-- Recurring schedule state, one row per schedule name. "version" is the compare-and-set token of an advance.
+CREATE TABLE IF NOT EXISTS {{qschema}}.recurring (
+    name           text        PRIMARY KEY,
+    schedule       text        NOT NULL,
+    next_due       timestamptz NOT NULL,
+    last_fired_due timestamptz NULL,
+    version        integer     NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS recurring_due ON {{qschema}}.recurring (next_due);
+
 -- "fence" only ever grows: every new acquisition increments it, a renewal keeps it.
 CREATE TABLE IF NOT EXISTS {{qschema}}.lease (
     resource   text        PRIMARY KEY,

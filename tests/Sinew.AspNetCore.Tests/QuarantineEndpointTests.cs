@@ -425,6 +425,8 @@ public class QuarantineEndpointTests
     [InlineData(ReplayOutcome.NotActive, 409)]
     [InlineData(ReplayOutcome.UnknownConsumer, 409)]
     [InlineData(ReplayOutcome.Unreadable, 409)]
+    [InlineData(ReplayOutcome.Released, 200)]
+    [InlineData(ReplayOutcome.AlreadyInOutbox, 409)]
     public void Every_replay_outcome_has_a_status_code(ReplayOutcome outcome, int status)
     {
         Assert.Equal(status, QuarantineEndpoints.StatusOf(outcome));

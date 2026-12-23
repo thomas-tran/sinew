@@ -10,9 +10,8 @@ var services = new ServiceCollection()
 
 await using var provider = services.BuildServiceProvider(validateScopes: true);
 
-await using (var scope = provider.CreateAsyncScope())
+await using (var scope = provider.CreateSystemScope("sample-startup"))
 {
-    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-startup"));
     var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
     await dispatcher.SendAsync(Messages.NewProduct("Espresso machine"));

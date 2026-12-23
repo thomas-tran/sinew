@@ -43,7 +43,7 @@ A `StockReserved` that arrives while the stage is `Cancelled` makes the saga sen
 
 ## How it works
 
-For every message a saga handles, the saga host (`SagaHost`, run by a receiver you write; the consumer host does not subscribe sagas):
+For every message a saga handles, the saga host (`SagaHost`, which `SubscribeSagas` runs for you):
 
 1. Reads the correlation value from the message: the function given to `StartedBy` or `Handles` (`OrderId` in the sample).
 2. Loads the saga state for that value, or creates it if the message is the `StartedBy` type.
@@ -188,7 +188,7 @@ The `[Saga]` attribute with `CorrelateBy`, `StartedBy`, `Timeout` and `Retention
 
 ## Testing
 
-`TestHost` does not wire messaging, so it does not run sagas. Build the provider with `AddSinewMessaging`, the in-memory store and the in-memory transport and a fake `TimeProvider`, as the saga tests in `tests/Sinew.Messaging.Tests/Checkout` do. See [testing](/guide/testing#testing-messaging).
+Two ways work. To run a saga in the consumer host, call `AddSinewMessaging` with the in-memory store and transport, `SubscribeSagas` and `UseHost()` in the `services` argument of `TestHost`, then `StartHostedServicesAsync`. To drive one step at a time, build the provider yourself with a fake `TimeProvider`, as the saga tests in `tests/Sinew.Messaging.Tests/Checkout` do. See [testing](/guide/testing#testing-messaging).
 
 Test each late-reply row in the table above; they are where saga bugs live. The concurrency check and the store are covered by the store conformance cases and the framework's own tests; deterministic simulation is not built.
 

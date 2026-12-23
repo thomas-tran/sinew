@@ -75,6 +75,27 @@ public sealed class BusinessKeyAttribute : Attribute
     public string? Name { get; }
 }
 
+/// <summary>
+/// Requires the body of this message to be encrypted wherever it leaves the process. A contract of the type is encrypted when sent and
+/// refuses an unencrypted message when received, whatever its registration says: <c>encrypt: false</c> does not turn it off. Messaging
+/// needs a key provider and fails at registration without one. Envelope headers, such as the tenant and the ordering key, stay readable.
+/// </summary>
+/// <remarks>A type that derives from a marked type is marked too, because it carries the same properties.</remarks>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = true)]
+public sealed class EncryptedAttribute : Attribute
+{
+}
+
+/// <summary>
+/// Marks a property that holds personal data. It is a label and nothing more: Sinew does not redact, mask or encrypt the property. The
+/// analyzer reads it and reports SNW0601 when a message that crosses a process boundary carries such a property without
+/// <see cref="EncryptedAttribute"/>. Write <c>[property: PersonalData]</c> on a positional record parameter.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
+public sealed class PersonalDataAttribute : Attribute
+{
+}
+
 /// <summary>How long the container keeps an instance of a handler.</summary>
 public enum HandlerLifetime
 {
@@ -90,8 +111,8 @@ public enum HandlerLifetime
 
 /// <summary>
 /// Chooses the lifetime the generated module registers a handler with. Without it a handler is
-/// <see cref="HandlerLifetime.Scoped"/>. Validators, authorizers, hooks and behaviors are always scoped; the attribute on a
-/// class that implements none of the handler contracts is ignored and reported.
+/// <see cref="HandlerLifetime.Scoped"/>. Batch handlers of <c>Sinew.Messaging</c> are handlers too. Validators, authorizers, hooks and
+/// behaviors are always scoped; the attribute on a class that implements none of the handler contracts is ignored and reported.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class HandlerLifetimeAttribute : Attribute

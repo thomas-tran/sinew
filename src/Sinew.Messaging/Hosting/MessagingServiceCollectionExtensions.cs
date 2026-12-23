@@ -73,13 +73,14 @@ public static class MessagingServiceCollectionExtensions
 
         if (contracts.FirstEncryptedContract is { } encrypted)
         {
-            RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted: call UseKeyProvider(...). Without one it could not be sent or read");
+            RequireRegistered<IMessageKeyProvider>(services, $"a key provider because contract '{encrypted}' is encrypted (encrypt: true, or [Encrypted] on its type): call UseKeyProvider(...). Without one it could not be sent or read");
         }
 
         var wireProfiles = builder.BuildWireProfiles(contracts.Entries.Select(e => e.Destination));
         var directDestinations = builder.BuildDirectDestinations(contracts.Entries.Select(e => e.Destination));
         var relayOptions = builder.BuildRelayOptions();
         relayOptions.WireProfiles = wireProfiles;
+        relayOptions.OrderedDestinations = builder.BuildOrderedDestinations(contracts.Entries.Select(e => e.Destination));
         var serviceName = builder.ServiceName;
         var propagateBaggage = builder.BuildPropagateBaggage();
         services.AddSingleton(new TraceBaggageOption(propagateBaggage));
@@ -105,21 +106,23 @@ public static class MessagingServiceCollectionExtensions
         services.AddSingleton(sp => new MessagingTelemetry(sp.GetService<IMeterFactory>()));
         services.AddSingleton(sp => new DirectSender(
             sp.GetRequiredService<MessageSerializer>(),
-            sp.GetRequiredService<ITransport>(),
+            builder.RequireOrdering(sp.GetRequiredService<ITransport>()),
             wireProfiles,
             builder.Shards,
+            relayOptions.OrderedDestinations,
             sp.GetRequiredService<MessagingTelemetry>(),
             sp.GetService<ILoggerFactory>()?.CreateLogger<DirectSender>()));
         services.AddSingleton(sp => new DirectRoutes(sp.GetRequiredService<ContractRegistry>(), directDestinations));
         services.AddSingleton(sp => new OutboxRelay(
             sp.GetRequiredService<IMessageStore>(),
-            sp.GetRequiredService<ITransport>(),
+            builder.RequireOrdering(sp.GetRequiredService<ITransport>()),
             sp.GetRequiredService<TimeProvider>(),
             relayOptions,
             sp.GetService<IMeterFactory>(),
             sp.GetService<ILogger<OutboxRelay>>()));
         services.AddSingleton(sp => SubscriptionConsumers.CreateQuarantineService(sp, subscriptions));
         services.AddSingleton(sp => new SubscriptionSinks(sp, subscriptions));
+        services.AddSingleton(sp => MessagingTopology.Create(contracts, subscriptions, directDestinations, stagerOptions.Shards, sp.GetRequiredService<ITransport>()));
         services.AddScoped<StoreTransactionAccessor>();
         // Transient: the scheduler keeps no state of its own, so each resolution is as good as another process's instance.
         services.AddTransient(sp => new RecurringScheduler(
@@ -145,18 +148,26 @@ public static class MessagingServiceCollectionExtensions
         services.AddScoped<IMessageScheduler, OutboxMessageScheduler>();
         if (hostOptions is not null)
         {
-            AddHost(services, hostOptions, subscriptions, retention);
+            AddHost(services, hostOptions, relayOptions, subscriptions, retention, recurringDefinitions.Count > 0);
         }
 
         return services;
     }
 
-    // Registration order is start order and the reverse is stop order: maintenance, relay, then receivers. On stop the receivers
-    // drain first, so the follow-up messages their handlers staged are still sent by the relay's final cycle.
-    private static void AddHost(IServiceCollection services, MessagingHostOptions options, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention)
+    // Registration order is start order and the reverse is stop order: maintenance, relay, recurring schedules, then receivers. On stop
+    // the receivers drain first and the schedules end next, so what they staged is still sent by the relay's final cycle.
+    private static void AddHost(IServiceCollection services, MessagingHostOptions options, RelayOptions relayOptions, IReadOnlyList<SubscriptionRegistration> subscriptions, RetentionOptions? retention, bool hasRecurring)
     {
         services.AddSingleton(options);
         services.AddSingleton(sp => new ReceiverMonitor(sp.GetRequiredService<MessagingTelemetry>()));
+        services.AddSingleton<IHostedService>(sp => new ClockSkewProbe(
+            sp.GetRequiredService<IMessageStore>(),
+            options,
+            relayOptions,
+            sp.GetRequiredService<MessagingTelemetry>(),
+            sp.GetRequiredService<TimeProvider>(),
+            options.RunRelay ? sp.GetRequiredService<OutboxRelay>() : null,
+            sp.GetService<ILogger<ClockSkewProbe>>()));
         if (options.RunMaintenance)
         {
             services.AddSingleton<IHostedService, MaintenanceHostedService>();
@@ -171,6 +182,11 @@ public static class MessagingServiceCollectionExtensions
         {
             services.AddSingleton<IHostedService, RelayHostedService>();
             services.AddSingleton<IHostedService, OutboxBacklogSampler>();
+        }
+
+        if (options.RunRecurring && hasRecurring)
+        {
+            services.AddSingleton<IHostedService, RecurringHostedService>();
         }
 
         if (options.RunReceivers && subscriptions.Count > 0)

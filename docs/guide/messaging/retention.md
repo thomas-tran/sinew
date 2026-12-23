@@ -23,7 +23,7 @@ Built for the in-memory, PostgreSQL and EF Core (SQL Server and PostgreSQL) stor
 | Resolved quarantine records | Replayed or discarded more than the age ago. An active record is never deleted | `ResolvedQuarantine` | Kept |
 | Idempotency receipts | Past their retention | `ExpiredReceipts` | Deleted |
 
-Receipts are the one default that deletes. A claim already ignores an expired receipt, so deleting it recovers space and changes no behaviour. The EF Core store keeps no receipts, so there is nothing to delete there.
+Receipts are the one default that deletes. A claim already ignores an expired receipt, so deleting it recovers space and changes no behaviour. On an EF Core store whose schema was created by 1.0.0 and not updated since, there is no receipt table yet and the loop skips receipts.
 
 <<< @/../samples/DocSamples/Retention.cs#retention-enable{csharp}
 

@@ -33,13 +33,18 @@ internal sealed record EventPlan(MessageFact Event, ImmutableArray<ImplRef> Hand
 internal sealed record GenerationPlan(
     ImmutableArray<RoutePlan> Routes,
     ImmutableArray<EventPlan> Events,
+    ImmutableArray<BatchHandlerFact> BatchHandlers,
     ImmutableArray<Diagnostic> Diagnostics,
     string ModuleName);
 
 /// <summary>Decides which routes exist and what each one contains. Pure: facts in, plan and diagnostics out.</summary>
 internal static class RoutePlanner
 {
-    public static GenerationPlan Plan(ImmutableArray<TypeFacts> types, AssemblyFacts assembly, ImmutableArray<ClosedMessageFact> closedMessages = default)
+    public static GenerationPlan Plan(
+        ImmutableArray<TypeFacts> types,
+        AssemblyFacts assembly,
+        ImmutableArray<ClosedMessageFact> closedMessages,
+        ImmutableArray<string> batchRegistrations)
     {
         // Each part of a partial type that has a base list yields the same facts, and would repeat every diagnostic about the type.
         types = [.. types.Distinct()];
@@ -56,7 +61,7 @@ internal static class RoutePlanner
 
         var usable = types.Where(t => t.IsNameable).ToList();
         var declared = DeclaredMessages(usable);
-        var closed = OpenGenericCloser.Distinct(closedMessages.IsDefault ? [] : closedMessages);
+        var closed = OpenGenericCloser.Distinct(closedMessages);
         var closedHandlers = OpenGenericCloser.Close(
             [.. usable.SelectMany(t => t.OpenHandlers)],
             closed,
@@ -71,11 +76,13 @@ internal static class RoutePlanner
         var routes = PlanRoutes(impls, declared, closed, assembly, diagnostics);
         ReportExtensionsWithoutHandler(impls, declared, closed, diagnostics);
         var events = PlanEvents(impls, declared, assembly);
-        LifetimeRules.Check(impls, [.. routes], [.. events], diagnostics);
+        diagnostics.AddRange(BehaviorMatcher.ReportOverEventsOnly(assembly, MessagesHere(impls, declared, closed, events)));
+        var batchHandlers = BatchHandlerPlanner.Plan(usable.SelectMany(t => t.BatchHandlers), batchRegistrations, diagnostics);
+        LifetimeRules.Check(impls, [.. routes], [.. events], batchHandlers, diagnostics);
         var moduleName = assembly.ModuleNameOverride is { } configured && !string.IsNullOrWhiteSpace(configured)
             ? ModuleName(configured, fromAssembly: false)
             : ModuleName(assembly.AssemblyName);
-        return new GenerationPlan([.. routes], [.. events], [.. diagnostics], moduleName);
+        return new GenerationPlan([.. routes], [.. events], batchHandlers, [.. diagnostics], moduleName);
     }
 
     private static List<(MessageFact Message, LocationInfo? Location)> DeclaredMessages(List<TypeFacts> types)
@@ -186,6 +193,17 @@ internal static class RoutePlanner
                 Diagnostics.ExtensionWithoutHandler, impl.Location?.ToLocation(), Short(impl.ImplFqn), Describe(impl.Kind), Short(fqn)));
         }
     }
+
+    // A referenced event that no handler here receives is left out: it says nothing about what this project applies a behavior to.
+    private static List<MessageFact> MessagesHere(
+        List<ImplFact> impls,
+        List<(MessageFact Message, LocationInfo? Location)> declared,
+        IReadOnlyList<ClosedMessageFact> closed,
+        List<EventPlan> events) =>
+        [.. declared.Select(d => d.Message),
+            .. closed.Where(c => c.IsDeclaredHere).Select(c => c.Message),
+            .. impls.Where(i => LifetimeReader.IsHandler(i.Kind)).Select(i => i.Message),
+            .. events.Select(e => e.Event)];
 
     private static string Describe(ImplKind kind) => kind switch
     {

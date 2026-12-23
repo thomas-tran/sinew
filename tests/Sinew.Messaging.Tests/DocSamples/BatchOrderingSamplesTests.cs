@@ -16,21 +16,36 @@ public class BatchOrderingSamplesTests
         await using var shared = new SharedInfrastructure();
         await using var app = HostedApp.Create(
             shared,
-            messaging => BatchOrderingSamples.ReceiveShipmentsInBatches(messaging, new ServiceCollection()),
-            subscribe: false,
-            services: services => services.AddScoped<IBatchHandler<ShipmentBooked>, BatchOrderingSamples.ShipmentBatchImporter>());
+            messaging =>
+            {
+                messaging.AddContract(BatchSamplesJson.Default.ParcelScanned, destination: "shipping");
+                BatchOrderingSamples.ReceiveScansInBatches(messaging);
+            },
+            subscribe: false);
         await app.StartAsync(Ct);
 
         var stager = app.Services.GetRequiredService<MessageStager>();
         await using (var transaction = await app.Store.BeginTransactionAsync(Ct))
         {
-            await stager.StageAsync(transaction, new ShipmentBooked(Guid.NewGuid(), "DHL"), null, Ct);
+            await stager.StageAsync(transaction, new ParcelScanned(Guid.NewGuid(), "Leipzig"), null, Ct);
             await transaction.CommitAsync(Ct);
         }
 
         // The sample's MaxWait is one second; the clock moves forward until the follow-up message it stages exists.
         await shared.WithClockAsync(() => shared.Measure.Sum("sinew.consumer.handled", "sinew.outcome", "success") == 1);
         await app.StopAsync(Ct);
+    }
+
+    [Fact]
+    public async Task The_registration_sample_is_the_handler_that_is_used()
+    {
+        var services = new ServiceCollection().AddSingleton(TimeProvider.System);
+        BatchOrderingSamples.RegisterBatchHandler(services);
+        services.AddSinew().AddMessagingTestsModule();
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.Equal("ShipmentArchive", DiscoveredBatchHandlers.Find<ShipmentBooked>(scope.ServiceProvider)?.GetType().Name);
     }
 
     [Fact]

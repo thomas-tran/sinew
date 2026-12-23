@@ -8,7 +8,7 @@ internal static class IdempotencyKey
 {
     public const string Header = "Idempotency-Key";
 
-    private const int MaxLength = 255;
+    public const int MaxLength = 255;
 
     /// <summary>The key, or <see langword="null"/> when there is none and none is required.</summary>
     /// <param name="request">The request.</param>

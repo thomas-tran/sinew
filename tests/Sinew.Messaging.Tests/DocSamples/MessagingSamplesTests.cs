@@ -2,7 +2,9 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Sinew.Messaging.Tests.Checkout;
+using Sinew.Messaging.Tests.Hosting;
 
 namespace Sinew.Messaging.Tests.DocSamples;
 
@@ -62,5 +64,25 @@ public class MessagingSamplesTests
         await using var transaction = await shop.Store.BeginTransactionAsync(TestContext.Current.CancellationToken);
         var saga = await transaction.LoadSagaAsync(new SagaKey(null, CheckoutSaga.Name, orderId.ToString("D")), TestContext.Current.CancellationToken);
         Assert.Equal(SagaStatus.Active, saga?.Status);
+    }
+
+    [Fact]
+    public async Task The_checkout_saga_and_the_schedules_run_in_the_host_as_the_guide_shows()
+    {
+        await using var shared = new SharedInfrastructure();
+        await using var app = HostedApp.Create(
+            shared,
+            messaging =>
+            {
+                MessagingSamples.AddCheckoutSaga(messaging);
+                MessagingSamples.RunSchedulesInTheHost(messaging);
+            },
+            subscribe: false);
+
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        var receiver = Assert.Single(app.Services.GetRequiredService<ReceiverMonitor>().Snapshot());
+        await app.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("checkout", receiver.Consumer);
     }
 }

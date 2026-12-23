@@ -21,11 +21,11 @@ The in-memory transport is a broker inside one process. Each destination is a qu
 
 ## Steps
 
-1. Call `UseInMemoryTransport()` on the messaging builder inside `AddSinewMessaging`. The only parameter is the transport name, default `memory`.
+1. Call `UseInMemoryTransport()` on the messaging builder inside `AddSinewMessaging`. The only parameter is the transport name, default `memory`. It makes one broker for that service provider. When several service providers in one process must reach each other, create an `InMemoryTransport` and give it to each with `UseSharedInMemoryTransport(transport)`.
 2. Declare contracts and subscriptions as for any transport. The transport maps a destination name to a queue of the same name.
 3. Resolve `InMemoryTransport` (also registered as `ITransport`) to subscribe or to read what it recorded.
 
-`InMemoryTransportOptions.MaxMessageBytes` (default 1 MiB) is reachable only through the public constructor `new InMemoryTransport(name, timeProvider, options)`; the registration method does not take options.
+`InMemoryTransportOptions.MaxMessageBytes` (default 1 MiB) is an argument of the public constructor `new InMemoryTransport(name, timeProvider, options)`; `UseInMemoryTransport` does not take options, so register such a transport with `UseSharedInMemoryTransport`.
 
 ## What it declares
 
@@ -51,12 +51,13 @@ The in-memory transport is a broker inside one process. Each destination is a qu
 
 ## Testing with it
 
-- `InMemoryTransport.Settlements` lists every settlement applied, with kind, delay, reason, description and properties.
+- `InMemoryTransport.WaitForSettlementAsync(match, timeout, ct)` waits until a receiver has settled a message that `match` accepts ([testing messaging](/guide/testing#testing-messaging)).
+- `InMemoryTransport.Settlements` lists every settlement applied, with source queue, kind, delay, reason, description and properties.
 - `InMemoryTransport.Rejected` lists refused messages with headers, payload and reason.
 - A retry delay uses the `TimeProvider` passed in, so a test that advances a fake clock controls redelivery.
 - When a sink throws for a message of an ordered subscription, the receiver takes nothing new until every delivery in flight has returned, so queued messages come back in their original order.
 
-`TestHost` in `Sinew.Testing` runs local dispatch; see [Testing](/guide/testing) for what it covers.
+`TestHost` in `Sinew.Testing` runs local dispatch and, when asked, the consumer host; see [Testing](/guide/testing) for what it covers.
 
 ## Troubleshooting
 

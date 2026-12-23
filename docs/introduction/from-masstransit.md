@@ -21,7 +21,7 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 - **Azure Service Bus access.** Sinew signs in to Service Bus with Microsoft Entra ID only; there is no connection string or shared access key. The default topology mode creates nothing, so every queue must exist before the host starts, and the start-up check needs a role that can read entities. Use `CreateMissing` only where the application may create them ([Service Bus](/guide/transports/azure-service-bus)).
 - **The store.** Sinew has PostgreSQL and Entity Framework Core (SQL Server and PostgreSQL) stores. MassTransit's MongoDB, Redis, Dapper and Marten persistence has no equivalent. If your business data is in a store Sinew has no adapter for, add a PostgreSQL or SQL Server store for the outbox and inbox next to it. A write to the other store cannot join the inbox transaction, so make that handler idempotent. The Entity Framework Core store needs EF Core 10.0.15 or later.
 - **The licence of what you leave.** MassTransit v8 is Apache-2.0 and v9 is a commercial product, with official maintenance of v8 ending after 2026, according to the [MassTransit v9 announcement](https://masstransit.io/introduction/v9-announcement). Sinew is Apache-2.0. Check the current terms yourself before you plan around either date.
-- **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no automatic Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct, and a simple orchestration can be rewritten as one (see the mapping below). A saga runs through a hosted receiver you write: the consumer host does not subscribe sagas ([lightweight sagas](/guide/messaging/lightweight-sagas)). Leave complex flows, with timeouts, composite events or routing slips, in MassTransit until you have redesigned them.
+- **Sagas.** MassTransit state machines (`MassTransitStateMachine<T>`) have no automatic Sinew equivalent. Sinew has `Saga<TState>`, a smaller construct, and a simple orchestration can be rewritten as one (see the mapping below). `SubscribeSagas` runs it in the consumer host ([lightweight sagas](/guide/messaging/lightweight-sagas)). Leave complex flows, with timeouts, composite events or routing slips, in MassTransit until you have redesigned them.
 
 ## Concept mapping
 
@@ -39,13 +39,13 @@ This page is for a team with a MassTransit service that wants to move to Sinew. 
 | Message scheduler | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
 | `PrefetchCount`, `ConcurrentMessageLimit` | `SubscriptionOptions.MaxInFlight` |
 | Partitioning, session-based ordering | `SubscriptionOptions.OrderedByKey` on a transport that supports it |
-| Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
+| Batch consumers | `IBatchHandler<T>`, registered by the generated module, with `SubscribeBatch<T>` |
 | Filters, `UseConsumeFilter` | `IBeforeHandler<T>`, `IAfterHandler<,>`, `IBehavior<,>`, `[Use]` |
 | Request client (`IRequestClient<T>`) | Not built over a broker. In process, `IDispatcher.SendAsync` returns a response |
 | `MassTransitStateMachine<T>` | `Saga<TState>` and a `SagaDefinition`. `CorrelateById` or `CorrelateBy` becomes the correlation function of the definition. `Initially` and `During(state)` become a guard on a stage field of the state, and `TransitionTo` an assignment to it. `Send(new Uri("queue:..."))` becomes `Send(message)`, which goes to the contract's destination. `Finalize` becomes `Complete()`, which keeps a tombstone (7 days by default) instead of deleting the row. State is stored as one JSON value, not as columns. An event that arrives in the wrong stage is ignored by your guard; MassTransit faults it |
 | Routing slips | Not built |
-| Message encryption | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider` |
-| Test harness | `Sinew.Testing` runs local dispatch and single handlers, and `FakeDispatcher` tests a handler on its own. It is not a message test harness: `TestHost` cannot be combined with the consumer host, because it replaces the dispatcher the host needs. To test a flow across services, build the service provider yourself with the in-memory store (or a real one) and the in-memory transport, start the hosted services and poll for the outcome ([testing](/guide/testing)). There is no wait-for-consumed helper |
+| Message encryption | `[Encrypted]` on the message, or `AddContract<T>(..., encrypt: true)`, with an `IMessageKeyProvider` |
+| Test harness | `TestHost` in `Sinew.Testing` runs local dispatch, and the consumer host too after `StartHostedServicesAsync`. Give each service its own `TestHost` on one shared `InMemoryTransport`, and wait with `WaitForSettlementAsync` instead of polling ([testing](/guide/testing#testing-messaging)). `FakeDispatcher` tests a handler on its own. There is no typed `Consumed.Any<T>()`: the wait matches on the settlement, its queue and its headers |
 
 ## What Sinew does not have
 
@@ -112,13 +112,13 @@ The limits: the trial used `1.0.0-rc.1.3`, which has no RabbitMQ transport (it i
 
 | Area | Check |
 |---|---|
-| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice. With the Entity Framework Core store, write through the consumer's context, `((EfCoreStoreTransaction<TContext>)transactions.Current!).Context`, not a `DbContext` injected into the handler. The injected one is a different instance: its writes commit outside the inbox transaction, with no error |
+| Delivery | At least once, as in MassTransit. The handler's writes in the inbox transaction are effectively once; a side effect outside it can run twice. With the Entity Framework Core store, turn on `ShareContextWithHandlers` ([guide](/guide/stores/entity-framework-core#inject-the-context-into-the-handler)), so a `DbContext` injected into the handler is the transaction's. It is off by default: the injected context is then a different instance and its writes commit outside the inbox transaction, with no error |
 | Outbox | Sinew stages in your store transaction. There is no bus outbox that intercepts `Publish` for you: you stage explicitly |
 | Redelivery and `_error` | A rejected message is parked in the quarantine table, not in a queue. Storage Queues has no dead-letter queue at all. The default policy is 5 attempts with exponential backoff, then reject; MassTransit with no retry configured sends a failure to `_error` at once |
 | Consumer concurrency | `MaxInFlight` defaults to 1. Raise it per subscription; ordered subscriptions need `OrderedByKey` and a transport with ordering. Storage Queues has none |
 | Message identity | A message ID longer than 128 characters is refused at staging |
 | Saga state | Saga handlers are synchronous and do no I/O. Port async saga code to commands handled elsewhere. A finished saga, failed or not, is kept as a tombstone for the saga retention (7 days by default) |
-| A dispatch with no caller | An endpoint with no authenticated user, or a background job, has no caller, and `PublishAsync` of an integration event is denied with `no-caller-context`. Set one first with `ICallerContextAccessor.Set(CallerContext.System("order-api"))` ([access](/guide/security/access)) |
+| A dispatch with no caller | An endpoint with no authenticated user, a controller or hand-written endpoint without `app.UseSinewCaller()`, and a background job have no caller, and `PublishAsync` of an integration event is denied with `no-caller-context`. A web host calls [`UseSinewCaller()`](/guide/http#controllers-and-hand-written-endpoints). A job creates its scope with `CreateSystemScope("order-import")` ([background jobs](/guide/security/access#background-jobs)) |
 | Naming | Queue names are explicit. Check the destination spelling of every contract |
 
 ## Troubleshooting

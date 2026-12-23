@@ -44,7 +44,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 |---|---|
 | Transactional outbox and inbox | `Sinew.Messaging`: outbox, relay, inbox; stores `UsePostgreSql(...)` and `UseEntityFrameworkCore<TContext>()` |
 | Consumer registration | `SinewMessagingBuilder.Subscribe(destination, consumer, configure)` and `UseHost(...)` |
-| Batch consumers | `IBatchHandler<T>` with `SubscribeBatch<T>` |
+| Batch consumers | `IBatchHandler<T>`, registered by the generated module, with `SubscribeBatch<T>` |
 | Per-key ordering (Wolverine partitioning, Service Bus sessions) | `SubscriptionOptions.OrderedByKey`, with a transport that declares ordering; see [ordered processing](/guide/messaging/ordered-processing) |
 | Scheduled and delayed messages | `IMessageScheduler.ScheduleAsync` and `CancelScheduledAsync`; recurring schedules with `RecurringSchedule` |
 | Error policies, retries | `IFailurePolicy`, `FailurePolicies.ExponentialRetry`, `BrokerManaged`, `Custom`. No circuit breaker. |
@@ -53,16 +53,16 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 | MassTransit state machines and routing slips; NServiceBus saga data and timeouts API | Not built. `Saga<TState>` is the only workflow construct. |
 | Local queues | Not built |
 | Claim check | Not built; the pointer attribute is carried and never resolved |
-| Message encryption | `AddContract<T>(..., encrypt: true)` with an `IMessageKeyProvider`; see [encryption](/guide/security/encryption) |
+| Message encryption | `[Encrypted]` on the message, or `AddContract<T>(..., encrypt: true)`, with an `IMessageKeyProvider`; see [encryption](/guide/security/encryption) |
 | Idempotent receive | Inbox dedupe (`DedupeStrategies`), `IdempotentExecutor`, `.WithIdempotency()` on HTTP routes |
 
 **Tooling and tests**
 
 | Concept | Sinew |
 |---|---|
-| Wolverine `describe`, `codegen` | `sinew manifest` and `sinew explain` (`Sinew.Tool`). No code generation step: the source generator runs in the build. |
+| Wolverine `describe`, `check-env`, `codegen` | `sinew manifest`, `sinew explain`, `sinew topology` for a file the service writes, and `sinew environment check`, which checks the SDK, runtimes and package versions and no broker or database (`Sinew.Tool`). No code generation step: the source generator runs in the build. |
 | Resource setup by the framework | Service Bus topology mode: `Existing` (default, creates nothing and checks at start), `CreateMissing` (explicit), `ExistingUnchecked` |
-| Test harness | `Sinew.Testing` (`TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog`); `Sinew.Testing.Conformance` for transports and stores |
+| Test harness | `Sinew.Testing` (`TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog`). `TestHost` can run the consumer host, and `WaitForSettlementAsync` on the in-memory transport waits for a consumed message ([testing](/guide/testing#testing-messaging)); `Sinew.Testing.Conformance` for transports and stores |
 
 ## Not built
 
@@ -116,7 +116,7 @@ The steps are the same whichever framework the consumer comes from.
 | Ordering | Needs `OrderedByKey` and a transport that supports it. Storage Queues has no ordering. |
 | Message identity | Message, correlation and causation IDs are strings of 1 to 128 characters. A longer ID is refused at staging. |
 | Saga state | Saga handlers are synchronous with no I/O. Port async saga code to commands handled elsewhere. |
-| Outbox | Order is commit order. An unreadable outbox row blocks its own shard until an operator removes it. |
+| Outbox | Order is commit order. An unreadable outbox row blocks its own shard until an operator acts, or is parked when the [outbox quarantine](/guide/durability/quarantine#outbox-rows) is on. |
 
 ## Troubleshooting
 

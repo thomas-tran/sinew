@@ -41,12 +41,14 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.relay.resent` | Counter | `{message}` | `sinew.shard` | Rows sent after at least one earlier attempt failed. A send whose acknowledgement was lost to a crash is not counted | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.lease.lost` | Counter | `{lease}` | `sinew.shard` | Relay leases lost or fenced | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.shard.failures` | Counter | `{failure}` | `sinew.shard` | Attempts on a shard that found a claimed row the relay could not prepare for sending | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `sinew.relay.rows.quarantined` | Counter | `{row}` | `sinew.shard` | Damaged outbox rows the relay moved to the quarantine. Always 0 unless `RelayOptions.UnreadableRows` is `Quarantine`. Each one is a message that was not sent | [Outbox runbook](/guide/operations/outbox-runbook#a-parked-row) |
 | `sinew.relay.batch.size` | Histogram (long) | `{message}` | `messaging.destination.name` | Messages in a batch sent to the broker | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.send.duration` | Histogram (double) | `s` | `messaging.destination.name` | Time the broker took to accept a batch | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.latency` | Histogram (double) | `s` | `messaging.destination.name` | Time from staging to broker acceptance, measured from the envelope time set at staging | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `sinew.relay.leases.held` | Observable gauge | `{lease}` | none | Shard leases this relay holds. 0 on a standby instance and before the first cycle | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `sinew.relay.shards.backing_off` | Observable gauge | `{shard}` | none | Shards the relay skips until a backoff passes after a failed send | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `sinew.relay.shards.failing` | Observable gauge | `{shard}` | none | Shards whose last attempt found a row the relay could not prepare. Above 0 needs an operator | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `sinew.clock.skew` | Observable gauge | `s` | none | Host time minus database time, as last measured. Only for stores that implement `IStoreClock` | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
 | `sinew.relay.cycle.age` | Observable gauge | `s` | none | Seconds since the relay last completed a cycle. No value before the first cycle | [Outbox runbook](/guide/operations/outbox-runbook) |
 
 ## Consumer
@@ -62,7 +64,8 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.duplicates` | Counter | `{message}` | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | Duplicates detected by the inbox or the saga runtime | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `sinew.idempotency.requests` | Counter | `{request}` | `outcome` (`executed`, `replayed`, `mismatch`, `in-progress`, `declined`) | Keyed requests handled by the idempotent executor | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 | `sinew.receiver.restarts` | Counter | `{restart}` | `sinew.consumer` | Receivers replaced after their delivery loop died | [Consumer host](/guide/messaging/consumer-host) |
-| `sinew.receiver.running` | Observable gauge | `{receiver}` | `sinew.consumer` | 1 while the receiver delivers, 0 while starting, being replaced or stopped | [Consumer host](/guide/messaging/consumer-host) |
+| `sinew.receiver.pauses` | Counter | `{pause}` | `sinew.consumer` | Times a circuit breaker stopped the receiver | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `sinew.receiver.running` | Observable gauge | `{receiver}` | `sinew.consumer` | 1 while the receiver delivers, 0 while starting, being replaced, paused or stopped | [Consumer host](/guide/messaging/consumer-host) |
 
 ## Ordering and batching
 
@@ -80,8 +83,8 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 
 | Metric | Instrument | Unit | Tags | Meaning | Explained in |
 |---|---|---|---|---|---|
-| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` (a reject reason code, for example `UnknownContract`, `RetriesExhausted`) | Rejected messages written to the quarantine. A redelivery of one already quarantined is not counted | [Quarantine](/guide/durability/quarantine) |
-| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` (`replayed`, `discarded`) | Quarantined messages an operator resolved | [Quarantine](/guide/durability/quarantine) |
+| `sinew.quarantine.added` | Counter | `{message}` | `sinew.reason` (a reject reason code, for example `UnknownContract`, `RetriesExhausted`, `UnreadableOutboxRow`) | Rejected messages and parked outbox rows written to the quarantine. A redelivery of one already quarantined is not counted | [Quarantine](/guide/durability/quarantine) |
+| `sinew.quarantine.resolved` | Counter | `{message}` | `sinew.resolution` (`replayed`, `released`, `discarded`) | Quarantined messages an operator resolved. `released` is an outbox row put back in the outbox | [Quarantine](/guide/durability/quarantine) |
 | `sinew.retention.deleted` | Counter | `{row}` | `sinew.kind` (`outbox`, `inbox`, `quarantine`, `receipt`) | Rows the retention loop deleted | [Retention](/guide/messaging/retention) |
 | `sinew.retention.failures` | Counter | `{failure}` | `sinew.kind` | Retention runs of one kind that threw | [Retention](/guide/messaging/retention) |
 
@@ -128,6 +131,6 @@ The messaging tags and their exact values are described in [Messaging telemetry]
 
 | Check class | Registered with | Unhealthy when | Degraded when | Explained in |
 |---|---|---|---|---|
-| `OutboxRelayHealthCheck` | `AddCheck<OutboxRelayHealthCheck>` | The relay has not completed a cycle, cycles keep failing, a shard is blocked by an unreadable row, or no cycle completed within the lease lifetime | Shards are backing off after a failed send | [Outbox runbook](/guide/operations/outbox-runbook) |
+| `OutboxRelayHealthCheck` | `AddCheck<OutboxRelayHealthCheck>` | The relay has not completed a cycle, cycles keep failing, a shard is blocked by an unreadable row, or no cycle completed within the lease lifetime | Shards are backing off after a failed send, or the host clock is too far from the database clock | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `MessageStoreHealthCheck` | `AddCheck<MessageStoreHealthCheck>` | The store does not accept a transaction | Never | [Failure behaviour](/guide/operations/failure-behaviour) |
-| `ReceiversHealthCheck` | `AddCheck<ReceiversHealthCheck>` | A receiver is waiting to be replaced after its delivery loop died | Never | [Consumer host](/guide/messaging/consumer-host) |
+| `ReceiversHealthCheck` | `AddCheck<ReceiversHealthCheck>` | A receiver is waiting to be replaced after its delivery loop died | A circuit breaker paused a receiver | [Consumer host](/guide/messaging/consumer-host) |

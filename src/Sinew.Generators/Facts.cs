@@ -48,7 +48,10 @@ internal sealed record LocationInfo(string FilePath, TextSpan Span, LinePosition
 
 internal sealed record AccessFact(string? Policy, int Callers);
 
-internal sealed record ConstraintFact(bool RequiresClass, bool RequiresStruct, bool RequiresNew, EquatableArray<string> TypeTemplates);
+internal sealed record ConstraintFact(TypeTraits Required, EquatableArray<string> TypeTemplates)
+{
+    public bool AreTraitsSatisfiedBy(TypeTraits actual) => (Required & actual) == Required;
+}
 
 /// <summary>An open generic behavior with the constraints needed to decide which messages it can close over.</summary>
 /// <param name="ExplicitContractFormat">The interface to cast to, with {0} and {1} for the message and result, when the behavior implements it explicitly; otherwise null.</param>
@@ -65,10 +68,8 @@ internal sealed record MessageFact(
     MessageKind Kind,
     string ResultFqn,
     string ResultKey,
-    bool IsValueType,
-    bool ResultIsValueType,
-    bool HasDefaultConstructor,
-    bool ResultHasDefaultConstructor,
+    TypeTraits Traits,
+    TypeTraits ResultTraits,
     AccessFact? Access,
     int? PublishStrategy,
     EquatableArray<string> Ancestors,
@@ -112,6 +113,7 @@ internal sealed record ImplRef(string Type, string? ExplicitContract, Lifetime L
 /// <param name="IsNameable">False when generated code cannot refer to the type (private, protected or generic), so its impls are ignored and reported.</param>
 /// <param name="IgnoredLifetime">Where a <c>[HandlerLifetime]</c> sits on a type that implements no handler contract, so it has no effect.</param>
 /// <param name="OpenHandlers">The handler contracts of a generic class, to be closed over the closed messages of the project.</param>
+/// <param name="BatchHandlers">The batch handler contracts of the type.</param>
 internal sealed record TypeFacts(
     MessageFact? DeclaredMessage,
     LocationInfo? Location,
@@ -119,7 +121,8 @@ internal sealed record TypeFacts(
     string Name,
     bool IsNameable,
     LocationInfo? IgnoredLifetime = null,
-    EquatableArray<OpenHandlerFact> OpenHandlers = default);
+    EquatableArray<OpenHandlerFact> OpenHandlers = default,
+    EquatableArray<BatchHandlerFact> BatchHandlers = default);
 
 /// <param name="ModuleNameOverride">The <c>SinewModuleName</c> MSBuild property, when set; it replaces the name taken from the assembly.</param>
 /// <param name="ReferencedEvents">Public concrete events declared in referenced assemblies that use Sinew, so a handler here for their base type or interface can be attached to them.</param>

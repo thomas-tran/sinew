@@ -9,7 +9,7 @@ verified: 5457b84
 # Consumer host design
 
 ::: info Status
-Built and tested in memory (and for stores on PostgreSQL): the hosted relay, receivers and maintenance, delivery to `IEventHandler<T>` with a workload caller, the fixed delivery order (validate, deduplicate, handle, commit, hook, settle), failure policies and the two hooks, store-less consumers, quarantine with replay and audit, batch subscriptions (`IBatchHandler<T>`), ordering by key inside one process (`OrderedByKey`), receiver supervision and restart, backlog and receiver health, retention, and a bounded drain on stop. Tested on .NET 10 and .NET 11. Not verified against any real broker. Not built: offset-based and share-group receive loops and `IPartitionAwareSink`, weighted fair queueing across tenants, lane and buffer limits, a store-backed parked-key table and poison policies, offset watermarks and checkpoint stripes, rebalance hand-off with fencing, the tenant catalog check, a circuit breaker, handler lease renewal on plain subscriptions, and every `Sinew:Consumer:*` configuration key. The sections under "Design record, not built" describe those and were not verified against the code. Where this page and the [guides](/guide/messaging/consumer-host) differ, the guides and the code win. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), [ADR M14](/adr/M14-retention-and-receiver-supervision).
+Built and tested in memory (and for stores on PostgreSQL): the hosted relay, receivers and maintenance, delivery to `IEventHandler<T>` with a workload caller, the fixed delivery order (validate, deduplicate, handle, commit, hook, settle), failure policies and the two hooks, store-less consumers, quarantine with replay and audit, batch subscriptions (`IBatchHandler<T>`, registered by the generated module or by you), ordering by key inside one process (`OrderedByKey`), receiver supervision and restart, backlog and receiver health, retention, and a bounded drain on stop. Tested on .NET 10 and .NET 11. Not verified against any real broker. Not built: offset-based and share-group receive loops and `IPartitionAwareSink`, weighted fair queueing across tenants, lane and buffer limits, a store-backed parked-key table and poison policies, offset watermarks and checkpoint stripes, rebalance hand-off with fencing, the tenant catalog check, a circuit breaker, handler lease renewal on plain subscriptions, and every `Sinew:Consumer:*` configuration key. The sections under "Design record, not built" describe those and were not verified against the code. Where this page and the [guides](/guide/messaging/consumer-host) differ, the guides and the code win. Decision records: [ADR M3](/adr/M3-consumer-host), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies), [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), [ADR M14](/adr/M14-retention-and-receiver-supervision).
 :::
 
 The consumer host receives messages from transports, checks them before any handler runs, runs handlers with their duplicate-detection record in one transaction, keeps per-key order within one process, and lets the transport settle with the broker only after commit. It is the receiving half of the effectively-once guarantee.
@@ -174,7 +174,7 @@ The built quarantine service replays and discards rejected messages and records 
 | `sinew.quarantine.resolved` | Counter | Tag `sinew.resolution` |
 | `sinew.ordered.retries`, `sinew.ordered.interrupted`, `sinew.ordered.wait` | Counter, counter, histogram | In-process retries, messages sent back behind a failed one, wait time behind the key |
 | `sinew.batch.size`, `sinew.batch.wait`, `sinew.batch.duration`, `sinew.batch.isolations` | Histograms and counter | Batch size by close reason, added latency, handler time, isolation runs |
-| `sinew.receiver.running`, `sinew.receiver.restarts` | Gauge, counter | Receiver state and replacements |
+| `sinew.receiver.running`, `sinew.receiver.restarts`, `sinew.receiver.pauses` | Gauge, counters | Receiver state, replacements and circuit breaker pauses |
 
 Each delivery gets a `process` span linked to the producer context from `traceparent`. Validation failures are logged with the reason code and message ID, never the payload. The full list is in the [metrics reference](/reference/metrics).
 
@@ -189,7 +189,7 @@ Everything below is the earlier design. None of it is in the code, and it is kep
 - Order-preserving retry across restarts by parking keys in the store.
 - Contiguous offset watermarks for key-parallel processing on ordered logs.
 - Rebalance hand-off with fencing, and a tenant catalog check on receive.
-- A circuit breaker and `PauseListener`.
+- `PauseListener`. The circuit breaker was built later, on `SubscriptionOptions` ([consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage)).
 
 ### Not built: configuration keys
 

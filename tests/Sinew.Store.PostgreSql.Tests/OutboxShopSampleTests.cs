@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -109,14 +110,18 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
     }
 
     /// <summary>Builds the sample through the consumer host, with a short relay poll so the test does not wait on the default.</summary>
-    private static async Task<ShopHost> StartShopAsync(NpgsqlDataSource database)
+    private static async Task<ShopHost> StartShopAsync(NpgsqlDataSource database, bool createTables = true)
     {
         var meters = new TestMeterFactory();
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddSingleton<IMeterFactory>(meters);
         builder.Services.AddShop(database, messaging => messaging.ConfigureRelay(relay => relay.IdlePollInterval = TimeSpan.FromMilliseconds(50)));
         var host = builder.Build();
-        await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimeProvider>(), Ct);
+        if (createTables)
+        {
+            await ShopDatabase.EnsureAsync(database, host.Services.GetRequiredService<TimeProvider>(), Ct);
+        }
+
         var shop = new ShopHost(host, new SettledSignal(meters), meters);
         await host.StartAsync(Ct);
         return shop;
@@ -155,6 +160,20 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         await shop.Host.StopAsync(Ct);
 
         Assert.Equal(2, await ShopDatabase.CountAsync(database, "reservations", Ct));
+    }
+
+    [Fact]
+    public async Task An_event_published_outside_a_handler_is_staged_and_delivered()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var shop = await StartShopAsync(database);
+        var import = new OrderImport(shop.Host.Services.GetRequiredService<IServiceScopeFactory>());
+
+        await import.AnnounceAsync(new OrderPlaced(Guid.NewGuid(), "SKU-1", 2), Ct);
+        await shop.Signal.WaitForAsync(1);
+        await shop.Host.StopAsync(Ct);
+
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "reservations", Ct));
     }
 
     [Fact]
@@ -249,5 +268,141 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         Assert.True(cancelled);
         Assert.False(cancelledAgain);
         Assert.Equal(0, relayed.Sent);
+    }
+
+    /// <summary>A connection string to a database that does not exist yet.</summary>
+    private string MissingDatabase() =>
+        new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = "First-Start-" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
+
+    [Fact]
+    public async Task First_start_creates_the_database_and_every_table_and_a_second_start_keeps_the_data()
+    {
+        var connectionString = MissingDatabase();
+
+        await FirstStart.RunAsync(connectionString, ["--migrate"], Ct);
+        await using var database = NpgsqlDataSource.Create(connectionString);
+        await using (var shop = await StartShopAsync(database, createTables: false))
+        {
+            await PlaceAsync(shop.Host.Services, "SKU-1", 2);
+            await shop.Signal.WaitForAsync(1);
+            await shop.Host.StopAsync(Ct);
+        }
+
+        await FirstStart.RunAsync(connectionString, ["--migrate"], Ct);
+
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "reservations", Ct));
+    }
+
+    [Fact]
+    public async Task Several_instances_that_start_first_at_the_same_time_all_succeed()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var connectionString = MissingDatabase();
+
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => FirstStart.RunAsync(connectionString, ["--migrate"], Ct), Ct)));
+
+            await using var database = NpgsqlDataSource.Create(connectionString);
+            Assert.Equal(0, await ShopDatabase.CountAsync(database, "orders", Ct));
+            Assert.Equal(2, await ShopDatabase.CountAsync(database, "schema_version", Ct));
+        }
+    }
+
+    [Fact]
+    public async Task The_tables_of_the_shop_can_be_created_by_several_instances_at_the_same_time()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            await using var database = await NewDatabaseAsync();
+            await using (var schema = database.CreateCommand($"CREATE SCHEMA {ShopDatabase.Schema}"))
+            {
+                await schema.ExecuteNonQueryAsync(Ct);
+            }
+
+            // Opened first, or the time to connect would spread the instances out and hide the race.
+            var pooled = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => database.OpenConnectionAsync(Ct).AsTask()));
+            await Task.WhenAll(pooled.Select(connection => connection.DisposeAsync().AsTask()));
+
+            await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => ShopDatabase.CreateShopTablesAsync(database, Ct), Ct)));
+
+            Assert.Equal(0, await ShopDatabase.CountAsync(database, "orders", Ct));
+        }
+    }
+
+    [Fact]
+    public async Task In_development_the_service_creates_the_database_and_then_runs()
+    {
+        var connectionString = MissingDatabase();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var running = FirstStart.RunAsync(connectionString, ["--environment", "Development"], stop.Token);
+        while (!running.IsCompleted && !await LeaseTakenAsync(connectionString))
+        {
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.False(running.IsCompleted, "The service stopped before its relay took a lease.");
+        await stop.CancelAsync();
+        await running;
+    }
+
+    /// <summary>The relay takes a lease in its first cycle, so a lease row shows that the tables exist and the host runs.</summary>
+    private static async Task<bool> LeaseTakenAsync(string connectionString)
+    {
+        await using var database = NpgsqlDataSource.Create(connectionString);
+        try
+        {
+            return await ShopDatabase.CountAsync(database, "lease", Ct) > 0;
+        }
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.UndefinedTable)
+        {
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task A_service_without_its_tables_starts_unhealthy_and_recovers_when_they_exist()
+    {
+        await using var database = await NewDatabaseAsync();
+        await using var shop = await StartShopAsync(database, createTables: false);
+        var health = shop.Host.Services.GetRequiredService<HealthCheckService>();
+
+        var cycle = await Assert.ThrowsAsync<PostgresException>(() => shop.Host.Services.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct));
+        var missing = await health.CheckHealthAsync(Ct);
+        await ShopDatabase.EnsureAsync(database, TimeProvider.System, Ct);
+        while ((await health.CheckHealthAsync(Ct)).Status != HealthStatus.Healthy)
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        await shop.Host.StopAsync(Ct);
+
+        Assert.Equal(PostgresErrorCodes.UndefinedTable, cycle.SqlState);
+        Assert.Equal(HealthStatus.Unhealthy, missing.Entries["outbox-relay"].Status);
+        Assert.Equal(HealthStatus.Healthy, missing.Entries["message-store"].Status);
+    }
+
+    [Fact]
+    public async Task The_runtime_role_can_run_the_service_but_cannot_create_the_tables()
+    {
+        var connectionString = MissingDatabase();
+        await FirstStart.RunAsync(connectionString, ["--migrate"], Ct);
+        var role = "shop_app_" + Guid.NewGuid().ToString("N")[..12];
+        var password = Guid.NewGuid().ToString("N");
+        await using (var owner = NpgsqlDataSource.Create(connectionString))
+        await using (var grant = owner.CreateCommand($"CREATE ROLE {role} LOGIN PASSWORD '{password}';" + FirstStart.GrantScript(role)))
+        {
+            await grant.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var database = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString) { Username = role, Password = password }.ConnectionString);
+        await using var shop = await StartShopAsync(database, createTables: false);
+        await PlaceAsync(shop.Host.Services, "SKU-1", 2);
+        await shop.Signal.WaitForAsync(1);
+        await shop.Host.StopAsync(Ct);
+
+        Assert.Equal(1, await ShopDatabase.CountAsync(database, "reservations", Ct));
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => ShopDatabase.EnsureAsync(database, TimeProvider.System, Ct));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, refused.SqlState);
     }
 }

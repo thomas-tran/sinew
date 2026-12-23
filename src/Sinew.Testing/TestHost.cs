@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Sinew.Testing;
 
@@ -16,6 +19,8 @@ public sealed class TestHost : IAsyncDisposable
     private static readonly ICallerContext DefaultCaller = CallerContext.System("test");
 
     private readonly ServiceProvider _provider;
+    private readonly List<IHostedService> _running = [];
+    private bool _hostedServicesStarted;
 
     private TestHost(ServiceProvider provider, MessageLog messages)
     {
@@ -49,6 +54,39 @@ public sealed class TestHost : IAsyncDisposable
         collection.AddScoped<IDispatcher>(sp => new RecordingDispatcher(ActivatorUtilities.CreateInstance<Dispatcher>(sp), log));
 
         return new(new TestHost(collection.BuildServiceProvider(validateScopes: true), log));
+    }
+
+    /// <summary>
+    /// Starts the hosted services the test registered, in registration order, as an application host does: with <c>UseHost()</c> of
+    /// Sinew.Messaging that is the outbox relay and the receivers. Nothing starts them unless this is called. Disposing the host stops them.
+    /// </summary>
+    /// <param name="ct">Cancels the start.</param>
+    /// <returns>A task that completes when every service has started.</returns>
+    /// <exception cref="InvalidOperationException">The hosted services were already started.</exception>
+    public async Task StartHostedServicesAsync(CancellationToken ct = default)
+    {
+        if (_hostedServicesStarted)
+        {
+            throw new InvalidOperationException("The hosted services of this test host were already started.");
+        }
+
+        _hostedServicesStarted = true;
+        var services = _provider.GetServices<IHostedService>().ToArray();
+        foreach (var service in services.OfType<IHostedLifecycleService>())
+        {
+            await service.StartingAsync(ct).ConfigureAwait(false);
+        }
+
+        foreach (var service in services)
+        {
+            await service.StartAsync(ct).ConfigureAwait(false);
+            _running.Add(service);
+        }
+
+        foreach (var service in services.OfType<IHostedLifecycleService>())
+        {
+            await service.StartedAsync(ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Dispatches a command with a result. Throws <see cref="DispatchFailedException"/> for an expected failure.</summary>
@@ -144,8 +182,55 @@ public sealed class TestHost : IAsyncDisposable
             return default(Unit);
         }).ConfigureAwait(false);
 
-    /// <inheritdoc />
-    public ValueTask DisposeAsync() => _provider.DisposeAsync();
+    /// <summary>Stops the hosted services that were started, last first, and disposes the services. A service that fails to stop does not keep the others running; its failure is thrown at the end.</summary>
+    /// <returns>A task that completes when everything has stopped.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await StopHostedServicesAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await _provider.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task StopHostedServicesAsync()
+    {
+        IHostedService[] services = [.. Enumerable.Reverse(_running)];
+        _running.Clear();
+        var lifecycles = services.OfType<IHostedLifecycleService>().ToArray();
+        IEnumerable<Func<Task>> steps =
+        [
+            .. lifecycles.Select(s => (Func<Task>)(() => s.StoppingAsync(CancellationToken.None))),
+            .. services.Select(s => (Func<Task>)(() => s.StopAsync(CancellationToken.None))),
+            .. lifecycles.Select(s => (Func<Task>)(() => s.StoppedAsync(CancellationToken.None))),
+        ];
+
+        var failures = new List<Exception>();
+        foreach (var step in steps)
+        {
+            try
+            {
+                await step().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                failures.Add(ex);
+            }
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
+        }
+
+        if (failures.Count > 1)
+        {
+            throw new AggregateException("Several hosted services failed to stop.", failures);
+        }
+    }
 
     private async ValueTask<T> InScopeAsync<T>(ICallerContext? caller, Func<IDispatcher, ValueTask<T>> dispatch)
     {

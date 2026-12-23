@@ -30,7 +30,10 @@ All diagnostics use the category `Sinew`.
 | `SNW0011` | Error | Behavior type is not valid | A type named as a behavior is not an open generic with two type parameters implementing `IBehavior<TMessage, TResult>` or `IStreamBehavior<TQuery, TItem>` over its own parameters in that order | None | Generator |
 | `SNW0012` | Error | Behavior cannot be applied to this message | A behavior named by `[Use]` has constraints that the message does not satisfy | None | Generator |
 | `SNW0016` | Warning | Validator, authorizer or hook has no handler in this project | A validator, resource authorizer or hook is written for a message (or a base type of one) that no handler in the same project handles. It is not registered and never runs. A message declared in the project with no handler at all is SNW0001 instead | None | Generator |
+| `SNW0017` | Warning | Behavior is applied to events only | The `Namespace` of an `[assembly: ApplyBehavior]` matches only events in the project, or holds other messages but the behavior's constraints leave it only events. An event route has no behaviors, so the behavior never runs. A behavior without a `Namespace` is not reported, nor is a namespace that matches no message at all | None | Generator |
+| `SNW0018` | Error | Contract has more than one batch handler | Two or more classes in the project implement `IBatchHandler<T>` for one contract, and the project does not register `IBatchHandler<T>` for it itself | None | Generator |
 | `SNW0201` | Warning | Blocking on async in a handler | A handler, behavior or hook blocks a thread on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`). A task known to be complete is still reported | Convert to await | Analyzer `BlockingOnAsyncAnalyzer` |
+| `SNW0601` | Warning | Message with personal data is not encrypted | A message with `[Message]`, or an `IIntegrationEvent`, has a `[PersonalData]` property, on itself, a base type or a type it holds, and neither it nor a base type is `[Encrypted]` | Add [Encrypted] | Analyzer `PersonalDataWithoutEncryptionAnalyzer` |
 
 ## Code fixes
 
@@ -38,3 +41,16 @@ All diagnostics use the category `Sinew`.
 |---|---|---|---|
 | Generate handler stub | `SNW0001` | `GenerateHandlerStubCodeFixProvider` | Inserts a handler class for the message |
 | Convert to await | `SNW0201` | `AwaitInsteadOfBlockingCodeFixProvider` | Rewrites the blocking call as an await |
+| Add [Encrypted] | `SNW0601` | `AddEncryptedAttributeCodeFixProvider` | Adds `[Encrypted]` to the message type. The service then needs a key provider to start |
+
+## SNW0018
+
+A batch subscription hands each batch to one handler, so with two the generated module registers neither. Remove one, or register the one to use. The generator recognizes a registration by the text `IBatchHandler<OrderPlaced>` in a call that takes the `IServiceCollection`, for example `services.AddScoped<IBatchHandler<OrderPlaced>, ImportOrders>()`, and then leaves that contract alone: no registration and no diagnostic. It sees only the project it runs in. If another project registers the handler, move that line into this project, or list the ID in `NoWarn` here.
+
+Only classes that the module could register count. A private, protected, file-local or generic batch handler is not reported.
+
+## SNW0601
+
+The rule reports the message once, on its name, and lists the properties. It looks through the properties of the message, of its base types and of the types it holds, list and array elements included, and stops at `System` types. An abstract type is not reported, because only the types that derive from it are sent. A command, query or local event without `[Message]` stays in the process and is not reported.
+
+The rule does not see `encrypt: true` on a registration: the contract can be registered in another project. Add `[Encrypted]` to the type as well, or suppress the rule on that type and say why. Only Sinew's `[PersonalData]` counts; the attribute of the same name in ASP.NET Core Identity does not. See [mark personal data](/guide/security/encryption#mark-personal-data).

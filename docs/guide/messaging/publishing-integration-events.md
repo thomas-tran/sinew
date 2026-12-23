@@ -30,7 +30,7 @@ Call `AddSinewMessaging` after `AddSinew()`. It needs a store, a transport and t
 
 `AddSinewMessaging` throws when the store or the transport is missing, and when it is called twice. A type with `[Message]` that is not registered with `AddContract` fails at publish time and stages nothing. `AddContract` throws for a type without `[Message]`.
 
-`UseInMemoryStore()` keeps everything in memory for tests. `UsePostgreSql` takes your `NpgsqlDataSource`; create the tables once at start with `PostgreSqlSchema.EnsureAsync` (see [PostgreSQL message store](/guide/stores/postgresql-message-store)). `Shards` is set on the builder and applies to the stager and the relay together.
+`UseInMemoryStore()` keeps everything in memory for tests. `UsePostgreSql` takes your `NpgsqlDataSource`; create the tables once at start with `PostgreSqlSchema.EnsureAsync` (see [create the database and tables](/guide/stores/first-start)). `Shards` is set on the builder and applies to the stager and the relay together.
 
 ## Publish in the transaction that holds your writes
 
@@ -43,6 +43,14 @@ The order row and the event commit together or not at all. The accessor belongs 
 ### When there is no transaction
 
 If no transaction is in use, `PublishAsync` stages the event in a short transaction of its own and commits before it returns. The event is durable, but it is not atomic with anything else you wrote. That is right for an event with no business write behind it, and wrong if you forgot to call `Use`. Nothing fails in that case, so watch the counter `sinew.outbox.publish` with tag `sinew.staging` = `own-transaction`.
+
+### Outside a request or a handler
+
+A background service, start-up code or a job has no caller, so `PublishAsync` is denied with `no-caller-context`. Create the scope with `CreateSystemScope` and give the reason:
+
+<<< @/../samples/OutboxShop/OrderImport.cs#publish-outside-a-handler{csharp}
+
+If the job also writes business data, send a command instead and let its handler write and publish in one transaction. There is no setting for a default system caller; [access](/guide/security/access#background-jobs) says why.
 
 ## Send and consume
 

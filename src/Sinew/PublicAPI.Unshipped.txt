@@ -1,1 +1,4 @@
 #nullable enable
+Sinew.SystemScopeExtensions
+static Sinew.SystemScopeExtensions.CreateSystemScope(this Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes, string! reason) -> Microsoft.Extensions.DependencyInjection.AsyncServiceScope
+static Sinew.SystemScopeExtensions.CreateSystemScope(this System.IServiceProvider! services, string! reason) -> Microsoft.Extensions.DependencyInjection.AsyncServiceScope

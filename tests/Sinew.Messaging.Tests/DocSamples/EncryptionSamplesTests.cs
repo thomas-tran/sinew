@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sinew.Transport.InMemory;
 
 namespace Sinew.Messaging.Tests.DocSamples;
 
@@ -36,12 +37,31 @@ public class EncryptionSamplesTests
     }
 
     [Fact]
+    public async Task The_sample_that_encrypts_at_registration_encrypts_a_type_without_the_attribute()
+    {
+        var services = new ServiceCollection();
+        services.AddSinewMessaging(messaging =>
+        {
+            messaging.UseInMemoryStore();
+            messaging.UseInMemoryTransport();
+            messaging.UseKeyProvider(new StaticMessageKeyProvider(MessageKey.Generate("2026-12")));
+            EncryptionSamples.AddCarrierContract(messaging);
+        });
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+
+        var serialized = await provider.GetRequiredService<MessageSerializer>()
+            .SerializeAsync(new ParcelDelivered("TRACK-1", "Alex Example"), ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal("2026-12", serialized.Header.Encryption?.KeyId);
+    }
+
+    [Fact]
     public async Task The_rotation_sample_reads_messages_encrypted_under_the_old_key_and_writes_under_the_new_one()
     {
         var oldKey = MessageKey.Generate("2026-06");
         var newKey = MessageKey.Generate("2026-12");
         var contracts = new ContractRegistryBuilder()
-            .Add("shipping.shipment-requested", 1, EncryptionSamplesJson.Default.ShipmentRequested, "shipping", encrypt: true)
+            .Add("shipping.shipment-requested", 1, EncryptionSamplesJson.Default.ShipmentRequested, "shipping")
             .Build();
         MessageSerializer Create(IMessageKeyProvider keys) =>
             new(contracts, TimeProvider.System, new MessageSerializerOptions { ServiceName = "shipping", KeyProvider = keys });

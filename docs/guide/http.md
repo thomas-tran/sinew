@@ -9,7 +9,7 @@ verified: 3a2d6c4
 # HTTP endpoints
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: `MapCommand`, `MapQuery`, the caller taken from the authenticated `HttpContext.User`, the access check through `AddSinewAspNetCore()`, route, query and JSON body binding, the status table and ProblemDetails, `WithIdempotency()`, the deadline from the endpoint's request timeout and the Entra app-only caller check. Verified against: an in-memory ASP.NET Core test server (`tests/Sinew.AspNetCore.Tests`). Not verified: a real identity provider, a reverse proxy or gateway. Not built: `MapStream` and Server-Sent Events, `.Created(...)` and `.Accepted()`, 202 for a remote command, `[FromHeader]` binding, rate limiting and 429, a compile-time check that a bound route has `[Access]`, OpenAPI operations for the mapped routes, anonymous callers, SignalR helpers and after-commit hooks. The design for these is in [HTTP adapter design](/design/http-adapter).
+Built. Tested on .NET 10 and .NET 11: `MapCommand`, `MapQuery`, the caller taken from the authenticated `HttpContext.User`, `UseSinewCaller()` for controllers and hand-written handlers, the access check through `AddSinewAspNetCore()`, route, query and JSON body binding, the status table and ProblemDetails, `WithIdempotency()`, the deadline from the endpoint's request timeout, the Entra app-only caller check and the OpenAPI description of the mapped routes. Verified against: an in-memory ASP.NET Core test server (`tests/Sinew.AspNetCore.Tests`). `UseSinewCaller()` was also run once by hand with a Razor Page and a SignalR hub (2026-12-23). Not verified: a real identity provider, a reverse proxy or gateway. Not built: `MapStream` and Server-Sent Events, `.Created(...)` and `.Accepted()`, 202 for a remote command, `[FromHeader]` binding, rate limiting and 429, a compile-time check that a bound route has `[Access]`, anonymous callers, SignalR helpers and after-commit hooks. The design for these is in [HTTP adapter design](/design/http-adapter).
 :::
 
 `Sinew.AspNetCore` exposes commands and queries as ASP.NET Core minimal API endpoints. `MapCommand` and `MapQuery` bind a message to an HTTP path, set the caller from the authenticated user, dispatch the message through the normal pipeline and write the result or a ProblemDetails response. Use them when a route has to be reachable from a browser, a mobile app, an API gateway or another service over HTTP.
@@ -47,6 +47,26 @@ For each request the endpoint:
 3. Calls `IDispatcher.TrySendAsync` and maps the `DispatchResult<T>` to a response. Expected failures do not throw.
 
 The caller has kind `User` for a token with a subject, and `Service` for a token with `idtyp = app` or with no subject (identified by `client_id`, `azp`, `appid` or `sub`). See [caller kind](/guide/security/access#caller-kind). The deadline comes from the endpoint's ASP.NET Core request timeout, when one applies; see [deadlines](#deadlines). The pipeline order is fixed; see [middleware](/guide/handlers/middleware).
+
+## Controllers and hand-written endpoints
+
+An MVC controller, a Razor Page or a minimal API handler that you write yourself can inject `IDispatcher`. `UseSinewCaller()` gives it the caller that a mapped route would have for the same request. Without it, every dispatch from such an endpoint is denied with `no-caller-context`.
+
+<<< @/../samples/DocSamples/HttpPage.cs#use-sinew-caller{csharp}
+
+<<< @/../samples/DocSamples/HttpPage.cs#controller{csharp}
+
+- **One set of rules.** The caller kind, the [Entra app-only](/guide/security/entra-app-only) check, the claims and the [deadline](#deadlines) come from the same code as for `MapCommand` and `MapQuery`.
+- **An unauthenticated request has no caller.** Its dispatches are denied. It never becomes a `System` caller. Your endpoint decides the response: add `[Authorize]` or `RequireAuthorization()` to answer 401, because a denied `SendAsync` throws `DispatchFailedException`, which is a 500 when nothing handles it.
+- **The caller is set just before the endpoint runs,** after authentication and authorization, wherever you call `UseSinewCaller()`. An endpoint that names its own authentication scheme gets the user of that scheme. If you call `UseRouting()` yourself, call `UseSinewCaller()` after it: before routing there is no endpoint to prepare, and dispatches are denied.
+- **A caller that is already set is kept.** Mapped routes are left alone and set their own.
+- **No caller for** middleware that dispatches, a request that matches no endpoint, and a SignalR hub method. A hub method runs in a dependency injection scope of its own, not in the scope of the HTTP request, and there is no adapter for it.
+
+::: warning An internal route is one line away
+`MapCommand` and `MapQuery` refuse to expose a message without `[Access]`. Your own endpoint has no such check: an internal route accepts any caller, so a controller that dispatches one exposes it to every authenticated user. Give every message that a controller sends an `[Access]`.
+:::
+
+With the Entra app-only option on, an app-only token that is not on the allowlist is logged and counted at every endpoint the middleware covers, also at one that never dispatches.
 
 ## Mapping methods
 
@@ -165,10 +185,30 @@ There is no `[Idempotent]` attribute and no configuration section for it. See [e
 
 ## OpenAPI
 
-Each endpoint carries ASP.NET Core response metadata: 200 with the result type (204 for a command with no result), a validation problem for 400, and a problem for 401, 403, 404, 409, 500, 503 and 504. Sinew adds nothing else: no request body or parameter metadata, no operation ID, no `Idempotency-Key` header parameter and no summary from XML doc comments.
+The mapped routes are in the document that `Microsoft.AspNetCore.OpenApi` generates. Add that package to the application and call `AddOpenApi()` and `MapOpenApi()`; Sinew does not reference it and needs no other setup. `samples/ShopApi` does this under Native AOT.
 
-::: warning Mapped routes are not in an OpenAPI document
-`MapCommand` and `MapQuery` register each endpoint with a `RequestDelegate`. ASP.NET Core's API explorer, which `Microsoft.AspNetCore.OpenApi` and Swashbuckle read, skips endpoints registered that way, so the mapped routes do not appear in the generated document. The response metadata is visible only to code that reads the endpoint metadata directly.
+Each operation describes what the binding does with a request:
+
+| Part | What is documented |
+|---|---|
+| Route parameters | Every parameter of the pattern, with the prefixes of its route groups, typed as the property it binds. A prefix parameter that the message has no property for is a string |
+| Query parameters | On `GET` and `DELETE`, the properties the [binding rules](#binding-rules) read from the query string, with the default value of an optional constructor parameter. A parameter is required only when the binding refuses a request without it: a `required` member, or a constructor parameter with no default when `RespectRequiredConstructorParameters` is on. Complex and computed properties are left out |
+| Request body | On `POST`, `PUT` and `PATCH`, the message as `application/json`, unless the route binds every property. It is required only when it has to carry a member that the binding requires |
+| `Idempotency-Key` header | On a route with `.WithIdempotency()`, required with `requireKey: true` |
+| Success | 200 with the result type, or 204 without content for a command with no result |
+| Failures | `application/problem+json` for 400, 401, 403, 404, 409, 500, 503 and 504, and for 415 where a body is read. 499 is left out, because no client receives it |
+| Operation ID | The route ID, for example `Shop.Orders.PlaceOrder`, which is also the `route` of a problem. It needs `AddSinewAspNetCore()`. When a message is mapped more than once, only the first mapping gets the ID; name the others with `WithName`, which always wins |
+
+`WithTags`, `WithSummary`, `WithDescription`, `WithName` and `ExcludeFromDescription` work as on any minimal API endpoint.
+
+::: warning What the document does not say
+- **The body schema is the whole message.** It includes a property that the route also binds. A client may leave that property out, or must send the same value as in the route. The document generator also lists every constructor parameter without a default as required in the schema, which is stricter than the binding (see [binding rules](#binding-rules)). A body that follows the schema binds.
+- **An optional route parameter** (`{id?}`) is shown as required, because OpenAPI has no optional path parameters. On `GET` and `DELETE` the binding reads it from the query string when it is missing from the path; the document does not show that.
+- **A result that can be null** has the schema of the type without `null`. The C# annotation on the type argument does not exist at run time.
+- **Not included:** a summary from the XML comments of the message, the `Idempotent-Replayed` and `Retry-After` response headers, and security requirements for `[Access]`.
+- **The quarantine endpoints** of `MapSinewQuarantine` are not in the document.
+
+With only a source-generated `JsonSerializerContext`, the document needs metadata for the message, the result and the problem types. `AddProblemDetails()` adds the last. Swashbuckle and NSwag were not tested.
 :::
 
 ## Authorization integration
@@ -195,7 +235,7 @@ For the HTTP mapping itself (status codes, headers, ProblemDetails), start a `We
 ## Limits and security considerations
 
 - **Caller kind is decided by a fixed rule.** For a token that the Entra app-only policy does not handle, a token with a `sub` claim and no `idtyp=app` claim becomes a `User`. Anything else becomes a `Service`, identified by `client_id`, `azp`, `appid` or `sub`. So a service token from another identity provider that carries `sub` is treated as a user. If a route allows only services, or treats users differently, that token is treated as a user.
-- **There is no public mapper.** The mapping class is internal, and the endpoint sets the caller itself from the validated token, replacing one set earlier. If your provider issues service tokens with `sub`, add an `idtyp` claim with the value `app` to them (in an authentication handler or a claims transformation), or use [`AddSinewEntraAppOnly`](/guide/security/entra-app-only) for Entra app-only tokens.
+- **The rule cannot be replaced.** The mapping class is internal. A mapped route sets the caller itself from the validated token, and fails if the request already has a different one. If your provider issues service tokens with `sub`, add an `idtyp` claim with the value `app` to them (in an authentication handler or a claims transformation), or use [`AddSinewEntraAppOnly`](/guide/security/entra-app-only) for Entra app-only tokens.
 - **Only an authenticated principal counts.** Headers, the body and route values never set the caller. A request with no usable token has no caller, and the route denies it with 401. Anonymous `User` callers for public routes are not built, and the tenant is not set.
 - **No rate limit.** There is no 429 and no rate-limit stage in Sinew. Whether ASP.NET Core's rate limiting works on the mapped endpoints is not tested.
 

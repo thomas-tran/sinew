@@ -2,7 +2,7 @@
 
 What is built, what comes after 1.0, and what is only a decision to make. [Stages](stages.md) records how each built item was verified. The [version 1.0 plan](v1-plan.md) lists the release gates. The [feature-parity matrix](feature-parity.md) compares Sinew with other libraries.
 
-Updated 2026-12-10, against `develop`.
+Updated 2026-12-23, against `develop`.
 
 ## Where things stand
 
@@ -60,6 +60,9 @@ These are runs, not code. Each needs something that was not available: an Azure 
 
 | Item | What it needs |
 |---|---|
+| `[Idempotent]` on a command | Recommended on 2026-12-23: do not build. The key and its policy belong to the HTTP route (`.WithIdempotency()`), and the inbox covers the message path ([ADR M5, addendum](../adr/M5-scheduling-and-idempotency.md#addendum-2026-12-23-the-idempotent-attribute)) |
+| `[Batch]` on a batch handler | Recommended on 2026-12-23: do not build. Batch sizes belong to the subscription and have to fit the broker ([ADR M13, addendum](../adr/M13-batch-processing-and-ordered-consumption.md#addendum-2026-12-23-batch-and-dedupe-attributes)) |
+| `[Dedupe]` on a handler | Recommended on 2026-12-23: do not build. The inbox records per consumer, so handlers of one subscription cannot differ (same addendum) |
 | Real Azure runs: Service Bus, Storage Queues, Key Vault, an Entra token | An Azure subscription (release gate 2) |
 | Benchmarks against MediatR, Mediator and DispatchR, plus relay and consumer throughput | A pinned machine (gate 4) |
 | A 24-hour soak run with injected faults | A machine that stays on (gate 6) |
@@ -71,36 +74,23 @@ These are runs, not code. Each needs something that was not available: an Azure 
 
 Each is named in the status box of its page. The ones that can lose data or weaken security come first.
 
-- **Batch handlers skip the access guard.** The consumer host calls `IBatchHandler<T>` directly, so `[Access]` on the contract does not apply as it does for a single delivery ([threat model](threat-model.md), F19).
-- **Outbox quarantine.** An outbox row that cannot be read stops its shard; it is not parked ([decisions](v1-decisions.md) item 3).
-- **A circuit breaker, replay rate limits, fingerprint grouping,** and parking an ordering key behind a retried message.
-- **A hosted loop for recurring schedules,** and recurring schedules and idempotency receipts on the EF Core store. Today nothing calls `RecurringScheduler.RunAsync` for you.
-- **Sagas as host subscriptions** (`AddSaga`). A saga is wired by hand with `SagaHost`.
-- **`[Encrypted]` and analyzer SNW0601,** `[Idempotent]`, `[Batch]`, `[Dedupe]`, and discovery of batch handlers by the generator.
-- **Ordering:** `SenderDescriptor.Ordered` set by the relay, ordering across processes, and a clock-skew probe ([decisions](v1-decisions.md) item 4).
-- **HTTP:** `MapCommand` and `MapQuery` routes are not in the OpenAPI document.
-- **CLI:** `topology` and an environment check.
+- **Parking an ordering key in the store** behind a retried or quarantined message, so that its later messages wait across restarts and processes. `OrderedByKey` holds a key in memory while a message is retried. It needs a parked-key state in every store ([ADR M18](../adr/M18-outbox-quarantine.md)).
+- **Ordering across processes** on a transport that hands one key to several receivers. RabbitMQ (one active consumer) and Service Bus sessions keep a key at one receiver already.
 - **Found by the migration trials (2026-12-10), documented in the migration guides:**
-  - A `DbContext` injected into an `IEventHandler` is not the consumer's transaction context, so its writes commit outside the inbox transaction with no error. An analyzer, or an injected context that is the transaction's, would remove the trap.
-  - `TestHost` cannot be combined with the consumer host, and there is no wait-for-consumed helper.
-  - A saga receiver written by hand has no restart supervision and no health check.
-  - `[assembly: ApplyBehavior]` does not filter on a type constraint on `TResult` (the generated code fails to compile), and over an event namespace it is ignored with no diagnostic.
-  - No caller adapter for MVC controllers, and no default system caller for `PublishAsync` outside a handler.
-  - `EmitCompilerGeneratedFiles` fails with `CS0016` on Windows when a route file name from a closed generic message is too long.
-  - `UseInMemoryTransport()` makes one transport per container, so services cannot be separate containers on one in-memory broker.
-  - No documented recipe to create a database and the Sinew tables on first start.
+  - `ShareContextWithHandlers` of the EF Core store, which makes a `DbContext` injected into a handler the consumer's transaction context, is off by default to keep the behaviour of 1.0. Turning it on by default needs 2.0.
+  - No caller adapter for SignalR hub methods, which run in a scope of their own.
 
 ### 3. New adapters and stores
 
 - A dedicated ADO.NET SQL Server store, if benchmarks show the EF Core overhead matters on the relay path; a Cosmos DB store.
-- A claim-check blob store and `[PersonalData]` marking (the pointer property and its rule are built).
+- A claim-check blob store (the pointer property and its rule are built). `[PersonalData]` is built as a label that SNW0601 checks; redaction is not.
 - A Kafka transport, which is cloud-neutral and may come earlier if a user needs it; then Amazon and Google, which stay plans until the Azure stack is verified against real services.
 - AWS KMS and Google Cloud KMS key providers; Azure Monitor and Container Apps hosting packages.
 - The eBay-style bidding ebook (D4), which needs batching, ordering and sagas.
 
 ## Decisions, not commitments
 
-Each of these needs an ADR with an answer, and the answer may be "not built". No ADR has been written for any of them yet.
+Each of these needs an ADR with an answer, and the answer may be "not built". Where a row names an ADR, its answer is a recommendation by the implementer that the owner has not reviewed.
 
 | Item | Why it is open |
 |---|---|
@@ -111,6 +101,9 @@ Each of these needs an ADR with an answer, and the answer may be "not built". No
 | Stream ingestion (3.2): Kafka or Event Hubs into handlers | Windowing and stateful operators belong to an existing runtime (ADR A1); needs a Kafka or Event Hubs transport |
 | Durable Task and Microsoft Agent Framework bridge (ADR A1) | Sinew as the policy-checked tool layer and the idempotent side-effect layer, never a rewrite of the durable runtime |
 | Monitoring UI, kill switch, gRPC binding, other DI containers, type-forwarding aliases | Not designed |
+| An endpoint for the messaging topology and `sinew topology --url` ([ADR T1](../adr/T1-topology-and-environment-check.md)) | Recommendation: do not build it until a user asks. The topology changes only with a release, so the file from the build says the same, and an endpoint shows internal names. If built, it takes a required policy as `MapSinewQuarantine` does. Proposed by the implementer on 2026-12-23, not reviewed |
+| Role assignments, Bicep or Terraform from the topology, and a comparison with a broker (ADR T1) | Recommendation: do not build them. They need the scope, the principal and the credentials, which the tool does not have and should not ask for. The rights in `topology.json` are data a template can read. Proposed by the implementer on 2026-12-23, not reviewed |
+| A check of the broker, the database schema or credentials in `sinew environment check` (ADR T1) | Recommendation: do not build it. The tool would need the service's configuration and secrets; the host checks these at start. Proposed by the implementer on 2026-12-23, not reviewed |
 | Redis, NATS and Pulsar transports; MySQL, Oracle and RavenDB stores | Accept the gap or route through Dapr |
 
 ## What is not promised

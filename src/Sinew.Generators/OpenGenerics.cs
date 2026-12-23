@@ -47,8 +47,7 @@ internal static class TypeShapes
                 generic.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 arguments.ToEquatableArray(),
                 -1,
-                type.IsValueType,
-                SymbolMatching.HasDefaultConstructor(type),
+                TypeTraitsReader.Read(type),
                 AncestorsOf(type),
                 IsNameable(type));
         }
@@ -65,8 +64,7 @@ internal static class TypeShapes
             SymbolMatching.Key(type),
             EquatableArray<TypeShape>.Empty,
             -1,
-            type.IsValueType,
-            SymbolMatching.HasDefaultConstructor(type),
+            TypeTraitsReader.Read(type),
             AncestorsOf(type),
             IsNameable(type));
     }
@@ -88,7 +86,7 @@ internal static class TypeShapes
         type is INamedTypeSymbol named ? MessageFactory.Ancestors(named) : EquatableArray<string>.Empty;
 
     // Public or internal all the way up, for the type and every argument. A private nested type cannot be written in generated code.
-    private static bool IsNameable(ITypeSymbol type) => type switch
+    internal static bool IsNameable(ITypeSymbol type) => type switch
     {
         IArrayTypeSymbol array => IsNameable(array.ElementType),
         INamedTypeSymbol named => named.TypeKind != TypeKind.Error
@@ -427,7 +425,7 @@ internal static class OpenGenericCloser
         for (var i = 0; i < bindings.Length; i++)
         {
             var (constraint, bound) = (handler.Constraints[i], bindings[i]);
-            if (!BehaviorMatcher.SatisfiesKind(constraint, bound.IsValueType, bound.HasDefaultConstructor)
+            if (!constraint.AreTraitsSatisfiedBy(bound.Traits)
                 || constraint.TypeTemplates.Select(t => Fill(t, bindings)).Any(required => required != bound.Display && !bound.Ancestors.Contains(required)))
             {
                 return false;

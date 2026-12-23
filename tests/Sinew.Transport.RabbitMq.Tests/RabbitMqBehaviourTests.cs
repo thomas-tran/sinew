@@ -257,10 +257,9 @@ public sealed class RabbitMqBehaviourTests(RabbitMqFixture broker)
             Headers = new Dictionary<string, object?> { ["stamp"] = new AmqpTimestamp(long.MaxValue) },
         };
         await channel.BasicPublishAsync(string.Empty, queue, mandatory: false, odd, new byte[] { 1 }, Ct);
+        var first = await listener.NextAsync();
         var next = NewId();
         await harness.SendAsync(queue, Envelope(next));
-
-        var first = await listener.NextAsync();
         var second = await listener.NextAsync();
 
         Assert.Equal("odd", first.NativeMessageId);

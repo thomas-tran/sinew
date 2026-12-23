@@ -504,7 +504,7 @@ Each entry adapter sets a `CallerContext` (identity, tenant, deadline) on a scop
 |---|---|---|
 | ASP.NET Core | `User` or `Service` | Verified claims from host authentication |
 | Consumer host | `Workload` | The consuming service's identity; original user kept for audit only. Routes consumed from a transport must allow `Workload` in `[Access(Callers = ...)]`; the default (`User`, `Service`, `Workload`) does |
-| Background job | `System` | `CallerContext.System("job-name")` |
+| Background job | `System` | `CreateSystemScope("job-name")` |
 | MCP tool | `Agent` | The agent's identity plus the user it acts for; never the user's full privileges |
 | IoT ingress | `Device` | Device identity verified by the IoT broker |
 
@@ -1157,7 +1157,7 @@ At high message rates, consumer-side authorization decisions are cached per (wor
 | Messages out of order | No `[OrderingKey]`, or transport lacks ordering | Startup capability report | Add the key; use partitions or sessions |
 | `PlaceOrder` returning 503 at normal load | Concurrency limit too low or a slow dependency | Admission metrics, dependency latency | Fix the dependency; tune limits |
 | Host refuses to start | A route needs a capability the transport lacks | Startup error text | Change transport or relax the requirement |
-| Background job gets denied | No caller context set | Logs: caller kind | Use `CallerContext.System(...)` |
+| Background job gets denied | No caller context set | Logs: caller kind | Create the scope with `CreateSystemScope(...)` |
 | Quarantine spikes after deploy | New contract version emitted before readers updated | Quarantine reason codes | Deploy readers first, then redrive |
 
 ## 13. Testing

@@ -19,6 +19,7 @@ public sealed class SinewGenerator : IIncrementalGenerator
         public const string Types = nameof(Types);
         public const string Assembly = nameof(Assembly);
         public const string ClosedMessages = nameof(ClosedMessages);
+        public const string BatchRegistrations = nameof(BatchRegistrations);
     }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -44,6 +45,14 @@ public sealed class SinewGenerator : IIncrementalGenerator
             .Select(static (fact, _) => fact!)
             .WithTrackingName(Steps.ClosedMessages);
 
+        var batchRegistrations = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                static (node, _) => BatchHandlerReader.IsCandidateRegistration(node),
+                static (syntax, ct) => BatchHandlerReader.ReadRegistration((GenericNameSyntax)syntax.Node, syntax.SemanticModel, ct))
+            .Where(static contract => contract is not null)
+            .Select(static (contract, _) => contract!)
+            .WithTrackingName(Steps.BatchRegistrations);
+
         var assembly = context.CompilationProvider.Select(static (compilation, _) => Extraction.ReadAssembly(compilation))
             .WithTrackingName(Steps.Assembly);
 
@@ -53,32 +62,32 @@ public sealed class SinewGenerator : IIncrementalGenerator
         var assemblyWithName = assembly.Combine(moduleName).Select(static (pair, _) => pair.Left with { ModuleNameOverride = pair.Right });
 
         context.RegisterSourceOutput(
-            types.Collect().Combine(closedMessages.Collect()).Combine(assemblyWithName),
-            static (output, input) => Generate(output, input.Left.Left, input.Left.Right, input.Right));
+            types.Collect().Combine(closedMessages.Collect()).Combine(batchRegistrations.Collect()).Combine(assemblyWithName),
+            static (output, input) => Generate(output, input.Left.Left.Left, input.Left.Left.Right, input.Left.Right, input.Right));
     }
 
-    private static void Generate(SourceProductionContext output, ImmutableArray<TypeFacts> types, ImmutableArray<ClosedMessageFact> closedMessages, AssemblyFacts assembly)
+    private static void Generate(SourceProductionContext output, ImmutableArray<TypeFacts> types, ImmutableArray<ClosedMessageFact> closedMessages, ImmutableArray<string> batchRegistrations, AssemblyFacts assembly)
     {
-        var plan = RoutePlanner.Plan(types, assembly, closedMessages);
+        var plan = RoutePlanner.Plan(types, assembly, closedMessages, batchRegistrations);
 
         foreach (var diagnostic in plan.Diagnostics)
         {
             output.ReportDiagnostic(diagnostic);
         }
 
-        if (plan.Routes.IsEmpty && plan.Events.IsEmpty)
+        if (plan.Routes.IsEmpty && plan.Events.IsEmpty && plan.BatchHandlers.IsEmpty)
         {
             return;
         }
 
         foreach (var route in plan.Routes)
         {
-            Add(output, $"Routes/{Naming.RouteClass(route.Message.Fqn)}.g.cs", RouteEmitter.Emit(route));
+            Add(output, "Routes/" + Naming.RouteFile(route.Message.Fqn), RouteEmitter.Emit(route));
         }
 
         foreach (var evt in plan.Events)
         {
-            Add(output, $"Routes/{Naming.EventRouteClass(evt.Event.Fqn)}.g.cs", EventAndModuleEmitter.EmitEventRoute(evt));
+            Add(output, "Routes/" + Naming.EventRouteFile(evt.Event.Fqn), EventAndModuleEmitter.EmitEventRoute(evt));
         }
 
         Add(output, "Sinew.Module.g.cs", EventAndModuleEmitter.EmitModule(plan));

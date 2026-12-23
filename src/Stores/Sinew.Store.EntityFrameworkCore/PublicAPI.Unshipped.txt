@@ -1,1 +1,18 @@
 #nullable enable
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.EfCoreMessageStore(Microsoft.Extensions.DependencyInjection.IServiceScopeFactory! scopes, System.TimeProvider! time, Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions! options) -> void
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.EfCoreStoreOptions() -> void
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.get -> bool
+Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions.ShareContextWithHandlers.set -> void
+static Sinew.Store.EntityFrameworkCore.EfCoreMessagingRegistration.UseEntityFrameworkCore<TContext>(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Action<Sinew.Store.EntityFrameworkCore.EfCoreStoreOptions!>! configure) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.Services.get -> System.IServiceProvider?
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.EntityFrameworkCore.EfCoreMessageStore<TContext>.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.AdvanceRecurringAsync(string! name, int expectedVersion, System.DateTimeOffset nextDue, System.DateTimeOffset firedDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.ClaimReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! requestHash, System.TimeSpan retention, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReceiptClaim>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.CompleteReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! result, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.ListDueRecurringAsync(System.Collections.Generic.IReadOnlyCollection<string!>! names, int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.ListDueRecurringAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.PurgeReceiptsAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.EntityFrameworkCore.EfCoreStoreTransaction<TContext>.SyncRecurringAsync(string! name, string! schedule, System.DateTimeOffset firstDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.RecurringRecord!>

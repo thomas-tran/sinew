@@ -80,7 +80,7 @@ Azure Service Bus is the only transport with native duplicate detection. The tra
 | Azure Storage Queues | No | Nothing |
 | In-memory | No | Nothing |
 
-Enable duplicate detection on the entity in your infrastructure templates; the `sinew` tool has no topology export. When you set `DuplicateDetectionWindow`, the transport's topology check refuses a sending entity that has no duplicate detection or a shorter window, and `CreateMissing` creates entities with it. In Bicep:
+Enable duplicate detection on the entity in your infrastructure templates; the `sinew` tool creates no entities and generates no templates. When you set `DuplicateDetectionWindow`, the transport's topology check refuses a sending entity that has no duplicate detection or a shorter window, and `CreateMissing` creates entities with it. In Bicep:
 
 ```bicep
 resource payments 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = {

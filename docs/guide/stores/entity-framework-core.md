@@ -22,11 +22,10 @@ The package is not trim-safe and not Native AOT compatible, because EF Core is n
 
 - The `Sinew.Messaging` and `Sinew.Store.EntityFrameworkCore` packages, and an EF Core provider for SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) or PostgreSQL (Npgsql).
 - A database you can create a schema in, or a migration pipeline that runs the script below.
-- No `receipt` or `recurring` table: idempotency receipts and recurring schedules are not implemented in this store (the PostgreSQL ADO.NET store has them).
 
 ## Map the tables into your model
 
-`AddSinewMessaging` maps the outbox, inbox, saga and lease tables into your context, so your `SaveChanges` can insert outbox rows. The tables are excluded from EF Core migrations; see [create the tables](#create-the-tables).
+`AddSinewMessaging` maps the outbox, inbox, quarantine, saga, receipt, recurring schedule and lease tables into your context, so your `SaveChanges` can insert outbox rows. The tables are excluded from EF Core migrations; see [create the tables](#create-the-tables).
 
 <<< @/../samples/EfCoreShop/ShopDb.cs#shop-db{csharp}
 
@@ -63,6 +62,24 @@ A `MessageConsumer` handler receives an `EfCoreStoreTransaction<TContext>` as `c
 
 This needs a context without a retrying execution strategy. EF Core refuses reads and saves through a context that has `EnableRetryOnFailure` while a transaction it did not start inside the strategy is open, and the store holds this transaction open across calls, so such a `SaveChangesAsync` throws `InvalidOperationException`. The store itself is not affected, because it writes with raw SQL. Give the store a context type that is configured without the retry strategy, or write the handler's data with ADO.NET commands on `Context.Database.GetDbConnection()` and the current transaction.
 
+### Inject the context into the handler
+
+With the [consumer host](/guide/messaging/consumer-host) a handler is a class, and it usually gets its `DbContext`, or a repository that has one, by injection. Turn on `ShareContextWithHandlers` so that this is the context of the message's transaction:
+
+<<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#share-context{csharp}
+
+The host then runs the handler in the DI scope of the store transaction. What an `IEventHandler<T>` or `IBatchHandler<T>` saves commits with the inbox record and the events it publishes, or not at all.
+
+::: warning The option is off by default
+Without it the injected context is a different instance with a connection of its own. Its `SaveChangesAsync` commits at once, so when the delivery fails later and is repeated, the write happens twice, with no error. The default keeps the behaviour of 1.0. Turn the option on in a new application, or write through `((EfCoreStoreTransaction<TContext>)transactions.Current!).Context`.
+:::
+
+Before you turn it on in an existing application, check three things:
+
+- The context has no retrying execution strategy, for the reason above. Handlers that saved through their own context until now start to throw.
+- A handler that must keep a write when the message fails, such as an attempt log, needs a context from a scope it creates itself.
+- Handlers of one event that run in [parallel](/guide/handlers/events) get a scope each, as before, and their contexts are outside the transaction. Use the sequential strategy, which is the default.
+
 ## Create the tables
 
 The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, a sequence object and filtered indexes on SQL Server, binary collations on key columns. The model therefore maps them but excludes them from migrations, and the package owns the DDL. Pick one:
@@ -71,13 +88,17 @@ The tables carry things EF Core cannot put in a model: a trigger on PostgreSQL, 
 
 <<< @/../samples/EfCoreShop/ShopDb.cs#create-schema{csharp}
 
-**Inside a migration.** `EfCoreSchema.Script(provider, schema)` returns the same idempotent SQL. Put it in a migration so your pipeline applies it with the rest:
+The sample also creates the database and applies the migrations of the business tables. [Create the database and tables](/guide/stores/first-start) explains it, and why production should run it from a deployment step.
+
+**Inside a migration.** `EfCoreSchema.Script(provider, schema)` returns the same idempotent SQL. Put it in a migration so your pipeline applies it with the rest. It does not record the schema version; `EnsureAsync` does:
 
 <<< @/../tests/Sinew.Store.EntityFrameworkCore.Tests/EfCoreSamples.cs#migration{csharp}
 
 Do not rely on `EnsureCreated` or `dotnet ef migrations add` for these tables: neither produces the trigger, sequence or indexes the store depends on. The tests read every mapped column of every table, so the model and the script cannot drift apart unnoticed.
 
-The schema version is 1 (`EfCoreSchema.CurrentVersion`). There is no upgrade path yet, because no release exists. The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
+The schema version is 1 (`EfCoreSchema.CurrentVersion`). The script for the default schema is committed for review as `scripts/sql/efcore-postgresql.sql` and `scripts/sql/efcore-sqlserver.sql`; [message store schema](/design/message-store-schema) says how they are checked.
+
+**Upgrading from 1.0.0.** Later versions add the tables `receipt` and `recurring` without a new schema version. `EnsureAsync` creates them at the next start. If a migration creates your tables, add a new migration that runs `EfCoreSchema.Script` again; it changes only what is missing. If the application runs under a role of its own, grant that role the same rights on the two new tables. An application that uses neither [idempotency receipts](/guide/durability/idempotency-receipts) nor [recurring schedules](/guide/messaging/scheduling#recurring-messages) keeps working without them.
 
 ## Ordering
 
@@ -98,7 +119,7 @@ Limits that follow:
 - On SQL Server, a transaction that commits without passing through the interceptor (a raw `DbTransaction`, `TransactionScope`, a script) is not ordered. These were not tested.
 - Availability groups, standbys and failover were not tested on either provider.
 - A claim reads the ready rows of its shard in sequence order, and a row scheduled for later is one of them, so the cost of a claim grows with the number of scheduled rows that sit ahead of the due ones. On SQL Server 2022 in a container on a developer machine, a claim took about 0.3 seconds to skip 100,000 scheduled rows. A covering index (`INCLUDE (due_at, claim_fence, claim_until)`) cut that by roughly half in a noisy run, which was not enough to change the schema for. The PostgreSQL stores use the same index and query shape and were not measured. A system that schedules far more than that ahead of time needs a measurement of its own.
-- On SQL Server the primary keys of `inbox` and `saga` are nonclustered, because their keys can pass the 900 bytes a clustered index allows. Those tables are heaps. A heap gives back no space to the database for rows deleted by retention until the table is rebuilt (`ALTER TABLE ... REBUILD`), though later inserts reuse it. This was not measured.
+- On SQL Server the primary keys of `inbox`, `saga` and `receipt` are nonclustered, because their keys can pass the 900 bytes a clustered index allows. Those tables are heaps. A heap gives back no space to the database for rows deleted by retention until the table is rebuilt (`ALTER TABLE ... REBUILD`), though later inserts reuse it. This was not measured.
 
 ## Tables and key columns
 
@@ -107,15 +128,17 @@ Limits that follow:
 | `outbox` | `(tenant, message_id)` | `sequence` is NULL until commit and unique when set. `sent_at` is set when the relay marks a row sent. Rows stay after sending unless [retention](/guide/messaging/retention) is on. |
 | `inbox` | `(tenant, consumer, message_id)` | The key is the dedupe check. |
 | `saga` | `(tenant, saga_type, correlation_id)` | Version, state bytes, recent message IDs as a JSON array, timeout. |
-| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on. |
+| `quarantine` | `quarantine_id` | Rejected messages kept for replay, with who resolved them. In the schema script and the model; rows are written only by consumers with `QuarantineRejected` on and by a relay with `UnreadableRows` set to `Quarantine`. |
+| `receipt` | `(tenant, scope, receipt_key)` | [Idempotency receipts](/guide/durability/idempotency-receipts): request hash, stored result, expiry. On SQL Server the key columns hold 128, 450 and 256 characters. |
+| `recurring` | `name` | One row per [recurring schedule](/guide/messaging/scheduling#recurring-messages): schedule, next due time, version. |
 | `lease` | `resource` | Owner, fencing token, expiry. |
 | `schema_version` | `component` | The applied version, and the owner row that records which store uses the schema. |
 
-Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox and saga primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
+Message IDs are text, not `uuid` or `uniqueidentifier`, because IDs are opaque strings on the wire. On SQL Server `message_id` is `nvarchar(128)`, which fits broker IDs. Key columns use `Latin1_General_100_BIN2`, so `Order-1` and `order-1` are different keys, as on PostgreSQL. Inbox, saga and receipt primary keys are non-clustered because their keys can exceed the 900-byte clustered limit.
 
 ## Database permissions
 
-The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables above. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Whether a login without the creation rights can run `EnsureAsync` against an existing schema was not tested; use a migration for such a login.
+The login that creates the tables (with `EnsureAsync` or a migration) needs the rights to create a schema, tables, indexes, and on SQL Server a sequence. The login the application runs as needs `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables above. On SQL Server it also needs `UPDATE` on the `outbox_sequence` object, which `sp_sequence_get_range` requires. Do not run `EnsureAsync` with the login of the application: it runs the creation script each time, also when the tables exist. That was tested on the PostgreSQL ADO.NET store, which is refused, and not on this store.
 
 ## Behaviour to know about
 
@@ -160,6 +183,7 @@ Use `sqlserver` and a SQL Server connection string for the other provider. The r
 ## Troubleshooting
 
 - A `Join` call throws before staging: the context options lack `UseSinewMessaging()`. Add it.
+- The database reports that `receipt` or `recurring` does not exist: the schema was created by an earlier version. Run `EnsureAsync` or the script again (see [create the tables](#create-the-tables)).
 - Recording an inbox entry or saga through a joined transaction throws: open a database transaction on the context first.
 - The relay claim throws on a row without a sequence (SQL Server): a commit bypassed the interceptor. Commit through a context with `UseSinewMessaging()`.
 
@@ -175,4 +199,4 @@ Use `sqlserver` and a SQL Server connection string for the other provider. The r
 - Enlisting a second `DbContext` in the same transaction, and per-tenant contexts.
 - Migrations beyond the idempotent create script.
 - Other providers (SQLite, MySQL).
-- Savepoints through `IUnitOfWork`, the `[Idempotent]` receipt table and `dotnet sinew store` commands. Design pages mention them; they are not part of this package.
+- Savepoints through `IUnitOfWork`, `[Idempotent]` and `dotnet sinew store` commands. Design pages mention them; they are not part of this package.

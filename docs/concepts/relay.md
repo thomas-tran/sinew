@@ -75,6 +75,7 @@ In a service, `UseHost` runs the relay, the receivers and maintenance as hosted 
 | `BackoffMax` | 30 s | Upper bound of the delay |
 | `ActivePollInterval` | 50 ms | Wait after a cycle that found work |
 | `IdlePollInterval` | 1 s | Wait after an idle cycle |
+| `UnreadableRows` | `Block` | `Quarantine` parks a damaged row instead of blocking its shard, and gives up the order of its key |
 | `MessagingHostOptions.RunRelay` | true | Run the relay in this host |
 | `MessagingHostOptions.ShutdownTimeout` | 25 s | Time to finish before abort; leases are released on stop |
 
@@ -88,7 +89,7 @@ See the [configuration reference](/reference/configuration).
 | Part of a batch fails | Accepts the prefix, releases the rest | Key order kept | `sinew.relay.resent` for later retries | Nothing |
 | Relay crashes after send | A new owner resends after the lease lapses | At least once, same message ID | A duplicate stopped by the inbox | Nothing |
 | Lease lost | Drops the lease; rows go to the new owner | No double mark | `sinew.relay.lease.lost` | Check clock skew and `LeaseTtl` if frequent |
-| A claimed row cannot be read | Stops that shard only, others continue | Other shards unaffected | `sinew.relay.shard.failures`, `sinew.relay.shards.failing` above 0 | Follow the [runbook](/guide/operations/outbox-runbook) |
+| A claimed row cannot be read | Stops that shard only, others continue. With `UnreadableRows = Quarantine`, parks a damaged row and goes on | Other shards unaffected | `sinew.relay.rows.quarantined`, or `sinew.relay.shard.failures`, `sinew.relay.shards.failing` above 0 | Follow the [runbook](/guide/operations/outbox-runbook) |
 | Host stops | Final cycle, then abort after `ShutdownTimeout` | Leases released | Clean takeover | Nothing |
 
 ## Security considerations
@@ -97,7 +98,7 @@ The relay holds the same database rights as your service and the sender rights o
 
 ## Limits and non-goals
 
-Polling only. Staging transactions commit one at a time on PostgreSQL because the sequence is drawn under a lock at commit. The shard count is fixed while rows are pending. There is no circuit breaker and no per-tenant fairness. A row whose stored envelope cannot be read stops its shard until an operator acts. Not verified against a real broker.
+Polling only. Staging transactions commit one at a time on PostgreSQL because the sequence is drawn under a lock at commit. The shard count is fixed while rows are pending. There is no circuit breaker and no per-tenant fairness. By default a row whose stored envelope cannot be read stops its shard until an operator acts; the opt-in [outbox quarantine](/guide/durability/quarantine#outbox-rows) parks it. Not verified against a real broker.
 
 ## Operations
 
@@ -105,6 +106,7 @@ Polling only. Staging transactions commit one at a time on PostgreSQL because th
 |---|---|---|
 | Counter | `sinew.relay.sent`, `sinew.relay.resent` | Rows accepted, rows sent after a failed attempt |
 | Counter | `sinew.relay.lease.lost`, `sinew.relay.shard.failures` | Lost leases, unreadable rows |
+| Counter | `sinew.relay.rows.quarantined` | Damaged rows moved to the quarantine |
 | Histogram | `sinew.relay.batch.size`, `sinew.relay.send.duration`, `sinew.relay.latency` | Batch size, broker accept time, staging to accept |
 | Gauge | `sinew.relay.leases.held`, `sinew.relay.shards.backing_off`, `sinew.relay.shards.failing`, `sinew.relay.cycle.age` | Relay state |
 | Health check | `OutboxRelayHealthCheck` | Unhealthy when no cycle completed within the lease lifetime or a shard is blocked |

@@ -17,7 +17,7 @@ Built. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6 in Docke
 ## Prerequisites
 
 - `Sinew.Store.PostgreSql`, `Sinew.Messaging` and an `NpgsqlDataSource` for your database.
-- A role that can create the schema and tables once, and `SELECT`, `INSERT`, `UPDATE`, `DELETE` afterwards (not tested with a restricted role).
+- A role that can create the schema and tables, and for the service a role with `SELECT`, `INSERT`, `UPDATE`, `DELETE` and the right to use the sequence. [Create the database and tables](/guide/stores/first-start) has the grants, a recipe for the first start and the reasons for two roles.
 
 ## Open the store
 
@@ -47,7 +47,7 @@ A joined transaction never commits or rolls back on its own. To make `PublishAsy
 | `inbox` | Primary key `(tenant, consumer, message_id)` with the payload hash. The key is the dedupe check. |
 | `saga` | Primary key `(tenant, saga_type, correlation_id)`, with version, status, state bytes, recent message IDs, timeout ID and generation, completion and purge times. |
 | `receipt` | Idempotency receipts: primary key `(tenant, scope, key)`, request hash, stored result and expiry. |
-| `quarantine` | Messages a consumer with `QuarantineRejected` parked, with the status and who resolved them. |
+| `quarantine` | Messages a consumer with `QuarantineRejected` parked, and outbox rows the relay parked, with the status and who resolved them. |
 | `recurring` | One row per recurring schedule name: schedule, next due time and a version used as a compare-and-set token. |
 | `lease` | One row per resource with owner, fencing token and expiry. |
 | `schema_version` | The applied schema version, and the row that records which store owns the schema. |
@@ -75,6 +75,7 @@ The PostgreSQL-specific cases cover concurrent idempotent schema creation, ident
 
 ## Troubleshooting
 
+- `EnsureAsync` fails with `42501`: the role may not create a schema. It needs that right even when the schema exists, so run it with the migration role only.
 - `EnsureAsync` refuses a schema: it holds a newer version, a pre-release version (1 or 2), or the EF Core store's owner row. Use another schema name or drop the development schema.
 - The claim throws on a row without a sequence: the sequence trigger was disabled or `session_replication_role = replica` was set. Re-enable the trigger.
 - A joined transaction stages nothing visible: commit your own transaction, the store never does.

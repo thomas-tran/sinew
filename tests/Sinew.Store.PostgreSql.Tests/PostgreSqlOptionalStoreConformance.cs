@@ -107,3 +107,28 @@ public sealed class PostgreSqlRetentionConformance(PostgresFixture postgres) : R
         await base.DisposeAsync();
     }
 }
+
+/// <summary>Runs the outbox quarantine kit against PostgreSQL, each case in its own schema.</summary>
+[Trait("Category", "Integration")]
+public sealed class PostgreSqlOutboxQuarantineConformance(PostgresFixture postgres) : OutboxQuarantineStoreConformanceTests
+{
+    private NpgsqlDataSource? _dataSource;
+
+    protected override async ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct)
+    {
+        _dataSource = postgres.CreateDataSource();
+        var schema = PostgresFixture.NewSchema();
+        await PostgreSqlSchema.EnsureAsync(_dataSource, schema, time, ct);
+        return new PostgreSqlMessageStore(_dataSource, time, new PostgreSqlStoreOptions { Schema = schema });
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        if (_dataSource is not null)
+        {
+            await _dataSource.DisposeAsync();
+        }
+
+        await base.DisposeAsync();
+    }
+}

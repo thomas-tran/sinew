@@ -23,12 +23,12 @@ Message attributes:
 | `[Topic("pricing.{Region}.{Category}")]` | Topic template |
 | `[Delivery(DeliveryMode.Durable \| DeliveryMode.BestEffort)]` | Delivery mode; integration events default to `Durable` |
 | `[Expires(Seconds = 300)]` | Message expiry; expired → quarantine |
-| `[Encrypted]` | Payload envelope encryption (planned; the built way to encrypt is `encrypt: true` on `AddContract`, see [ADR M6](../adr/M6-message-encryption.md)) |
-| `[PersonalData]` (on a property) | Data classification; drives redaction and SNW0601 |
+| `[Encrypted]` | Payload encryption for every registration of the type (built; `encrypt: true` on `AddContract` does the same for one registration, see [ADR M6](../adr/M6-message-encryption.md)) |
+| `[PersonalData]` (on a property) | A label that SNW0601 checks (built). Redaction is not built |
 | `[Access(Policy = "Orders.Place", Callers = CallerKinds.User \| CallerKinds.Agent)]` | Access policy; `Callers` default `User \| Service \| Workload` (Agent, Device and System opt in; transport-consumed routes need `Workload`) |
 | `[Transactional]` | Run in a unit of work |
-| `[Idempotent]` (commands) / `[Idempotent(Window = "24:00:00")]` | API idempotency receipts |
-| `[Dedupe(DedupeStrategy.Inbox \| OffsetCheckpoint \| HandlerIsIdempotent)]`, `[Dedupe(Key = nameof(X.EventId))]` | Consumer dedupe strategy / business key |
+| `[Idempotent]` (commands) / `[Idempotent(Window = "24:00:00")]` | API idempotency receipts (not built; `.WithIdempotency()` on the route is, see [ADR M5](../adr/M5-scheduling-and-idempotency.md)) |
+| `[Dedupe(DedupeStrategy.Inbox \| OffsetCheckpoint \| HandlerIsIdempotent)]`, `[Dedupe(Key = nameof(X.EventId))]` | Consumer dedupe strategy / business key (not built; `SubscriptionOptions.Dedupe` is, see [ADR M13](../adr/M13-batch-processing-and-ordered-consumption.md)) |
 | `[Admission(Priority.Critical \| High \| Normal \| BestEffort)]` | Admission priority |
 | `[RateLimit("per-user", PermitsPerSecond = 5)]` | Admission rate limit |
 | `[Timeout(Seconds = 30)]` | Handler timeout |
@@ -48,8 +48,8 @@ public interface IEventHandler<TEvent> where TEvent : IEvent
 { ValueTask HandleAsync(TEvent evt, CancellationToken ct); }
 public interface IStreamQueryHandler<TQuery, TItem> where TQuery : IStreamQuery<TItem>
 { IAsyncEnumerable<TItem> HandleAsync(TQuery query, CancellationToken ct); }
-public interface IBatchHandler<TEvent> where TEvent : IEvent
-{ ValueTask HandleAsync(ReadOnlyMemory<TEvent> batch, CancellationToken ct); }
+public interface IBatchHandler<T> where T : notnull   // Sinew.Messaging
+{ ValueTask HandleAsync(MessageBatch<T> batch, CancellationToken ct); }
 ```
 
 Handler attributes: `[Batch(MaxSize = 1000, MaxWaitMilliseconds = 50)]`, `[Subscribe("pricing.au.*")]`, `[LocalQueue("loyalty", Ordered = true, MaxParallelism = 16, Mode = LocalQueueMode.Durable)]`, `[Retry(3)]`, `[Timeout(...)]`, `[Use(typeof(FraudCheck<,>))]`.
@@ -122,9 +122,13 @@ Validation: `IValidator<TMessage>` with `ValueTask<ValidationResult> ValidateAsy
 
 Route manifest: `IRouteManifest` (resolved from DI) has `Routes` (`IReadOnlyList<RouteDescriptor>`, each with a `Pipeline` list of stage names) and `ToJson()`. The CLI is `sinew manifest`, `sinew manifest check --baseline <file> [--fail-on widening,narrowing,changed|any]` and `sinew explain <message>`. The generator also emits one `[assembly: SinewRoute(...)]` attribute per route (not for user code).
 
+Messaging topology: `MessagingTopology` (resolved from DI, registered by `AddSinewMessaging`) has `ToJson()`. A transport may implement `ITransportTopology` (`DescribeSender(SenderDescriptor)`, `DescribeReceiver(SubscriptionDescriptor)`, both returning `IReadOnlyList<EntityAccess>`; `EntityAccess(EntityRight Right, string Kind, string Entity)`; `EntityRight.Send | Receive`). The CLI is `sinew topology <file>`, `sinew topology check <file> --baseline <file>` and `sinew environment check [<target>...] [--configuration] [--framework]`.
+
 ## Caller identity
 
-`ICallerContext`: `Kind` (`CallerKind.User | Service | Workload | System | Agent | Device`), `UserId`, `ServiceId`, `Tenant`, `Deadline` (DateTimeOffset?), `ActingFor` (for agents), `Claims`. `CallerContext.System("job-name")`. `CallerKinds` flags enum for `[Access(Callers = ...)]`.
+`ICallerContext`: `Kind` (`CallerKind.User | Service | Workload | System | Agent | Device`), `UserId`, `ServiceId`, `Tenant`, `Deadline` (DateTimeOffset?), `ActingFor` (for agents), `Claims`. `CallerContext.System("job-name")`; `CreateSystemScope("job-name")` on `IServiceScopeFactory` and `IServiceProvider` returns an `AsyncServiceScope` with that caller and logs event 3 to `Sinew.Audit`. `CallerKinds` flags enum for `[Access(Callers = ...)]`.
+
+`app.UseSinewCaller()` (`Sinew.AspNetCore`) gives every endpoint that Sinew did not map (controllers, Razor Pages, hand-written handlers) the caller a mapped route has. No caller for an unauthenticated request. Not for SignalR hub methods.
 
 ## Sagas
 
@@ -146,7 +150,7 @@ public abstract class Saga<TState> where TState : SagaState, new()
 
 ## Built today for `PublishAsync` to the outbox (`Sinew.Messaging`, stage 0.1)
 
-The design shapes below are not all built. What exists: `IIntegrationEvent`, `[Message(name, Version = n)]`, `services.AddSinewMessaging(Action<SinewMessagingBuilder>)`, `SinewMessagingBuilder` (`Services`, `Shards`, `ServiceName`, `UseInMemoryStore()`, `AddContract<T>(JsonTypeInfo<T>, destination, orderingKey)`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use(IStoreTransaction)`), `UseInMemoryTransport()`, `UseAzureStorageQueues(connectionString | Func<IServiceProvider, QueueClientOptions, QueueServiceClient>, configure, name)` (package `Sinew.Transport.AzureStorageQueues`, [ADR M7](../adr/M7-azure-storage-queues.md)), `UseKeyVaultKeyProvider(Uri keyEncryptionKeyId, IConfiguration wrappedKeys, Action<KeyVaultKeyProviderOptions>? configure)` (package `Sinew.Messaging.KeyVault`, [ADR M9](../adr/M9-azure-key-vault-key-provider.md)), `UsePostgreSql(NpgsqlDataSource | Func<IServiceProvider, NpgsqlDataSource>, configure)`. Decisions: [ADR M1](../adr/M1-dispatcher-to-outbox.md). Also built, [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md) (Accepted): `IDirectPublisher.PublishAsync<T>(T, StageOptions?, CancellationToken)` and `SinewMessagingBuilder.PublishDirect(destination)` (send without the outbox), `SinewMessagingBuilder.ConfigureTraceContext(Action<TraceContextOptions>)` with `TraceContextOptions.TraceParentProperty` and `TraceStateProperty`, and, in `Sinew.AspNetCore`, `AddSinewEntraAppOnly(Action<EntraAppOnlyOptions>)` with `EntraAppOnlyOptions.AllowedApplications` and `ReportOnly`.
+The design shapes below are not all built. What exists: `IIntegrationEvent`, `[Message(name, Version = n)]`, `services.AddSinewMessaging(Action<SinewMessagingBuilder>)`, `SinewMessagingBuilder` (`Services`, `Shards`, `ServiceName`, `UseInMemoryStore()`, `AddContract<T>(JsonTypeInfo<T>, destination, orderingKey)`, `ConfigureRelay`, with `RelayOptions.UnreadableRows` = `UnreadableRowPolicy.Block` (default) or `Quarantine`), `StoreTransactionAccessor` (`Current`, `Use(IStoreTransaction)`), `UseInMemoryTransport()`, `UseAzureStorageQueues(connectionString | Func<IServiceProvider, QueueClientOptions, QueueServiceClient>, configure, name)` (package `Sinew.Transport.AzureStorageQueues`, [ADR M7](../adr/M7-azure-storage-queues.md)), `UseKeyVaultKeyProvider(Uri keyEncryptionKeyId, IConfiguration wrappedKeys, Action<KeyVaultKeyProviderOptions>? configure)` (package `Sinew.Messaging.KeyVault`, [ADR M9](../adr/M9-azure-key-vault-key-provider.md)), `UsePostgreSql(NpgsqlDataSource | Func<IServiceProvider, NpgsqlDataSource>, configure)`. Decisions: [ADR M1](../adr/M1-dispatcher-to-outbox.md). Also built, [ADR M11](../adr/M11-direct-publish-and-messaging-telemetry.md) (Accepted): `IDirectPublisher.PublishAsync<T>(T, StageOptions?, CancellationToken)` and `SinewMessagingBuilder.PublishDirect(destination)` (send without the outbox), `SinewMessagingBuilder.ConfigureTraceContext(Action<TraceContextOptions>)` with `TraceContextOptions.TraceParentProperty` and `TraceStateProperty`, and, in `Sinew.AspNetCore`, `AddSinewEntraAppOnly(Action<EntraAppOnlyOptions>)` with `EntraAppOnlyOptions.AllowedApplications` and `ReportOnly`.
 
 ## Configuration (code)
 
@@ -225,7 +229,11 @@ public sealed record TransportCapabilities(
     int MaxMessageBytes, bool BrokerSideFiltering, bool PerKeyOrderingAcrossConsumers);
 ```
 
-Optional store transaction interfaces, tested with `is`: `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve; in-memory and PostgreSQL).
+Consumer host subscriptions on `SinewMessagingBuilder`: `Subscribe(destination, consumer, configure)`, `SubscribeBatch<T>(destination, consumer, configureBatch, configure)` and `SubscribeSagas(destination, consumer, sagas => sagas.Add(definition).Add(services => definition).Configure(options), configure)`. `UseHost(host => host.RunRecurring = true)` also runs the schedules registered with `Recurring<T>(name, schedule, message, missed)`.
+
+Optional store transaction interfaces, tested with `is`: `IScopedStoreTransaction` (the DI scope a handler of the consumer host runs in; EF Core store with `UseEntityFrameworkCore<TContext>(store => store.ShareContextWithHandlers = true)`), `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction` (add, list, get, resolve); the in-memory, PostgreSQL and EF Core stores implement these three.
+
+Optional store interfaces, tested with `is`: `IRetentionStore`, `IOutboxBacklogStore`, `IOutboxQuarantineStore` (`QuarantineOutboxAsync(row, fence, entry, ct)` returning whether the claim still held, `ReleaseQuarantinedOutboxAsync(quarantineId, message, releasedBy, ct)` returning `OutboxReleaseOutcome` `Released | NotActive | MessageIdInUse`). `ReplayOutcome`: `Handled | StillFailing | NotFound | NotActive | UnknownConsumer | Unreadable | Released | AlreadyInOutbox`.
 
 Store SPI: `IMessageStore`, `IDedupeStore`, `IIdempotencyStore`, `ISagaStore`, `IQuarantineStore`, `IUnitOfWork` (see architecture doc 7.6), `ITenantCatalog`, `ILeaseStore` (`TryAcquireAsync(resource, owner, ttl)` returning `Lease` with `FencingToken` long; `RenewAsync`, `ReleaseAsync`).
 
@@ -234,6 +242,8 @@ Store SPI: `IMessageStore`, `IDedupeStore`, `IIdempotencyStore`, `ISagaStore`, `
 ```csharp
 await using var host = await TestHost.StartAsync(s => s.AddOrdersModule());
 var receipt = await host.SendAsync(new PlaceOrder(cartId, shipTo), caller: TestCaller.User(customerId));
+await host.StartHostedServicesAsync();                 // built: the relay and receivers of UseHost()
+await broker.WaitForSettlementAsync(m => m.Source == "orders", timeout);  // built, on InMemoryTransport; share one with UseSharedInMemoryTransport(broker)
 await host.ExecuteAndWaitAsync(() => host.SendAsync(new PlaceOrder(cartId, shipTo)));
 host.Published<OrderPlaced>(); host.Sent<ReleaseStock>(); host.Scheduled<SendCartReminder>(); host.Quarantined();
 await host.DeliverAsync(new StockReserved(orderId));
@@ -249,7 +259,7 @@ TestCaller.User(id), TestCaller.Agent(agentId, actingFor: userId), TestCaller.Sy
 
 ## Analyzer IDs
 
-SNW0001 no handler; SNW0002 multiple handlers for command/query; SNW0003 broadcast message type with no handler; SNW0101 route bound to HTTP, gRPC or MCP without `[Access]` (transport-consumed routes without `[Access]` get implicit Workload-only access); SNW0102 no stable `[Message]` name; SNW0103 access widened; SNW0104 breaking schema change; SNW0201 blocking on async; SNW0202 integration event outside transactional route; SNW0204 HttpClient call without idempotency key on durable route; SNW0301 more than one `[OrderingKey]`; SNW0302 order-breaking error action on ordered route; SNW0303 topic literal matches no declared pattern; SNW0401 saga handler async or does I/O; SNW0402 saga message without correlation property; SNW0403 after-commit hook writes through unit of work; SNW0501 cross-module internal call; SNW0601 personal data without `[Encrypted]` on transport route.
+SNW0001 no handler; SNW0002 multiple handlers for command/query; SNW0003 broadcast message type with no handler; SNW0018 more than one batch handler for a contract (built); SNW0101 route bound to HTTP, gRPC or MCP without `[Access]` (transport-consumed routes without `[Access]` get implicit Workload-only access); SNW0102 no stable `[Message]` name; SNW0103 access widened; SNW0104 breaking schema change; SNW0201 blocking on async; SNW0202 integration event outside transactional route; SNW0204 HttpClient call without idempotency key on durable route; SNW0301 more than one `[OrderingKey]`; SNW0302 order-breaking error action on ordered route; SNW0303 topic literal matches no declared pattern; SNW0401 saga handler async or does I/O; SNW0402 saga message without correlation property; SNW0403 after-commit hook writes through unit of work; SNW0501 cross-module internal call; SNW0601 personal data without `[Encrypted]` on transport route.
 
 ## Running scenario messages
 

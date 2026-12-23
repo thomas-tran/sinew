@@ -9,7 +9,7 @@ verified: 0e051d9
 # M10: Consumer lifecycle, failure policies and quarantine
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, the in-memory and PostgreSQL stores. Not verified: any real broker, Native AOT of the new code. Not built: a CLI for quarantine, a circuit breaker, parking an ordering key behind a retried message.
+Built. Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, the in-memory and PostgreSQL stores. Not verified: any real broker, Native AOT of the new code. Not built: a CLI for quarantine, parking an ordering key behind a retried message.
 :::
 
 **Status:** Accepted by the product owner on 2026-12-07; implemented. Risks and their mitigations are recorded below; no real broker has run it · **Roadmap:** 1.7 (interop tier), 0.3 (error policies, quarantine and replay) · **Requirements:** SG-08 to SG-11, SG-10 folded into 0.3 · **Scope:** `Sinew.Messaging` (consumer, hosting, stores), `Sinew.Transport.InMemory`, `Sinew.Transport.AzureStorageQueues` (documentation only), `Sinew.Store.PostgreSql`, `Sinew.Testing.Conformance`, the guide page [Consumer lifecycle](/guide/messaging/consumer-lifecycle)
@@ -98,7 +98,7 @@ Roadmap 0.3 and the v1 plan mark quarantine as 1.0 scope, so it is built, in the
 
 - A CLI command for list, replay and discard. The service is the operator surface; roadmap 0.3 asks for a CLI command and 3.4 lists quarantine commands. Open.
 - Retention or deletion of resolved records. They stay.
-- A circuit breaker (roadmap 0.3 lists one).
+- A circuit breaker (roadmap 0.3 lists one). Built later, see section 8.
 - An audit trail of who replayed or discarded. The service does not know the caller.
 - Quarantine in the EF Core store.
 - Parking a key so later messages for the same ordering key wait. Roadmap 0.3's "other messages on the shard continue" is met for a rejected message (the consumer returns and the next message is handled); a message that is retried still holds its place in the broker's order, as before.
@@ -106,6 +106,20 @@ Roadmap 0.3 and the v1 plan mark quarantine as 1.0 scope, so it is built, in the
 ::: warning Later changes
 Retention, an audit actor on replay and discard, and quarantine in the EF Core store were built afterwards: see [ADR M14](/adr/M14-retention-and-receiver-supervision). Where this ADR says they are not built, M14 supersedes it.
 :::
+
+### 8. Circuit breaker (2026-12-23)
+
+**Proposed by the implementer, not yet reviewed.**
+
+A downstream outage used to spend the delivery attempts of every message and then reject messages that were not at fault. `SubscriptionOptions.CircuitBreaker` pauses the subscription instead.
+
+| | Option | Verdict |
+|---|---|---|
+| A | Keep receiving and hold or abandon messages while open | Rejected. A held message loses its lease and an abandoned one loses a delivery attempt, which is what the breaker is there to save. |
+| B | Leave it to a resilience pipeline inside the handler | Rejected as the only answer. It fails fast, but the message still fails and is retried. It stays the right tool for a single outbound call. |
+| C | **Stop the receiver and start a new one after the break** | Chosen. The messages stay in the broker. The supervisor that replaces a dead receiver already does both halves, for every transport. |
+
+The consumer records each outcome where it calls the failure policy, so in-process retries of an ordered subscription and the isolated messages of a batch count too. After the break one outcome decides: a success closes the breaker, a failure opens it again. The trial is not limited to one message, and messages keep arriving until the receiver has stopped, so a pause can cost a few attempts; limiting it would need a second receiver with other settings. State is per instance. It is off by default.
 
 ## Consequences
 

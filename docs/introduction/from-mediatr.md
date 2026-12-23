@@ -18,7 +18,7 @@ Sinew keeps MediatR's programming model: requests, handlers, notifications and p
 
 - A solution that builds on MediatR 12.x. The sample was checked against 12.5.0; other versions are not verified.
 - Handlers that Sinew can find at build time. A source generator (delivered with the packages below) discovers them in each project.
-- A way to give every scope a caller. Sinew denies a dispatch in a scope that has no caller (it fails closed). A web host sets the caller per request; a console program or background service sets one explicitly.
+- A way to give every scope a caller. Sinew denies a dispatch in a scope that has no caller (it fails closed). In a web host, `app.UseSinewCaller()` sets it for controllers and hand-written endpoints from the authenticated user, and the endpoints of `MapCommand` and `MapQuery` set their own; a console program or background service sets one explicitly.
 - A read of [What does not compile](#what-does-not-compile). If your code uses anything on that list, plan to rewrite it.
 
 ## Step 1: take an inventory
@@ -151,7 +151,7 @@ These MediatR members have no public member in the compatibility package, so cod
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `DispatchFailedException`, code `no-caller-context`, on the first `Send` | The scope has no caller | Call `ICallerContextAccessor.Set(CallerContext.System("reason"))` in a console or worker; a web host sets it per request |
+| `DispatchFailedException`, code `no-caller-context`, on the first `Send` | The scope has no caller | Create the scope with `CreateSystemScope("reason")` in a console or worker. In a web host, call `app.UseSinewCaller()` for controllers and hand-written endpoints; an unauthenticated request still has no caller |
 | Scope validation error when resolving `IMediator` | `IMediator` is scoped and was injected into a singleton | Create a scope with `IServiceScopeFactory`, or make the consumer scoped |
 | Build error `SNW0001` or `SNW0002` | A request has no handler, or two | Add the handler or remove the duplicate |
 | `route-not-found` for a generic request | The closed type is not written in the project that holds the handler | Write the closed type there, or use a non-generic request |

@@ -239,6 +239,61 @@ internal static class OpenGenericScenarios
         }
         """;
 
+    // Two closed messages and two closed events whose route names are longer than a file name may be and differ only near the end.
+    public const string LongClosedNames = Usings + """
+        namespace Northwind.Catalog.ProductManagement.Contracts;
+
+        public sealed record ProductVariantWithSupplierInformation(string Sku);
+
+        public sealed record WarehouseReservationWithExpiryInformation(string Sku);
+
+        public sealed record WarehouseReservationWithoutExpiryInformation(string Sku);
+
+        public sealed record ReplaceEntityAndRecordAuditTrail<TBefore, TAfter>(TBefore Before, TAfter After) : ICommand<Guid>;
+
+        public sealed class ReplaceHandler<TBefore, TAfter> : ICommandHandler<ReplaceEntityAndRecordAuditTrail<TBefore, TAfter>, Guid>
+        {
+            public ValueTask<Guid> HandleAsync(ReplaceEntityAndRecordAuditTrail<TBefore, TAfter> command, CancellationToken ct) => default;
+        }
+
+        public sealed record EntityReplacedWithAuditTrailRecorded<TBefore, TAfter>(TBefore Before, TAfter After) : IEvent;
+
+        public sealed class ReplacedHandler<TBefore, TAfter> : IEventHandler<EntityReplacedWithAuditTrailRecorded<TBefore, TAfter>>
+        {
+            public ValueTask HandleAsync(EntityReplacedWithAuditTrailRecorded<TBefore, TAfter> evt, CancellationToken ct) => default;
+        }
+
+        public static class Seed
+        {
+            public static ReplaceEntityAndRecordAuditTrail<ProductVariantWithSupplierInformation, WarehouseReservationWithExpiryInformation> Command() => null!;
+
+            public static ReplaceEntityAndRecordAuditTrail<ProductVariantWithSupplierInformation, WarehouseReservationWithoutExpiryInformation> OtherCommand() => null!;
+
+            public static EntityReplacedWithAuditTrailRecorded<ProductVariantWithSupplierInformation, WarehouseReservationWithExpiryInformation> Event() => null!;
+
+            public static EntityReplacedWithAuditTrailRecorded<ProductVariantWithSupplierInformation, WarehouseReservationWithoutExpiryInformation> OtherEvent() => null!;
+        }
+        """;
+
+    // int? is a value type, but the compiler refuses it for a struct constraint.
+    public const string StructConstraintOverANullableValueType = Usings + """
+        namespace Shop.Catalog;
+
+        public sealed record Adjust<T>(T Value) : ICommand<Guid>;
+
+        public sealed class AdjustHandler<T> : ICommandHandler<Adjust<T>, Guid> where T : struct
+        {
+            public ValueTask<Guid> HandleAsync(Adjust<T> command, CancellationToken ct) => default;
+        }
+
+        public static class Seed
+        {
+            public static Adjust<int?> Unknown() => new(null);
+
+            public static Adjust<int> Known() => new(1);
+        }
+        """;
+
     public const string UnmanagedConstraint = Usings + """
         namespace Shop.Catalog;
 

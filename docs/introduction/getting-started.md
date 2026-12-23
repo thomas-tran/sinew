@@ -71,7 +71,7 @@ Replace the content of `Program.cs`:
 
 `AddSinew()` registers the dispatcher. The generator writes `AddGettingStartedModule()` from the assembly name, and it registers the handlers and the validator of this project. There is no assembly scanning at run time.
 
-Every dispatch needs a caller. In a web service, the endpoints that `Sinew.AspNetCore` maps set the caller from each request. A console program is its own entry point, so it creates a scope and sets `CallerContext.System(reason)`. The reason is required and appears in audit records.
+Every dispatch needs a caller. In a web service, the endpoints that `Sinew.AspNetCore` maps set the caller from each request. A console program is its own entry point, so it creates its scope with `CreateSystemScope(reason)`. The scope runs as the system caller. The reason is required and goes to the `Sinew.Audit` log category.
 
 ## 5. Run it
 
@@ -100,7 +100,7 @@ The order ID changes on every run. The decimal separator follows your culture.
 | `error CS1061: 'IServiceCollection' does not contain a definition for 'AddGettingStartedModule'` | The assembly is not named `GettingStarted` | Call `Add{AssemblyName}Module()`, or set `<SinewModuleName>GettingStarted</SinewModuleName>` in the project file |
 | Build error SNW0001 on `PlaceOrder` | No handler, or the handler's result type differs from the command's | Add `ICommandHandler<PlaceOrder, OrderReceipt>` with the same result type |
 | Build error SNW0002 | Two handlers for one command or query | Remove one |
-| Dispatch fails with `no-caller-context` | The scope has no caller | Set one: `ICallerContextAccessor.Set(...)` |
+| Dispatch fails with `no-caller-context` | The scope has no caller | Create the scope with `CreateSystemScope("reason")` |
 | Dispatch fails with `no-policy-evaluator` | `[Access(Policy = ...)]` and no `IAccessPolicyEvaluator` registered | Register one |
 | Dispatch fails with `caller-kind-not-allowed` | The caller's kind is not in `[Access(Callers = ...)]` | Allow the kind, or dispatch as another caller |
 

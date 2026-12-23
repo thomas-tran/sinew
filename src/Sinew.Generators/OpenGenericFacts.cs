@@ -19,22 +19,21 @@ internal sealed record TypeShape(
     string Definition,
     EquatableArray<TypeShape> Arguments,
     int Parameter,
-    bool IsValueType,
-    bool HasDefaultConstructor,
+    TypeTraits Traits,
     EquatableArray<string> Ancestors,
     bool IsNameable)
 {
     /// <summary>Stands in for a shape that could not be built, on a handler that is reported instead of used.</summary>
-    public static readonly TypeShape None = new(string.Empty, string.Empty, string.Empty, EquatableArray<TypeShape>.Empty, -1, false, false, EquatableArray<string>.Empty, false);
+    public static readonly TypeShape None = new(string.Empty, string.Empty, string.Empty, EquatableArray<TypeShape>.Empty, -1, TypeTraits.None, EquatableArray<string>.Empty, false);
 
     public bool IsParameter => Parameter >= 0;
 
     public static TypeShape ForParameter(string name, int index) =>
-        new(name, name, name, EquatableArray<TypeShape>.Empty, index, false, false, EquatableArray<string>.Empty, true);
+        new(name, name, name, EquatableArray<TypeShape>.Empty, index, TypeTraits.None, EquatableArray<string>.Empty, true);
 
     /// <summary>A shape that has no arguments, built from what a message fact already knows.</summary>
     public static TypeShape ForMessage(MessageFact message) =>
-        new(message.Fqn, message.Fqn, message.Fqn, EquatableArray<TypeShape>.Empty, -1, message.IsValueType, message.HasDefaultConstructor, message.Ancestors, true);
+        new(message.Fqn, message.Fqn, message.Fqn, EquatableArray<TypeShape>.Empty, -1, message.Traits, message.Ancestors, true);
 }
 
 /// <summary>One handler contract of a generic handler class, with the class's type parameters left open.</summary>

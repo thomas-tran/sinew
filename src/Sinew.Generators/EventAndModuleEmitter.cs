@@ -90,10 +90,16 @@ internal static class EventAndModuleEmitter
             w.Line($"/// <summary>Registers the handlers, hooks and routes of the {plan.ModuleName} module. Call it after AddSinew().</summary>");
             using (w.Block($"public static {Services} Add{plan.ModuleName}Module(this {Services} services)"))
             {
-                foreach (var registration in Registrations(plan))
+                var registrations = Registrations(plan).ToList();
+                foreach (var registration in registrations)
                 {
                     // The Lifetime member names are the TryAdd method suffixes: TryAddScoped, TryAddSingleton, TryAddTransient.
                     w.Line($"global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAdd{registration.Lifetime}<{registration.Type}>(services);");
+                }
+
+                foreach (var statement in BatchHandlerPlanner.Registrations(plan.BatchHandlers, registrations.Select(r => r.Type)))
+                {
+                    w.Line(statement);
                 }
 
                 foreach (var route in plan.Routes)

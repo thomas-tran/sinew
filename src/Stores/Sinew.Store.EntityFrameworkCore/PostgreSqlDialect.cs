@@ -40,6 +40,24 @@ internal sealed class PostgreSqlDialect : StoreDialect
             VALUES (@id, @tenant, @consumer, @message_id, @reason, @description, @delivery_count, @envelope, @payload, @now, 0)
             ON CONFLICT (tenant, consumer, message_id) WHERE status = 0 AND message_id IS NOT NULL DO NOTHING
             """;
+        ClaimReceipt = $"""
+            INSERT INTO {S}.receipt AS r (tenant, scope, receipt_key, request_hash, expires_at) VALUES (@tenant, @scope, @key, @hash, @expires)
+            ON CONFLICT (tenant, scope, receipt_key) DO UPDATE SET request_hash = EXCLUDED.request_hash, result = NULL, expires_at = EXCLUDED.expires_at
+            WHERE r.expires_at <= @now
+            """;
+        SyncRecurring = $"""
+            INSERT INTO {S}.recurring AS r (name, schedule, next_due, version) VALUES (@name, @schedule, @due, 0)
+            ON CONFLICT (name) DO UPDATE SET schedule = EXCLUDED.schedule, next_due = EXCLUDED.next_due, version = r.version + 1
+            WHERE r.schedule <> EXCLUDED.schedule
+            """;
+        DeleteExpiredReceipts = $"""
+            WITH doomed AS (
+                SELECT tenant, scope, receipt_key FROM {S}.receipt
+                WHERE expires_at <= @now
+                ORDER BY expires_at LIMIT @max
+                FOR UPDATE SKIP LOCKED)
+            DELETE FROM {S}.receipt r USING doomed d WHERE r.tenant = d.tenant AND r.scope = d.scope AND r.receipt_key = d.receipt_key
+            """;
         OutboxBacklog = $"SELECT count(*), min(due_at) FROM {S}.outbox WHERE status = 0 AND due_at <= @now";
         ListQuarantine = $"""
             SELECT quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, CASE WHEN @content THEN envelope ELSE ''::bytea END, CASE WHEN @content THEN payload ELSE ''::bytea END, quarantined_at, status, resolved_at, resolved_by, resolution_note FROM {S}.quarantine
@@ -99,6 +117,12 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     public override string ListQuarantine { get; }
 
+    public override string ClaimReceipt { get; }
+
+    public override string SyncRecurring { get; }
+
+    public override string StoreTime => "SELECT clock_timestamp()";
+
     public override string OutboxBacklog { get; }
 
     public override string DeleteSentOutbox { get; }
@@ -107,9 +131,11 @@ internal sealed class PostgreSqlDialect : StoreDialect
 
     public override string DeleteResolvedQuarantine { get; }
 
+    public override string DeleteExpiredReceipts { get; }
+
     public override string StampVersion { get; }
 
-    public override string SchemaVersionTableExists => $"SELECT to_regclass('{S}.schema_version') IS NOT NULL";
+    public override string TableExists(string table) => $"SELECT to_regclass('{S}.{table}') IS NOT NULL";
 
     private string Claim { get; }
 

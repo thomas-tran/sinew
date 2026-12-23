@@ -31,7 +31,7 @@ Without a shared structure, in-process calls and broker messages get different a
 | `Sinew.Abstractions` | Message and handler interfaces, caller types, attributes | none |
 | `Sinew` | Dispatcher, pipeline, access guard, generator, analyzers | Abstractions |
 | `Sinew.Validation` | Adapter over `Microsoft.Extensions.Validation` | Sinew |
-| `Sinew.AspNetCore` | `MapCommand`, `MapQuery`, callers from claims, idempotent POST | Sinew, Messaging |
+| `Sinew.AspNetCore` | `MapCommand`, `MapQuery`, callers from claims (`UseSinewCaller` for other endpoints), idempotent POST | Sinew, Messaging |
 | `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher | Sinew |
 | `Sinew.Messaging` | Outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption, quarantine, in-memory store | Sinew, Abstractions |
 | `Sinew.Interop` | Plain-property wire profile for partner systems | Messaging |
@@ -41,7 +41,7 @@ Without a shared structure, in-process calls and broker messages get different a
 | `Sinew.Messaging.KeyVault` | Key Vault key provider | Messaging |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller` | Sinew |
 | `Sinew.Testing.Conformance` | Store and transport conformance kits | Messaging |
-| `Sinew.Tool` | `sinew` CLI: route manifest, manifest check, explain, quarantine commands | Sinew |
+| `Sinew.Tool` | `sinew` CLI: route manifest, manifest check, explain, topology, environment check, quarantine commands | Sinew, Sinew.Messaging |
 
 Transports and stores are separate packages, so the core never depends on a cloud SDK. Every store and transport must pass the conformance kit.
 

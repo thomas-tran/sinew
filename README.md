@@ -117,9 +117,8 @@ var services = new ServiceCollection()
 await using var provider = services.BuildServiceProvider(validateScopes: true);
 
 // An entry adapter creates a scope per request and sets the verified caller once. This program is its own entry.
-await using (var scope = provider.CreateAsyncScope())
+await using (var scope = provider.CreateSystemScope("sample-startup"))
 {
-    scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("sample-startup"));
     var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
 
     var product = await dispatcher.SendAsync(new GetProduct("SKU-1"));
@@ -178,7 +177,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 - PostgreSQL and EF Core stores, in-memory, Azure Storage Queues, Azure Service Bus and RabbitMQ transports, with conformance test kits for writing your own.
 
 **Integration**
-- ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request.
+- ASP.NET Core endpoints from messages (`MapCommand`, `MapQuery`) with caller identity from the request, and the same identity for MVC controllers and your own endpoints (`UseSinewCaller`).
 - Traces through `ActivitySource` and metrics through `Meter`, both OpenTelemetry-ready, for dispatch and messaging.
 - An instruction file and `llms.txt` so AI coding assistants use the current API ([guide](https://thomas-tran.github.io/sinew/guide/ai-assistants)).
 
@@ -206,7 +205,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 | `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New in `1.0.0-rc.2` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
-| `Sinew.Tool` | The `sinew` CLI: route manifest, `explain` and quarantine commands |
+| `Sinew.Tool` | The `sinew` CLI: route manifest, `explain`, messaging topology, environment check and quarantine commands |
 
 </details>
 

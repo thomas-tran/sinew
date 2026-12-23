@@ -31,7 +31,7 @@ The smallest configuration is no configuration. A service that only dispatches i
 | Nesting depth, default event publish strategy | `AddSinew(o => ...)` (`SinewOptions`) | [Configuration reference](/reference/configuration#sinewoptions-addsinew) |
 | Contracts, destinations, store, transport | `AddSinewMessaging(m => ...)` | [Publishing integration events](/guide/messaging/publishing-integration-events), [stores](/guide/stores/), [transports](/guide/transports/) |
 | Relay, host, retention, idempotency, recurring, trace context | `Configure...`, `UseHost`, `UseRetention` on the messaging builder | [Configuration reference](/reference/configuration) |
-| Subscriptions and batches | `Subscribe(...)`, `SubscribeBatch<T>(...)` | [Consumer host](/guide/messaging/consumer-host), [batch processing](/guide/messaging/batch-processing) |
+| Subscriptions, batches and sagas | `Subscribe(...)`, `SubscribeBatch<T>(...)`, `SubscribeSagas(...)` | [Consumer host](/guide/messaging/consumer-host), [batch processing](/guide/messaging/batch-processing), [lightweight sagas](/guide/messaging/lightweight-sagas) |
 | Transport options | The callback of the transport's `Use...` method | [Configuration reference](/reference/configuration) |
 
 Options that change generated code, such as behaviors and ordering, are not options at all: they are attributes and interfaces on your types, read by the source generator at build time. Rebuild to change them.
@@ -56,7 +56,7 @@ When the host starts:
 |---|---|
 | `OrderedByKey` needs a transport that orders | An ordered subscription on Azure Storage Queues, or on Service Bus without sessions |
 | A batch subscription fits the transport's batch limit | `MaxSize` times `MaxConcurrentBatches` above `TransportCapabilities.MaxBatchSize` |
-| A batch subscription has a handler | No `IBatchHandler<T>` registered |
+| A batch subscription has a handler | No `IBatchHandler<T>` for the contract, or one from each of two modules |
 | `QuarantineRejected` and `UseRetention()` have a store that supports them | `UseRetention()` with a store that does not implement `IRetentionStore` |
 
 ::: info Not built

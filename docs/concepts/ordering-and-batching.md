@@ -9,7 +9,7 @@ verified: 5457b84
 # Ordering and batching
 
 ::: info Status
-Built and tested in memory (unit, host and property tests with fixed seeds). Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, and the outbox relay under random send faults with one to four shards. Not verified: any real broker, ordering across processes. Not built: ordered batches, item-level reject from a batch handler, a store-backed parked-key table, per-message spans in a batch, the `[Batch]` and `[OrderingKey]` attributes, generator discovery of `IBatchHandler<T>`. Decision record: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption).
+Built and tested in memory (unit, host and property tests with fixed seeds). Tested on .NET 10 and .NET 11. Verified against: the in-memory transport, and the outbox relay under random send faults with one to four shards. Not verified: any real broker, ordering across processes. Not built: ordered batches, item-level reject from a batch handler, a store-backed parked-key table, per-message spans in a batch, the `[Batch]` and `[OrderingKey]` attributes. Decision record: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption).
 :::
 
 Ordering and batching change how a consumer takes messages from the transport. You need ordering when events about one thing must be handled in the order they happened, and batching when handling messages one by one costs too much.
@@ -72,7 +72,7 @@ Declare the ordering key on the contract and subscribe in order:
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/BatchOrderingSamples.cs#subscribe-ordered{csharp}
 
-Write a batch handler and subscribe it:
+Write a batch handler and subscribe it. The generated module registers it:
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/BatchOrderingSamples.cs#batch-handler{csharp}
 
@@ -108,7 +108,7 @@ A batch runs under one tenant's workload caller, so batches never mix tenants. T
 
 ## Limits and non-goals
 
-The guarantee is per process: two consumer instances that both receive one key from a transport that hands the key to both are not ordered against each other. The transport must give a key to one receiver at a time, as sessions or partitions do. A scheduled message is ordered by its due time, not its staging time. The relay does not pass the ordered flag to the transport. Rows of one key for different destinations are not ordered against each other. A custom policy that retries forever parks its key forever. A stop can wait up to `MaxWait` for a partial batch.
+The guarantee is per process: two consumer instances that both receive one key from a transport that hands the key to both are not ordered against each other. The transport must give a key to one receiver at a time, as sessions or partitions do. A scheduled message is ordered by its due time, not its staging time. The relay does not pass the ordered flag to the transport. Rows of one key for different destinations are not ordered against each other. The opt-in [outbox quarantine](/guide/durability/quarantine#outbox-rows) lets the later messages of a key pass a damaged row. A custom policy that retries forever parks its key forever. A stop can wait up to `MaxWait` for a partial batch.
 
 ## Operations
 

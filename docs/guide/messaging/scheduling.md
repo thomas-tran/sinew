@@ -11,7 +11,7 @@ verified: 5457b84
 Scheduling sends a message later: a payment reminder in 24 hours, a report every morning. A scheduled message is an outbox row with a due time, so it is stored with your business data when a transaction is current, survives a restart, and is sent by the relay once it is due. Recurring schedules are stored in the message store and staged once per due time, however many instances run.
 
 ::: info Status
-Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. `UseHost()` runs the relay, but nothing starts the recurring scheduler for you; run `RecurringScheduler.RunAsync` yourself, as the sample does. Native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
+Built and tested, on PostgreSQL and in memory: `IMessageScheduler` (schedule at a time or after a delay, cancel), and recurring schedules with interval and cron expressions. The host runs the recurring schedules when you set `RunRecurring`; it is off by default. Native broker scheduling, operator commands, overlap and pause are not built; the last section lists them. Decisions: [ADR M5](/adr/M5-scheduling-and-idempotency).
 :::
 
 The sample is `samples/OutboxShop`, and tests run it against PostgreSQL.
@@ -57,6 +57,14 @@ Register a recurring message on the builder. The schedule is `RecurringSchedule.
 The same message instance is sent at every due time, so it carries only what is constant. A name is unique in a service, and renaming one creates a new schedule.
 
 ### Run it
+
+Let the consumer host run the schedules (added after `1.0.0`):
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#host-recurring{csharp}
+
+A schedule whose message has no contract, or that can never fire, fails the host start. A store without recurring support, such as one you wrote that does not implement `IRecurringTransaction`, ends the loop with an error once the store answers, and .NET then stops the host unless `BackgroundServiceExceptionBehavior` says otherwise. On stop the schedules end before the relay's last cycle, so an occurrence already staged is still sent.
+
+Without the consumer host, or with `1.0.0`, run the scheduler yourself:
 
 <<< @/../samples/OutboxShop/Scheduling.cs#run-recurring{csharp}
 
@@ -117,7 +125,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 - Not built: the `[Expires]` attribute, native broker scheduling and its hand-off window, `PublishOptions.DeliverAt`, `dotnet sinew schedule` commands, `Overlap`, pause and resume, time zones, and marking a removed schedule as orphaned.
 - `IMessageScheduler` takes no `StageOptions`, so a scheduled message has no expiry. `StageOptions.ExpiresIn` and `DeliverAt` apply to messages you stage with `MessageStager`.
 - Cancel after the relay claimed the row is a no-op ([above](#cancel)).
-- Nothing runs `SyncAsync` or the recurring loop for you. `UseHost()` runs the relay (and the receivers and maintenance), not the recurring scheduler.
+- `UseHost()` does not run the schedules unless `RunRecurring` is set. Nothing warns about schedules that no process runs.
 - The page [Scheduling design](/design/scheduling) describes the design, including parts that are not built; where it differs from this page, this page is what the code does. Differences: the entry point is `IMessageScheduler`, not `dispatcher.ScheduleAsync`; the recurring registration is `builder.Recurring(name, schedule, message, missed)`, not `o.Recurring<T>(cron, overlap, missed)`; a recurring row is advanced by a version compare-and-set, not a lease.
 - Schedule IDs are text, and so are message IDs. An ID that matches no row cancels nothing.
 

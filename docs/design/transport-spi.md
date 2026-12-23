@@ -9,7 +9,7 @@ verified: 5457b84
 # Transport SPI design
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, topology export, claim check, header mapping inside the adapter (the wire profile maps headers before the adapter sees them), `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the interfaces in `src/Sinew.Messaging/Transport/TransportContracts.cs`, three adapters (Service Bus, Storage Queues, in-memory) and conformance cases CK-T01 to CK-T06. Verified against: the kit on a fake client, the Service Bus emulator, Azurite and the in-memory transport. Not verified: any real broker. Not built: the earlier design's `ProvisionAsync`, claim check, header mapping inside the adapter (the wire profile maps headers before the adapter sees them), `IPartitionAwareSink`, conformance cases CK-T07 to CK-T23, and adapters for every other broker. Decisions: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions).
 :::
 
 The transport SPI is the plug-in boundary between Sinew and a broker. An adapter moves envelopes and reports what its broker does natively. The framework owns delivery guarantees. Passing the conformance kit is what "pluggable" means here.
@@ -36,6 +36,7 @@ Verified against `TransportContracts.cs`:
 | `IReceiver` | `StartAsync`, `StopAsync(DrainOptions, ct)` |
 | `IFaultReportingReceiver` (optional) | `Faulted`: completes with the exception when the delivery loop died; the host then replaces the receiver |
 | `IBacklogReportingReceiver` (optional) | `GetBacklogAsync`: approximate messages waiting |
+| `ITransportTopology` (optional) | On the transport. `DescribeSender` and `DescribeReceiver` name the broker entities behind a route or a subscription and the right each needs, without connecting; `MessagingTopology` uses them ([ADR T1](/adr/T1-topology-and-environment-check)). Service Bus, Storage Queues and RabbitMQ implement it |
 | `IMessageSink` | `OnMessageAsync(IncomingEnvelope, ct)` returns a `SettlementDecision` |
 | `IReceivedMessage` | `CompleteAsync`, `RetryLaterAsync(delay)`, `RejectAsync(reason)`, `RenewLeaseAsync`, and `SettleAsync(decision)` as a default interface member that carries description and properties where the broker can |
 
@@ -66,7 +67,7 @@ An adapter declares `TransportCapabilities` to say what its broker does. The fra
 
 ## Options considered
 
-The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topology export, startup capability planning for sharded publishing). The code chose smaller steps: each adapter validates its own topology when a sender or receiver is created (Service Bus `Existing` mode reads entities; Storage Queues validates names), and the host runs two capability checks (ordering and batch size). Sharded publishing as a fallback for transports without order is not built.
+The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topology export, startup capability planning for sharded publishing). The code chose smaller steps: each adapter validates its own topology when a sender or receiver is created (Service Bus `Existing` mode reads entities; Storage Queues validates names), and the host runs two capability checks (ordering and batch size). Sharded publishing as a fallback for transports without order is not built. The export came later, as a description the service writes ([ADR T1](/adr/T1-topology-and-environment-check)); it provisions nothing.
 
 ## Consequences
 
@@ -110,7 +111,7 @@ The earlier design assumed a plan-and-provision model (`ProvisionAsync`, a topol
 2. Implement `ITransportSender` with the broker's batch API and the prefix rule.
 3. Implement `IReceiver` with bounded in-flight work, back-pressure and a draining `StopAsync`. Add `IFaultReportingReceiver` and `IBacklogReportingReceiver` if the broker allows; only the Storage Queues receiver implements them today.
 4. Implement `IReceivedMessage`; override `SettleAsync` when the broker can store a description and properties.
-5. Declare `TransportCapabilities` honestly.
+5. Declare `TransportCapabilities` honestly. Implement `ITransportTopology` when a destination maps to an entity with another name, or a receiver sends to an entity.
 6. Add a `UseXxx` extension on `SinewMessagingBuilder` that registers the transport and `ITransport`.
 7. Derive from `TransportConformanceTests` and run it on `net10.0` and `net11.0` against a fake client, an emulator or the in-memory broker, as the built adapters do.
 

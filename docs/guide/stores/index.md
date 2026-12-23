@@ -12,7 +12,7 @@ verified: 5457b84
 Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB. Not verified: Azure SQL, standbys, production scale. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
 :::
 
-A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases and, in some stores, idempotency receipts and recurring schedules. You pick one store per service.
+A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases, idempotency receipts and recurring schedules. You pick one store per service.
 
 ## Definition
 
@@ -34,7 +34,7 @@ The PostgreSQL store and the EF Core store both default to the schema `sinew` an
 
 ## How it works
 
-Registration is one call on the messaging builder. The store does not create tables for you at registration; you run the schema script at start or in a migration.
+Registration is one call on the messaging builder. The store does not create tables for you at registration; you run the schema script from a deployment step or at start. [Create the database and tables](/guide/stores/first-start) has a recipe for each store.
 
 | Store | Package | Registration | Tables created by |
 |---|---|---|---|
@@ -62,9 +62,10 @@ What each store supports today:
 |---|---|---|---|
 | Outbox, inbox, sagas, leases | Yes | Yes | Yes |
 | Quarantine (`IQuarantineTransaction`) | Yes | Yes | Yes |
+| Quarantine of outbox rows (`IOutboxQuarantineStore`) | Yes | Yes | Yes |
 | Retention (`IRetentionStore`, `IOutboxBacklogStore`) | Yes | Yes | Yes |
-| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | No |
-| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | No |
+| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | Yes |
+| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | Yes |
 | Relay mode | Polling | Polling | Polling |
 | Native AOT | Yes | Yes | No (EF Core) |
 
@@ -78,6 +79,7 @@ The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for Post
 |---|---|---|
 | Store unavailable during a publish | The publish throws; nothing is staged | Retry the request |
 | Store unavailable in the relay | The cycle fails and is retried after backoff; see [failure behaviour](/guide/operations/failure-behaviour) | Restore the database |
+| The tables do not exist | The host starts, the relay cycle fails and `OutboxRelayHealthCheck` is unhealthy | [Create them](/guide/stores/first-start); the relay recovers without a restart |
 | Schema version newer than the package | `EnsureAsync` refuses | Upgrade the package |
 | Schema owned by the other store | `EnsureAsync` refuses before committing | Use a different schema name |
 

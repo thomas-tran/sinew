@@ -1,9 +1,11 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Timeouts;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Sinew;
@@ -53,6 +55,23 @@ public sealed class CancelOrderHandler : ICommandHandler<CancelOrder>
 }
 // #endregion domain-failure
 
+// #region controller
+[ApiController]
+[Authorize]
+[Route("api/orders")]
+public sealed class OrdersController(IDispatcher dispatcher) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult<OrderReceipt>> PlaceAsync(PlaceOrder command, CancellationToken ct)
+    {
+        var result = await dispatcher.TrySendAsync(command, ct);
+        return result.Problem is { } problem
+            ? Problem(statusCode: problem.Status, detail: problem.Kind == FailureKind.Invalid ? problem.Detail : null)
+            : result.Value!;
+    }
+}
+// #endregion controller
+
 public static class Wiring
 {
     // #region services
@@ -83,6 +102,20 @@ public static class Wiring
             "/orders/{orderId}/shipping-address", method: "PUT");               // PUT, route value plus JSON body
     }
     // #endregion map-routes
+
+    // #region use-sinew-caller
+    public static void MapControllersAndHandlers(WebApplication app)
+    {
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseSinewCaller();   // controllers and hand-written handlers dispatch as the authenticated caller
+
+        app.MapControllers();
+        app.MapGet("/api/orders/{orderId:guid}/status", async (Guid orderId, IDispatcher dispatcher, CancellationToken ct) =>
+                await dispatcher.SendAsync(new GetOrderStatus(orderId), ct))
+            .RequireAuthorization();
+    }
+    // #endregion use-sinew-caller
 
     // #region route-group
     public static void MapGrouped(IEndpointRouteBuilder app)

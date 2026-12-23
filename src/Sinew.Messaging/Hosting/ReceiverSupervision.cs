@@ -23,6 +23,9 @@ public enum ReceiverState
 
     /// <summary>The host stopped the receiver.</summary>
     Stopped,
+
+    /// <summary>The handlers kept failing, so the host stopped receiving for a while (<see cref="SubscriptionOptions.CircuitBreaker"/>).</summary>
+    Paused,
 }
 
 /// <summary>What the host knows about the receiver of one consumer.</summary>
@@ -66,7 +69,8 @@ public sealed class ReceiversHealthCheck : IHealthCheck
 
     /// <inheritdoc />
     /// <remarks>
-    /// Unhealthy: a receiver is waiting to be replaced after its delivery loop died, so its consumer receives nothing. Healthy
+    /// Unhealthy: a receiver is waiting to be replaced after its delivery loop died, so its consumer receives nothing. Degraded: a
+    /// circuit breaker paused a receiver because its handlers kept failing; restarting the process would not help. Healthy
     /// otherwise, including after a restart: the data lists restarts per consumer. A receiver that does not implement
     /// <see cref="IFaultReportingReceiver"/> cannot report that it died, so this check cannot see it.
     /// </remarks>
@@ -75,8 +79,11 @@ public sealed class ReceiversHealthCheck : IHealthCheck
         var statuses = _monitor.Snapshot();
         var data = statuses.ToDictionary(s => s.Consumer, s => (object)$"{s.State}, {s.Restarts} restarts", StringComparer.Ordinal);
         var down = statuses.Where(s => s.State == ReceiverState.Restarting).Select(s => s.Consumer).Order(StringComparer.Ordinal).ToArray();
+        var paused = statuses.Where(s => s.State == ReceiverState.Paused).Select(s => s.Consumer).Order(StringComparer.Ordinal).ToArray();
         return Task.FromResult(down.Length > 0
             ? HealthCheckResult.Unhealthy($"No messages are received for: {string.Join(", ", down)}. The receiver is being replaced after a fault.", data: data)
+            : paused.Length > 0
+            ? HealthCheckResult.Degraded($"Receiving is paused for: {string.Join(", ", paused)}. Its handlers kept failing; it is tried again after the break duration.", data: data)
             : HealthCheckResult.Healthy($"{statuses.Count} receivers.", data));
     }
 }
@@ -84,7 +91,7 @@ public sealed class ReceiversHealthCheck : IHealthCheck
 /// <summary>
 /// Runs the receiver of one subscription and replaces it, after a growing wait, when its delivery loop dies. The first start still
 /// fails the host: a missing queue or wrong credentials is a configuration error, and retrying it would hide it. Only a receiver that
-/// was running and then died is replaced.
+/// was running and then died is replaced. It also stops the receiver for a while when the subscription's circuit breaker opens.
 /// </summary>
 internal sealed class SupervisedReceiver(
     string consumer,
@@ -93,7 +100,8 @@ internal sealed class SupervisedReceiver(
     ReceiverMonitor monitor,
     MessagingTelemetry telemetry,
     TimeProvider time,
-    ILogger? logger) : IDisposable
+    ILogger? logger,
+    CircuitBreaker? breaker = null) : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private IReceiver? _current;
@@ -117,8 +125,8 @@ internal sealed class SupervisedReceiver(
         await _current.StartAsync(ct).ConfigureAwait(false);
         Report(ReceiverState.Running);
 
-        // A receiver that cannot report a fault is left to run: there is nothing to wait on.
-        if (_current is IFaultReportingReceiver)
+        // Without a fault to report or a breaker that can open there is nothing to wait on, so the receiver is left to run.
+        if (_current is IFaultReportingReceiver || breaker is not null)
         {
             _supervisor = Task.Run(() => SuperviseAsync(_stop.Token), CancellationToken.None);
         }
@@ -177,12 +185,19 @@ internal sealed class SupervisedReceiver(
         {
             while (!stop.IsCancellationRequested)
             {
-                if (_current is not IFaultReportingReceiver reporting)
+                var faulted = (_current as IFaultReportingReceiver)?.Faulted;
+                if (faulted is null && breaker is null)
                 {
                     return;
                 }
 
-                var fault = await reporting.Faulted.WaitAsync(stop).ConfigureAwait(false);
+                if (faulted is null || await FirstAsync(faulted, breaker, stop).ConfigureAwait(false) != faulted)
+                {
+                    await PauseAsync(breaker!, stop).ConfigureAwait(false);
+                    continue;
+                }
+
+                var fault = await faulted.ConfigureAwait(false);
                 _lastFaultAt = time.GetUtcNow();
                 _lastFault = $"{fault.GetType().Name}: {fault.Message}";
                 if (_lastFaultAt - runningSince >= options.ReceiverHealthyAfter)
@@ -223,6 +238,64 @@ internal sealed class SupervisedReceiver(
             if (logger is not null)
             {
                 ReceiverLog.SupervisionFailed(logger, ex, consumer);
+            }
+        }
+    }
+
+    private static async Task<Task> FirstAsync(Task<Exception> faulted, CircuitBreaker? breaker, CancellationToken stop) =>
+        breaker is null
+            ? await Task.WhenAny(faulted).WaitAsync(stop).ConfigureAwait(false)
+            : await Task.WhenAny(faulted, breaker.Opened).WaitAsync(stop).ConfigureAwait(false);
+
+    // Stopping the receiver, not holding its messages, keeps them in the broker: a held message would lose its lease and an attempt.
+    private async Task PauseAsync(CircuitBreaker breaker, CancellationToken stop)
+    {
+        await breaker.Opened.WaitAsync(stop).ConfigureAwait(false);
+        Report(ReceiverState.Paused);
+        telemetry.ReceiverPaused(consumer);
+        if (logger is not null)
+        {
+            ReceiverLog.Paused(logger, consumer, breaker.BreakDuration);
+        }
+
+        // Not cancelled by a host stop: it ends within the shutdown timeout, and a stop waits that long for handlers anyway.
+        await StopCurrentAsync().ConfigureAwait(false);
+        await Task.Delay(breaker.BreakDuration, time, stop).ConfigureAwait(false);
+        breaker.BeginTrial();
+        var delay = TimeSpan.Zero;
+        while (!await TryReplaceAsync(delay, stop).ConfigureAwait(false))
+        {
+            Report(ReceiverState.Restarting);
+            delay = delay == TimeSpan.Zero
+                ? options.ReceiverRestartMinDelay
+                : TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, options.ReceiverRestartMaxDelay.Ticks));
+        }
+
+        Report(ReceiverState.Running);
+        if (logger is not null)
+        {
+            ReceiverLog.Resumed(logger, consumer);
+        }
+    }
+
+    private async Task StopCurrentAsync()
+    {
+        if (Interlocked.Exchange(ref _current, null) is not { } receiver)
+        {
+            return;
+        }
+
+        try
+        {
+            await StopAndDisposeAsync(receiver, new DrainOptions(options.ShutdownTimeout, RetryUnfinished: true), CancellationToken.None).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The receiver was disposed all the same, and the pause must go on.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (logger is not null)
+            {
+                ReceiverLog.DisposeFailed(logger, ex, consumer);
             }
         }
     }
@@ -303,6 +376,12 @@ internal sealed class SupervisedReceiver(
 
 internal static partial class ReceiverLog
 {
+    [LoggerMessage(EventId = 324, Level = LogLevel.Warning, Message = "Deliveries of consumer {Consumer} kept failing. Its circuit breaker pauses receiving for {Duration}.")]
+    public static partial void Paused(ILogger logger, string consumer, TimeSpan duration);
+
+    [LoggerMessage(EventId = 325, Level = LogLevel.Information, Message = "Consumer {Consumer} receives again after a pause of its circuit breaker.")]
+    public static partial void Resumed(ILogger logger, string consumer);
+
     [LoggerMessage(EventId = 320, Level = LogLevel.Error, Message = "The receiver of consumer {Consumer} stopped delivering. It is replaced in {Delay}.")]
     public static partial void Faulted(ILogger logger, Exception exception, string consumer, TimeSpan delay);
 
@@ -312,6 +391,6 @@ internal static partial class ReceiverLog
     [LoggerMessage(EventId = 323, Level = LogLevel.Error, Message = "Supervision of the receiver of consumer {Consumer} ended with an error. The receiver is no longer replaced if its delivery loop dies.")]
     public static partial void SupervisionFailed(ILogger logger, Exception exception, string consumer);
 
-    [LoggerMessage(EventId = 322, Level = LogLevel.Warning, Message = "Disposing the dead receiver of consumer {Consumer} failed.")]
+    [LoggerMessage(EventId = 322, Level = LogLevel.Warning, Message = "Stopping or disposing the receiver of consumer {Consumer} failed.")]
     public static partial void DisposeFailed(ILogger logger, Exception exception, string consumer);
 }

@@ -24,8 +24,8 @@ Built from rows 2 and 3 (details in the sections below): the Azure Storage Queue
 |---|---|
 | Contracts (`Sinew.Abstractions`) | `ICommand`, `ICommand<T>`, `IQuery<T>`, `IEvent`, handlers, `IDispatcher`, `DispatchResult<T>`, `DispatchProblem`, `DispatchFailedException`, caller types, `[Access]`, `[PublishStrategy]`, `[HandlerLifetime]` |
 | Dispatcher and pipeline (`Sinew`) | Admission, access guard, validation, resource authorizer, struct-based behaviors, before/after/finally hooks, events (sequential and parallel), telemetry |
-| Source generator | Handler discovery, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` |
-| `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller`, `MessageLog` |
+| Source generator | Handler discovery, batch handlers included, one generated route per message, module registration with the lifetime chosen by `[HandlerLifetime]`, generic handlers closed over the closed generic messages written in the project, `[Use]` and `[assembly: ApplyBehavior]`, diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012`, `SNW0016` to `SNW0018` |
+| `Sinew.Testing` | `TestHost`, which also runs hosted services after `StartHostedServicesAsync`, `FakeDispatcher`, `TestCaller`, `MessageLog`. With `UseSharedInMemoryTransport` and `WaitForSettlementAsync` of the in-memory transport, one test runs several services on one broker (2026-12-23, `TestHostMessagingTests` and `SettlementWaitTests`, `net10.0` and `net11.0`) |
 | Samples | `samples/GettingStarted` and `samples/GenericHandlers`, published with Native AOT |
 | Benchmarks | `benchmarks/Sinew.Benchmarks`, with MediatR 12.5.0 listed for comparison |
 | Repository | CI, CodeQL, dependency review, release workflow, docs site build |
@@ -37,7 +37,7 @@ Items that this list named when stage 1 was written and that exist now are liste
 Built since this list was written:
 
 - `StreamAsync` and stream behaviors (`IStreamQuery<T>`, `IStreamBehavior<,>`; guide: `guide/handlers/streaming.md`).
-- The `SNW0201` analyzer (blocking on async) and its code fixes (convert to await, generate a handler stub), in `Sinew.Analyzers` and `Sinew.Analyzers.CodeFixes`.
+- The analyzers `SNW0201` (blocking on async) and `SNW0601` (personal data in a message that is not encrypted), with the code fixes convert to await, generate a handler stub and add `[Encrypted]`, in `Sinew.Analyzers` and `Sinew.Analyzers.CodeFixes`.
 - MediatR compatibility shims, in the package `Sinew.Compat.MediatR` (tests: `tests/Sinew.Compat.MediatR.Tests`; sample: `samples/Migration.FromMediatR`).
 - The validation adapter over `Microsoft.Extensions.Validation` (DataAnnotations), in the package `Sinew.Validation`. Sinew's own `IValidator<T>` remains the primary path.
 - An entry adapter that creates user callers, in `Sinew.AspNetCore` (`HttpCaller`, `MapCommand`, `MapQuery`, idempotent POST, Entra app-only callers).
@@ -46,7 +46,7 @@ Built since this list was written:
 
 Still not built:
 
-- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0016`, and the analyzer `SNW0201`, exist.
+- Analyzers `SNW0101` and `SNW0102`. Only the generator diagnostics `SNW0001` to `SNW0009`, `SNW0011`, `SNW0012` and `SNW0016` to `SNW0018`, and the analyzers `SNW0201` and `SNW0601`, exist.
 - A generated `AddSinew()` that registers the modules of every referenced project. Each module is registered by calling its own `Add{Name}Module()`.
 - Comparison benchmarks against Mediator and DispatchR, and the interceptor spike (S1). Not re-checked for this edit.
 - Tenant catalog, per-tenant stores, row-level security and fair scheduling. The tenant is carried on the caller and the envelope and is part of every stored key (`docs/guide/multi-tenancy.md`).
@@ -66,7 +66,7 @@ Found by independent reviews of this stage and not fixed. Each is a gap a user c
 - **Events from other assemblies.** A handler for a base type or interface declared in another assembly is attached to the public, non-generic, concrete events declared in assemblies that reference `Sinew.Abstractions`. Events in assemblies that do not reference it cannot be events, so none are missed. The generator walks those assemblies on every compilation, which costs time in a solution with very large contract assemblies; this has not been measured. Internal events of another assembly are not reachable, by design.
 - **Concurrent dispatches in one scope share one nesting counter.** Kept on purpose: tracking depth per async flow needs an `AsyncLocal`, which costs an allocation per dispatch and would give back the gain in [Performance](#performance). Many `SendAsync` calls started at once in a single scope count towards `MaxNestingDepth` together, so a limit lower than the fan-out rejects some of them with `max-nesting-depth`. Parallel event handlers are not affected: they carry the depth into their child scope.
 - **Result types after hooks.** Result types are compared by symbol, ignoring nullable annotations and tuple element names, but an after hook (`IAfterHandler<,>`) must still be declared on the same result type as its handler.
-- **Generator edge cases.** A behavior's `unmanaged`, `notnull` and `allows ref struct` constraints are not checked (`new()`, `class` and `struct` are); a derived record of a handled message reports `SNW0001`; the module name defaults to the last assembly segment, so `A.Core` and `B.Core` collide unless one sets `<SinewModuleName>` (the property reaches the generator through the package's `buildTransitive` props; checked in a generator test, in the package contents, and in a throwaway project that referenced the packed package).
+- **Generator edge cases.** A behavior's `notnull` and `allows ref struct` constraints are not checked (types, `class`, `struct`, `unmanaged` and `new()` are), and a nullable annotation that breaks a constraint gives a compiler warning in the generated code; a derived record of a handled message reports `SNW0001`; the module name defaults to the last assembly segment, so `A.Core` and `B.Core` collide unless one sets `<SinewModuleName>` (the property reaches the generator through the package's `buildTransitive` props; checked in a generator test, in the package contents, and in a throwaway project that referenced the packed package).
 - **Incremental cache.** Source locations are part of the extracted facts, so adding a line above a handler in the same file re-runs planning and emission for the assembly. The emitted text does not change, so later compilation steps still use the cache.
 - **Parallel publish and exceptions.** Parallel publish throws an `AggregateException` of every failure where sequential throws the original exception. This is the designed behaviour, so catch both when the strategy can change.
 - **Telemetry.** `docs/reference/metrics.md` lists many instruments and tags that are designed but not emitted; the page says which ones stage 1 emits.
@@ -98,6 +98,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 |---|---|
 | Tests, whole solution | About 5,700 tests pass on `net10.0` and `net11.0`, on Linux and Windows in CI. The SQL Server and Docker-based tests run only where the database or Docker is available; the rest are skipped with a message that says why |
 | Native AOT publish and run | `net10.0` and `net11.0` for the seven packages in the verified set, with no warnings; see [Production hardening](#production-hardening) |
+| Long route file names | On 2026-12-23 (Windows, SDKs 10.0.116 and 11.0.101) a project with `EmitCompilerGeneratedFiles` and closed generic messages of over 255 characters built and ran, with the same file names on both SDKs. Before the file name was limited to 120 characters it failed with `CS0016`, seen on SDK 11.0.101 |
 | Coverage | Collected in CI (`--coverage`, Cobertura files in the test results artifact). The 90% line and 85% branch targets are in [engineering standards](engineering-standards.md); no CI step enforces them. Figures per assembly are in the [test plan](test-plan-dispatch.md) |
 | Package validation (`dotnet pack`) | Runs on every pack, against the baseline set in `build/Packaging.props` (see [release mechanics](release-mechanics.md)) |
 | Release workflow | Published `1.0.0-rc.1` and `1.0.0-rc.1.3` with all 17 packages, and `1.0.0-rc.2`, `1.0.0-rc.3` and `1.0.0` with all 18. It needs a `nuget` environment with a required reviewer and a nuget.org trusted-publishing policy for `release.yml` (no API key secret) |
@@ -113,7 +114,7 @@ Not done: a per-scope cache of handler and behavior instances would lower the be
 | Contracts (`Sinew.Abstractions`) | `IIntegrationEvent`, `[Message(name, Version = n)]` |
 | Dispatcher (`Sinew`) | `PublishAsync` of an `IIntegrationEvent` never runs local handlers; it hands the event to an internal publisher seam, denies a scope with no caller, honours a cancelled token, and throws `InvalidOperationException` when messaging is not configured |
 | Registration (`Sinew.Messaging`) | `AddSinewMessaging(m => ...)`, `SinewMessagingBuilder` (`UseInMemoryStore`, `AddContract<T>`, `Shards`, `ServiceName`, `ConfigureRelay`), `StoreTransactionAccessor` (`Current`, `Use`) |
-| Store and transport registration | `UsePostgreSql(NpgsqlDataSource)` and `UsePostgreSql(Func<IServiceProvider, NpgsqlDataSource>)`; `UseInMemoryTransport()` |
+| Store and transport registration | `UsePostgreSql(NpgsqlDataSource)` and `UsePostgreSql(Func<IServiceProvider, NpgsqlDataSource>)`; `UseInMemoryTransport()`, and `UseSharedInMemoryTransport(transport)` for several service providers on one broker |
 | Sample | `samples/OutboxShop`: PlaceOrder writes the order and publishes OrderPlaced in one PostgreSQL transaction; the relay sends; an inventory consumer reserves stock once. Run by `OutboxShopSampleTests` |
 | Metric | `sinew.outbox.publish`, tag `sinew.staging` (`transaction`, `own-transaction`) |
 
@@ -151,6 +152,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 |---|---|
 | Configuration | `SinewMessagingBuilder.Subscribe(destination, consumer, configure?)`, `UseHost(configure?)`, `SubscriptionOptions`, `MessagingHostOptions` |
 | Hosted services (internal) | Maintenance (saga tombstone purge), relay (graceful stop with a final cycle, abort after `ShutdownTimeout`, leases released on stop), receivers (drain, then cancel; unfinished messages return to the broker) |
+| Sagas (added 2026-12-23) | `SubscribeSagas(destination, consumer, sagas, configure)`: one or more sagas in one supervised subscription, definitions from services, a timeout destination checked at start, quarantine replay. Tested in memory on .NET 10 and .NET 11 (`SagaSubscriptionTests`); not run on another store or transport |
 | Event handlers | A subscription calls `IEventHandler<T>` of an integration event through the generated route, in a scope with a `Workload` caller and the consumer's store transaction |
 | Takeover | A second host takes over leases after a graceful stop at once and after a kill when the lease lapses; claimed rows are sent again with the same message ID and the inbox handles once |
 | Spans | `create`, `send` (links to each `create`), `process {contract}`; W3C `traceparent` and `tracestate` in envelope headers |
@@ -161,7 +163,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 
 ### Not built
 
-- Sagas as subscriptions of the host, and partitioned or batch processing in it.
+- Partitioned or batch processing in the host. Superseded: see [batch processing and ordered consumption](#batch-processing-and-ordered-consumption-roadmap-2-1-and-2-2).
 - Retention of inbox and outbox rows: the store SPI has no operation for it.
 - Gauges for outbox backlog and oldest age, so the relay check cannot see a backlog.
 - Settle and saga spans, the `messaging.system` tag, and `sinew.relay.circuit.state`.
@@ -290,26 +292,25 @@ Decisions and options: [ADR M5](../adr/M5-scheduling-and-idempotency.md). Guides
 | Recurring | `RecurringSchedule.Every` and `.Cron` (5 or 6 fields, UTC, in-house parser), `builder.Recurring(name, schedule, message, missed)`, `ConfigureRecurring`, `RecurringScheduler` (`SyncAsync`, `TickAsync`, `RunAsync`, `OccurrenceId`), `Missed.RunOnce` and `Missed.Skip` |
 | Idempotency (`Sinew.Messaging`) | `IdempotentExecutor` (low-level bytes form and typed JSON form, `PurgeExpiredAsync`), `IdempotencyOptions`, `ConfigureIdempotency`, `IdempotencyStatus` |
 | HTTP (`Sinew.AspNetCore`) | `.WithIdempotency(requireKey, window)` on `MapCommand`: `Idempotency-Key`, stored 200 and 204 responses, `Idempotent-Replayed`, 409 on a different request or an in-flight timeout, 400 on a missing or malformed key |
-| Store SPI | Optional `IReceiptTransaction` and `IRecurringTransaction` on the store transaction; implemented by the in-memory and PostgreSQL stores. PostgreSQL gained the `receipt` and `recurring` tables (schema version unchanged) |
+| Store SPI | Optional `IReceiptTransaction` and `IRecurringTransaction` on the store transaction; implemented by the in-memory and PostgreSQL stores. PostgreSQL gained the `receipt` and `recurring` tables (schema version unchanged). The EF Core store implements both on SQL Server and PostgreSQL since 2026-12-23, with the same two tables and its schema version unchanged; on a database whose script has not run again, retention skips receipts. Tests: `ReceiptsAndSchedulesTests` and both kits |
 | Conformance kit | Three cases added to `StoreConformanceTests` (cancel under an open transaction), and opt-in `ReceiptStoreConformanceTests` (10 cases) and `RecurringStoreConformanceTests` (8). Both stores pass |
 | Samples | `samples/OutboxShop`: `PlaceOrderOnce` (receipt, order, event and reminder in one transaction), reminders, a recurring report; `samples/DocSamples/HttpIdempotency.cs` (compiled only) |
+| Hosted loop (added 2026-12-23) | `MessagingHostOptions.RunRecurring`, off by default; a schedule that cannot be staged fails the host start; ends before the relay on stop. Expired receipts are deleted by the retention loop. Tests: `RecurringHostTests` |
 | Metrics | `sinew.schedule.scheduled`, `sinew.schedule.cancelled`, `sinew.recurring.runs`, `sinew.idempotency.requests` |
 
 ### Not built
 
-- A hosted service that runs `RecurringScheduler.RunAsync` and `PurgeExpiredAsync` (0.2). Nothing starts them.
 - Recurring overlap policy, pause, resume, trigger, time zones, orphan marking, the operator CLI.
 - A cancellation tombstone and native broker scheduling. Cancel after the relay claimed the row returns `false` and the message is sent.
 - The `[Expires]` attribute and `PublishOptions.DeliverAt`. Expiry is built as `StageOptions.ExpiresIn`.
-- `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, OpenAPI metadata for `Idempotency-Key`, time-partitioned receipt drop.
-- Re-checking access on a replay: a caller who lost access can replay its own stored success inside the window.
+- `[Idempotent]`, the `[Transactional]` unit of work, `Sinew:Idempotency:*` configuration, time-partitioned receipt drop.
 - On an HTTP route the executor owns the transaction, so a handler's writes to its own database are not atomic with the receipt (the sample shows the joined form that is).
 - The EF Core store does not implement the two capability interfaces yet.
 - Message IDs are strings now (see [string identity and wire profiles](#string-identity-and-wire-profiles-roadmap-1-6)); schedule IDs no longer convert.
 
 ### Where code differs from the design
 
-The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring schedule, `[Idempotent]` on the message, and a receipt returned only after the access check. The code uses `IMessageScheduler`, a version compare-and-set, `.WithIdempotency()` on the route, and checks access inside the dispatch only. The pages carry a note where they differ. The full list is in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
+The design pages describe `dispatcher.ScheduleAsync`, a lease per recurring schedule, `[Idempotent]` on the message, and a receipt returned only after the access check. The code uses `IMessageScheduler`, a version compare-and-set and `.WithIdempotency()` on the route. At first it checked access inside the dispatch only; since `1.0.0-rc.2` a replay runs the access steps of the route first, as designed ([threat model](threat-model.md) F18). The pages carry a note where they differ. The full list is in [ASSUMPTIONS](../_authoring/ASSUMPTIONS.md).
 
 ### Verification status (2026-12-06, Windows, SDKs 10.0.115 and 11.0.100, Docker Desktop with PostgreSQL 17.6)
 
@@ -334,7 +335,7 @@ The repository uses the SHA-256 object format (64-character commit IDs). Pushes 
 Package `Sinew.Store.EntityFrameworkCore`, for SQL Server and PostgreSQL. Decisions and limits: [ADR M4](../adr/M4-efcore-store.md). Guide: [EF Core message store](/guide/stores/entity-framework-core).
 ## Message-body encryption (roadmap 2.3)
 
-Contracts registered with `encrypt: true` have their payload encrypted with AES-256-GCM. Decisions, threat model and options: [ADR M6](../adr/M6-message-encryption.md). Guide: [message-body encryption](../guide/security/encryption.md). Sinew supplies the control; it does not certify compliance and it does not hold keys.
+Contracts whose type is marked `[Encrypted]`, or that are registered with `encrypt: true`, have their payload encrypted with AES-256-GCM. Decisions, threat model and options: [ADR M6](../adr/M6-message-encryption.md). Guide: [message-body encryption](../guide/security/encryption.md). Sinew supplies the control; it does not certify compliance and it does not hold keys.
 
 ### Built and tested
 
@@ -365,6 +366,8 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 | Envelope | `EnvelopeHeader.Encryption` (`PayloadEncryption`: key ID, algorithm `A256GCM`, scheme version 1) as extension attributes `sinewencalg`, `sinewenckeyid`, `sinewencver`. Encrypted envelopes use format version 2 (`EnvelopeFormat.EncryptedVersion`); plaintext envelopes are unchanged at version 1. Golden files for both |
 | Serializer | `SerializeAsync` and `DeserializeAsync`; `MessageSerializerOptions.KeyProvider`; the synchronous `Serialize` throws for an encrypted contract and `Deserialize` refuses an encrypted message. Associated data binds key ID, algorithm, scheme version, message ID (as text), contract name and version, and tenant. Payload hash is over the ciphertext |
 | Registration | `AddContract<T>(..., encrypt: true)`, `ContractRegistryBuilder.Add(..., encrypt: true)`, `SinewMessagingBuilder.UseKeyProvider`. A service with an encrypted contract and no provider fails at registration |
+| Attributes (`Sinew.Abstractions`) | `[Encrypted]` on the message type encrypts the contract on every registration path, whatever `encrypt` says, and is inherited. `[PersonalData]` on a property is a label only. Tests: `EncryptedAttributeTests`, on net10.0 and net11.0 on 2026-12-23 |
+| Analyzer | `SNW0601` (warning) with the code fix "Add [Encrypted]": a message that leaves the process has a `[PersonalData]` property and is not `[Encrypted]`. It does not see `encrypt: true`. Tests: `PersonalDataWithoutEncryptionAnalyzerTests`, `AddEncryptedAttributeCodeFixTests` |
 | Reject reasons | `EncryptionRequired`, `UnknownKey`, `DecryptFailed`; a provider exception propagates so the transport redelivers |
 | Stager and consumer | One-line change each: the stager calls `SerializeAsync`, the consumer calls `DeserializeAsync` |
 | Tests | 192 in `Sinew.Messaging.Tests` (unit, CsCheck properties with a fixed seed, in-memory end to end, golden files, a capturing logger for log content, compiled doc samples) and 5 on PostgreSQL that search the stored row, the relay's bytes and the inbox record as raw bytes |
@@ -372,7 +375,7 @@ Contracts registered with `encrypt: true` have their payload encrypted with AES-
 ### Not built
 
 - AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow. The Azure Key Vault provider is a separate package: see "Azure Key Vault key provider (M9)" below.
-- `[Encrypted]` attribute, `[PersonalData]` classification and redaction, analyzer SNW0601.
+- Redaction or masking of `[PersonalData]` properties.
 - Encryption of claim-check blobs (claim check is not built).
 - A per-key message counter metric. The rotation rule (2^30 messages per key) is the operator's to enforce until it exists.
 - Field-level encryption.
@@ -474,7 +477,6 @@ Decisions and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-polic
 ### Not built
 
 - A CLI command for list, replay and discard.
-- A circuit breaker.
 - Parking an ordering key behind a retried message.
 - A transport that records settlement details (Service Bus is not built).
 
@@ -490,7 +492,8 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 
 | Area | What exists |
 |---|---|
-| Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on) |
+| Batch handler | `IBatchHandler<T>`, `MessageBatch<T>`, `BatchItem<T>`; `MessageConsumer.HandleBatch` and `OnBatchAsync`. One store transaction holds inbox records (in ID order), handler writes and staged messages; settlement per message; isolation reruns each message alone (`IsolateBatchFailures`, default on). `[Access]` on the contract is checked once per batch (added 2026-12-23) |
+| Batch handler registration | The generated module registers the `IBatchHandler<T>` classes of its project with the lifetime from `[HandlerLifetime]`; a registration without a key is used instead. `SNW0018` for two handlers of one contract. Tests: `BatchHandlerTests`, `DiscoveredBatchHandlerTests`, `IncrementalityTests`, on net10.0 and net11.0 on 2026-12-23 (Windows, SDKs 10.0.116 and 11.0.101) |
 | Batch subscription | `SubscribeBatch<T>` with `BatchOptions` (`MaxSize`, `MaxWait`, `MaxConcurrentBatches`, `IsolateFailures`, `LeaseRenewInterval`); size and time triggers; per-tenant batches; `MaxBatchSize` capability checked at host start; `MaxInFlight` refused |
 | Leases | `LeaseKeeper`: one loop renews every held message |
 | Telemetry | One `process` span per batch with links; `sinew.batch.size`, `.wait`, `.duration`, `.isolations` |
@@ -507,8 +510,8 @@ Branch `wt/batching-ordering`. Decisions and options: [ADR M13](../adr/M13-batch
 
 ### Not built
 
-- Item-level reject, ordered batches, per-message spans, generator discovery of `IBatchHandler<T>`, `[Batch]`, `[Dedupe]`.
-- `SenderDescriptor.Ordered` set by the relay; a limit for Storage Queues' `MaxBatchSize`.
+- Item-level reject, ordered batches, per-message spans, `[Batch]`, `[Dedupe]` (recommended against on 2026-12-23, not reviewed: ADR M13, addendum).
+- A limit for Storage Queues' `MaxBatchSize`. (`SenderDescriptor.Ordered` is set by `KeepOrder(destination)` since 2026-12-23; tests: `OrderedDestinationTests`.)
 - Ordering across processes (depends on the transport).
 - Any real broker, including Service Bus.
 
@@ -610,7 +613,7 @@ CI (`native-aot` job) publishes and runs the sample without services, then with 
 
 What the run does not show:
 
-- Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and message-body encryption.
+- Only the code paths the checks reach. Not covered: PostgreSQL types the sample does not use, Storage Queues XML responses beyond create, send and receive, sagas, scheduling, recurring schedules, idempotency receipts, the health checks, `Subscribe` and the hosted services (`UseHost`), and key providers other than the static one. Encryption with `[Encrypted]` is covered since 2026-12-23.
 - `net11.0`: the sample built `net10.0` only when this was written. The AOT runs on `net10.0` and `net11.0`, on Windows and Linux, are in [Production hardening](#production-hardening).
 - Linux and macOS: the publish ran on win-x64 locally. The Linux run is the CI job.
 - `Sinew.Store.EntityFrameworkCore` does not claim AOT or trimming (EF Core does not support them); `Sinew.Compat.MediatR`, `Sinew.Testing` and `Sinew.Testing.Conformance` do not claim it either.
@@ -729,9 +732,8 @@ User page: [failure behaviour](../guide/operations/failure-behaviour.md). It hol
 ### Not built
 
 - No real Azure outage or database failover. Storage Queues is cut at the network level between the SDK and Azurite; Service Bus uses a switch on the fake namespace; one terminated connection stands in for a database failure.
-- No clock-skew guard: nothing detects hosts whose clocks disagree.
-- Relay shard isolation is tested with the in-memory store only; the per-shard catch is store-independent code, but no PostgreSQL or EF Core test stages an unreadable row.
-- No quarantine for outbox rows. An unreadable row blocks its own shard until an operator removes it; other shards keep sending (`RelayFailureTests`, [runbook](../guide/operations/outbox-runbook.md)).
+- No clock-skew guard: a host whose clock disagrees with the database logs a warning and reports it (`ClockSkewProbe`), and keeps working.
+- Relay shard isolation (the default policy) is tested with the in-memory store only; the per-shard catch is store-independent code. The PostgreSQL and EF Core tests that stage an unreadable row run with the [outbox quarantine](#outbox-quarantine-adr-m18) on.
 - Handler exception text is logged and traced as written. `[BusinessKey]` values appear in span attributes by design.
 
 ## SQL assets (ADR M15)
@@ -769,12 +771,13 @@ Decisions and options: [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cl
 |---|---|
 | Endpoints | `MapSinewQuarantine(policy, pattern)` in `Sinew.AspNetCore`: list, read, replay, discard as `RequestDelegate` handlers with a source-generated JSON context. A blank policy throws; mapping without `AddSinewMessaging` throws. The actor is the `sub` claim, else the name identifier; replay and discard answer 403 without one. List and read never return the payload or envelope |
 | CLI | `sinew quarantine list`, `show`, `replay`, `discard` with `--url`, filters, `--note`, `--json`, `--token-env`. The token comes only from an environment variable, is refused over http to a remote host, and redirects are not followed. Exit codes 0, 1 (the operation did not succeed), 2 (the tool could not do it) |
+| CLI, many messages (added 2026-12-23) | `sinew quarantine replay --all` with the list filters, `--rate` (10 per second) and `--stop-after` (1 failure), one request per message, oldest first; `list --group` counts records with one consumer, reason and description ([ADR M16, addendum](../adr/M16-quarantine-operator-endpoints-and-cli.md#addendum-2026-12-23-many-messages-at-once)) |
 | Tests | `QuarantineEndpointTests` (authorization of all four endpoints, filters, bounds, actor, replay outcomes), `QuarantineCommandTests` (requests, output, token rules, exit codes against a stand-in server), `QuarantineEndToEndTests` (the real tool against the real endpoints). A mutation check on `RequireAuthorization` and on the plain-http refusal failed the expected tests |
 | Docs | Quarantine guide, diagnostics, threat model F1, [ADR M16](../adr/M16-quarantine-operator-endpoints-and-cli.md), a compiled mapping sample in `samples/DocSamples/QuarantineAdmin.cs` |
 
 ### Not built
 
-- Tenant scoping of operators, bulk replay, replay rate limits, fingerprint grouping.
+- Tenant scoping of operators, bulk discard, a replay endpoint for many records, a fingerprint of the exception.
 
 ### Not verified
 
@@ -788,6 +791,8 @@ The same sample now also calls `UseHost()` and `Subscribe(...)` and stages one m
 
 On 2026-12-10 `samples/MessagingAot` gained two checks that start the consumer host (`Host.CreateEmptyApplicationBuilder`, `UseHost()`, `Subscribe(...)`, an `IEventHandler` found by the generator), stage one event and wait for the handler: one with the PostgreSQL store and one with the Storage Queues transport. Both `samples/MessagingAot` and `samples/ShopApi` now target `net10.0` and `net11.0`, and the `native-aot` job in CI publishes and runs each for both (`-f net10.0` and `-f net11.0`, locked restore). Result (Windows 11 x64, SDK 11.0.101, PostgreSQL 17.6 and Azurite 3.38.0 in Docker, locked-mode restore): `net10.0` with ILCompiler 10.0.16 and `net11.0` with ILCompiler 11.0.1 both publish with no warnings, and `MessagingAot` passes all 7 checks and `ShopApi` all 16 on each, as does the trimmed (`PublishTrimmed`) variant of `MessagingAot` on each. The Linux `native-aot` jobs in CI (ubuntu-latest, PostgreSQL and Azurite containers) passed for both frameworks on commit `cd99461`.
 
+On 2026-12-23 `samples/MessagingAot` gained a check that a contract marked `[Encrypted]` is still encrypted after trimming, since the attribute is read by reflection at registration, and one that a batch handler registered by the generated module receives a batch. Neither needs a service.
+
 ### Aspire sample
 
 Traces were inspected on 2026-12-10: the AppHost ran with PostgreSQL and Azurite in Docker, an order was placed, and the dashboard's traces page showed `POST /orders` as one trace of 13 or more spans across `order-api`, `notifications` and `inventory` (the saga's and inventory's `process` spans with their PostgreSQL and queue spans below), and a separate `send` trace for each relay hop. Before a change to `ServiceDefaults`, the relay's and the receivers' polling (parentless PostgreSQL and queue client spans) made about 650 one-span traces a minute, enough to evict the order's trace within a minute; a sampler now drops parentless client spans, and an idle minute leaves the page empty. `AspireShop.Tests` gained a test that an order's `dispatch` and `process` spans share one trace id. The metrics and logs pages were not inspected. Ordering per key is not shown, by design: the sample uses Storage Queues, which refuses an ordered subscription at start, and the design page records that decision (D3).
@@ -795,3 +800,116 @@ Traces were inspected on 2026-12-10: the AppHost ran with PostgreSQL and Azurite
 Since 2026-12-10 the sample's projects reference the released packages from nuget.org (`1.0.0-rc.1.3`, `1.0.0-rc.2` from 2026-12-11, `1.0.0-rc.3` from 2026-12-13 and `1.0.0` since 2026-12-14), not the source projects (the sample's `Sinew.Generators` analyzer reference is gone too: the `Sinew` package carries the generator). `AspireShop.Tests` (9 tests, Docker) passed on `rc.1.3`. On `rc.2`, `rc.3` and `1.0.0` a locked-mode restore passes and the test project builds with 0 warnings; the Docker tests were skipped on the machine that made the move (no Docker daemon) and run in CI. The test project still builds the `Sinew.Tool` project, because the tool is run as a process and cannot be a package reference.
 
 The inventory service of `samples/AspireShop` replaced its three hand-written quarantine endpoints with `MapSinewQuarantine(policy, "/admin/quarantine")`. The list now answers active records by default (`?status=all` for every state) and uses a lower-case `status`; `AspireShop.Tests` (9 tests, PostgreSQL and Azurite in Docker, none skipped) passes. One of them runs the built `sinew` tool as a separate process against the running inventory service: it lists by reason, is refused with exit code 2 for a caller without the role, replays after the catalog is fixed (the order confirms), and exits non-zero on a second replay. The sample's development sign-in now also accepts its claims as a bearer token, because the tool sends only `Authorization: Bearer`.
+
+## OpenAPI description of mapped routes
+
+User page: [HTTP endpoints](../guide/http.md#openapi). No public API was added, and no shipped package gained a dependency.
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Visibility | `MapCommand` and `MapQuery` add the handler's `MethodInfo` to the endpoint. ASP.NET Core's API explorer skips an endpoint without one, and `MapMethods` adds none for a `RequestDelegate` |
+| Request | `MessageBinder.Describe` lists what the binder reads, from the same serializer metadata and the same rule for query values, as `IParameterBindingMetadata`. It runs when the endpoint is built, so it sees group prefixes and `WithIdempotency`; the request path does not use it. The body is not `IAcceptsMetadata`, because routing would then answer 415 with no problem body |
+| Responses | As before, plus 415 on a route that reads a body |
+| Operation ID | `OperationIds`, an `IApiDescriptionProvider` that `AddSinewAspNetCore()` registers. The ID is not an endpoint name, because routing fails every request when two endpoints share a name, and one message may be mapped twice |
+| Tests | `OpenApiDocumentTests` (21 cases) in `Sinew.AspNetCore.Tests` read the document that `Microsoft.AspNetCore.OpenApi` generates. `samples/ShopApi` checks its own document |
+
+### Not built
+
+- An `x-sinew` extension, summaries from the XML comments of a message, response headers, and security requirements from `[Access]`.
+- A body schema without the properties that the route binds.
+- A description of the quarantine endpoints.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+| Check | Status |
+|---|---|
+| `Sinew.AspNetCore.Tests`, Release | 224 passed on `net10.0` and on `net11.0`, with `Microsoft.AspNetCore.OpenApi` 10.0.16 and 11.0.0 |
+| Native AOT | `samples/ShopApi` published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 17 checks on each |
+| Not verified | The Linux `native-aot` job in CI with this change; Swashbuckle, NSwag and client generators |
+
+## Outbox quarantine (ADR M18)
+
+Decisions and options: [ADR M18](../adr/M18-outbox-quarantine.md), **proposed** on 2026-12-23 and not yet reviewed by the owner; implemented. User pages: [quarantine](../guide/durability/quarantine.md#outbox-rows), [outbox runbook](../guide/operations/outbox-runbook.md#a-parked-row).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Option | `RelayOptions.UnreadableRows`: `Block` (default, as in 1.0.0) or `Quarantine`. The relay refuses to start when it is on and the store lacks `IOutboxQuarantineStore` |
+| Relay | Parks each damaged row, renews the lease, sends the rest of the claim. Unknown formats, wire-profile failures and store failures block the shard. `RelayCycleResult.Parked`, events 106 and 107, `sinew.relay.rows.quarantined` |
+| Stores | `IOutboxQuarantineStore` in the in-memory, PostgreSQL and EF Core stores, each call in one transaction. The existing `quarantine` table; no schema change |
+| Release | `QuarantineService.ReplayAsync` puts the row back under its message ID: `Released`, `AlreadyInOutbox`, event 215. `MapSinewQuarantine` and `sinew quarantine replay` answer for both |
+| Tests | `OutboxQuarantineStoreConformanceTests` (12 cases) on the in-memory store, PostgreSQL (ADO.NET and EF Core) and SQL Server (EF Core, with `NOCOUNT` off and on); `RelayQuarantineTests`; `OutboxQuarantineReleaseTests`; the runbook repair statements on PostgreSQL and SQL Server (`PostgreSqlOutboxRepairTests`, `SqlServerOutboxRepairTests`), each from a damaged row to a sent message; endpoint, tool and end-to-end cases |
+
+### Not built
+
+- A command that repairs an envelope; the runbook has SQL.
+- Holding back the later messages of a parked row's key.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+In Release on `net10.0` and `net11.0`: `Sinew.Messaging.Tests` (1092), `Sinew.AspNetCore.Tests` (205) and `Sinew.Tool.Tests` (150) passed; `Sinew.Store.PostgreSql.Tests` passed 188 with 3 explicit tests not run; `Sinew.Store.EntityFrameworkCore.Tests` passed 427 with 4 skipped, because that store has no receipts. PostgreSQL was the container `postgres:17.6-alpine`; SQL Server was LocalDB (engine 17.0.4025.3).
+
+The first of two full EF Core runs on `net10.0` had one failure: `SqlServerClaimTests.Every_plan_compiled_for_concurrent_claims_seeks_the_ready_index_without_a_sort` timed out while it read the plan cache of the shared LocalDB instance. It then passed three times alone and in the second full run.
+
+**Not verified:** the SQL Server container image, a process or database killed during a move, a rolling upgrade with 1.0.0 hosts, Native AOT of the new code, a deployed service.
+
+## Topology and environment check (ADR T1)
+
+Decisions and options: [ADR T1](../adr/T1-topology-and-environment-check.md), proposed by the implementer on 2026-12-23, not reviewed; implemented. User page: [diagnostics](../guide/diagnostics.md).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| Library | `MessagingTopology` in `Sinew.Messaging`: contracts sent, subscriptions, and the send and receive rights of the relay, the application and each consumer, as canonical JSON (`topologyVersion` 1). `ITransportTopology` on the Service Bus, Storage Queues and RabbitMQ transports. Tests: `MessagingTopologyTests`, `TransportTopologyTests`, `RabbitMqTopologyTests` (configuration only, no broker) |
+| `sinew topology` | Shows a file, or compares it with a baseline and exits 1 on any difference. `TopologyCommandTests` reads files that a real container wrote |
+| `sinew environment check` | SDK 10.0.100 or later, the runtimes of a target under its roll-forward setting, one version of the Sinew packages. `EnvironmentCommandTests` uses a scripted `dotnet`, and `PackageMetadataTests` keeps the package list complete |
+| Docs | Diagnostics guide, a compiled sample in `samples/DocSamples/Topology.cs` with a test |
+
+### Not built
+
+- An endpoint for the topology, role assignments, and any comparison with a broker. Recommendations are in the [roadmap](roadmap.md#decisions-not-commitments).
+- Rights to create or inspect entities, and filtering by what one process of a split deployment runs.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101, Docker Desktop running)
+
+Run in Release: `Sinew.Tool.Tests` (194), `Sinew.Messaging.Tests` (1055), `DocSamples.Tests` (91), and the Service Bus, Storage Queues, RabbitMQ and Azure Functions transport tests on .NET 10 and .NET 11; the 61 Service Bus emulator tests were skipped, because they are opt-in. `Sinew.Messaging`, the three transports and `Sinew.Tool` packed with package validation against 1.0.0. A console project that references the packed packages wrote a topology file, and the packed tool, installed in an empty folder, showed it, compared it, and checked that project's build output.
+
+All 18 packages packed, and `Sinew.Repository.Tests` (411, .NET 10) passed on them. The Native AOT publish of `samples/MessagingAot` for `net10.0` had no warnings, and the executable passed its checks that need no service.
+
+Not verified: Linux, a real broker, a RabbitMQ user or a Service Bus identity limited to the listed rights.
+
+## Callers outside mapped routes and first start
+
+User pages: [HTTP endpoints](../guide/http.md#controllers-and-hand-written-endpoints), [background jobs](../guide/security/access.md#background-jobs), [create the database and tables](../guide/stores/first-start.md).
+
+### Built and tested
+
+| Item | What exists |
+|---|---|
+| `UseSinewCaller()` (`Sinew.AspNetCore`) | A middleware that replaces the selected endpoint with one that sets the caller first. `HttpCaller.From(HttpContext, ...)` computes the caller for it and for the mapped routes. Tests: `SinewCallerTests` (18 cases): the same caller as a mapped route for five kinds of token, no caller for an anonymous request or a refused token, the action's request timeout as the deadline, a caller already set, a wrong place in the pipeline, and a mapped route that still computes its caller once |
+| `CreateSystemScope(reason)` (`Sinew`) | Creates a scope with the system caller, from `IServiceScopeFactory` or `IServiceProvider`, and logs the reason to `Sinew.Audit`. Tests: `SystemScopeTests` (8 cases), and `OutboxShopSampleTests` for an event published outside a handler on PostgreSQL |
+
+| First-start recipe, PostgreSQL store | `samples/OutboxShop` (`FirstStart.cs`, `ShopDatabase.cs`). `OutboxShopSampleTests` covers a missing database, a second start, four instances at once, the shop's own tables under a race, a role without DDL rights, and a service that starts before its tables exist |
+| First-start recipe, EF Core store | `samples/EfCoreShop` (`ShopDb.cs`, `CreateShopTables.cs`), the same code for SQL Server and PostgreSQL. `EfCoreShopSampleTests` covers a missing database, a second start and four instances at once on each provider. `MigrationSampleTests` runs the migration that the EF Core guide shows, on SQL Server |
+
+### Not built
+
+- A caller for SignalR hub methods.
+- A migration runner, and a check at host start that the tables exist.
+- An audit record or sink. `Sinew.Audit` is a log category.
+
+### Verification status (2026-12-23, Windows, SDKs 10.0.116 and 11.0.101)
+
+| Check | Status |
+|---|---|
+| `Sinew.AspNetCore.Tests`, Release | 242 passed on `net10.0` and on `net11.0` |
+| `Sinew.Tests`, Release | 184 passed on `net10.0` and on `net11.0` |
+| `Sinew.Store.PostgreSql.Tests`, Release | 181 passed and 3 skipped (cost measurements) on `net10.0` and on `net11.0`, PostgreSQL 17.6 in Docker |
+| `Sinew.Store.EntityFrameworkCore.Tests`, Release | 392 passed and 4 skipped (receipts, not implemented in this store) on `net10.0` and on `net11.0`, PostgreSQL 17.6 in Docker and SQL Server 2022 on LocalDB |
+| Native AOT | `samples/ShopApi`, which now has a hand-written endpoint, published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 19 checks on each |
+| Razor Page and SignalR hub | Run once by hand on `net10.0`, not part of the test suite: the page dispatched as the signed-in user and an anonymous request was denied; the hub method was denied with `no-caller-context` |
+| Not verified | A real identity provider; Blazor; the Linux `native-aot` job in CI with this change; the first-start recipe on Azure SQL, a managed PostgreSQL or the SQL Server container; a restricted login on SQL Server |

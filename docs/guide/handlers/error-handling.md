@@ -11,7 +11,7 @@ verified: 5457b84
 Sinew separates failures into two groups. The local dispatcher has no error policy engine; consumers of transport messages have failure policies (see below). An **expected failure** is part of the contract (a declined card, a missing order, invalid input). It travels as a `DispatchFailedException` from `SendAsync` and as a value from `TrySendAsync`. An **unexpected failure** is a bug or an outage (the gateway is down). It is thrown as it is. The caller decides whether to retry.
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). Not built: retry actions on the local dispatcher, circuit breakers, fault events.
+Built. Tested on .NET 10 and .NET 11: `DispatchResult`, `DispatchProblem`, `DispatchFailedException`, finally hooks. Consumer failure policies (`IFailurePolicy`) and quarantine are built in `Sinew.Messaging` and documented on [consumer lifecycle](/guide/messaging/consumer-lifecycle). A [circuit breaker](/guide/messaging/consumer-lifecycle#pause-during-an-outage) pauses a consumer. Not built: retry actions on the local dispatcher, fault events.
 :::
 
 Every C# block on this page comes from `samples/DocSamples` (compiled in CI) or `tests/DocSamples.Tests` (run in CI).
@@ -78,7 +78,7 @@ Local handlers run without a unit of work, so nothing is rolled back: a handler 
 ## Limits and non-goals
 
 - No `o.Errors` policy API, `Backoff` type, `[Retry]`, `[Timeout]` or `[Expires]` attributes.
-- No circuit breaker and no fault events.
+- No fault events. The circuit breaker is for consumers of the consumer host, not for local dispatch.
 - No exception handlers or actions: see [middleware](/guide/handlers/middleware#limits-and-non-goals).
 - For messages that arrive from a transport, retries, failure policies and quarantine with replay are built: [consumer lifecycle](/guide/messaging/consumer-lifecycle) and [quarantine](/guide/durability/quarantine).
 

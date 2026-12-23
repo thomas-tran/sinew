@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -22,11 +23,12 @@ namespace Sinew.Store.EntityFrameworkCore;
 /// Every time-dependent decision uses the <see cref="TimeProvider"/> the store was created with, passed as a parameter.
 /// </remarks>
 /// <typeparam name="TContext">The application's context type. Its model must call <see cref="SinewModelBuilderExtensions.AddSinewMessaging"/>.</typeparam>
-public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
+public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IStoreClock, IOutboxQuarantineStore
     where TContext : DbContext
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly TimeProvider _time;
+    private readonly bool _sharesContext;
 
     // Derived from the model on first use. Two threads may both derive it; the result is the same immutable value.
     private StoreDialect? _dialect;
@@ -35,9 +37,20 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     /// <param name="scopes">Creates the scopes in which <typeparamref name="TContext"/> is resolved.</param>
     /// <param name="time">The clock.</param>
     public EfCoreMessageStore(IServiceScopeFactory scopes, TimeProvider time)
+        : this(scopes, time, new EfCoreStoreOptions())
+    {
+    }
+
+    /// <summary>Creates a store with settings.</summary>
+    /// <param name="scopes">Creates the scopes in which <typeparamref name="TContext"/> is resolved.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="options">The settings, read once here.</param>
+    public EfCoreMessageStore(IServiceScopeFactory scopes, TimeProvider time, EfCoreStoreOptions options)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(options);
+        _sharesContext = options.ShareContextWithHandlers;
         _scopes = scopes;
         _time = time;
     }
@@ -46,7 +59,9 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
     public ILeaseStore Leases => this;
 
     /// <inheritdoc />
-    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct)
+    public async ValueTask<IStoreTransaction> BeginTransactionAsync(CancellationToken ct) => await BeginOwnedAsync(ct).ConfigureAwait(false);
+
+    private async ValueTask<EfCoreStoreTransaction<TContext>> BeginOwnedAsync(CancellationToken ct)
     {
         var scope = _scopes.CreateAsyncScope();
         try
@@ -54,7 +69,7 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
             var context = scope.ServiceProvider.GetRequiredService<TContext>();
             var dialect = DialectOf(context);
             var transaction = await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-            return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope, transaction);
+            return new EfCoreStoreTransaction<TContext>(dialect, _time, context, scope, transaction) { Services = _sharesContext ? scope.ServiceProvider : null };
         }
         catch
         {
@@ -184,13 +199,45 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
         DeleteOlderThanAsync(dialect => dialect.DeleteResolvedQuarantine, minAge, maxRows, ct);
 
     /// <inheritdoc />
-    /// <remarks>This store keeps no idempotency receipts, so there is nothing to delete and the answer is always 0.</remarks>
-    public ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
+    public async ValueTask<int> DeleteExpiredReceiptsAsync(int maxRows, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
-        ct.ThrowIfCancellationRequested();
-        return new ValueTask<int>(0);
+        var now = _time.GetUtcNow();
+        return await RunAsync(async (dialect, connection) =>
+        {
+            // Retention calls this on every store. A database created by 1.0 has no receipt table until the script runs again.
+            var exists = Db.Command(connection, null, dialect.TableExists("receipt"));
+            await using (exists.ConfigureAwait(false))
+            {
+                if (!Convert.ToBoolean(await exists.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture))
+                {
+                    return 0;
+                }
+            }
+
+            var delete = Db.Command(connection, null, dialect.Counted(dialect.DeleteExpiredReceipts)).WithTime("now", now).With("max", DbType.Int32, maxRows);
+            await using (delete.ConfigureAwait(false))
+            {
+                return await delete.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    public async ValueTask<DateTimeOffset> GetStoreTimeAsync(CancellationToken ct) =>
+        await RunAsync(async (dialect, connection) =>
+        {
+            var command = Db.Command(connection, null, dialect.StoreTime);
+            await using (command.ConfigureAwait(false))
+            {
+                var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                await using (reader.ConfigureAwait(false))
+                {
+                    await reader.ReadAsync(ct).ConfigureAwait(false);
+                    return reader.GetFieldValue<DateTimeOffset>(0);
+                }
+            }
+        }, ct).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async ValueTask<OutboxBacklog> GetOutboxBacklogAsync(CancellationToken ct)
@@ -211,6 +258,49 @@ public sealed class EfCoreMessageStore<TContext> : IMessageStore, ILeaseStore, I
                 }
             }
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> QuarantineOutboxAsync(ClaimedOutboxMessage row, long fence, QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(entry);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.RemoveClaimedAsync(row.Sequence, fence, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (!await transaction.AddQuarantineAsync(entry, ct).ConfigureAwait(false)
+            && !await transaction.AddQuarantineAsync(entry with { MessageId = null }, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The quarantine record was not written, so the outbox row stays where it is.");
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxReleaseOutcome> ReleaseQuarantinedOutboxAsync(string quarantineId, OutboxMessage message, string releasedBy, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var transaction = await BeginOwnedAsync(ct).ConfigureAwait(false);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.ResolveQuarantineAsync(quarantineId, QuarantineStatus.Replayed, releasedBy, null, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.NotActive;
+        }
+
+        if (await transaction.OutboxHoldsAsync(message.Tenant, message.MessageId, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.MessageIdInUse;
+        }
+
+        await transaction.StageAsync(message, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return OutboxReleaseOutcome.Released;
     }
 
     // The cutoff comes from the store's clock and is passed as a parameter, like every other time decision. A row is deleted only when

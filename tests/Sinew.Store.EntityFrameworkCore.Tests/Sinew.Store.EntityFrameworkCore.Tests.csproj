@@ -10,6 +10,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Stores\Sinew.Store.EntityFrameworkCore\Sinew.Store.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\Stores\Sinew.Store.PostgreSql\Sinew.Store.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Sinew.Testing\Sinew.Testing.csproj" />
     <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
     <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
     <ProjectReference Include="..\..\samples\EfCoreShop\EfCoreShop.csproj" />

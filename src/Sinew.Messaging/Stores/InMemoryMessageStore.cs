@@ -12,7 +12,7 @@ namespace Sinew.Messaging;
 /// waits for the first transaction to end, and saga writes are checked against the committed version. Nothing survives the
 /// process.
 /// </summary>
-public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore
+public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentionStore, IOutboxBacklogStore, IOutboxQuarantineStore
 {
     private readonly TimeProvider _time;
 
@@ -280,6 +280,49 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
 
             return new ValueTask<OutboxBacklog>(new OutboxBacklog(pending, oldest));
         }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> QuarantineOutboxAsync(ClaimedOutboxMessage row, long fence, QuarantineEntry entry, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(entry);
+        var transaction = new Transaction(this);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.RemoveClaimedAsync(row.Sequence, fence, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (!await transaction.AddQuarantineAsync(entry, ct).ConfigureAwait(false)
+            && !await transaction.AddQuarantineAsync(entry with { MessageId = null }, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("The quarantine record was not written, so the outbox row stays where it is.");
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<OutboxReleaseOutcome> ReleaseQuarantinedOutboxAsync(string quarantineId, OutboxMessage message, string releasedBy, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var transaction = new Transaction(this);
+        await using var _ = transaction.ConfigureAwait(false);
+        if (!await transaction.ResolveQuarantineAsync(quarantineId, QuarantineStatus.Replayed, releasedBy, null, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.NotActive;
+        }
+
+        if (await transaction.OutboxHoldsAsync(message.Tenant, message.MessageId, ct).ConfigureAwait(false))
+        {
+            return OutboxReleaseOutcome.MessageIdInUse;
+        }
+
+        await transaction.StageAsync(message, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return OutboxReleaseOutcome.Released;
     }
 
     private static void RequireRetentionArguments(TimeSpan minAge, int maxRows, CancellationToken ct)
@@ -911,6 +954,35 @@ public sealed class InMemoryMessageStore : IMessageStore, ILeaseStore, IRetentio
             }
 
             return default;
+        }
+
+        /// <summary>Takes a claimed, unsent row out of the outbox at commit. Until then no claim returns it.</summary>
+        public ValueTask<bool> RemoveClaimedAsync(long sequence, long fence, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                var row = store.Fenced(r => r.Sequence == sequence && r.CancelledBy is null, fence).SingleOrDefault();
+                if (row is null)
+                {
+                    return new ValueTask<bool>(false);
+                }
+
+                row.CancelledBy = this;
+                _cancelled.Add(row);
+                return new ValueTask<bool>(true);
+            }
+        }
+
+        public ValueTask<bool> OutboxHoldsAsync(string? tenant, string messageId, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureOpen();
+            lock (store._gate)
+            {
+                return new ValueTask<bool>(store._outbox.Any(r => r.Message.MessageId == messageId && Normalize(r.Message.Tenant) == Normalize(tenant)));
+            }
         }
 
         private static bool IsCancellable(Row row, string id, string? tenant) =>

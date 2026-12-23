@@ -54,13 +54,13 @@ Register each with `AddCheck<T>`; no single call registers them all.
 |---|---|---|
 | `OutboxRelayHealthCheck` | No cycle has completed yet, the last cycles failed, a shard is blocked by a row it cannot prepare, or none completed within the lease lifetime | A shard backs off after a failed send |
 | `MessageStoreHealthCheck` | A transaction cannot be opened | Never |
-| `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | Never |
+| `ReceiversHealthCheck` | A receiver waits to be replaced after its delivery loop died | A circuit breaker paused a receiver |
 
 Keep liveness separate from readiness: a broker outage should take an instance out of rotation, not restart it. Details: [Consumer host](/guide/messaging/consumer-host#health-checks) and [Failure behaviour](/guide/operations/failure-behaviour).
 
 ### Logs
 
-Categories and event IDs are defined with the messaging code; see [Messaging telemetry](/guide/messaging/telemetry) for the log scope of a handler. Secrets and payloads are not logged; `NoSecretsInTelemetryTests` and the connection-secret tests cover this.
+Categories and event IDs are defined with the messaging code; see [Messaging telemetry](/guide/messaging/telemetry) for the log scope of a handler. The category `Sinew.Audit` has one event, ID 3 at Information: a [system scope](/guide/security/access#background-jobs) was created, with its reason. Secrets and payloads are not logged; `NoSecretsInTelemetryTests` and the connection-secret tests cover this.
 
 ## Suggested alerts
 
@@ -70,6 +70,7 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 |---|---|---|---|
 | Outbox falling behind | `sinew_outbox_oldest_age_seconds > 60` for 5 minutes | Committed messages are not leaving | Page |
 | Blocked shard | `sinew_relay_shards_failing > 0` for 5 minutes | A row the relay cannot prepare blocks its shard | Page |
+| Parked outbox row | `increase(sinew_relay_rows_quarantined_total[15m]) > 0` | A message was not sent, and its key continues without it. Only with the outbox quarantine on | Page |
 | Stalled relay | `sinew_relay_cycle_age_seconds` above the lease lifetime | No relay is cycling | Page |
 | Receiver down | `sinew_receiver_running == 0` for 2 minutes | A consumer delivers nothing | Page |
 | Consumer backlog | `sinew_consumer_backlog` growing for 10 minutes | Consumers are behind (Storage Queues and RabbitMQ only) | Ticket |
@@ -102,13 +103,14 @@ Starting points; tune them from your own baseline. Prometheus names follow the O
 - **Check:** the reason tag and [Quarantine](/guide/durability/quarantine).
 - **Fix:** deploy the readers, then replay.
 - **Confirm:** `sinew.quarantine.resolved` with `replayed`.
+- **Reason `UnreadableOutboxRow`:** the relay parked a damaged outbox row. Follow [the outbox runbook](/guide/operations/outbox-runbook#a-parked-row).
 
 ### Receiver not running
 
-- **Symptom:** `sinew.receiver.running` is 0, `ReceiversHealthCheck` unhealthy.
-- **Cause:** the delivery loop died and replacement is pending or failing.
-- **Check:** `sinew.receiver.restarts`, logs.
-- **Fix:** correct the broker access or settings the log names.
+- **Symptom:** `sinew.receiver.running` is 0, `ReceiversHealthCheck` unhealthy or degraded.
+- **Cause:** unhealthy means the delivery loop died and replacement is pending or failing. Degraded means the [circuit breaker](/guide/messaging/consumer-lifecycle#pause-during-an-outage) paused it because its handlers kept failing.
+- **Check:** `sinew.receiver.restarts` and `sinew.receiver.pauses`, logs.
+- **Fix:** correct the broker access or settings the log names, or restore what the handlers depend on.
 - **Confirm:** the gauge returns to 1.
 
 ## Capacity and limits

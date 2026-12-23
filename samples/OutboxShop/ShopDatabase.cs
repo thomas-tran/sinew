@@ -15,15 +15,25 @@ public static class ShopDatabase
     /// <summary>One schema holds the sample business tables and the Sinew tables. A real service keeps its own tables in its own schema.</summary>
     public const string Schema = "outbox_shop";
 
+    // #region ensure-tables
     public static async Task EnsureAsync(NpgsqlDataSource database, TimeProvider time, CancellationToken ct)
     {
+        // The Sinew tables. The library takes a lock of its own.
         await PostgreSqlSchema.EnsureAsync(database, Schema, time, ct);
+        await CreateShopTablesAsync(database, ct);
+    }
+
+    public static async Task CreateShopTablesAsync(NpgsqlDataSource database, CancellationToken ct)
+    {
+        // CREATE TABLE IF NOT EXISTS is not safe when two instances run it at once. The command runs as one transaction, which holds the lock.
         await using var command = database.CreateCommand($"""
+            SELECT pg_advisory_xact_lock(hashtext('{Schema}.tables'));
             CREATE TABLE IF NOT EXISTS {Schema}.orders (id uuid PRIMARY KEY, sku text NOT NULL, quantity int NOT NULL);
             CREATE TABLE IF NOT EXISTS {Schema}.reservations (order_id uuid PRIMARY KEY, sku text NOT NULL, quantity int NOT NULL);
             """);
         await command.ExecuteNonQueryAsync(ct);
     }
+    // #endregion ensure-tables
 
     public static async Task<long> CountAsync(NpgsqlDataSource database, string table, CancellationToken ct)
     {

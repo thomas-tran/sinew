@@ -31,6 +31,10 @@ public interface ITestDatabase
     /// <param name="ct">Cancels the call.</param>
     /// <returns>Points an options builder at the new database.</returns>
     Task<Func<DbContextOptionsBuilder, DbContextOptionsBuilder>> CreateDatabaseAsync(System.Threading.CancellationToken ct);
+
+    /// <summary>Names a database on the same server that does not exist, for tests that create it. It is dropped when the run ends.</summary>
+    /// <returns>Points an options builder at the missing database.</returns>
+    Func<DbContextOptionsBuilder, DbContextOptionsBuilder> NameMissingDatabase();
 }
 
 /// <summary>
@@ -94,6 +98,13 @@ public sealed class PostgresFixture : IAsyncLifetime, ITestDatabase
         }
 
         var connectionString = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = name }.ConnectionString;
+        return options => options.UseNpgsql(connectionString);
+    }
+
+    /// <inheritdoc />
+    public Func<DbContextOptionsBuilder, DbContextOptionsBuilder> NameMissingDatabase()
+    {
+        var connectionString = new NpgsqlConnectionStringBuilder(ConnectionString) { Database = "t_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
         return options => options.UseNpgsql(connectionString);
     }
 }
@@ -161,7 +172,7 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
         foreach (var database in _created)
         {
             var name = new SqlConnectionStringBuilder(database).InitialCatalog;
-            await ExecuteAsync(_server!, $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]");
+            await ExecuteAsync(_server!, $"IF DB_ID('{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END");
         }
 
         if (_container is not null)
@@ -180,12 +191,28 @@ public sealed class SqlServerFixture : IAsyncLifetime, ITestDatabase
         return options => options.UseSqlServer(connectionString);
     }
 
+    /// <inheritdoc />
+    public Func<DbContextOptionsBuilder, DbContextOptionsBuilder> NameMissingDatabase()
+    {
+        var connectionString = NewDatabaseName();
+        return options => options.UseSqlServer(connectionString);
+    }
+
     private async Task<string> CreateNamedDatabaseAsync(System.Threading.CancellationToken ct)
     {
-        var name = "sinew_" + Guid.NewGuid().ToString("N")[..12];
-        await ExecuteAsync(_server!, $"CREATE DATABASE [{name}]", ct);
-        var connectionString = new SqlConnectionStringBuilder(_server) { InitialCatalog = name }.ConnectionString;
-        _created.Add(connectionString);
+        var connectionString = NewDatabaseName();
+        await ExecuteAsync(_server!, $"CREATE DATABASE [{new SqlConnectionStringBuilder(connectionString).InitialCatalog}]", ct);
+        return connectionString;
+    }
+
+    private string NewDatabaseName()
+    {
+        var connectionString = new SqlConnectionStringBuilder(_server) { InitialCatalog = "sinew_" + Guid.NewGuid().ToString("N")[..12] }.ConnectionString;
+        lock (_created)
+        {
+            _created.Add(connectionString);
+        }
+
         return connectionString;
     }
 

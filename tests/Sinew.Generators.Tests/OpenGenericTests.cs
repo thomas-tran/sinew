@@ -222,6 +222,51 @@ public class OpenGenericTests
     }
 
     [Fact]
+    public void Routes_of_long_closed_names_get_distinct_file_names_of_at_most_120_characters()
+    {
+        var run = GeneratorRun.Execute(OpenGenericScenarios.LongClosedNames, "Northwind.Catalog");
+
+        Assert.Empty(run.Diagnostics);
+        Assert.Empty(run.CompilationErrors);
+        var files = run.Result.Results[0].GeneratedSources.Select(s => s.HintName).Where(n => n.StartsWith("Routes/", StringComparison.Ordinal)).Select(n => n["Routes/".Length..]).ToList();
+        Assert.Equal(4, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(files, f => Assert.InRange(f.Length, 1, 120));
+        Assert.Equal(2, files.Count(f => f.EndsWith("_Route.g.cs", StringComparison.Ordinal)));
+        Assert.Equal(2, files.Count(f => f.EndsWith("_EventRoute.g.cs", StringComparison.Ordinal)));
+    }
+
+    // The literal pins the hash: a name that changed between runs, machines or versions would show up here.
+    [Fact]
+    public void A_long_route_file_name_keeps_a_readable_start_and_ends_in_a_stable_hash()
+    {
+        var run = GeneratorRun.Execute(OpenGenericScenarios.LongClosedNames, "Northwind.Catalog");
+
+        Assert.Contains(
+            run.Result.Results[0].GeneratedSources,
+            s => s.HintName == "Routes/Northwind_Catalog_ProductManagement_Contracts_ReplaceEntityAndRecordAuditTrail_3c_Northwind__97cae4716f40c4ed_Route.g.cs");
+    }
+
+    [Fact]
+    public void A_route_file_name_is_shortened_only_when_it_is_over_the_limit()
+    {
+        var atLimit = new string('a', 120 - "_Route.g.cs".Length);
+
+        Assert.Equal(atLimit + "_Route.g.cs", Naming.RouteFile("global::" + atLimit));
+        Assert.Equal(120, Naming.RouteFile("global::" + atLimit + "a").Length);
+        Assert.NotEqual(Naming.RouteFile(atLimit + "ab"), Naming.RouteFile(atLimit + "ac"));
+    }
+
+    [Fact]
+    public void A_nullable_value_type_does_not_satisfy_a_struct_constraint_and_reports_SNW0001()
+    {
+        var run = GeneratorRun.Execute(OpenGenericScenarios.StructConstraintOverANullableValueType, "Shop.Catalog");
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal("SNW0001", diagnostic.Id);
+        Assert.Empty(run.CompilationErrors);
+    }
+
+    [Fact]
     public void An_unmanaged_constraint_reports_SNW0007_because_it_cannot_be_checked_from_symbols_alone()
     {
         var run = GeneratorRun.Execute(OpenGenericScenarios.UnmanagedConstraint, "Shop.Catalog");

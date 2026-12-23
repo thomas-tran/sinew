@@ -76,29 +76,31 @@ internal static class LifetimeRules
         "global::MediatR.IPublisher",
     };
 
-    public static void Check(IReadOnlyList<ImplFact> impls, ImmutableArray<RoutePlan> routes, ImmutableArray<EventPlan> events, List<Diagnostic> diagnostics)
+    public static void Check(IReadOnlyList<ImplFact> impls, ImmutableArray<RoutePlan> routes, ImmutableArray<EventPlan> events, ImmutableArray<BatchHandlerFact> batchHandlers, List<Diagnostic> diagnostics)
     {
         var registered = routes.SelectMany(r => r.Registered).Concat(events.SelectMany(e => e.Handlers)).ToList();
         var scopedTypes = new HashSet<string>(registered.Where(r => r.Lifetime == Lifetime.Scoped).Select(r => r.Type));
         var registeredTypes = new HashSet<string>(registered.Select(r => r.Type));
 
-        foreach (var impl in impls
+        foreach (var (type, lifetime, location) in impls
             .Where(i => registeredTypes.Contains(i.ImplFqn) && LifetimeReader.IsHandler(i.Kind))
-            .GroupBy(i => i.ImplFqn, System.StringComparer.Ordinal)
+            .Select(i => (i.ImplFqn, i.Lifetime, i.Location))
+            .Concat(batchHandlers.Select(h => (h.ImplFqn, h.Lifetime, h.Location)))
+            .GroupBy(h => h.ImplFqn, System.StringComparer.Ordinal)
             .Select(g => g.First()))
         {
-            switch (impl.Lifetime.Kind)
+            switch (lifetime.Kind)
             {
                 case Lifetime.Singleton:
-                    foreach (var dependency in impl.Lifetime.Dependencies.Where(d => ScopedServices.Contains(d) || scopedTypes.Contains(d)))
+                    foreach (var dependency in lifetime.Dependencies.Where(d => ScopedServices.Contains(d) || scopedTypes.Contains(d)))
                     {
                         diagnostics.Add(Diagnostic.Create(
-                            Diagnostics.SingletonWithScopedDependency, impl.Location?.ToLocation(), RoutePlanner.Short(impl.ImplFqn), RoutePlanner.Short(dependency)));
+                            Diagnostics.SingletonWithScopedDependency, location?.ToLocation(), RoutePlanner.Short(type), RoutePlanner.Short(dependency)));
                     }
 
                     break;
-                case Lifetime.Transient when impl.Lifetime.IsDisposable:
-                    diagnostics.Add(Diagnostic.Create(Diagnostics.TransientDisposable, impl.Location?.ToLocation(), RoutePlanner.Short(impl.ImplFqn)));
+                case Lifetime.Transient when lifetime.IsDisposable:
+                    diagnostics.Add(Diagnostic.Create(Diagnostics.TransientDisposable, location?.ToLocation(), RoutePlanner.Short(type)));
                     break;
             }
         }

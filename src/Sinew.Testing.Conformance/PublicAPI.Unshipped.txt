@@ -1,1 +1,20 @@
 #nullable enable
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.InitializeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantineStoreConformanceTests() -> void
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_failed_record_leaves_the_row_in_the_outbox() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_id_in_use_by_another_tenant_does_not_stop_a_release() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_leaves_another_tenants_row_with_the_same_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_parked_row_is_recorded_and_leaves_the_outbox() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_parking_a_row_keeps_the_claim_on_the_other_rows() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_record_that_is_not_active_is_not_released() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_record_whose_id_is_in_the_outbox_again_is_not_released(bool sent) -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_released_row_is_claimable_with_its_original_identity() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_row_claimed_by_a_newer_owner_is_not_parked() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_row_is_parked_once() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_second_row_with_the_id_of_an_active_record_is_recorded_without_the_id() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.OutboxQuarantine_sent_row_is_not_parked() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.Store.get -> Sinew.Messaging.IMessageStore!
+Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
+abstract Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
+virtual Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask

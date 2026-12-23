@@ -64,7 +64,7 @@ The sections below are the design. Where they differ from "What is built" above,
 | Manifest format | `manifestVersion` | Manifest | A format change |
 | Generator | Generator version; Roslyn baseline | Manifest; `[GeneratedCode]` | Every release; Roslyn baseline only in a major |
 
-All packages ship in lockstep with one version number. Mixing versions in one host is not tested. A build warning for a mixed set is design and is not built.
+All packages ship in lockstep with one version number. Mixing versions in one host is not tested. `sinew environment check <target>` fails for a build output with a mixed set. A build warning for it is design and is not built.
 
 ### Algorithms
 

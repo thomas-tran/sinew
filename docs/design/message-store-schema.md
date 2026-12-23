@@ -12,7 +12,7 @@ verified: 5457b84
 Built: the three scripts below, with the PostgreSQL store at version 3 and the EF Core store at version 1, and the guarded upgrade of columns added within a version. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6, SQL Server 2022 on LocalDB and the store conformance kit. Not verified: Azure SQL or any other real cloud database. Not built: partitioning, row-level security, a migration runner and numbered upgrade scripts, a tenant catalog, and stores for Cosmos DB, DynamoDB and MongoDB.
 :::
 
-The message store holds what the framework must commit with your business data: outbox rows, inbox records, saga state, quarantine, leases and, in the PostgreSQL store, idempotency receipts and recurring schedules. This page describes the tables as they ship. Choosing a store is covered in [stores](/guide/stores/), and the decision on where the SQL lives is [ADR M15](/adr/M15-sql-assets).
+The message store holds what the framework must commit with your business data: outbox rows, inbox records, saga state, quarantine, leases, idempotency receipts and recurring schedules. This page describes the tables as they ship. Choosing a store is covered in [stores](/guide/stores/), and the decision on where the SQL lives is [ADR M15](/adr/M15-sql-assets).
 
 ## What ships
 
@@ -34,10 +34,10 @@ There is no store, and no schema, for Cosmos DB, DynamoDB or MongoDB.
 | `outbox` | yes | yes | One row per staged message. `sequence` is NULL until the staging transaction commits |
 | `inbox` | yes | yes | Primary key `(tenant, consumer, message_id)`, which is the dedupe check |
 | `saga` | yes | yes | Primary key `(tenant, saga_type, correlation_id)` |
-| `quarantine` | yes | yes | Refused messages parked for replay, with who resolved them and when |
+| `quarantine` | yes | yes | Refused messages parked for replay, and damaged outbox rows the relay parked, with who resolved them and when |
 | `lease` | yes | yes | One row per resource, with owner, fencing token and expiry |
-| `receipt` | yes | no | Idempotency receipts |
-| `recurring` | yes | no | Recurring schedule state |
+| `receipt` | yes | yes | Idempotency receipts, keyed by tenant, scope and key. The key column is `key` in the PostgreSQL store and `receipt_key` in the EF Core stores |
+| `recurring` | yes | yes | Recurring schedule state, one row per schedule name |
 
 Conventions in every script:
 
@@ -71,7 +71,6 @@ They share the default schema name, the function and trigger name `outbox_assign
 
 - The saga `id` is `uuid` in the PostgreSQL store and `text` in the EF Core store. `recent_message_ids` is `text[]` against JSON text.
 - The trigger body differs. The PostgreSQL store updates the one inserted row. The EF Core store numbers every row still without a sequence in staging order (`stage_ordinal`), because EF Core inserts a batch in key order.
-- The EF Core store has no `receipt` or `recurring` table.
 
 Because the trigger function would be overwritten by whichever store ran last, a schema belongs to one store. Each store stamps an owner row in `schema_version` (`store.npgsql` or `store.efcore`) and refuses to start on a schema that holds the other's. The refused start is not committed, so the other store's function is left as it was. Use a different schema name for each store.
 
@@ -79,7 +78,7 @@ Because the trigger function would be overwritten by whichever store ran last, a
 
 `schema_version` holds a `messaging` row with the layout version. `EnsureAsync` stamps it when absent and refuses a database whose version is newer than the package knows. The PostgreSQL store also refuses a version below 3: versions 1 and 2 were development layouts that no release used, and there is no upgrade for them.
 
-Changes within a version are additive and guarded. A column added after the first layout of a version is added by an `ALTER` guarded by a catalog check (`information_schema.columns` on PostgreSQL, `COL_LENGTH` on SQL Server), because `ALTER TABLE` takes an exclusive lock even when the column exists and the script runs on every start. The guarded columns today are `outbox.sent_at`, `quarantine.resolved_by` and `quarantine.resolution_note`, in all three scripts. On SQL Server an index that names a new column is created through `EXEC`, because a batch that names a column the table does not have yet fails to compile before the `ALTER` above it runs.
+Changes within a version are additive and guarded. A column added after the first layout of a version is added by an `ALTER` guarded by a catalog check (`information_schema.columns` on PostgreSQL, `COL_LENGTH` on SQL Server), because `ALTER TABLE` takes an exclusive lock even when the column exists and the script runs on every start. A table added later is created with a guard as well: `receipt` and `recurring` of the EF Core stores are not in a schema that 1.0.0 created, and appear the next time the script runs. The guarded columns today are `outbox.sent_at`, `quarantine.resolved_by` and `quarantine.resolution_note`, in all three scripts. On SQL Server an index that names a new column is created through `EXEC`, because a batch that names a column the table does not have yet fails to compile before the `ALTER` above it runs.
 
 After the first release, a schema change within a major version must be additive and guarded. A change that cannot be additive needs a numbered script and a version bump. No migration runner exists, and none is planned until such a change is needed.
 

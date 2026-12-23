@@ -9,7 +9,7 @@ verified: 5457b84
 # Consumer host
 
 ::: info Status
-Built and tested on the in-memory, PostgreSQL and EF Core stores, with the in-process, Azure Storage Queues (Azurite) and Azure Service Bus (fake client and emulator) transports. Not verified against a real broker service. Not built: sagas as subscriptions of the host, and a hosted service for recurring schedules. The decisions are in [ADR M3](/adr/M3-consumer-host).
+Built and tested on the in-memory, PostgreSQL and EF Core stores, with the in-process, Azure Storage Queues (Azurite) and Azure Service Bus (fake client and emulator) transports. Not verified against a real broker service. The decisions are in [ADR M3](/adr/M3-consumer-host).
 :::
 
 The consumer host is a set of hosted services. Together they run the outbox relay, the receivers of your subscriptions and a maintenance loop, and they stop them in order when the application stops. They use only `Microsoft.Extensions.Hosting` abstractions, so they run under the generic host, ASP.NET Core or a worker service. Without `UseHost()` nothing runs in the background and you drive `OutboxRelay` yourself.
@@ -29,7 +29,7 @@ Configuration goes through the same builder as the rest of messaging. `Subscribe
 - The consumer name keys the inbox. A message is recorded once per consumer name, so two subscriptions with one name would drop each other's messages as duplicates. `Subscribe` throws on a repeated name.
 - `Subscribe` needs `UseHost()`, and the destination must belong to a registered contract. Both are checked when the services are registered, not at the first message.
 - `SubscriptionOptions` sets `MaxInFlight` (default 1), `OrderedByKey`, `UseMessageStore`, `Dedupe`, `FailurePolicy`, `MaxDeliveryAttempts` (5), `RetryBaseDelay` (1 s), `RetryMaxDelay` (30 s), the `OnSucceeded` and `OnFailed` hooks, `QuarantineRejected` and `HookLeaseRenewInterval` (10 s). The hooks, policies and quarantine are on the [consumer lifecycle](/guide/messaging/consumer-lifecycle) page and ordering is on [ordered processing](/guide/messaging/ordered-processing).
-- `MessagingHostOptions` sets `RunRelay`, `RunReceivers` and `RunMaintenance` (all on by default), `ShutdownTimeout` (25 s), `MaintenanceInterval` (1 minute), `SagaPurgeBatchSize` (500), `BacklogSampleInterval` (15 s) and the receiver restart settings (see [Receiver restart](#receiver-restart)). Switch the relay off on a process that should only consume, and the receivers off on one that should only send.
+- `MessagingHostOptions` sets `RunRelay`, `RunReceivers` and `RunMaintenance` (all on by default), `RunRecurring` (off by default, see [scheduling](/guide/messaging/scheduling#recurring-messages)), `ShutdownTimeout` (25 s), `MaintenanceInterval` (1 minute), `SagaPurgeBatchSize` (500), `BacklogSampleInterval` (15 s) and the receiver restart settings (see [Receiver restart](#receiver-restart)). Switch the relay off on a process that should only consume, and the receivers off on one that should only send.
 
 ## Handle integration events
 

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Sinew.Repository.Tests;
@@ -13,6 +14,15 @@ public class PackageMetadataTests
     public void Every_packable_project_is_found()
     {
         Assert.True(PackableProject.All.Count >= 13, $"Expected at least 13 packable projects, found {PackableProject.All.Count}: {string.Join(", ", PackableProject.All)}.");
+    }
+
+    [Fact]
+    public void The_environment_check_of_the_tool_knows_every_package()
+    {
+        var list = File.ReadAllText(RepositoryRoot.Combine("src/Sinew.Tool/SinewPackages.cs"));
+        var known = Regex.Matches(list, "^\\s+\"(?<id>[^\"]+)\",\\s*$", RegexOptions.Multiline).Select(match => match.Groups["id"].Value);
+
+        Assert.Equal(PackableProject.All.Select(p => p.Id).Order(StringComparer.Ordinal), known.Order(StringComparer.Ordinal));
     }
 
     [Theory]

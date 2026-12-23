@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
@@ -8,6 +9,23 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
 namespace Sinew.Messaging;
+
+/// <summary>What <see cref="OutboxRelay"/> does with a claimed outbox row whose stored envelope is damaged.</summary>
+public enum UnreadableRowPolicy
+{
+    /// <summary>
+    /// The row blocks its shard until an operator repairs or removes it. Other shards continue. No message is sent ahead of the row, so
+    /// per-key order holds.
+    /// </summary>
+    Block = 0,
+
+    /// <summary>
+    /// The row is moved to the quarantine and the rest of the shard continues. This breaks per-key order for the row's ordering key: the
+    /// later messages of the key are sent without it, and it is sent after them if an operator releases it. Needs a store that implements
+    /// <see cref="IOutboxQuarantineStore"/>.
+    /// </summary>
+    Quarantine = 1,
+}
 
 /// <summary>Settings for <see cref="OutboxRelay"/>.</summary>
 public sealed class RelayOptions
@@ -46,8 +64,24 @@ public sealed class RelayOptions
     /// <summary>The wait between cycles after a cycle that found nothing. Longer than zero.</summary>
     public TimeSpan IdlePollInterval { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// What to do with a row whose stored envelope is damaged. Default <see cref="UnreadableRowPolicy.Block"/>.
+    /// <see cref="UnreadableRowPolicy.Quarantine"/> gives up per-key order for the ordering key of such a row, which is why it is opt-in.
+    /// Only a row no build can read is moved. A row in a format this build does not know (a newer build wrote it), a wire profile that
+    /// fails and a store failure block the shard under either value.
+    /// </summary>
+    public UnreadableRowPolicy UnreadableRows { get; set; } = UnreadableRowPolicy.Block;
+
+    /// <summary>The destinations whose senders are created as ordered (<see cref="SinewMessagingBuilder.KeepOrder"/>).</summary>
+    internal IReadOnlySet<string> OrderedDestinations { get; set; } = new HashSet<string>(StringComparer.Ordinal);
+
     internal void Validate()
     {
+        if (!Enum.IsDefined(UnreadableRows))
+        {
+            throw new ArgumentOutOfRangeException(nameof(UnreadableRows), UnreadableRows, "Unknown policy.");
+        }
+
         ArgumentOutOfRangeException.ThrowIfLessThan(BatchSize, 1, nameof(BatchSize));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(LeaseTtl, TimeSpan.Zero, nameof(LeaseTtl));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(BackoffInitial, TimeSpan.Zero, nameof(BackoffInitial));
@@ -76,13 +110,21 @@ internal readonly record struct RelayStatus(
     int LeasesHeld,
     int ShardsBackingOff,
     int ShardsFailing,
-    TimeSpan LeaseTtl);
+    TimeSpan LeaseTtl)
+{
+    /// <summary>The last comparison of the host clock with the database clock, or <see langword="null"/> when none was made.</summary>
+    public ClockSkewSample? ClockSkew { get; init; }
+}
 
 /// <summary>What one relay cycle did.</summary>
 /// <param name="Sent">Rows the broker accepted and the store marked sent.</param>
 /// <param name="Released">Rows given back for a later attempt after a send failure.</param>
 /// <param name="LeasesLost">Shards whose lease was lost before the sent rows could be marked.</param>
-public readonly record struct RelayCycleResult(int Sent, int Released, int LeasesLost);
+public readonly record struct RelayCycleResult(int Sent, int Released, int LeasesLost)
+{
+    /// <summary>Damaged rows moved to the quarantine. Always 0 under <see cref="UnreadableRowPolicy.Block"/>.</summary>
+    public int Parked { get; init; }
+}
 
 /// <summary>
 /// Sends committed outbox rows to the transport at least once. Each shard is sent by one lease holder at a time; the lease's
@@ -92,9 +134,13 @@ public readonly record struct RelayCycleResult(int Sent, int Released, int Lease
 public sealed class OutboxRelay : IDisposable
 {
     private readonly IMessageStore _store;
+
+    // Null under UnreadableRowPolicy.Block.
+    private readonly IOutboxQuarantineStore? _quarantine;
     private readonly ITransport _transport;
     private readonly TimeProvider _time;
     private readonly RelayOptions _options;
+    private ClockSkewSample? _clockSkew;
     private readonly WireProfiles _profiles;
     private readonly MessagingTelemetry _telemetry;
     private readonly ILogger? _logger;
@@ -122,6 +168,7 @@ public sealed class OutboxRelay : IDisposable
     /// <param name="options">Settings.</param>
     /// <param name="meterFactory">Creates the <c>Sinew</c> meter. Optional.</param>
     /// <param name="logger">Receives warnings about failed sends. Optional.</param>
+    /// <exception cref="InvalidOperationException"><see cref="RelayOptions.UnreadableRows"/> is <see cref="UnreadableRowPolicy.Quarantine"/> and the store does not implement <see cref="IOutboxQuarantineStore"/>.</exception>
     public OutboxRelay(IMessageStore store, ITransport transport, TimeProvider time, RelayOptions options, IMeterFactory? meterFactory = null, ILogger<OutboxRelay>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -131,6 +178,7 @@ public sealed class OutboxRelay : IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Shards, 1, nameof(options));
         options.Validate();
         _store = store;
+        _quarantine = options.UnreadableRows == UnreadableRowPolicy.Quarantine ? RequireQuarantine(store) : null;
         _transport = transport;
         _time = time;
         _options = options;
@@ -157,7 +205,7 @@ public sealed class OutboxRelay : IDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            int sent = 0, released = 0, lost = 0;
+            int sent = 0, released = 0, lost = 0, parked = 0;
             for (var shard = 0; shard < _options.Shards; shard++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -165,10 +213,11 @@ public sealed class OutboxRelay : IDisposable
                 sent += result.Sent;
                 released += result.Released;
                 lost += result.LeasesLost;
+                parked += result.Parked;
             }
 
             RecordCycleCompleted();
-            return new RelayCycleResult(sent, released, lost);
+            return new RelayCycleResult(sent, released, lost) { Parked = parked };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -209,7 +258,7 @@ public sealed class OutboxRelay : IDisposable
                 {
                     var result = await RunOnceAsync(abort).ConfigureAwait(false);
                     storeFailures = 0;
-                    wait = result.Sent + result.Released > 0 ? _options.ActivePollInterval : _options.IdlePollInterval;
+                    wait = result.Sent + result.Released + result.Parked > 0 ? _options.ActivePollInterval : _options.IdlePollInterval;
                     if (result.Sent >= _options.BatchSize)
                     {
                         wait = TimeSpan.Zero;
@@ -325,18 +374,78 @@ public sealed class OutboxRelay : IDisposable
     {
         // Preparing rows reads data only this shard owns. A row that cannot be prepared must block this shard (a later row of the same
         // key must not overtake it) but not the other shards, so the failure stops here instead of leaving the cycle.
-        List<List<Prepared>> groups;
-        try
+        if (!TryGroupByDestination(claimed, out var groups, out var failure))
         {
-            groups = GroupByDestination(claimed);
-        }
-#pragma warning disable CA1031 // Any failure to prepare a row blocks only this shard: it is logged and counted, the rows are released and the shard backs off.
-        catch (Exception ex) when (ex is not OperationCanceledException)
-#pragma warning restore CA1031
-        {
-            return await IsolateUnpreparableShardAsync(shard, claimed, lease.FencingToken, ex).ConfigureAwait(false);
+            return _quarantine is not null && DamagedRows(claimed) is { Count: > 0 } damaged
+                ? await ParkAndSendAsync(_quarantine, shard, lease, claimed, damaged, ct).ConfigureAwait(false)
+                : await IsolateUnpreparableShardAsync(shard, claimed, lease.FencingToken, failure).ConfigureAwait(false);
         }
 
+        return await SendGroupsAsync(shard, lease, claimed, groups, ct).ConfigureAwait(false);
+    }
+
+    private async Task<RelayCycleResult> ParkAndSendAsync(
+        IOutboxQuarantineStore quarantine, int shard, Lease lease, IReadOnlyList<ClaimedOutboxMessage> claimed, List<DamagedRow> damaged, CancellationToken ct)
+    {
+        var remaining = claimed.ToList();
+        var parked = 0;
+        try
+        {
+            foreach (var (row, problem) in damaged)
+            {
+                var id = "q-" + Guid.CreateVersion7(_time.GetUtcNow()).ToString("N");
+                if (!await quarantine.QuarantineOutboxAsync(row, lease.FencingToken, ParkedOutboxRow.ToEntry(id, row.Message, problem), ct).ConfigureAwait(false))
+                {
+                    _leases[shard] = null;
+                    return LostWhileParking(shard, parked);
+                }
+
+                remaining.Remove(row);
+                parked++;
+                _telemetry.RowQuarantined(shard);
+                if (_logger is not null)
+                {
+                    Log.RowQuarantined(_logger, _options.Instance, shard, id);
+                }
+            }
+
+            // Each move was a transaction of its own, so the lease may have lapsed since the claim.
+            if (await RenewLeaseAsync(shard, lease, ct).ConfigureAwait(false) is null)
+            {
+                return LostWhileParking(shard, parked);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await HandBackAsync(shard, lease, remaining).ConfigureAwait(false);
+            throw;
+        }
+#pragma warning disable CA1031 // A store failure says nothing about the row: it keeps its place and blocks the shard, and the other shards go on.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (_logger is not null)
+            {
+                Log.RowNotQuarantined(_logger, ex, _options.Instance, shard);
+            }
+
+            return await BlockShardAsync(shard, remaining, lease.FencingToken).ConfigureAwait(false) with { Parked = parked };
+        }
+
+        var result = TryGroupByDestination(remaining, out var groups, out var failure)
+            ? await SendGroupsAsync(shard, lease, remaining, groups, ct).ConfigureAwait(false)
+            : await IsolateUnpreparableShardAsync(shard, remaining, lease.FencingToken, failure).ConfigureAwait(false);
+        return result with { Parked = parked };
+    }
+
+    private RelayCycleResult LostWhileParking(int shard, int parked)
+    {
+        _telemetry.LeaseLost(shard);
+        return new RelayCycleResult(0, 0, 1) { Parked = parked };
+    }
+
+    private async Task<RelayCycleResult> SendGroupsAsync(int shard, Lease lease, IReadOnlyList<ClaimedOutboxMessage> claimed, List<List<Prepared>> groups, CancellationToken ct)
+    {
         Volatile.Write(ref _unpreparable[shard], 0);
         var unsettled = claimed.Select(c => c.Sequence).ToHashSet();
         int sent = 0, released = 0, lost = 0;
@@ -368,14 +477,7 @@ public sealed class OutboxRelay : IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Hand the rows back at once so the next relay does not wait for the claim to lapse, then let the caller see the cancellation.
-            if (unsettled.Count > 0)
-            {
-                var rows = claimed.Where(c => unsettled.Contains(c.Sequence)).ToArray();
-                await TryBoundedAsync(token => _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", token).AsTask(), "release the claimed rows").ConfigureAwait(false);
-            }
-
-            await ReleaseLeaseAsync(shard).ConfigureAwait(false);
+            await HandBackAsync(shard, lease, claimed.Where(c => unsettled.Contains(c.Sequence)).ToArray()).ConfigureAwait(false);
             throw;
         }
 
@@ -396,14 +498,31 @@ public sealed class OutboxRelay : IDisposable
         return new RelayCycleResult(sent, released, lost);
     }
 
-    private async Task<RelayCycleResult> IsolateUnpreparableShardAsync(int shard, IReadOnlyList<ClaimedOutboxMessage> claimed, long fence, Exception failure)
+    // After a cancellation: hands the rows and the lease back at once so the next relay does not wait for them to lapse.
+    private async Task HandBackAsync(int shard, Lease lease, IReadOnlyList<ClaimedOutboxMessage> rows)
     {
-        Volatile.Write(ref _unpreparable[shard], 1);
-        _telemetry.ShardFailed(shard);
+        if (rows.Count > 0)
+        {
+            await TryBoundedAsync(token => _store.ReleaseOutboxAsync(rows, lease.FencingToken, "cancelled", token).AsTask(), "release the claimed rows").ConfigureAwait(false);
+        }
+
+        await ReleaseLeaseAsync(shard).ConfigureAwait(false);
+    }
+
+    private Task<RelayCycleResult> IsolateUnpreparableShardAsync(int shard, IReadOnlyList<ClaimedOutboxMessage> claimed, long fence, Exception failure)
+    {
         if (_logger is not null)
         {
             Log.ShardUnpreparable(_logger, failure, _options.Instance, shard);
         }
+
+        return BlockShardAsync(shard, claimed, fence);
+    }
+
+    private async Task<RelayCycleResult> BlockShardAsync(int shard, IReadOnlyList<ClaimedOutboxMessage> claimed, long fence)
+    {
+        Volatile.Write(ref _unpreparable[shard], 1);
+        _telemetry.ShardFailed(shard);
 
         // Hand the batch back at once: the rows would otherwise stay claimed until the claim lapses, delaying rows that could be sent
         // after the operator repairs the bad one.
@@ -541,6 +660,44 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
+    private static IOutboxQuarantineStore RequireQuarantine(IMessageStore store) =>
+        store as IOutboxQuarantineStore
+        ?? throw new InvalidOperationException(
+            $"RelayOptions.UnreadableRows is Quarantine, but {store.GetType().Name} cannot move an outbox row to the quarantine (it does not implement IOutboxQuarantineStore). Use a store that does, as the in-memory, PostgreSQL and EF Core stores do, or leave UnreadableRows at Block.");
+
+    private static List<DamagedRow> DamagedRows(IReadOnlyList<ClaimedOutboxMessage> claimed)
+    {
+        var damaged = new List<DamagedRow>();
+        foreach (var row in claimed)
+        {
+            if (EnvelopeFormat.IsDamaged(row.Message.Envelope.Span, out var problem))
+            {
+                damaged.Add(new DamagedRow(row, problem));
+            }
+        }
+
+        return damaged;
+    }
+
+    private bool TryGroupByDestination(
+        IReadOnlyList<ClaimedOutboxMessage> claimed, [NotNullWhen(true)] out List<List<Prepared>>? groups, [NotNullWhen(false)] out Exception? failure)
+    {
+        try
+        {
+            groups = GroupByDestination(claimed);
+            failure = null;
+            return true;
+        }
+#pragma warning disable CA1031 // Any failure to prepare a row blocks only this shard: it is logged and counted, the rows are released and the shard backs off.
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            groups = null;
+            failure = ex;
+            return false;
+        }
+    }
+
     private List<List<Prepared>> GroupByDestination(IReadOnlyList<ClaimedOutboxMessage> claimed)
     {
         var groups = new List<List<Prepared>>();
@@ -576,7 +733,7 @@ public sealed class OutboxRelay : IDisposable
     {
         if (!_senders.TryGetValue(destination, out var sender))
         {
-            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards }, ct).ConfigureAwait(false);
+            sender = await _transport.CreateSenderAsync(new SenderDescriptor { Route = destination, Destination = destination, Shards = _options.Shards, Ordered = _options.OrderedDestinations.Contains(destination) }, ct).ConfigureAwait(false);
             _senders[destination] = sender;
         }
 
@@ -655,6 +812,8 @@ public sealed class OutboxRelay : IDisposable
         }
     }
 
+    internal void ReportClockSkew(ClockSkewSample sample) => Volatile.Write(ref _clockSkew, sample);
+
     internal RelayStatus GetStatus()
     {
         var now = _time.GetUtcNow();
@@ -686,7 +845,10 @@ public sealed class OutboxRelay : IDisposable
             held,
             backingOff,
             failing,
-            _options.LeaseTtl);
+            _options.LeaseTtl)
+        {
+            ClockSkew = Volatile.Read(ref _clockSkew),
+        };
     }
 
     private void RecordCycleCompleted()
@@ -706,6 +868,8 @@ public sealed class OutboxRelay : IDisposable
     public void Dispose() => _gate.Dispose();
 
     private readonly record struct Prepared(ClaimedOutboxMessage Row, OutgoingEnvelope Envelope, DateTimeOffset StagedAt, IReadOnlyDictionary<string, string> StoredHeaders);
+
+    private readonly record struct DamagedRow(ClaimedOutboxMessage Row, string Problem);
 
     private readonly record struct GroupOutcome(int Sent, int Released, bool Failed, bool LeaseLost);
 

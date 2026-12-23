@@ -1,1 +1,75 @@
 #nullable enable
+Sinew.Messaging.MessagingHostOptions.RunRecurring.get -> bool
+Sinew.Messaging.MessagingHostOptions.RunRecurring.set -> void
+Sinew.Messaging.SagaSubscriptionBuilder
+Sinew.Messaging.SagaSubscriptionBuilder.Add<TSaga, TState>(Sinew.Messaging.SagaDefinition<TSaga!, TState!>! definition) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SagaSubscriptionBuilder.Add<TSaga, TState>(System.Func<System.IServiceProvider!, Sinew.Messaging.SagaDefinition<TSaga!, TState!>!>! definition) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SagaSubscriptionBuilder.Configure(System.Action<Sinew.Messaging.SagaOptions!>! configure) -> Sinew.Messaging.SagaSubscriptionBuilder!
+Sinew.Messaging.SinewMessagingBuilder.SubscribeSagas(string! destination, string! consumer, System.Action<Sinew.Messaging.SagaSubscriptionBuilder!>! sagas, System.Action<Sinew.Messaging.SubscriptionOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+Sinew.Messaging.IScopedStoreTransaction
+Sinew.Messaging.IScopedStoreTransaction.Services.get -> System.IServiceProvider?
+Sinew.Messaging.CircuitBreakerOptions
+Sinew.Messaging.CircuitBreakerOptions.BreakDuration.get -> System.TimeSpan
+Sinew.Messaging.CircuitBreakerOptions.BreakDuration.set -> void
+Sinew.Messaging.CircuitBreakerOptions.CircuitBreakerOptions() -> void
+Sinew.Messaging.CircuitBreakerOptions.FailureRatio.get -> double
+Sinew.Messaging.CircuitBreakerOptions.FailureRatio.set -> void
+Sinew.Messaging.CircuitBreakerOptions.MinimumDeliveries.get -> int
+Sinew.Messaging.CircuitBreakerOptions.MinimumDeliveries.set -> void
+Sinew.Messaging.CircuitBreakerOptions.SamplingDuration.get -> System.TimeSpan
+Sinew.Messaging.CircuitBreakerOptions.SamplingDuration.set -> void
+Sinew.Messaging.CircuitBreakerOptions.ShouldCount.get -> System.Func<System.Exception!, bool>?
+Sinew.Messaging.CircuitBreakerOptions.ShouldCount.set -> void
+Sinew.Messaging.ReceiverState.Paused = 4 -> Sinew.Messaging.ReceiverState
+Sinew.Messaging.SubscriptionOptions.CircuitBreaker.get -> Sinew.Messaging.CircuitBreakerOptions?
+Sinew.Messaging.SubscriptionOptions.CircuitBreaker.set -> void
+Sinew.Messaging.IStoreClock
+Sinew.Messaging.IStoreClock.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>
+Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.get -> System.TimeSpan
+Sinew.Messaging.MessagingHostOptions.ClockProbeInterval.set -> void
+Sinew.Messaging.MessagingHostOptions.MaxClockSkew.get -> System.TimeSpan?
+Sinew.Messaging.MessagingHostOptions.MaxClockSkew.set -> void
+Sinew.Messaging.IOutboxQuarantineStore
+Sinew.Messaging.IOutboxQuarantineStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.IOutboxQuarantineStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.MessageIdInUse = 2 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.NotActive = 1 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.OutboxReleaseOutcome.Released = 0 -> Sinew.Messaging.OutboxReleaseOutcome
+Sinew.Messaging.RelayCycleResult.Parked.get -> int
+Sinew.Messaging.RelayCycleResult.Parked.init -> void
+Sinew.Messaging.RelayOptions.UnreadableRows.get -> Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.RelayOptions.UnreadableRows.set -> void
+Sinew.Messaging.ReplayOutcome.AlreadyInOutbox = 7 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.ReplayOutcome.Released = 6 -> Sinew.Messaging.ReplayOutcome
+Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.UnreadableRowPolicy.Block = 0 -> Sinew.Messaging.UnreadableRowPolicy
+Sinew.Messaging.UnreadableRowPolicy.Quarantine = 1 -> Sinew.Messaging.UnreadableRowPolicy
+const Sinew.Messaging.RejectReason.UnreadableOutboxRow = "UnreadableOutboxRow" -> string!
+Sinew.Messaging.InMemoryMessageStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Messaging.InMemoryMessageStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Messaging.EntityAccess
+Sinew.Messaging.EntityAccess.<Clone>$() -> Sinew.Messaging.EntityAccess!
+Sinew.Messaging.EntityAccess.Deconstruct(out Sinew.Messaging.EntityRight Right, out string! Kind, out string! Entity) -> void
+Sinew.Messaging.EntityAccess.Entity.get -> string!
+Sinew.Messaging.EntityAccess.Entity.init -> void
+Sinew.Messaging.EntityAccess.EntityAccess(Sinew.Messaging.EntityRight Right, string! Kind, string! Entity) -> void
+Sinew.Messaging.EntityAccess.Equals(Sinew.Messaging.EntityAccess? other) -> bool
+Sinew.Messaging.EntityAccess.Kind.get -> string!
+Sinew.Messaging.EntityAccess.Kind.init -> void
+Sinew.Messaging.EntityAccess.Right.get -> Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityAccess.Right.init -> void
+Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityRight.Receive = 1 -> Sinew.Messaging.EntityRight
+Sinew.Messaging.EntityRight.Send = 0 -> Sinew.Messaging.EntityRight
+Sinew.Messaging.ITransportTopology
+Sinew.Messaging.ITransportTopology.DescribeReceiver(Sinew.Messaging.SubscriptionDescriptor! subscription) -> System.Collections.Generic.IReadOnlyList<Sinew.Messaging.EntityAccess!>!
+Sinew.Messaging.ITransportTopology.DescribeSender(Sinew.Messaging.SenderDescriptor! route) -> System.Collections.Generic.IReadOnlyList<Sinew.Messaging.EntityAccess!>!
+Sinew.Messaging.MessagingTopology
+Sinew.Messaging.MessagingTopology.ToJson() -> string!
+override Sinew.Messaging.EntityAccess.Equals(object? obj) -> bool
+override Sinew.Messaging.EntityAccess.GetHashCode() -> int
+override Sinew.Messaging.EntityAccess.ToString() -> string!
+Sinew.Messaging.SinewMessagingBuilder.KeepOrder(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Messaging.EntityAccess.operator !=(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
+static Sinew.Messaging.EntityAccess.operator ==(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool

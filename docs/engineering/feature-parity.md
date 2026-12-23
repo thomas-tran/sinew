@@ -54,7 +54,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Open-generic handlers | **Built** for closed generic messages written in the project (`Sinew.Generators/OpenGenerics.cs`); inferred-only types and types written in another project get no route; SNW0007 and SNW0008 report the rest. Migration pages state the limits | not supported (per `from-wolverine.md`) | - | Y (notifications) | ? | Y | |
 | Handler lifetimes configurable (singleton/scoped/transient) | **Built**: `[HandlerLifetime]` per handler class; the module registers `TryAddScoped`, `TryAddSingleton` or `TryAddTransient` (`Sinew.Generators/EventAndModuleEmitter.cs`). No assembly-wide default | scoped per message; static handlers | - | scoped cache | Y (singleton default, transient, scoped) | transient | |
 | Compile-time handler discovery / source generator | **Built**: `SinewGenerator` | N: runtime codegen (Roslyn), `codegen write` for pre-gen | N | ? | Y | N | |
-| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
+| Compile-time diagnostics (missing/duplicate handler) | **Built**: SNW0001 to SNW0009, SNW0011, SNW0012, SNW0016 to SNW0018 (`Generators/Diagnostics.cs`) | - | - | - | Y (no-handler warning) | - | |
 | Convention-based handlers (no interface) | **Gap by choice** (explicit interfaces) | Y | - | - | - | - | |
 | Method injection into handlers | **Gap by choice** (constructor injection) | Y | - | - | - | - | |
 | Cascading messages from return values | **Designed** (pure handler `Handled<T>`, `from-wolverine.md`) | Y | - | - | - | - | |
@@ -79,12 +79,12 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Inbox / duplicate detection | **Built**: `MessageConsumer`, `DedupeStrategies.Inbox`, payload hash conflict check (`PayloadHash.cs`) | Y | - | - | - | - | Br topic only, NSB (outbox) |
 | Retry with backoff in consumer | **Built**: `MaxDeliveryAttempts`, `RetryBaseDelay/MaxDelay` (`Consumer/MessageConsumer.cs`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
 | Per-exception retry policies, schedule retry, requeue, discard | **Designed** (`guide/handlers/error-handling.md`: "no error policy engine") | Y | - | - | - | - | Br Y (Polly), MT Y |
-| Circuit breaker | **Designed**, not built | Y | - | - | - | - | Br Y, MT Y |
-| Dead-letter / quarantine store with replay | **Designed** (`guide/durability/quarantine.md`). Built only as a reject outcome with `RejectReason`; `Conformance` file says quarantine not covered | Y (table, API, replay) | - | - | - | - | CAP dashboard retry, NSB error queue + ServicePulse, MT (error queue) |
+| Circuit breaker | **Built**: `SubscriptionOptions.CircuitBreaker` pauses the receiver (`Hosting/CircuitBreaker.cs`) | Y | - | - | - | - | Br Y, MT Y |
+| Dead-letter / quarantine store with replay | **Built**: `QuarantineRejected`, `QuarantineService` (list, get, replay, discard) in all three stores, with a conformance kit. `sinew quarantine` replays many at a limited rate and groups them by cause. Not built: a fingerprint of the exception, bulk discard | Y (table, API, replay) | - | - | - | - | CAP dashboard retry, NSB error queue + ServicePulse, MT (error queue) |
 | Fault events (`Fault<T>`) | **Designed** (mentioned in error-handling page) | Y | - | - | - | - | MT Y (from MassTransit docs knowledge, not read here) |
 | Poison key parking for ordered routes | **Designed** (`OnPoison.ParkKey`, `partitioning.md`) | - | - | - | - | - | |
 | Scheduled / delayed messages | **Partly built**: store contract has `DueAt`, `CancelStagedAsync`; saga timeouts schedule via stager. No dispatcher `ScheduleAsync`. Rest **Designed** (`design/scheduling.md`) | Y | - | - | - | - | MT Y, NSB Y, CAP Y |
-| Recurring (cron) messages | **Designed** (`design/scheduling.md`) | - | - | - | - | - | MT via Quartz/Hangfire |
+| Recurring (cron) messages | **Built**: `Recurring(...)` with `Every` and `Cron`, run by the host with `RunRecurring`; in-memory, PostgreSQL and EF Core stores | - | - | - | - | - | MT via Quartz/Hangfire |
 | Cancellation of scheduled message | **Built** at store level (`CancelStagedAsync`) | ? | - | - | - | - | |
 | Message expiry / TTL | **Partly built**: `OutgoingEnvelope.ExpiresAt`; **Designed** `ExpiresIn` option | Y (`DeliverBy`/`DeliverWithin`) | - | - | - | - | |
 | Envelope with CloudEvents attributes | **Built**: `EnvelopeHeader`, `EnvelopeFormat`, `CloudEventsHeaders` | own Envelope | - | - | - | - | |
@@ -99,9 +99,9 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Durable local queues | **Designed** (`local-queues.md`) | Y | - | - | - | - | |
 | Sequential / parallel local queues, max parallelism | **Designed** | Y | - | - | - | - | |
 | Partitioned sequential messaging (per-key order) | **Designed** (`partitioning.md`); store sharding by ordering key **Built** (`MessageStager.ShardOf`) | Y (v5+; local, sharded external, global) | - | - | - | - | MT partitioner |
-| Batch handlers | **Designed** (`handlers/batching.md`: "not defined anywhere in src") | Y (size, trigger time, coalesce, group) | - | - | - | - | MT: not on page read |
+| Batch handlers | **Built** (updated 2026-12-23): `IBatchHandler<T>` and `SubscribeBatch<T>` with size and time triggers; the generator registers the handler | Y (size, trigger time, coalesce, group) | - | - | - | - | MT: not on page read |
 | Claim check for large messages | **Designed** (`durability/claim-check.md`) | - | - | - | - | - | MT message data Y, NSB data bus (not on page read), Re (not read) |
-| Message-body encryption | **Designed** (`security/encryption.md`; named work item in `stages.md`) | ? (404 on page tried) | - | - | - | - | Re / NSB: not verified |
+| Message-body encryption | **Built** (updated 2026-12-23): `[Encrypted]` or `AddContract(..., encrypt: true)` | ? (404 on page tried) | - | - | - | - | Re / NSB: not verified |
 | Compression | **Designed** in part (envelope doc mentions) | ? | - | - | - | - | |
 | Broker priority queues | **Designed** (mentions found; not verified as a feature) | - | - | - | - | - | |
 | Transport SPI + conformance kit | **Built**: `ITransport`, `TransportCapabilities`, `TransportConformanceTests`, `StoreConformanceTests` | Y (doc on building a transport) | - | - | - | - | |
@@ -119,7 +119,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 
 | Feature | Sinew | Wo | Others |
 |---|---|---|---|
-| Saga with start / handle / not-found | **Built**: `Saga<TState>`, `SagaDefinition.StartedBy/Handles/NotFound`, `SagaHost` (`Sinew.Messaging/Sagas`) | Y | MT, NSB, Re Y |
+| Saga with start / handle / not-found | **Built**: `Saga<TState>`, `SagaDefinition.StartedBy/Handles/NotFound`, `SubscribeSagas` in the consumer host or `SagaHost` by hand (`Sinew.Messaging/Sagas`) | Y | MT, NSB, Re Y |
 | Optimistic concurrency, conflict retries | **Built**: `SagaState.Version`, `SagaConflictException`, `SagaOptions.ConflictRetries` | Y (`IRevisioned`) | |
 | Saga timeouts | **Built**: the saga timeout message (internal type, wire name `sinew.saga-timeout`), `OnTimeout`, generation check for stale timeouts | Y (`TimeoutMessage`) | NSB Y |
 | Completed-saga retention / purge | **Built**: `Retention`, `PurgeSagasAsync` | Y (`MarkCompleted` deletes) | |
@@ -141,12 +141,12 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Minimal API endpoints from messages | **Built**: `MapCommand`, `MapQuery` (`AspNetCore/SinewEndpointRouteBuilderExtensions.cs`) | Y (`WolverineFx.Http`) | MN: no |
 | Stream endpoint (SSE) | **Designed**: `MapStream` (`design/http-adapter.md`: not built) | - | |
 | ProblemDetails mapping | **Built**: `ProblemWriter`, `HttpFailure` | Y | |
-| Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator` | - | |
-| Idempotency keys on HTTP | **Designed** | - | |
+| Caller identity from HTTP | **Built**: `HttpCaller`, `AuthorizationPolicyEvaluator`; `UseSinewCaller` for MVC controllers and hand-written endpoints | - | |
+| Idempotency keys on HTTP | **Built**: `WithIdempotency` on a mapped route, with receipts in the in-memory and PostgreSQL stores (not in the EF Core store) | - | |
 | HTTP rate limiting (429) | **Designed**, not built (`design/http-adapter.md`) | - | |
-| OpenAPI metadata | **Designed** (compile-time OpenAPI) | Y (inferred) | |
+| OpenAPI metadata | **Built**: parameters, body, responses and operation ID of mapped routes (`AspNetCore/RequestParameter.cs`, `AspNetCore/OperationIds.cs`) | Y (inferred) | |
 | API versioning helpers | **Gap** (delegated to ASP.NET Core) | Y | |
-| Dead-letter admin endpoints | **Designed** | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
+| Dead-letter admin endpoints | **Built**: `MapSinewQuarantine` (list, get, replay, discard) behind a required authorization policy; `sinew quarantine` calls them | Y (`MapDeadLettersEndpoints`) | CAP, NSB dashboards |
 | gRPC services from handlers | **Gap**: gRPC is mentioned as an alternative to request/reply, not as a binding | Y (docs mention gRPC; page not read) | |
 | SignalR | **Designed** (helpers) | Y (transport) | MT integration |
 | DI: Microsoft.Extensions.DependencyInjection / ASP.NET Core | **Built**: `AddSinew`, generated `Add{Name}Module`, scoped dispatcher | Y | MN: also Autofac, SimpleInjector, StructureMap, Ninject. Sinew supports MS DI only |
@@ -162,10 +162,11 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Multi-tenancy: tenant on caller / envelope | **Built**: `ICallerContext.Tenant`, `EnvelopeHeader.Tenant`, outbox/saga keys include tenant | Y | |
 | Multi-tenancy: DB per tenant, catalog, transports per tenant | **Designed** (`design/multi-tenancy.md`) | Y (Marten; RabbitMQ, ASB per tenant) | |
 | Tenant-scoped invocation | **Designed** (`ForTenant(...)`) | Y (`InvokeForTenantAsync`) | |
-| CLI: describe config | **Built**: `sinew explain`, `sinew manifest`, `sinew manifest check` (`Sinew.Tool/SinewCli.cs`) | Y (`describe`, `describe-routing`, `describe-handlers`, `capabilities`, `check-env`, `resources`, `storage`) | |
-| CLI: resource setup, storage admin, env check | **Designed** (`diagnostics.md`: `topology`, store scripts) | Y | |
+| CLI: describe config | **Built**: `sinew explain`, `sinew manifest`, `sinew manifest check` (`Sinew.Tool/SinewCli.cs`), `sinew topology` for a file the service writes | Y (`describe`, `describe-routing`, `describe-handlers`, `capabilities`, `check-env`, `resources`, `storage`) | |
+| CLI: env check | **Built**: `sinew environment check` (SDK, runtimes, one Sinew version). No check of a broker or a database | Y (`check-env`) | |
+| CLI: resource setup, storage admin | **Designed** (`diagnostics.md`: store commands) | Y | |
 | Reviewed route manifest, breaking-change gate | **Built**: `RouteManifest`, `ManifestDiff`, `manifest check` | - | |
-| Analyzers | **Built**: SNW0201 (blocking on async) + code fixes; other rules **Designed** (`reference/analyzers.md`) | - | |
+| Analyzers | **Built**: SNW0201 (blocking on async) and SNW0601 (personal data without `[Encrypted]`) + code fixes; other rules **Designed** (`reference/analyzers.md`) | - | |
 | Serverless hosting | **Designed**, deferred | - | |
 | Aspire integration | **Designed** (`Sinew.Aspire`) | - | |
 | MCP / AI agent tools | **Designed** (`Sinew.AI`) | LLM callouts exist (`LlmCallout`, seen on the AOT page; scope not read) | |
@@ -178,6 +179,7 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Fake dispatcher with strict mode | **Built**: `FakeDispatcher` | Y (`TestMessageContext`) | |
 | Sent / published capture | **Built**: `MessageLog` | Y (`Sent`, `Executed`, `Scheduled`) | |
 | Test caller / tenant | **Built**: `TestCaller` | - | |
+| Consumer host in the test host, several services on one in-memory broker, wait for a message to be settled | **Built**: `StartHostedServicesAsync`, `UseSharedInMemoryTransport`, `WaitForSettlementAsync` | Y | MT harness Y |
 | Track all downstream activity until idle | **Designed** (`ExecuteAndWaitAsync`) | Y | |
 | Controlled time | **Partly built**: `TimeProvider` injected in dispatcher and messaging; test helper **Designed** | Y (`PlayScheduledMessagesAsync`) | |
 | Stub external transports | **Designed** (`StubTransport`) | Y | |
@@ -221,22 +223,22 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 1. **Dispatcher-to-outbox integration** (`PublishAsync`/`SendAsync` staging, `[Message]` routes, unit of work). Without it the outbox is a library, not a framework feature. Every messaging competitor has it integrated.
 2. **Real transports.** In-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ exist. Kafka and SQS are the next expected by users.
 3. **Consumer host** (hosted service that wires transport, inbox, handlers, settlement). `MessageConsumer` is a sink only. Batching, partitioning and local queues depend on it.
-4. **Error policy engine, quarantine and replay, circuit breaker.** Today a consumer retries and rejects. Wolverine, MassTransit, NSB and CAP all offer operator replay.
+4. **Error policy engine, circuit breaker.** Quarantine with operator replay is built (`QuarantineService`, `MapSinewQuarantine`, `sinew quarantine`).
 5. **Scheduling API and recurring messages.** Store and saga timeouts exist; user-facing `ScheduleAsync`, cancel, and cron do not.
-6. **Idempotency (HTTP and handler level).** Only the inbox dedupe is built.
+6. **Handler-level idempotency** (`[Idempotent]`). The inbox dedupe, `IdempotentExecutor` and `WithIdempotency` on HTTP routes are built.
 7. **Partitioned sequential messaging.** Wolverine has it since v5. Named work item.
-8. **Batch handlers.** Named work item; Wolverine has size and time triggers and poison isolation.
-9. **Message-body encryption.** Named work item.
+8. ~~**Batch handlers.**~~ Built: size and time triggers and failure isolation.
+9. ~~**Message-body encryption.**~~ Built.
 10. **Durable local queues.** Wolverine's local queues are a main selling point for the in-process case.
 11. **Additional stores** (SQL Server, EF Core, Cosmos, DynamoDB).
 12. **Observability completion**: messaging spans, health checks, the metrics page's unemitted instruments.
 13. **Multi-tenancy runtime** (catalog, per-tenant stores and transports, `ForTenant`).
 14. **Admission control and rate limiting** beyond the deadline check; HTTP 429 mapping.
-15. **CLI**: `topology`, resource setup, quarantine commands, env check. Wolverine's `describe`, `check-env`, `resources` set the expectation.
+15. **CLI**: resource setup. The quarantine commands, `topology` and an environment check are built. Wolverine's `describe`, `check-env`, `resources` set the expectation.
 16. **Workflow packages** (Durable Task, Temporal, Dapr Workflow).
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
-18. **`MapStream` (SSE), OpenAPI metadata, admin endpoints** in `Sinew.AspNetCore`.
-19. **Analyzers** SNW0101-SNW0601 other than SNW0201.
+18. **`MapStream` (SSE)** in `Sinew.AspNetCore`.
+19. **Analyzers** SNW0101-SNW0501 other than SNW0201.
 20. **Other codecs** (Protobuf, MessagePack, Avro), claim check, `Sinew.AI`, Aspire, serverless.
 
 ## Where Sinew goes beyond

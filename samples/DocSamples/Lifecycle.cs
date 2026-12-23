@@ -84,6 +84,29 @@ public static class LifecycleSetup
     }
     // #endregion storeless
 
+    // #region circuit-breaker
+    public static void PauseDuringAnOutage(SinewMessagingBuilder messaging)
+    {
+        messaging.Subscribe("shipping", "shipping-consumer", subscription =>
+            subscription.CircuitBreaker = new CircuitBreakerOptions
+            {
+                FailureRatio = 0.5,
+                MinimumDeliveries = 20,
+                SamplingDuration = TimeSpan.FromMinutes(1),
+                BreakDuration = TimeSpan.FromSeconds(30),
+            });
+    }
+    // #endregion circuit-breaker
+
+    // #region quarantine-outbox-rows
+    public static void QuarantineDamagedOutboxRows(SinewMessagingBuilder messaging)
+    {
+        // The relay moves an outbox row whose stored envelope is damaged to the quarantine and goes on with the shard.
+        // Later messages of that row's ordering key are then sent without it.
+        messaging.ConfigureRelay(relay => relay.UnreadableRows = UnreadableRowPolicy.Quarantine);
+    }
+    // #endregion quarantine-outbox-rows
+
     // #region quarantine-subscription
     public static void QuarantinePoisonMessages(SinewMessagingBuilder messaging)
     {

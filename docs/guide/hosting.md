@@ -36,6 +36,7 @@ A host with several modules is a modular monolith: each project registers its ow
 | `RunRelay` | `true` | Runs the outbox relay in this process |
 | `RunReceivers` | `true` | Runs a receiver for every subscription |
 | `RunMaintenance` | `true` | Runs the maintenance loop (saga tombstone purge) |
+| `RunRecurring` | `false` | Runs the [recurring schedules](/guide/messaging/scheduling#recurring-messages) |
 | `ShutdownTimeout` | 25 s | How long a stop waits before it aborts work in progress |
 | `MaintenanceInterval` | 1 minute | Time between maintenance runs |
 

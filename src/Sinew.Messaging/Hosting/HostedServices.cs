@@ -13,13 +13,22 @@ namespace Sinew.Messaging;
 internal sealed record TraceBaggageOption(bool Enabled);
 
 /// <summary>A subscription as configured on the builder.</summary>
-internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null)
+internal sealed record SubscriptionRegistration(string Destination, string Consumer, SubscriptionOptions Options, BatchSubscription? Batch = null, SagaSubscription? Sagas = null)
 {
     /// <summary>
     /// The messages the receiver holds at once. A batch subscription holds as many as its batches can need, or a batch could never fill:
     /// <see cref="SubscriptionOptions.MaxInFlight"/> does not apply to it.
     /// </summary>
     public int MaxInFlight => Batch is { } batch ? batch.Options.MaxSize * batch.Options.MaxConcurrentBatches : Options.MaxInFlight;
+
+    /// <summary>The subscription as the transport sees it.</summary>
+    public SubscriptionDescriptor ToDescriptor() => new()
+    {
+        Subscription = Consumer,
+        Source = Destination,
+        MaxInFlight = MaxInFlight,
+        Ordered = Options.OrderedByKey,
+    };
 }
 
 /// <summary>
@@ -92,14 +101,9 @@ internal sealed class ReceiverHostedService(
             {
                 RequireTransportCanHold(subscription);
                 // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
-                var sink = SubscriptionConsumers.CreateSink(services, subscription);
-                var descriptor = new SubscriptionDescriptor
-                {
-                    Subscription = subscription.Consumer,
-                    Source = subscription.Destination,
-                    MaxInFlight = subscription.MaxInFlight,
-                    Ordered = subscription.Options.OrderedByKey,
-                };
+                var breaker = subscription.Options.CircuitBreaker is { } settings ? new CircuitBreaker(settings, time) : null;
+                var sink = SubscriptionConsumers.CreateSink(services, subscription, breaker);
+                var descriptor = subscription.ToDescriptor();
                 var receiver = new SupervisedReceiver(
                     subscription.Consumer,
                     ct => transport.CreateReceiverAsync(descriptor, sink, ct),
@@ -107,7 +111,8 @@ internal sealed class ReceiverHostedService(
                     monitor,
                     telemetry,
                     time,
-                    logger);
+                    logger,
+                    breaker);
                 _receivers.Add(receiver);
                 await receiver.StartAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -286,13 +291,14 @@ internal static class SubscriptionConsumers
                 ? consumers.GetOrAdd(name, _ => Create(services, subscription))
                 : null,
             services.GetRequiredService<MessagingTelemetry>(),
-            services.GetService<ILogger<QuarantineService>>());
+            services.GetService<ILogger<QuarantineService>>(),
+            services.GetRequiredService<MessageStager>().Shards);
     }
 
     /// <summary>The sink a receiver drives: the consumer, behind the batching sink when the subscription collects batches.</summary>
-    public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription)
+    public static IMessageSink CreateSink(IServiceProvider services, SubscriptionRegistration subscription, CircuitBreaker? breaker = null)
     {
-        var consumer = Create(services, subscription);
+        var consumer = Create(services, subscription, breaker);
         if (subscription.Options.OrderedByKey)
         {
             return new OrderedMessageSink(
@@ -322,7 +328,7 @@ internal static class SubscriptionConsumers
             services.GetService<ILogger<BatchingMessageSink>>());
     }
 
-    public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription)
+    public static MessageConsumer Create(IServiceProvider services, SubscriptionRegistration subscription, CircuitBreaker? breaker = null)
     {
         var options = subscription.Options;
         var consumer = new MessageConsumer(
@@ -346,6 +352,7 @@ internal static class SubscriptionConsumers
                 HookLeaseRenewInterval = options.HookLeaseRenewInterval,
                 IsolateBatchFailures = subscription.Batch?.Options.IsolateFailures ?? true,
                 PropagateBaggage = services.GetRequiredService<TraceBaggageOption>().Enabled,
+                Breaker = breaker,
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());
@@ -355,6 +362,12 @@ internal static class SubscriptionConsumers
             // A batch subscription handles one contract, through its batch handler. Other contracts of the destination are rejected as
             // having no handler, as for any consumer that cannot handle them.
             batch.Attach(consumer, services, subscription.Consumer);
+            return consumer;
+        }
+
+        if (subscription.Sagas is { } sagas)
+        {
+            sagas.Attach(consumer, services, subscription);
             return consumer;
         }
 

@@ -34,15 +34,14 @@ Inside this repository the package is a project reference, so the sample also re
 -});
 +}));
 +services.AddFromMediatRModule();
-+await using var scope = provider.CreateAsyncScope();
-+scope.ServiceProvider.GetRequiredService<ICallerContextAccessor>().Set(CallerContext.System("migration-sample"));
++await using var scope = provider.CreateSystemScope("migration-sample");
 -var mediator = provider.GetRequiredService<IMediator>();
 +var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
 ```
 
 - The registration moves into `AddSinew`. The behaviors keep their order, and the assembly scan is gone because the source generator finds the handlers at build time.
 - `AddFromMediatRModule()` registers what the generator found in this project. Its name comes from the assembly name, `Migration.FromMediatR`. Every project that contains handlers has one.
-- Sinew resolves `IMediator` from a scope and denies a dispatch when the scope has no caller. A web host sets the caller from the authenticated user once per request. This console program is its own entry point, so it runs as the system. Without those two lines the first `Send` throws `DispatchFailedException` (`no-caller-context`).
+- Sinew resolves `IMediator` from a scope and denies a dispatch when the scope has no caller. A web host sets the caller from the authenticated user once per request. This console program is its own entry point, so it runs as the system. Without a caller the first `Send` throws `DispatchFailedException` (`no-caller-context`).
 
 ## What this sample does not show
 

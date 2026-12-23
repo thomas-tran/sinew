@@ -8,10 +8,10 @@ verified: develop 7e4c371
 
 # Message-body encryption
 
-Marking a contract `encrypt: true` encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
+Marking a message type `[Encrypted]`, or registering its contract with `encrypt: true`, encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
 
 ::: info Status
-Built and tested, in memory and on PostgreSQL. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Not built](#not-built) does not exist yet.
+Built and tested, in memory and on PostgreSQL. `[Encrypted]`, `[PersonalData]` and analyzer SNW0601 are in the source and not yet in a release (1.0.0 has `encrypt: true` only); tested on 2026-12-23. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Not built](#not-built) does not exist yet.
 :::
 
 ::: warning What this does and does not do
@@ -28,17 +28,43 @@ Put identifiers in the tenant, the ordering key and propagated headers, never na
 
 ## Turn it on
 
-Declare the contract as usual. Encryption is chosen where the contract is registered, not on the type.
+Mark the message type with `[Encrypted]`:
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#encrypted-contract{csharp}
 
-Register the contract with `encrypt: true` and give messaging a key provider:
+Register the contract as usual and give messaging a key provider:
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#register-encryption{csharp}
 
-`AddSinewMessaging` throws if a contract is encrypted and there is no key provider, so a missing key source fails at startup, not on the first message. The same flag on the receiving side means the receiver refuses a plaintext message for that contract. A receiving service that did not mark the contract encrypted still decrypts an encrypted message when it has a key provider, so you can switch producers before every consumer is redeployed.
+The attribute is read once, when the contract is registered. It holds on every registration: `encrypt: false`, a contract registered with `inboundOnly: true` and a contract with your own codec are encrypted too. A type that inherits from an `[Encrypted]` type is encrypted as well, because it carries the same properties.
+
+When you cannot mark the type, because it comes from another team's package, pass `encrypt: true` instead. The effect is the same, but every service that registers the contract has to pass it:
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/EncryptionSamples.cs#encrypt-at-registration{csharp}
+
+`AddSinewMessaging` throws if a contract is encrypted and there is no key provider, so a missing key source fails at startup, not on the first message. On the receiving side an encrypted contract means that the receiver refuses a plaintext message for it. A receiving service whose contract is not encrypted still decrypts an encrypted message when it has a key provider, so you can switch producers before every consumer is redeployed.
 
 Call `MessageSerializer.SerializeAsync` and `DeserializeAsync` when you use the serializer directly: the key provider is asynchronous. `Serialize` throws for an encrypted contract and `Deserialize` refuses an encrypted message; both say so in their message.
+
+### Turn it on for a contract already in use
+
+A receiver that knows the contract as encrypted refuses the plaintext messages that are still on their way to it. Go in this order:
+
+1. Give every consumer a key provider that knows the key. The contract does not change yet.
+2. Mark the type, or pass `encrypt: true`, and deploy the producers.
+3. When the outbox, the broker and the scheduled messages hold no plaintext message of the contract, deploy the consumers with the change. A plaintext message left in quarantine is refused if you replay it after that.
+
+When the type is in a package that producers and consumers share, a consumer takes `[Encrypted]` with the package update, so hold the update back on the consumers until step 3. A service that takes the update without a key provider does not start.
+
+## Mark personal data
+
+`[PersonalData]` on a property says that it holds personal data. It is only a label. Sinew does not redact, mask or encrypt the property because of it, and logs, traces and quarantine listings treat it like any other property. `[Encrypted]` is what protects the data.
+
+The label is read by [analyzer SNW0601](/reference/analyzers#snw0601). It warns when a message that leaves the process, one with `[Message]` or an `IIntegrationEvent`, has a `[PersonalData]` property and is not `[Encrypted]`. The property may be on the message, on a base type or on a type the message holds. Its code fix adds `[Encrypted]`.
+
+- The rule does not see `encrypt: true`, because the registration can be in another project. Mark the type as well.
+- `[Encrypted]` covers the payload only. A `[PersonalData]` property that is also the `[BusinessKey]`, or that you use as the tenant or the ordering key, is copied into the envelope and stays readable. No rule checks this.
+- ASP.NET Core Identity has a `PersonalDataAttribute` too, which Sinew ignores. In a file that imports both namespaces, write `[property: Sinew.PersonalData]` or add `using PersonalData = Sinew.PersonalDataAttribute;`.
 
 ## Key providers
 
@@ -121,7 +147,7 @@ None of these is in `src/` or in the public API.
 - Key providers for AWS KMS and Google Cloud KMS. The Azure Key Vault provider is built (see [Key Vault key provider](/guide/security/key-vault)); it needed no change to `IMessageKeyProvider`.
 - Per-tenant keys from the tenant catalog. A provider can already choose a key by tenant, since the tenant is passed to `GetCurrentKeyIdAsync`.
 - A crypto-shredding workflow: destroying a key makes every message encrypted under it unreadable, which works today; the offboarding steps around it are not built.
-- An `[Encrypted]` attribute on the message type, `[PersonalData]` classification with redaction, and analyzer SNW0601.
+- Redaction or masking of `[PersonalData]` properties in logs, traces or quarantine listings.
 - Encryption of claim-check blobs (claim check itself is not built).
 - A per-key message counter metric, to support the rotation rule above.
 - Field-level encryption.

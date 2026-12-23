@@ -1,1 +1,3 @@
 #nullable enable
+Sinew.AspNetCore.SinewApplicationBuilderExtensions
+static Sinew.AspNetCore.SinewApplicationBuilderExtensions.UseSinewCaller(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

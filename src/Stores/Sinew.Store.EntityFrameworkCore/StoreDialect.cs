@@ -21,7 +21,7 @@ internal abstract partial class StoreDialect
     private const string SqlServerProvider = "Microsoft.EntityFrameworkCore.SqlServer";
 
     // The most ids sent in one IN list. SQL Server allows 2,100 parameters per command.
-    private const int MaxIdsPerStatement = 1000;
+    public const int MaxIdsPerStatement = 1000;
 
     protected StoreDialect(string schema, string quotedSchema)
     {
@@ -33,6 +33,8 @@ internal abstract partial class StoreDialect
             VALUES (@message_id, @tenant, @message_type, @contract_version, @destination, @topic, @ordering_key, @shard, @envelope, @payload, @payload_hash, @due_at, @stage_ordinal)
             """;
         CancelStaged = $"DELETE FROM {S}.outbox WHERE message_id = @message_id AND tenant = @tenant AND status = 0 AND claim_fence IS NULL";
+        RemoveClaimed = $"DELETE FROM {S}.outbox WHERE sequence = @sequence AND claim_fence = @fence AND status = 0";
+        OutboxHolds = $"SELECT 1 FROM {S}.outbox WHERE tenant = @tenant AND message_id = @message_id";
         ReadInbox = $"SELECT payload_hash FROM {S}.inbox WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         ReplaceInboxHash = $"UPDATE {S}.inbox SET payload_hash = @hash WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id";
         LoadSaga = $"""
@@ -47,6 +49,10 @@ internal abstract partial class StoreDialect
             """;
         GetQuarantine = $"SELECT {QuarantineColumns} FROM {S}.quarantine WHERE quarantine_id = @id";
         ResolveQuarantine = $"UPDATE {S}.quarantine SET status = @status, resolved_at = @now, resolved_by = @by, resolution_note = @note WHERE quarantine_id = @id AND status = 0";
+        ReadReceipt = $"SELECT request_hash, result FROM {S}.receipt WHERE tenant = @tenant AND scope = @scope AND receipt_key = @key";
+        CompleteReceipt = $"UPDATE {S}.receipt SET result = @result WHERE tenant = @tenant AND scope = @scope AND receipt_key = @key";
+        ReadRecurring = $"SELECT {RecurringColumns} FROM {S}.recurring WHERE name = @name";
+        AdvanceRecurring = $"UPDATE {S}.recurring SET next_due = @next, last_fired_due = @fired, version = version + 1 WHERE name = @name AND version = @expected";
         RenewLease = $"UPDATE {S}.lease SET expires_at = @expires WHERE resource = @resource AND owner = @owner AND fence = @fence AND expires_at > @now";
         ReleaseLease = $"UPDATE {S}.lease SET expires_at = @now WHERE resource = @resource AND owner = @owner AND fence = @fence";
     }
@@ -64,6 +70,10 @@ internal abstract partial class StoreDialect
 
     public string CancelStaged { get; }
 
+    public string RemoveClaimed { get; }
+
+    public string OutboxHolds { get; }
+
     public string ReadInbox { get; }
 
     public string ReplaceInboxHash { get; }
@@ -78,6 +88,16 @@ internal abstract partial class StoreDialect
 
     public const string QuarantineColumns = "quarantine_id, tenant, consumer, message_id, reason, description, delivery_count, envelope, payload, quarantined_at, status, resolved_at, resolved_by, resolution_note";
 
+    public string ReadReceipt { get; }
+
+    public string CompleteReceipt { get; }
+
+    public const string RecurringColumns = "name, schedule, next_due, last_fired_due, version";
+
+    public string ReadRecurring { get; }
+
+    public string AdvanceRecurring { get; }
+
     public string RenewLease { get; }
 
     public string ReleaseLease { get; }
@@ -91,6 +111,18 @@ internal abstract partial class StoreDialect
     public abstract string PurgeSagas { get; }
 
     public abstract string AddQuarantine { get; }
+
+    /// <summary>
+    /// Takes a receipt key that is free or expired, and affects one row when it did. It waits for an open transaction that holds the key.
+    /// Parameters: tenant, scope, key, hash, expires, now.
+    /// </summary>
+    public abstract string ClaimReceipt { get; }
+
+    /// <summary>Creates a schedule, or replaces it when its text changed. Parameters: name, schedule, due.</summary>
+    public abstract string SyncRecurring { get; }
+
+    /// <summary>Reads the clock of the database server.</summary>
+    public abstract string StoreTime { get; }
 
     /// <summary>Counts the unsent due rows and finds the earliest due time, ignoring rows an open transaction is still writing. Parameter: now.</summary>
     public abstract string OutboxBacklog { get; }
@@ -109,6 +141,9 @@ internal abstract partial class StoreDialect
 
     public abstract string DeleteResolvedQuarantine { get; }
 
+    /// <summary>Deletes at most @max receipts whose time has passed at @now.</summary>
+    public abstract string DeleteExpiredReceipts { get; }
+
     /// <summary>Records the schema version when none is recorded yet.</summary>
     public abstract string StampVersion { get; }
 
@@ -123,16 +158,16 @@ internal abstract partial class StoreDialect
 
     public string ReadVersion => $"SELECT version FROM {S}.schema_version WHERE component = 'messaging'";
 
-    /// <summary>Counts the owner rows of the PostgreSQL ADO.NET store in this schema, which the EF Core store must not share.</summary>
     /// <summary>
     /// Prepares a statement whose affected-row count is read. A session with NOCOUNT on, set by the server, the login or the application,
     /// reports no count, so a store that decides by it would misread what happened.
     /// </summary>
     public virtual string Counted(string statement) => statement;
 
-    /// <summary>A scalar that is true when the schema already has its version table, so a query on it is safe.</summary>
-    public abstract string SchemaVersionTableExists { get; }
+    /// <summary>A scalar that is true when the schema has the table, so a query on it is safe.</summary>
+    public abstract string TableExists(string table);
 
+    /// <summary>Counts the owner rows of the PostgreSQL ADO.NET store in this schema, which the EF Core store must not share.</summary>
     public string CountAdoOwner => $"SELECT count(*) FROM {S}.schema_version WHERE component = '{AdoOwnerComponent}'";
 
     protected string S { get; }
@@ -185,6 +220,10 @@ internal abstract partial class StoreDialect
     /// <summary>The statement that releases claimed rows and counts the failed attempt, for <paramref name="count"/> sequences.</summary>
     public string ReleaseBySequence(int count) =>
         $"UPDATE {S}.outbox SET claim_until = @now, attempts = attempts + 1, last_error = @failure WHERE sequence IN ({ParameterList("sequence", count)}) AND claim_fence = @fence AND status = 0";
+
+    /// <summary>Lists due schedules, earliest first, of any name when <paramref name="names"/> is zero. Parameters: now, max, id0 and so on.</summary>
+    public string ListDueRecurring(int names) =>
+        $"SELECT {RecurringColumns} FROM {S}.recurring WHERE next_due <= @now{(names == 0 ? string.Empty : $" AND name IN ({IdList(names)})")} ORDER BY next_due, name OFFSET 0 ROWS FETCH NEXT @max ROWS ONLY";
 
     public static IEnumerable<(int Start, int Count)> Chunks(int total)
     {

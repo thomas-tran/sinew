@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,14 +8,22 @@ using Sinew.Messaging.Tests.Hosting;
 
 namespace Sinew.Messaging.Tests.DocSamples;
 
+[Message("shipping.parcel-scanned", Version = 1)]
+public sealed record ParcelScanned(Guid OrderId, string Depot) : IIntegrationEvent;
+
+[JsonSerializable(typeof(ParcelScanned))]
+internal sealed partial class BatchSamplesJson : JsonSerializerContext
+{
+}
+
 /// <summary>Samples that the batch and ordered processing pages include. <see cref="BatchOrderingSamplesTests"/> starts hosts with them, so a rename breaks the build, not a reader.</summary>
 internal static class BatchOrderingSamples
 {
     #region batch-handler
     // One call for the whole batch. The batch transaction holds the inbox records, whatever this handler writes and whatever it stages.
-    public sealed class ShipmentBatchImporter : IBatchHandler<ShipmentBooked>
+    public sealed class ScanImporter : IBatchHandler<ParcelScanned>
     {
-        public async ValueTask HandleAsync(MessageBatch<ShipmentBooked> batch, CancellationToken ct)
+        public async ValueTask HandleAsync(MessageBatch<ParcelScanned> batch, CancellationToken ct)
         {
             foreach (var item in batch)
             {
@@ -28,12 +37,10 @@ internal static class BatchOrderingSamples
     #endregion batch-handler
 
     #region subscribe-batch
-    public static void ReceiveShipmentsInBatches(SinewMessagingBuilder messaging, IServiceCollection services)
+    public static void ReceiveScansInBatches(SinewMessagingBuilder messaging)
     {
-        // The handler is resolved from DI in a scope of its own for every batch. The host fails at start if it is missing.
-        services.AddScoped<IBatchHandler<ShipmentBooked>, ShipmentBatchImporter>();
-
-        messaging.SubscribeBatch<ShipmentBooked>("shipping", "shipping-importer", batch =>
+        // The module generated for the handler's project registers ScanImporter. It is resolved in a scope of its own for every batch.
+        messaging.SubscribeBatch<ParcelScanned>("shipping", "scan-importer", batch =>
         {
             // A batch is handed over when it holds 200 messages or one second after its first message arrived, whichever is first.
             batch.MaxSize = 200;
@@ -47,6 +54,19 @@ internal static class BatchOrderingSamples
         });
     }
     #endregion subscribe-batch
+
+    #region register-batch-handler
+    // Your registration is used instead of the generated one, before or after the call to the module.
+    public static void RegisterBatchHandler(IServiceCollection services) =>
+        services.AddScoped<IBatchHandler<ShipmentBooked>>(provider => new ShipmentArchive(provider.GetRequiredService<TimeProvider>()));
+    #endregion register-batch-handler
+
+    private sealed class ShipmentArchive(TimeProvider time) : IBatchHandler<ShipmentBooked>
+    {
+        public TimeProvider Time { get; } = time;
+
+        public ValueTask HandleAsync(MessageBatch<ShipmentBooked> batch, CancellationToken ct) => default;
+    }
 
     #region subscribe-ordered
     public static void ReceiveShipmentsInOrderPerOrder(SinewMessagingBuilder messaging)

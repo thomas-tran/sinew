@@ -68,6 +68,18 @@ The default differs from Service Bus, where nothing is created unless you ask. A
 
 Queues are quorum queues, which are replicated and count deliveries. Set `QueueType = RabbitMqQueueType.Classic` for a single-node or development broker. A classic queue has no delivery count: the count is 1 for a first delivery and 2 after any redelivery, so `MaxDeliveryAttempts` counts retries only through the adapter's own retry copies.
 
+### Permissions of the RabbitMQ user
+
+[`sinew topology`](/guide/diagnostics#topology) lists the queues and exchanges the relay and each consumer send to and receive from, with the retry and dead-letter queues. RabbitMQ grants `configure`, `write` and `read` on names, so the list translates as follows:
+
+| In the list | RabbitMQ permission |
+|---|---|
+| `send` to an `exchange` | `write` on that exchange |
+| `send` to a `queue` | `write` on `amq.default`, the default exchange, which the adapter publishes through. A `write` on the queue has no effect here |
+| `receive` from a `queue` | `read` on that queue |
+
+`CreateMissing` also declares and binds, which needs `configure` and more; see [access control](https://www.rabbitmq.com/docs/access-control) in the RabbitMQ documentation. These permissions were taken from that page and not tested against a restricted user.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -86,7 +98,7 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 - **Receive.** Prefetch equals `MaxInFlight`, so a message never waits at the client for a free handler slot. A message is acknowledged after the consumer decides.
 - **Retry.** The adapter has no per-message delay, so a retry waits in a queue `<queue>.retry.<ms>`: its messages expire after the step and return to the main queue. The delay is rounded **up** to the next step, and a delay longer than the last step waits the last step. The message is republished to the step queue and the original is acknowledged. A crash between the two duplicates the message; the inbox absorbs it. If the republish fails, the message goes back to the queue at once.
 - **Reject.** A copy goes to `<queue>.dead` with the reason, the description and the settlement properties as `sinew.reject-*` headers, and the original is acknowledged. The quarantine of the message store still applies first when `QuarantineRejected` is on.
-- **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A sender accepts a queue that already exists as it is. A subscription whose ordering differs from the queue on the broker fails with a message that says they must agree, so start an ordered subscription before the first send, or create the queue with a single active consumer beforehand.
+- **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A sender accepts a queue that already exists as it is. A subscription whose ordering differs from the queue on the broker fails with a message that says they must agree, so call `KeepOrder(destination)` in a service that only sends to it. Its relay then creates the queue with a single active consumer. A queue that was already created without one has to be deleted and created again.
 - **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering. The broker drops a message published to an exchange that has no queue bound yet, so start the consumers, or create and bind their queues, before the first send.
 - **Deferred messages.** A message whose settlement the host does later stays unacknowledged until the host settles it.
 - **Stop.** The consumer is cancelled, handlers get the drain time, and unfinished messages return to the queue.

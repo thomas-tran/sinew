@@ -12,7 +12,8 @@ public static class SinewQuarantineEndpointRouteBuilderExtensions
 {
     /// <summary>
     /// Maps endpoints that list, read, replay and discard the messages consumers parked in the quarantine
-    /// (<see cref="SubscriptionOptions.QuarantineRejected"/>). They are an operator API for operators of the whole service: one policy
+    /// (<see cref="SubscriptionOptions.QuarantineRejected"/>) and the damaged outbox rows the relay parked
+    /// (<see cref="UnreadableRowPolicy.Quarantine"/>), which a replay puts back in the outbox. They are an operator API for operators of the whole service: one policy
     /// covers every consumer and every tenant, and the <c>tenant</c> filter narrows a listing but grants nothing. Every endpoint requires
     /// the named authorization policy and checks it again itself, so <c>AllowAnonymous</c> on an enclosing group does not open them. A
     /// replay or a discard is recorded against the caller's <c>sub</c> claim; a caller with no subject can list and read but is refused a

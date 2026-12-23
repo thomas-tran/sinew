@@ -9,7 +9,7 @@ verified: 5457b84
 # Lightweight sagas
 
 ::: info Status
-Built and tested in memory and on PostgreSQL. Tested on .NET 10 and .NET 11. Not built: saga subscriptions through the consumer host. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
+Built and tested in memory and on PostgreSQL. Tested on .NET 10 and .NET 11. Not verified against a real broker. Handler authoring is on [sagas](/guide/sagas).
 :::
 
 A saga coordinates a short business process across services: it reacts to messages, keeps a small state, sends commands and compensates on failure. Handlers are plain synchronous methods with no I/O. The runtime loads the state, runs the handler, then saves the state and stages the outgoing messages in one transaction. Long, branching or human-in-the-loop processes belong in a workflow engine; see [workflows](/guide/workflows).
@@ -30,12 +30,20 @@ There is no scanning and no generator. A `SagaDefinition` lists the saga name, i
 
 <<< @/../tests/Sinew.Messaging.Tests/Checkout/CheckoutSaga.cs#checkout-definition{csharp}
 
+Then subscribe it. The consumer host runs the saga's receiver like any other subscription: it restarts a receiver that dies, reports it to the `receivers` health check, drains it on stop, and lets `QuarantineService` replay its rejected messages.
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#subscribe-sagas{csharp}
+
+`SubscribeSagas` was added after `1.0.0`. With `1.0.0`, or in a process without the consumer host, register the saga on a `MessageConsumer` and run the receiver yourself. `OrderSagaService` in the [Aspire shop](/guide/samples/aspire-shop), which uses the `1.0.0` packages, does that:
+
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#wire-saga{csharp}
 
-- The consumer host does not subscribe sagas. A saga runs in a hosted service you write: it creates a `MessageConsumer`, calls `SagaHost.Register` and starts a receiver for the saga's destination. `OrderSagaService` in the [Aspire shop](/guide/samples/aspire-shop) is the working example (region `saga-receiver`). Nothing supervises that receiver or reports it to the health checks, so add a restart and a health check if the saga must keep running.
+- Put every saga that reads one queue in one `SubscribeSagas` call, by calling `Add` once for each. A consumer rejects the timeout of a saga it does not have.
+- A definition that needs services, such as settings, is added with `sagas.Add(services => ...)`. `sagas.Configure(...)` changes `SagaOptions` for the sagas of the subscription.
+- A saga subscription handles only the messages its sagas declare. Other contracts on the destination are rejected as having no handler.
 - `StartedBy` creates an instance when none exists. `Handles` runs on existing instances only.
 - Correlation is a function that returns a string. The runtime combines it with the tenant and the saga name, so two tenants with the same order ID never share an instance.
-- Register the saga timeout message (wire name `sinew.saga-timeout`, `SagaContracts.TimeoutWireName`; the C# type is internal) with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on.
+- Register the saga timeout message (wire name `sinew.saga-timeout`, `SagaContracts.TimeoutWireName`; the C# type is internal) with `SinewMessagingBuilder.AddSagaTimeouts(destination)` (or `ContractRegistryBuilder.AddSagaTimeouts(destination)` when you build the registry yourself) when any saga declares a timeout, and make the destination one the saga's consumer listens on. A service has one timeout destination, and `SubscribeSagas` fails the host start when it is not the one a saga with a timeout reads.
 - `SagaHost.Register` throws `InvalidOperationException` for a saga that has a `Timeout` but no `OnTimeout` handler, or whose timeout contract is not registered, instead of failing when the first instance starts.
 - A stored state that is the JSON value `null` fails the message with `InvalidOperationException` instead of being replaced by a new state. The record is left as it is.
 - A saga name is part of the storage key. Do not rename it once instances exist.

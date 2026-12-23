@@ -79,6 +79,22 @@ internal sealed class SqlServerDialect : StoreDialect
             WHERE @message_id IS NULL
                OR NOT EXISTS (SELECT 1 FROM {S}.quarantine WHERE tenant = @tenant AND consumer = @consumer AND message_id = @message_id AND status = 0)
             """;
+        // Together the two statements affect one row at most: a key that the update took over exists, so the insert does nothing.
+        ClaimReceipt = $"""
+            {KeyLock("receipt", "CONCAT(@tenant, N'|', @scope, N'|', @key)")}
+            UPDATE {S}.receipt SET request_hash = @hash, result = NULL, expires_at = @expires
+            WHERE tenant = @tenant AND scope = @scope AND receipt_key = @key AND expires_at <= @now;
+            INSERT INTO {S}.receipt (tenant, scope, receipt_key, request_hash, expires_at)
+            SELECT @tenant, @scope, @key, @hash, @expires
+            WHERE NOT EXISTS (SELECT 1 FROM {S}.receipt WHERE tenant = @tenant AND scope = @scope AND receipt_key = @key)
+            """;
+        SyncRecurring = $"""
+            {KeyLock("recurring", "@name")}
+            UPDATE {S}.recurring SET schedule = @schedule, next_due = @due, version = version + 1 WHERE name = @name AND schedule <> @schedule;
+            INSERT INTO {S}.recurring (name, schedule, next_due, version)
+            SELECT @name, @schedule, @due, 0
+            WHERE NOT EXISTS (SELECT 1 FROM {S}.recurring WHERE name = @name)
+            """;
         // READPAST: under the default READ COMMITTED a plain read waits for every transaction that is staging a row. Skipping those rows is
         // what is wanted: a row that is not committed is not part of the backlog yet.
         OutboxBacklog = $"SELECT COUNT_BIG(*), MIN(due_at) FROM {S}.outbox WITH (READPAST) WHERE status = 0 AND due_at <= @now";
@@ -109,6 +125,13 @@ internal sealed class SqlServerDialect : StoreDialect
                 SELECT TOP (@max) quarantine_id FROM {S}.quarantine WITH (ROWLOCK, UPDLOCK, READPAST)
                 WHERE status <> 0 AND resolved_at < @cutoff
                 ORDER BY resolved_at)
+            DELETE FROM doomed
+            """;
+        DeleteExpiredReceipts = $"""
+            WITH doomed AS (
+                SELECT TOP (@max) tenant, scope, receipt_key FROM {S}.receipt WITH (ROWLOCK, UPDLOCK, READPAST)
+                WHERE expires_at <= @now
+                ORDER BY expires_at)
             DELETE FROM doomed
             """;
         // Every claim must reach rows through outbox_ready. On a small table the optimizer may instead scan the clustered index and
@@ -158,6 +181,12 @@ internal sealed class SqlServerDialect : StoreDialect
 
     public override string ListQuarantine { get; }
 
+    public override string ClaimReceipt { get; }
+
+    public override string SyncRecurring { get; }
+
+    public override string StoreTime => "SELECT SYSDATETIMEOFFSET()";
+
     public override string OutboxBacklog { get; }
 
     public override string DeleteSentOutbox { get; }
@@ -166,9 +195,11 @@ internal sealed class SqlServerDialect : StoreDialect
 
     public override string DeleteResolvedQuarantine { get; }
 
+    public override string DeleteExpiredReceipts { get; }
+
     public override string StampVersion { get; }
 
-    public override string SchemaVersionTableExists => $"SELECT CASE WHEN OBJECT_ID(N'{S}.schema_version', N'U') IS NULL THEN 0 ELSE 1 END";
+    public override string TableExists(string table) => $"SELECT CASE WHEN OBJECT_ID(N'{S}.{table}', N'U') IS NULL THEN 0 ELSE 1 END";
 
     private string LockName { get; }
 

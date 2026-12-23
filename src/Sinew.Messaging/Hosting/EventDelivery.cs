@@ -9,7 +9,7 @@ namespace Sinew.Messaging;
 
 /// <summary>
 /// Hands a received message to the <c>IEventHandler</c>s of this service through the generated event routes. Each delivery gets its own
-/// DI scope with a workload caller, and the consumer's store transaction is current in that scope, so a handler that publishes
+/// <see cref="DeliveryScope"/> with a workload caller, and the consumer's store transaction is current in that scope, so a handler that publishes
 /// stages the follow-up in the transaction that also holds the inbox record.
 /// </summary>
 internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer, ILogger? logger = null)
@@ -18,10 +18,10 @@ internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer
     {
         // Opened here, around the handlers, because this is where application code starts; the scope ends with the delivery.
         using var logScope = MessagingLogScope.Begin(logger, context.Header, consumer);
-        var scope = scopes.CreateAsyncScope();
+        var scope = DeliveryScope.For(context.HasTransaction ? context.Transaction : null, scopes);
         await using (scope.ConfigureAwait(false))
         {
-            var services = scope.ServiceProvider;
+            var services = scope.Services;
 
             // The workload identity is the consumer, never the originating user: the envelope user is for audit and not an access input.
             services.GetRequiredService<ICallerContextAccessor>().Set(

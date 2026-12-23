@@ -37,11 +37,17 @@ public abstract class ContractEntry
     /// <summary>The codec's media type.</summary>
     public string ContentType { get; }
 
-    /// <summary>Whether payloads of this contract are encrypted when sent and must be encrypted when received.</summary>
+    /// <summary>
+    /// Whether payloads of this contract are encrypted when sent and must be encrypted when received: registered with encryption, or the
+    /// type is marked with <see cref="EncryptedAttribute"/>.
+    /// </summary>
     public bool Encrypted { get; }
 
     /// <summary>Whether this service only receives the contract. An inbound-only contract can have a name written by another system, in any case; it cannot be staged.</summary>
     public bool InboundOnly { get; }
+
+    /// <summary>Whether the contract was registered with an ordering key.</summary>
+    internal abstract bool HasOrderingKey { get; }
 
     internal abstract byte[] Encode(object message);
 
@@ -58,10 +64,15 @@ internal sealed class ContractEntry<T>(
     string destination,
     Func<T, string?>? orderingKey,
     Func<T, BusinessKey?>? businessKey,
-    bool encrypted,
-    bool inboundOnly) : ContractEntry(key, typeof(T), destination, codec.ContentType, encrypted, inboundOnly)
+    bool encrypt,
+    bool inboundOnly) : ContractEntry(key, typeof(T), destination, codec.ContentType, encrypt || IsMarkedEncrypted, inboundOnly)
     where T : notnull
 {
+    // Read here because every registration path builds an entry, so none can leave a marked type in clear text.
+    private static bool IsMarkedEncrypted => typeof(T).IsDefined(typeof(EncryptedAttribute), inherit: true);
+
+    internal override bool HasOrderingKey => orderingKey is not null;
+
     internal override byte[] Encode(object message)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -144,7 +155,10 @@ public sealed partial class ContractRegistryBuilder
     /// <param name="typeInfo">Generated JSON metadata for <typeparamref name="T"/>.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
-    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
+    /// <param name="encrypt">
+    /// Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.
+    /// A type marked with <see cref="EncryptedAttribute"/> is encrypted even when this is <see langword="false"/>.
+    /// </param>
     /// <param name="inboundOnly">The service only receives this contract, so its name may be written by another system. See <see cref="Add{T}(string, int, IContractCodec{T}, string, Func{T, string}, bool, bool)"/>.</param>
     /// <returns>The same builder.</returns>
     public ContractRegistryBuilder Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(string wireName, int version, JsonTypeInfo<T> typeInfo, string destination, Func<T, string?>? orderingKey = null, bool encrypt = false, bool inboundOnly = false)
@@ -158,7 +172,10 @@ public sealed partial class ContractRegistryBuilder
     /// <param name="codec">The payload codec.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
-    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.</param>
+    /// <param name="encrypt">
+    /// Encrypts the payload when sent and refuses an unencrypted message when received. Needs a key provider; see <see cref="IMessageKeyProvider"/>.
+    /// A type marked with <see cref="EncryptedAttribute"/> is encrypted even when this is <see langword="false"/>.
+    /// </param>
     /// <param name="inboundOnly">
     /// The service only receives this contract. A contract the service sends must have a lower-case name (letters, digits, '.', '-' and '_'
     /// between letters or digits), because this service owns the name. An inbound-only name belongs to another system and may use any case

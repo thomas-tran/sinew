@@ -23,6 +23,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _directPublish;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _shardFailures;
+    private readonly Counter<long> _rowsQuarantined;
     private readonly Counter<long> _duplicates;
     private readonly Counter<long> _consumerHandled;
     private readonly Counter<long> _hookFailures;
@@ -38,6 +39,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _relayResent;
     private readonly Counter<long> _retentionDeleted;
     private readonly Counter<long> _receiverRestarts;
+    private readonly Counter<long> _receiverPauses;
     private readonly UpDownCounter<long> _consumerInFlight;
     private readonly Counter<long> _retentionFailures;
     private readonly Histogram<long> _relayBatchSize;
@@ -64,11 +66,12 @@ internal sealed class MessagingTelemetry
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _shardFailures = meter.CreateCounter<long>("sinew.relay.shard.failures", "{failure}", "Relay attempts on a shard that found a claimed row it could not prepare for sending (for example an unreadable envelope). The shard is blocked and backs off; other shards continue.");
+        _rowsQuarantined = meter.CreateCounter<long>("sinew.relay.rows.quarantined", "{row}", "Damaged outbox rows the relay moved to the quarantine, per shard. Always 0 unless RelayOptions.UnreadableRows is Quarantine. Each one is a message that was not sent.");
         _duplicates = meter.CreateCounter<long>("sinew.duplicates", "{message}", "Duplicates detected, per idempotency layer.");
         _consumerHandled = meter.CreateCounter<long>("sinew.consumer.handled", "{message}", "Messages settled by a consumer, per outcome.");
         _hookFailures = meter.CreateCounter<long>("sinew.consumer.hook.failures", "{failure}", "Consumer lifecycle hooks that threw, per hook: on-succeeded (the message is then not completed) or on-failed (the consumer's decision stands).");
-        _quarantineAdded = meter.CreateCounter<long>("sinew.quarantine.added", "{message}", "Rejected messages written to the quarantine, per reason code. A redelivery of a message already quarantined is not counted.");
-        _quarantineResolved = meter.CreateCounter<long>("sinew.quarantine.resolved", "{message}", "Quarantined messages an operator resolved, per resolution: replayed (handled) or discarded.");
+        _quarantineAdded = meter.CreateCounter<long>("sinew.quarantine.added", "{message}", "Rejected messages and parked outbox rows written to the quarantine, per reason code. A redelivery of a message already quarantined is not counted.");
+        _quarantineResolved = meter.CreateCounter<long>("sinew.quarantine.resolved", "{message}", "Quarantined messages an operator resolved, per resolution: replayed (handled), released (an outbox row put back in the outbox) or discarded.");
         _sagaStarted = meter.CreateCounter<long>("sinew.saga.started", "{saga}", "Saga instances started.");
         _sagaCompleted = meter.CreateCounter<long>("sinew.saga.completed", "{saga}", "Saga instances completed.");
         _sagaTimeouts = meter.CreateCounter<long>("sinew.saga.timeouts", "{saga}", "Valid saga timeouts fired.");
@@ -80,6 +83,7 @@ internal sealed class MessagingTelemetry
         _retentionDeleted = meter.CreateCounter<long>("sinew.retention.deleted", "{row}", "Rows the retention loop deleted, per kind: outbox (sent rows), inbox, quarantine (resolved records) or receipt (expired).");
         _retentionFailures = meter.CreateCounter<long>("sinew.retention.failures", "{failure}", "Retention runs of one kind that threw (store outage, deadlock). The next interval tries again.");
         _receiverRestarts = meter.CreateCounter<long>("sinew.receiver.restarts", "{restart}", "Receivers the consumer host replaced after their delivery loop died, per consumer. A restart that itself failed is counted once, when the receiver is running again.");
+        _receiverPauses = meter.CreateCounter<long>("sinew.receiver.pauses", "{pause}", "Times the circuit breaker of a subscription stopped its receiver because deliveries kept failing, per consumer.");
         _consumerInFlight = meter.CreateUpDownCounter<long>("sinew.consumer.in_flight", "{message}", "Deliveries a consumer is handling right now, from the envelope check to the settlement decision.");
         _relayBatchSize = meter.CreateHistogram<long>("sinew.relay.batch.size", "{message}", "Messages in a batch sent to the broker.");
         _relaySendDuration = meter.CreateHistogram<double>("sinew.relay.send.duration", "s", "Time the broker took to accept a batch.");
@@ -116,6 +120,14 @@ internal sealed class MessagingTelemetry
             "Seconds since the relay last completed a cycle. A value above the lease lifetime means a stalled relay. No value before the first cycle.");
     }
 
+    /// <summary>Publishes the last measured difference between the host clock and the database clock.</summary>
+    public void ObserveClockSkew(Func<double?> skew) =>
+        _meter.CreateObservableGauge(
+            "sinew.clock.skew",
+            () => skew() is { } seconds ? [new Measurement<double>(seconds)] : Array.Empty<Measurement<double>>(),
+            "s",
+            "Host time minus database time, as last measured. Positive when this host is ahead. Reported only for stores that implement IStoreClock.");
+
     public void Staged(string staging) =>
         _staged.Add(1, new KeyValuePair<string, object?>("sinew.staging", staging));
 
@@ -139,6 +151,12 @@ internal sealed class MessagingTelemetry
 
     public void ShardFailed(int shard) =>
         _shardFailures.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
+
+    public void RowQuarantined(int shard)
+    {
+        _rowsQuarantined.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
+        QuarantineAdded(RejectReason.UnreadableOutboxRow);
+    }
 
     public void LeaseLost(int shard) =>
         _leaseLost.Add(1, new KeyValuePair<string, object?>("sinew.shard", shard));
@@ -190,6 +208,9 @@ internal sealed class MessagingTelemetry
             "{message}",
             "Messages waiting in the source of a consumer, as of the last sample. Approximate: the broker counts, with delay. Reported only for transports that implement IBacklogReportingReceiver.");
 
+    public void ReceiverPaused(string consumer) =>
+        _receiverPauses.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
+
     public void ReceiverRestarted(string consumer) =>
         _receiverRestarts.Add(1, new KeyValuePair<string, object?>("sinew.consumer", consumer));
 
@@ -209,7 +230,7 @@ internal sealed class MessagingTelemetry
                 return measurements;
             },
             "{receiver}",
-            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, or stopped.");
+            "1 while the receiver of a consumer is delivering, 0 while it is starting, being replaced after a fault, paused by its circuit breaker, or stopped.");
 
     public void RetentionFailed(string kind) =>
         _retentionFailures.Add(1, new KeyValuePair<string, object?>("sinew.kind", kind));

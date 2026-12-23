@@ -33,6 +33,7 @@ These are design records, not usage pages. Each one says what was decided, why, 
 | [M4](/adr/M4-efcore-store) | The EF Core store joins the application's `SaveChanges` and orders the outbox at commit |
 | [M15](/adr/M15-sql-assets) | Where the SQL lives |
 | [M16](/adr/M16-quarantine-operator-endpoints-and-cli) | Quarantine operator endpoints and the `sinew quarantine` commands |
+| [M18](/adr/M18-outbox-quarantine) | Outbox quarantine (proposed) |
 | [M7](/adr/M7-azure-storage-queues) | Azure Storage Queues transport |
 | [M12](/adr/M12-azure-service-bus-and-functions) | Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter |
 | [M17](/adr/M17-rabbitmq-transport) | RabbitMQ transport |
@@ -47,6 +48,12 @@ These are design records, not usage pages. Each one says what was decided, why, 
 | [S2](/adr/S2-struct-next-pipeline) | Struct `Next` continues the behavior chain without allocating |
 | [S4](/adr/S4-generator-on-the-dotnet-10-sdk) | The generator builds against Roslyn 5.0 and runs in the .NET 10 SDK |
 | [P1](/adr/P1-public-api-shape-rules-for-1-0) | Public API shape rules for 1.0 |
+
+## Tooling
+
+| Record | Decision |
+|---|---|
+| [T1](/adr/T1-topology-and-environment-check) | The service writes its messaging topology to a file, `sinew topology` reads it, and `sinew environment check` states only what can be read (proposed, not reviewed) |
 
 ## Not built
 

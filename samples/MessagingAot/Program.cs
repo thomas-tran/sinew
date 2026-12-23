@@ -20,6 +20,8 @@ using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 var failures = new List<string>();
 
 await Check("outbox to in-memory transport to consumer", () => RunPipelineAsync(static m => { m.UseInMemoryStore(); m.UseInMemoryTransport(); }, deadline.Token));
+await Check("a contract marked [Encrypted] is encrypted", () => EncryptedContractAsync(deadline.Token));
+await Check("a batch handler found by the generator gets a batch", () => HostedBatchAsync(deadline.Token));
 await Check("PostgreSQL store reaches the socket", () => PostgreSqlReachesSocketAsync(deadline.Token));
 await Check("Storage Queues transport reaches the socket", () => StorageQueuesReachesSocketAsync(deadline.Token));
 
@@ -124,8 +126,56 @@ static async Task RunPipelineAsync(Action<SinewMessagingBuilder> infrastructure,
     Expect(reservations.Count == 1, $"Expected one reservation, found {reservations.Count}.");
 }
 
-// Starts the consumer host (relay and receivers as hosted services), stages an event and waits for the IEventHandler it reaches.
-static async Task RunHostedAsync(Action<SinewMessagingBuilder> infrastructure, CancellationToken ct, Func<IServiceProvider, Task>? prepare = null)
+// The attribute is read by reflection when the contract is registered. Trimming must not remove it, or the payload would be plaintext.
+static async Task EncryptedContractAsync(CancellationToken ct)
+{
+    await using var provider = new ServiceCollection()
+        .AddSinewMessaging(messaging =>
+        {
+            messaging.UseInMemoryStore();
+            messaging.UseInMemoryTransport();
+            messaging.UseKeyProvider(new StaticMessageKeyProvider(MessageKey.Generate("aot-smoke")));
+            messaging.AddContract(ShopJson.Default.ShipmentRequested, destination: "shipping");
+        })
+        .BuildServiceProvider(validateScopes: true);
+    var serializer = provider.GetRequiredService<MessageSerializer>();
+    var message = new ShipmentRequested(Guid.CreateVersion7(), "Alex Example");
+
+    var sent = await serializer.SerializeAsync(message, ct: ct);
+    var received = await serializer.DeserializeAsync(sent.Header, sent.Payload, ct);
+
+    Expect(sent.Header.Encryption?.KeyId == "aot-smoke", "The payload was not encrypted.");
+    Expect(Equals(message, received.Message), "The encrypted message did not survive the round trip.");
+}
+
+// Starts the consumer host (relay and receivers as hosted services), stages an event and waits for the handler it reaches.
+static Task RunHostedAsync(Action<SinewMessagingBuilder> infrastructure, CancellationToken ct, Func<IServiceProvider, Task>? prepare = null) =>
+    HostAndPublishAsync(
+        messaging =>
+        {
+            infrastructure(messaging);
+            messaging.AddContract(ShopJson.Default.OrderReserved, destination: "orders-host");
+            messaging.Subscribe("orders-host", "aot-host");
+        },
+        new OrderReserved(Guid.CreateVersion7(), "SKU-1"),
+        ct,
+        prepare);
+
+// The same with a batch subscription, in memory.
+static Task HostedBatchAsync(CancellationToken ct) =>
+    HostAndPublishAsync(
+        messaging =>
+        {
+            messaging.UseInMemoryStore();
+            messaging.UseInMemoryTransport();
+            messaging.AddContract(ShopJson.Default.StockCounted, destination: "stock");
+            messaging.SubscribeBatch<StockCounted>("stock", "aot-batch", batch => batch.MaxSize = 1);
+        },
+        new StockCounted("SKU-1", 3),
+        ct);
+
+static async Task HostAndPublishAsync<T>(Action<SinewMessagingBuilder> configure, T message, CancellationToken ct, Func<IServiceProvider, Task>? prepare = null)
+    where T : class
 {
     var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
     builder.Services.AddSingleton<HostedSignal>();
@@ -133,9 +183,7 @@ static async Task RunHostedAsync(Action<SinewMessagingBuilder> infrastructure, C
     builder.Services.AddSinewMessaging(messaging =>
     {
         messaging.ServiceName = "aot-host";
-        infrastructure(messaging);
-        messaging.AddContract(ShopJson.Default.OrderReserved, destination: "orders-host");
-        messaging.Subscribe("orders-host", "aot-host");
+        configure(messaging);
         messaging.UseHost();
     });
 
@@ -150,7 +198,7 @@ static async Task RunHostedAsync(Action<SinewMessagingBuilder> infrastructure, C
     {
         await using (var transaction = await host.Services.GetRequiredService<IMessageStore>().BeginTransactionAsync(ct))
         {
-            await host.Services.GetRequiredService<MessageStager>().StageAsync(transaction, new OrderReserved(Guid.CreateVersion7(), "SKU-1"), ct: ct);
+            await host.Services.GetRequiredService<MessageStager>().StageAsync(transaction, message, ct: ct);
             await transaction.CommitAsync(ct);
         }
 

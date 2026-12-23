@@ -19,33 +19,6 @@ public class EntraAppOnlyTests
     private const string Stranger = "99999999-9999-9999-9999-999999999999";
     private const string ScopeUri = "http://schemas.microsoft.com/identity/claims/scope";
 
-    private sealed class Capture : ILoggerProvider
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => new Logger(this);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Logger(Capture owner) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            {
-                lock (owner.Entries)
-                {
-                    owner.Entries.Add((logLevel, formatter(state, exception)));
-                }
-            }
-        }
-    }
-
     /// <summary>A meter factory that counts what the policy records, by the tags it sets.</summary>
     private sealed class Meters : IMeterFactory, IDisposable
     {
@@ -110,7 +83,7 @@ public class EntraAppOnlyTests
     private static ClaimsPrincipal Token(params (string Type, string Value)[] claims) =>
         new(new ClaimsIdentity(claims.Select(c => new Claim(c.Type, c.Value)), authenticationType: "Test"));
 
-    private static EntraAppOnlyPolicy Policy(Meters meters, Capture log, bool reportOnly = false, params string[] allowed)
+    private static EntraAppOnlyPolicy Policy(Meters meters, LogCapture log, bool reportOnly = false, params string[] allowed)
     {
         var options = new EntraAppOnlyOptions { ReportOnly = reportOnly };
         foreach (var id in allowed)
@@ -128,7 +101,7 @@ public class EntraAppOnlyTests
     public void Allowlisted_app_only_token_becomes_a_Service_caller_named_by_azp_even_though_it_has_a_subject()
     {
         using var meters = new Meters();
-        var caller = From(Token(("sub", "service-principal-oid"), ("azp", Billing), ("roles", "Orders.Read")), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("sub", "service-principal-oid"), ("azp", Billing), ("roles", "Orders.Read")), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Equal(CallerKind.Service, caller!.Kind);
         Assert.Equal(Billing, caller.ServiceId);
@@ -141,7 +114,7 @@ public class EntraAppOnlyTests
     public void Allowlisted_v1_token_is_matched_by_appid()
     {
         using var meters = new Meters();
-        var caller = From(Token(("sub", "service-principal-oid"), ("appid", Billing)), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("sub", "service-principal-oid"), ("appid", Billing)), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Equal(Billing, caller!.ServiceId);
     }
@@ -150,7 +123,7 @@ public class EntraAppOnlyTests
     public void The_allowlist_ignores_the_case_of_a_GUID()
     {
         using var meters = new Meters();
-        var caller = From(Token(("azp", Billing.ToUpperInvariant())), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("azp", Billing.ToUpperInvariant())), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Equal(CallerKind.Service, caller!.Kind);
     }
@@ -159,7 +132,7 @@ public class EntraAppOnlyTests
     public void App_only_token_of_an_application_outside_the_allowlist_has_no_caller_and_is_counted_and_logged()
     {
         using var meters = new Meters();
-        var log = new Capture();
+        var log = new LogCapture();
 
         var caller = From(Token(("sub", "oid"), ("azp", Stranger)), Policy(meters, log, allowed: Billing));
 
@@ -175,7 +148,7 @@ public class EntraAppOnlyTests
     public void A_token_without_azp_or_appid_is_not_an_access_token_and_keeps_the_ordinary_mapping()
     {
         using var meters = new Meters();
-        var log = new Capture();
+        var log = new LogCapture();
 
         var caller = From(Token(("sub", "oid")), Policy(meters, log, allowed: Billing));
 
@@ -188,7 +161,7 @@ public class EntraAppOnlyTests
     public void The_ID_token_of_a_user_signed_in_through_a_cookie_is_a_user_and_is_not_denied()
     {
         using var meters = new Meters();
-        var log = new Capture();
+        var log = new LogCapture();
         var idToken = Token(
             ("sub", "pairwise-subject"), ("oid", "user-object-id"), ("tid", "tenant"), ("name", "Alice"),
             ("preferred_username", "alice@example.com"), ("roles", "Orders.Approver"), ("ver", "2.0"));
@@ -205,7 +178,7 @@ public class EntraAppOnlyTests
     public void Report_only_lets_a_denied_application_through_as_a_Service_caller_and_still_counts_and_logs_it()
     {
         using var meters = new Meters();
-        var log = new Capture();
+        var log = new LogCapture();
 
         var caller = From(Token(("sub", "oid"), ("azp", Stranger)), Policy(meters, log, reportOnly: true, allowed: Billing));
 
@@ -220,7 +193,7 @@ public class EntraAppOnlyTests
     {
         using var meters = new Meters();
 
-        var caller = From(Token(("sub", "oid")), Policy(meters, new Capture(), reportOnly: true));
+        var caller = From(Token(("sub", "oid")), Policy(meters, new LogCapture(), reportOnly: true));
 
         Assert.Equal(CallerKind.User, caller!.Kind);
         Assert.Equal(0, meters.AllDenied());
@@ -231,7 +204,7 @@ public class EntraAppOnlyTests
     {
         using var meters = new Meters();
 
-        var caller = From(Token(("roles", "Orders.Read")), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("roles", "Orders.Read")), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Null(caller);
         Assert.Equal(0, meters.AllDenied());
@@ -244,7 +217,7 @@ public class EntraAppOnlyTests
     {
         using var meters = new Meters();
 
-        var caller = From(Token(("sub", "alice"), ("azp", Stranger), (scopeClaim, "orders.read")), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("sub", "alice"), ("azp", Stranger), (scopeClaim, "orders.read")), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Equal(CallerKind.User, caller!.Kind);
         Assert.Equal("alice", caller.UserId);
@@ -256,7 +229,7 @@ public class EntraAppOnlyTests
     {
         using var meters = new Meters();
 
-        var caller = From(Token(("sub", "alice"), ("idtyp", "user"), ("azp", Stranger)), Policy(meters, new Capture(), allowed: Billing));
+        var caller = From(Token(("sub", "alice"), ("idtyp", "user"), ("azp", Stranger)), Policy(meters, new LogCapture(), allowed: Billing));
 
         Assert.Equal(CallerKind.User, caller!.Kind);
     }
@@ -267,7 +240,7 @@ public class EntraAppOnlyTests
         using var meters = new Meters();
         var anonymous = new ClaimsPrincipal(new ClaimsIdentity([new Claim("azp", Billing)]));
 
-        Assert.Null(From(anonymous, Policy(meters, new Capture(), allowed: Billing)));
+        Assert.Null(From(anonymous, Policy(meters, new LogCapture(), allowed: Billing)));
         Assert.Equal(0, meters.AllDenied());
     }
 
@@ -301,7 +274,7 @@ public class EntraAppOnlyTests
         Assert.Throws<InvalidOperationException>(() => services.AddSinewEntraAppOnly(o => o.AllowedApplications.Add(Billing)));
     }
 
-    private static Task<ShopApp> StartAsync(Capture log, bool reportOnly = false) => ShopApp.StartAsync(
+    private static Task<ShopApp> StartAsync(LogCapture log, bool reportOnly = false) => ShopApp.StartAsync(
         app => app.MapQuery<WhoAmI, CallerDto>("/me"),
         services =>
         {
@@ -316,7 +289,7 @@ public class EntraAppOnlyTests
     [Fact]
     public async Task An_allowlisted_application_reaches_a_route_as_a_Service_caller()
     {
-        await using var app = await StartAsync(new Capture());
+        await using var app = await StartAsync(new LogCapture());
 
         var response = await app.GetAsync("/me", $"sub=oid;azp={Billing};roles=Orders.Read");
 
@@ -329,7 +302,7 @@ public class EntraAppOnlyTests
     [Fact]
     public async Task An_application_outside_the_allowlist_gets_403_and_the_handler_never_runs()
     {
-        await using var app = await StartAsync(new Capture());
+        await using var app = await StartAsync(new LogCapture());
 
         var response = await app.GetAsync("/me", $"sub=oid;azp={Stranger}");
 
@@ -339,7 +312,7 @@ public class EntraAppOnlyTests
     [Fact]
     public async Task Report_only_lets_an_application_outside_the_allowlist_through_and_counts_it()
     {
-        var log = new Capture();
+        var log = new LogCapture();
         await using var app = await StartAsync(log, reportOnly: true);
 
         var response = await app.GetAsync("/me", $"sub=oid;azp={Stranger}");
@@ -351,7 +324,7 @@ public class EntraAppOnlyTests
     [Fact]
     public async Task A_user_token_is_not_affected_by_the_option()
     {
-        await using var app = await StartAsync(new Capture());
+        await using var app = await StartAsync(new LogCapture());
 
         var response = await app.GetAsync("/me", "sub=alice;scp=orders.read;azp=" + Stranger);
 
@@ -363,7 +336,7 @@ public class EntraAppOnlyTests
     [Fact]
     public async Task A_signed_in_user_whose_principal_comes_from_an_ID_token_reaches_the_route_as_a_User()
     {
-        await using var app = await StartAsync(new Capture());
+        await using var app = await StartAsync(new LogCapture());
 
         var response = await app.GetAsync("/me", "sub=pairwise-subject;oid=user-object-id;name=Alice;tid=tenant");
 

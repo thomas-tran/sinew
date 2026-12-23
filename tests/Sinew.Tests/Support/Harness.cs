@@ -115,10 +115,10 @@ internal sealed class FakePolicyEvaluator(params string[] allowed) : IAccessPoli
 
 internal sealed class CapturingLoggerFactory : ILoggerFactory
 {
-    private readonly List<(LogLevel Level, string Message, Exception? Exception)> _entries = [];
+    private readonly List<(LogLevel Level, string Message, Exception? Exception, string Category, int EventId)> _entries = [];
     private readonly object _gate = new();
 
-    public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Entries
+    public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception, string Category, int EventId)> Entries
     {
         get
         {
@@ -129,7 +129,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
         }
     }
 
-    public ILogger CreateLogger(string categoryName) => new Logger(this);
+    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
 
     public void AddProvider(ILoggerProvider provider)
     {
@@ -139,7 +139,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
     {
     }
 
-    private sealed class Logger(CapturingLoggerFactory owner) : ILogger
+    private sealed class Logger(CapturingLoggerFactory owner, string category) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull =>
@@ -151,7 +151,7 @@ internal sealed class CapturingLoggerFactory : ILoggerFactory
         {
             lock (owner._gate)
             {
-                owner._entries.Add((logLevel, formatter(state, exception), exception));
+                owner._entries.Add((logLevel, formatter(state, exception), exception, category, eventId.Id));
             }
         }
     }

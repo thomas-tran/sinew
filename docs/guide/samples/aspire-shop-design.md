@@ -211,7 +211,7 @@ An operator then lists the records, fixes the cause, and replays. In the sample 
 |---|---|
 | `GET /admin/quarantine` | Lists records, oldest first, active ones unless `?status=` says otherwise (`replayed`, `discarded`, `all`), without the payload |
 | `GET /admin/quarantine/{id}` | Reads one record |
-| `POST /admin/quarantine/{id}/replay` | Replays and returns the outcome: `Handled`, `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer` or `Unreadable` |
+| `POST /admin/quarantine/{id}/replay` | Replays and returns the outcome: `Handled`, `StillFailing`, `NotFound`, `NotActive`, `UnknownConsumer` or `Unreadable`. A service that parks [outbox rows](/guide/durability/quarantine#outbox-rows) can also answer `Released` or `AlreadyInOutbox` |
 | `POST /admin/quarantine/{id}/discard` | Gives the message up, with a note. The record is kept as `Discarded` |
 
 The endpoints require the policy, and the `sub` claim of the caller is recorded as the actor; a caller without one cannot replay or discard. Replay restarts the delivery count at 1. Read `Inventory/InventoryApp.cs` (`quarantine-admin`, one line) and the `unknown-sku` branch in `Inventory/Stock.cs`. Background: [quarantine](/guide/durability/quarantine) (the endpoints and the `sinew` tool are built).
@@ -322,7 +322,7 @@ These follow the style of the repository's ADRs: context, decision, alternatives
 
 ### D6. The saga has its own consumer
 
-**Context.** The consumer host builds receivers from `Subscribe` and `SubscribeBatch`. It does not subscribe sagas yet.
+**Context.** The consumer host builds receivers from `Subscribe` and `SubscribeBatch`. In `1.0.0`, which the sample uses, it does not subscribe sagas. `SubscribeSagas` was added later and closes the three gaps below.
 
 **Decision.** `OrderSagaService` is a hosted service that builds a `MessageConsumer`, registers the saga through `SagaHost`, creates a receiver on `orders`, and reports its own health.
 

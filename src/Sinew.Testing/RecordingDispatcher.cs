@@ -63,6 +63,9 @@ internal sealed class RecordingDispatcher(Dispatcher inner, MessageLog log) : ID
     ValueTask ILocalEventDelivery.DeliverAsync(IEvent evt, CancellationToken ct) =>
         ((ILocalEventDelivery)inner).DeliverAsync(evt, ct);
 
+    ValueTask ILocalEventDelivery.RequireAccessAsync(RouteDescriptor route, CancellationToken ct) =>
+        ((ILocalEventDelivery)inner).RequireAccessAsync(route, ct);
+
     ValueTask<DispatchProblem?> IAccessCheck.CheckAccessAsync(IMessage message, CancellationToken ct) =>
         ((IAccessCheck)inner).CheckAccessAsync(message, ct);
 }

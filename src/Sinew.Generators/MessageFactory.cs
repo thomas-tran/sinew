@@ -8,6 +8,7 @@ namespace Sinew.Generators;
 internal static class MessageFactory
 {
     private const int DefaultCallers = 1 | 2 | 4; // User | Service | Workload, as AccessAttribute.Callers defaults.
+    private const TypeTraits UnitTraits = TypeTraits.NonNullableValueType | TypeTraits.Unmanaged | TypeTraits.DefaultConstructible;
 
     public static MessageFact? TryCreate(INamedTypeSymbol type)
     {
@@ -22,10 +23,8 @@ internal static class MessageFactory
             kind,
             result,
             resultKey,
-            type.IsValueType,
-            resultType?.IsValueType ?? true,
-            SymbolMatching.HasDefaultConstructor(type),
-            resultType is null || SymbolMatching.HasDefaultConstructor(resultType),
+            TypeTraitsReader.Read(type),
+            resultType is null ? UnitTraits : TypeTraitsReader.Read(resultType),
             ReadAccess(type),
             ReadPublishStrategy(type),
             Ancestors(type),
@@ -42,10 +41,8 @@ internal static class MessageFactory
             MessageKind.Command,
             SymbolMatching.UnitFqn,
             SymbolMatching.UnitFqn,
-            type.IsValueType,
-            ResultIsValueType: true,
-            SymbolMatching.HasDefaultConstructor(type),
-            ResultHasDefaultConstructor: true,
+            TypeTraitsReader.Read(type),
+            UnitTraits,
             Access: null,
             PublishStrategy: null,
             Ancestors(type),

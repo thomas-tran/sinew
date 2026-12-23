@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using EfCoreShop;
@@ -17,12 +18,20 @@ public abstract class EfCoreShopSampleTests(ITestDatabase database)
     // A database of its own, because the sample uses a fixed schema name.
     private async Task<ServiceProvider> StartAsync()
     {
+        SkipWithoutDatabase();
+        return await StartAsync(await database.CreateDatabaseAsync(Ct));
+    }
+
+    private void SkipWithoutDatabase()
+    {
         if (database.Unavailable is { } reason)
         {
             Assert.Skip(reason);
         }
+    }
 
-        var useDatabase = await database.CreateDatabaseAsync(Ct);
+    private static async Task<ServiceProvider> StartAsync(Func<DbContextOptionsBuilder, DbContextOptionsBuilder> useDatabase)
+    {
         var provider = new ServiceCollection().AddShop(useDatabase).BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();
         await ShopDatabase.EnsureAsync(scope.ServiceProvider.GetRequiredService<ShopDb>(), provider.GetRequiredService<TimeProvider>(), Ct);
@@ -85,6 +94,41 @@ public abstract class EfCoreShopSampleTests(ITestDatabase database)
 
         Assert.Equal(0, relayed.Sent);
         Assert.Equal((0, 0), await CountAsync(provider));
+    }
+
+    [Fact]
+    public async Task First_start_creates_the_database_and_every_table_and_a_second_start_keeps_the_data()
+    {
+        SkipWithoutDatabase();
+        var useDatabase = database.NameMissingDatabase();
+        await using (var first = await StartAsync(useDatabase))
+        {
+            await PlaceAsync(first, "SKU-1", 2);
+        }
+
+        await using var second = await StartAsync(useDatabase);
+        var relayed = await second.GetRequiredService<OutboxRelay>().RunOnceAsync(Ct);
+
+        Assert.Equal(1, relayed.Sent);
+        Assert.Equal((1, 0), await CountAsync(second));
+    }
+
+    [Fact]
+    public async Task Several_instances_that_start_first_at_the_same_time_all_succeed()
+    {
+        SkipWithoutDatabase();
+        for (var round = 0; round < 3; round++)
+        {
+            var useDatabase = database.NameMissingDatabase();
+
+            var instances = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => StartAsync(useDatabase), Ct)));
+
+            Assert.Equal((0, 0), await CountAsync(instances[0]));
+            foreach (var instance in instances)
+            {
+                await instance.DisposeAsync();
+            }
+        }
     }
 }
 

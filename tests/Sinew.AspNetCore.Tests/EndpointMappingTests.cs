@@ -134,7 +134,7 @@ public class EndpointMappingTests
         var success = Assert.Single(produced, p => p.StatusCode == StatusCodes.Status200OK);
         Assert.Equal(typeof(OrderReceipt), success.Type);
         Assert.Equal(
-            [400, 401, 403, 404, 409, 500, 503, 504],
+            [400, 401, 403, 404, 409, 415, 500, 503, 504],
             produced.Where(p => p.StatusCode != StatusCodes.Status200OK).Select(p => p.StatusCode).Order());
     }
 

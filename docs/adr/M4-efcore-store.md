@@ -88,6 +88,22 @@ Only where EF Core cannot express the statement: the claim (`FOR UPDATE SKIP LOC
 
 Keys that are compared for equality (message ID, tenant, consumer, saga type, correlation ID, lease resource) use `COLLATE Latin1_General_100_BIN2`, because the default collation of most SQL Server databases is case-insensitive and `Order-1` and `order-1` must be different keys, as they are on PostgreSQL. A test pins this. Lengths: message ID 128 (broker IDs run to 128 characters), tenant 128, consumer, saga type, correlation ID and resource 256. Inbox and saga primary keys are non-clustered, because their keys can exceed the 900 bytes a clustered key allows (the limit for a non-clustered key is 1,700 bytes). Payloads are `varbinary(max)`; payload size has no store-side limit beyond SQL Server's.
 
+### 6. The context a handler is given (2026-12-23)
+
+**Proposed by the implementer, not yet reviewed.**
+
+The migration trials found that a `DbContext` injected into a handler of the consumer host was not the context of the message's transaction. Its writes committed on a connection of their own, so a delivery that failed after the save wrote twice, with no error.
+
+| | Option | Verdict |
+|---|---|---|
+| A | An analyzer that warns about a `DbContext` in a handler's constructor | Rejected. It misses the usual case, a repository that takes the context, and warns about handlers that only read. |
+| B | Give the injected context the transaction's connection (`SetDbConnection`, `UseTransaction`) | Rejected. A pooled context would go back to the pool with a connection that is not its own, and two change trackers would work on one transaction. |
+| C | **Run the handler in the DI scope the transaction already lives in** | Chosen. The injected context is the transaction's own instance, however it was registered: plain, pooled or behind an interface. |
+
+The transaction offers its scope through the optional interface `IScopedStoreTransaction`; `EventDelivery` and `BatchDelivery` use it when it is there. The scope then ends after the commit and not before it.
+
+It is an option, `ShareContextWithHandlers`, and off by default. Sharing changes when a handler's writes commit, and a context with a retrying execution strategy refuses to save inside the open transaction, so turning it on for a 1.0 application could break it. The recommendation is to turn it on by default in 2.0.
+
 ## Consequences
 
 - The application gets one transaction for business rows and events with no store-specific transaction code beyond `Use(store.Join(db))`.

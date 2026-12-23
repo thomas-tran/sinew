@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Sinew.AspNetCore;
 
@@ -26,6 +28,13 @@ internal static class HttpCaller
 
         return false;
     }
+
+    /// <summary>The caller of a request, for every endpoint: one that Sinew mapped and one covered by <c>UseSinewCaller</c>.</summary>
+    public static CallerContext? From(HttpContext context, string routeId) => From(
+        context.User,
+        RequestDeadline.From(context, context.RequestServices.GetRequiredService<TimeProvider>()),
+        context.RequestServices.GetService<EntraAppOnlyPolicy>(),
+        routeId);
 
     /// <summary>
     /// Returns <see langword="null"/> when the request has no caller: not authenticated, or authenticated with a token

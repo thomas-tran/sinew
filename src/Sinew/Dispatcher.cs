@@ -99,6 +99,15 @@ internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery, IAccessChec
         return PublishLocalAsync(evt, ct);
     }
 
+    async ValueTask ILocalEventDelivery.RequireAccessAsync(RouteDescriptor route, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        if (await Gate.CheckAsync(route, _scope, ct).ConfigureAwait(false) is { } failure)
+        {
+            throw failure.ToException();
+        }
+    }
+
     private ValueTask PublishLocalAsync<TEvent>(TEvent evt, CancellationToken ct)
         where TEvent : IEvent
     {

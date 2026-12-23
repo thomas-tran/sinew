@@ -37,7 +37,7 @@ Three gaps named in earlier ADRs share code and are decided together.
 
 ### 1. Retention is a store operation plus a loop
 
-`IRetentionStore` has four methods, one per kind, each taking a minimum age and a row limit and returning the number deleted. `RetentionHostedService` runs them on an interval, in the maintenance part of the host, and `UseRetention` sets what to delete. A store that does not implement the interface makes the host refuse to start when `UseRetention` is set. A store without a kind (the EF Core store has no receipts) answers 0.
+`IRetentionStore` has four methods, one per kind, each taking a minimum age and a row limit and returning the number deleted. `RetentionHostedService` runs them on an interval, in the maintenance part of the host, and `UseRetention` sets what to delete. A store that does not implement the interface makes the host refuse to start when `UseRetention` is set. A store without a kind answers 0.
 
 Options considered:
 

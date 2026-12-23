@@ -22,6 +22,12 @@ internal static class SinewCli
               (comma separated: widening, narrowing, changed, or any; default any, so the committed manifest never goes stale).
           sinew explain <message full name> (<target>... | --manifest <file>)
               Prints the pipeline stages of one route.
+        {EnvironmentCommands.CommandSummary}
+              Checks that the .NET SDK can build with Sinew and, for each target, that the runtimes it needs are installed here and that its
+              Sinew packages have one version. Exit code 1 when a check fails.
+        {TopologyCommands.CommandSummary}
+              Shows what a service sends and receives and which identity needs which right on the broker, or compares that with a committed file.
+              <file> is what the service wrote with MessagingTopology.ToJson(): destinations are configured at run time, so an assembly has none.
         {QuarantineCommands.CommandSummary}
               Lists, reads, replays or discards the messages a service parked in its quarantine, through the endpoints the service maps with
               MapSinewQuarantine. --url is the address it maps, for example https://inventory.example.com/sinew/quarantine. The bearer token is
@@ -31,7 +37,7 @@ internal static class SinewCli
         <target> is a built assembly (.dll), a project (.csproj) or a folder that holds one project. A project is built first, which runs the project's own build code
         (MSBuild targets and analyzers): use a project target only for projects you trust, or pass the built assembly.
         The routes of the assemblies a target references in its output folder, such as its module projects, are read too.
-        Exit codes: 0 done, 1 violations, or a message that was not handled or not found, 2 the tool could not run.
+        Exit codes: 0 done, 1 violations, a failed check, or a message that was not handled or not found, 2 the tool could not run.
         """;
 
     private static readonly string[] ValueOptions = ["--out", "--baseline", "--fail-on", "--configuration", "--framework", "--manifest"];
@@ -43,14 +49,16 @@ internal static class SinewCli
     /// <param name="args">The command line.</param>
     /// <param name="output">Standard output.</param>
     /// <param name="error">Standard error.</param>
-    /// <param name="host">Runs <c>dotnet</c> to build a project target.</param>
+    /// <param name="host">Runs <c>dotnet</c>, to build a project target or to ask for the installed versions.</param>
     /// <param name="http">Sends the quarantine commands' requests, or <see langword="null"/> for a real client. A seam for tests.</param>
     /// <param name="environment">Reads an environment variable, or <see langword="null"/> for the process environment. A seam for tests.</param>
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, IDotNetHost host, HttpMessageHandler? http = null, Func<string, string?>? environment = null)
     {
         try
         {
-            return await DispatchAsync(args, output, error, new TargetResolver(host, error), new QuarantineCommands(http, environment ?? Environment.GetEnvironmentVariable)).ConfigureAwait(false);
+            var variables = environment ?? Environment.GetEnvironmentVariable;
+            var resolver = new TargetResolver(host, error);
+            return await DispatchAsync(args, output, error, resolver, new EnvironmentCommands(host, resolver, variables), new QuarantineCommands(http, variables)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -59,7 +67,7 @@ internal static class SinewCli
         }
     }
 
-    private static async Task<int> DispatchAsync(string[] args, TextWriter output, TextWriter error, TargetResolver resolver, QuarantineCommands quarantine)
+    private static async Task<int> DispatchAsync(string[] args, TextWriter output, TextWriter error, TargetResolver resolver, EnvironmentCommands environment, QuarantineCommands quarantine)
     {
         if (args.Length == 0)
         {
@@ -78,6 +86,10 @@ internal static class SinewCli
                 return WriteManifest(Parse(args[1..]), output, error, resolver);
             case "explain":
                 return Explain(Parse(args[1..]), output, resolver);
+            case "environment":
+                return environment.Run(args[1..], output);
+            case "topology":
+                return TopologyCommands.Run(args[1..], output);
             case "quarantine":
                 return await quarantine.RunAsync(args[1..], output, error).ConfigureAwait(false);
             default:

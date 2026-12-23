@@ -44,7 +44,7 @@ The tenant is a text value carried with the message and used as the first part o
 | Scheduled messages and cancel | A scheduled message is an outbox row. `CancelScheduledAsync` matches only the caller's tenant |
 | Leases, recurring schedules | No tenant. A lease is named by its resource, and a recurring schedule by its name, per service |
 | Shards | A shard is chosen by a stable hash of tenant and ordering key |
-| Idempotency receipts | The key is `(tenant, scope, key)`. The scope names the route and the caller. The EF Core stores have no receipt table |
+| Idempotency receipts | The key is `(tenant, scope, key)`. The scope names the route and the caller. |
 | Quarantine | `QuarantineQuery.Tenant` filters a listing. It is a filter, not an access check |
 | Encryption | The key provider is asked for the current key ID per contract and tenant, and the tenant is bound into the encryption associated data |
 

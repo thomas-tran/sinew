@@ -118,7 +118,7 @@ Declare the record with `[Message]`, add a `JsonSerializable` entry to your cont
 |---|---|---|---|
 | `MessageSerializerOptions.MaxPayloadBytes` | 1048576 (1 MiB) | positive int | A larger payload is rejected as `Oversize` before decoding. `AddSinewMessaging` does not expose it: the registered serializer always uses the default. It changes only when you build a `MessageSerializer` yourself |
 | `SinewMessagingBuilder.ServiceName` | entry assembly name | any string | Used as `/services/{ServiceName}` in the envelope `source` |
-| `AddContract(... encrypt: true)` | `false` | bool | Encrypts the payload; needs a key provider. See [encryption](/guide/security/encryption) |
+| `AddContract(... encrypt: true)` | `false` | bool | Encrypts the payload; needs a key provider. `[Encrypted]` on the type does the same for every registration, and `false` does not switch it off. See [encryption](/guide/security/encryption) |
 | `AddContract(... inboundOnly: true)` | `false` | bool | The service only receives this contract; the name may use another system's spelling |
 
 ## Behaviour under failure
@@ -141,7 +141,7 @@ The reasons are the constants of `RejectReason`. Rejected messages follow the co
 ## Security considerations
 
 - The CLR type name never appears on the wire, and the receiver only decodes types you registered. This closes attacks that rely on type names in payloads.
-- Encrypt contracts that carry personal data with `encrypt: true`. See [encryption](/guide/security/encryption).
+- Mark properties that hold personal data `[PersonalData]` and the message `[Encrypted]`. [SNW0601](/reference/analyzers#snw0601) warns when the second is missing. See [encryption](/guide/security/encryption).
 - A message is data from a sender you may not control. Validate it as you would a request.
 
 ## Limits and non-goals

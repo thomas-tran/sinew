@@ -16,7 +16,7 @@ A message store is the part of your own database that holds what must commit tog
 
 ## Definition
 
-A **message store** implements `IMessageStore` and `IStoreTransaction` from `Sinew.Messaging`. It holds the outbox, the inbox, saga state, quarantine and relay leases, and in some stores idempotency receipts and recurring schedules. See the [glossary](/reference/glossary).
+A **message store** implements `IMessageStore` and `IStoreTransaction` from `Sinew.Messaging`. It holds the outbox, the inbox, saga state, quarantine, relay leases, idempotency receipts and recurring schedules. See the [glossary](/reference/glossary).
 
 ## Context
 
@@ -34,7 +34,7 @@ A store can start its own transaction or join yours. The PostgreSQL store joins 
 
 ### Optional capabilities
 
-Beyond the core contract a store may implement optional interfaces that the library tests for: `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore` and `IOutboxBacklogStore`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
+Beyond the core contract a store may implement optional interfaces that the library tests for: `IScopedStoreTransaction`, `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IOutboxQuarantineStore`, `IRetentionStore`, `IOutboxBacklogStore` and `IStoreClock`. A new capability is added as a new interface so a store compiled against 1.0 keeps working ([ADR P1](/adr/P1-public-api-shape-rules-for-1-0)).
 
 ### Schema ownership
 
@@ -86,10 +86,10 @@ See the [configuration reference](/reference/configuration).
 | Capability | In-memory | PostgreSQL | EF Core |
 |---|---|---|---|
 | Outbox, inbox, sagas, leases | Yes | Yes | Yes |
-| Quarantine | Yes | Yes | Yes |
+| Quarantine, also of outbox rows | Yes | Yes | Yes |
 | Retention and backlog | Yes | Yes | Yes |
-| Idempotency receipts | Yes | Yes | No |
-| Recurring schedules | Yes | Yes | No |
+| Idempotency receipts | Yes | Yes | Yes |
+| Recurring schedules | Yes | Yes | Yes |
 | Native AOT | Yes | Yes | No (EF Core) |
 
 ## Behaviour under failure

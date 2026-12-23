@@ -45,6 +45,7 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Shards` | `int` | `1` | at least 1; must equal the stager `Shards` | Outbox shards, one lease each | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the stager | Wire profile per route | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 | `BatchSize` | `int` | `100` | at least 1 | Most rows sent per shard and cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
+| `UnreadableRows` | `UnreadableRowPolicy` | `Block` | `Block`, `Quarantine`; `Quarantine` needs a store with `IOutboxQuarantineStore` | What happens to a damaged row. `Quarantine` parks it and gives up per-key order for its ordering key | [Quarantine](/guide/durability/quarantine#outbox-rows) |
 | `LeaseTtl` | `TimeSpan` | `00:00:30` | above zero | Shard lease and row claims, renewed each cycle | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `BackoffInitial` | `TimeSpan` | `00:00:00.500` | above zero | Delay after the first failed send of a shard | [Outbox runbook](/guide/operations/outbox-runbook) |
 | `BackoffMax` | `TimeSpan` | `00:00:30` | not below `BackoffInitial` | Longest delay between attempts of a failing shard | [Outbox runbook](/guide/operations/outbox-runbook) |
@@ -59,6 +60,12 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `Shards` | `int` | `1` | at least 1; must equal the relay `Shards` | Number of outbox shards | [Outbox and relay](/guide/messaging/outbox-and-relay) |
 | `WireProfiles` | `WireProfiles?` | CloudEvents everywhere | must match the relay | Refuses at staging a message a route profile cannot write | [Wire profiles and interop](/guide/messaging/wire-profiles-and-interop) |
 
+## EfCoreStoreOptions (UseEntityFrameworkCore)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `ShareContextWithHandlers` | `bool` | `false` | needs a context without a retrying execution strategy | A `DbContext` injected into a handler is the context of the message's transaction | [Entity Framework Core store](/guide/stores/entity-framework-core#inject-the-context-into-the-handler) |
+
 ## MessagingHostOptions (UseHost)
 
 | Property | Type | Default | Valid range | Effect | Explained in |
@@ -66,8 +73,11 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `RunRelay` | `bool` | `true` | any | Runs the relay in this host | [Consumer host](/guide/messaging/consumer-host) |
 | `RunReceivers` | `bool` | `true` | any | Runs a receiver per subscription | [Consumer host](/guide/messaging/consumer-host) |
 | `RunMaintenance` | `bool` | `true` | any | Runs the maintenance loop (saga purge, retention) | [Retention](/guide/messaging/retention) |
+| `RunRecurring` | `bool` | `false` | any | Runs the recurring schedules | [Scheduling](/guide/messaging/scheduling#recurring-messages) |
 | `ShutdownTimeout` | `TimeSpan` | `00:00:25` | zero or more; keep it below `HostOptions.ShutdownTimeout` (30 s); zero cancels at once | Wait for in-flight work on stop | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `BacklogSampleInterval` | `TimeSpan` | `00:00:15` | zero turns sampling off | How often backlog gauges query the store and broker | [Metrics reference](/reference/metrics) |
+| `ClockProbeInterval` | `TimeSpan` | `00:05:00` | zero turns the comparison off | How often the host clock is compared with the database clock | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
+| `MaxClockSkew` | `TimeSpan?` | `null` (a twelfth of `LeaseTtl`, 2.5 s) | above zero | Difference above which the host warns | [Failure behaviour](/guide/operations/failure-behaviour#how-skew-is-detected) |
 | `MaintenanceInterval` | `TimeSpan` | `00:01:00` | above zero | Time between maintenance runs | [Retention](/guide/messaging/retention) |
 | `SagaPurgeBatchSize` | `int` | `500` | at least 1 | Saga tombstones deleted per run | [Lightweight sagas](/guide/messaging/lightweight-sagas) |
 | `ReceiverRestartMinDelay` | `TimeSpan` | `00:00:01` | above zero | First wait before replacing a dead receiver | [Consumer host](/guide/messaging/consumer-host) |
@@ -86,12 +96,23 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `MaxDeliveryAttempts` | `int` | `5` | at least 1 | Delivery count at which a failing message is rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryBaseDelay` | `TimeSpan` | `00:00:01` | not negative | Delay after the first failure, doubled per delivery | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `RetryMaxDelay` | `TimeSpan` | `00:00:30` | not negative | Longest redelivery delay | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
+| `CircuitBreaker` | `CircuitBreakerOptions?` | `null` (never pauses) | see below | Pauses receiving while handlers keep failing | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
 | `OnSucceeded` | delegate | `null` | any | Hook after commit, before settlement | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `OnFailed` | delegate | `null` | any | Hook before a failed message is abandoned or rejected | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 | `QuarantineRejected` | `bool` | `false` | needs a store with quarantine support | Parks every rejected message in the quarantine | [Quarantine](/guide/durability/quarantine) |
 | `HookLeaseRenewInterval` | `TimeSpan` | `00:00:10` | above zero; well below the broker lock duration | Lease extension while a hook runs | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
 
 `MessageConsumerOptions` (used when you build a consumer by hand) has the same `UseMessageStore`, `Dedupe`, `FailurePolicy`, `MaxDeliveryAttempts`, `RetryBaseDelay`, `RetryMaxDelay`, `OnSucceeded`, `OnFailed`, `QuarantineRejected` and `HookLeaseRenewInterval` properties, plus `Name` (required), `WireProfile` (default CloudEvents) and `IsolateBatchFailures` (default `true`).
+
+### CircuitBreakerOptions
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `FailureRatio` | `double` | `0.5` | above 0, at most 1 (enforced) | Share of failed deliveries that pauses receiving | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `MinimumDeliveries` | `int` | `20` | at least 1 (enforced) | Deliveries needed before the ratio is looked at | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `SamplingDuration` | `TimeSpan` | `00:01:00` | above zero (enforced) | How far back deliveries count | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `BreakDuration` | `TimeSpan` | `00:00:30` | above zero (enforced) | How long receiving is paused | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
+| `ShouldCount` | `Func<Exception, bool>?` | `null` (all count) | any | Chooses the exceptions that count | [Consumer lifecycle](/guide/messaging/consumer-lifecycle#pause-during-an-outage) |
 
 ## BatchOptions (SubscribeBatch)
 

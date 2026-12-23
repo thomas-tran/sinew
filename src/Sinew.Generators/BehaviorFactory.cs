@@ -48,10 +48,14 @@ internal static class BehaviorFactory
 
     internal static ConstraintFact Constraint(ITypeParameterSymbol parameter, IReadOnlyList<ITypeParameterSymbol> parameters) =>
         new(
-            parameter.HasReferenceTypeConstraint,
-            parameter.HasValueTypeConstraint,
-            parameter.HasConstructorConstraint,
+            RequiredTraits(parameter),
             parameter.ConstraintTypes.Select(t => Template(t, parameters)).ToEquatableArray());
+
+    private static TypeTraits RequiredTraits(ITypeParameterSymbol parameter) =>
+        (parameter.HasReferenceTypeConstraint ? TypeTraits.ReferenceType : TypeTraits.None)
+        | (parameter.HasValueTypeConstraint ? TypeTraits.NonNullableValueType : TypeTraits.None)
+        | (parameter.HasUnmanagedTypeConstraint ? TypeTraits.NonNullableValueType | TypeTraits.Unmanaged : TypeTraits.None)
+        | (parameter.HasConstructorConstraint ? TypeTraits.DefaultConstructible : TypeTraits.None);
 
     // Renders a constraint with {0} and {1} where the behavior's own type parameters appear, so it can be
     // compared as text against the interfaces and base types of a concrete message.

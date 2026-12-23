@@ -77,6 +77,7 @@ The key is stored and sent as a plain envelope attribute, in logs and in the out
 
 - The receive-side guarantee holds inside one process, or one active consumer. Not verified across several processes on a real broker.
 - A scheduled message is ordered by its due time, not by staging.
+- With the opt-in [outbox quarantine](/guide/durability/quarantine#outbox-rows), a damaged row leaves its shard and later messages of its key are sent without it.
 - Not built: shard lanes, parked-key policies, rebalancing, hot-key mitigation. See the [roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md).
 
 ## Operations

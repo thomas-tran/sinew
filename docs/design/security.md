@@ -9,7 +9,7 @@ verified: 5457b84
 # Security design
 
 ::: info Status
-Built: internal-by-default routes with explicit callers and the access guard, identity only from entry adapters, contract registration with rejection of unknown contracts, content types and oversize payloads before handlers run (`RejectReason`, payload limit `MessageSerializerOptions.MaxPayloadBytes`, 1 MiB), AES-256-GCM message-body encryption with the Azure Key Vault key provider, the access check that runs before a stored response is returned for a repeated HTTP idempotency key, and quarantine whose replay and discard record who resolved a message, when and how. Tested on .NET 10 and .NET 11. Verified against: unit and property tests, PostgreSQL 17.6 and a fake key client. Not verified: an independent cryptography review, any real Key Vault. Not built: signed envelopes, the audit sink and `Sinew.Audit`, `AsSystem` and `ForTenant`, analyzers SNW0101, SNW0103 and SNW0601, `[PersonalData]` and redaction, the startup manifest check, claim check, the tenant catalog and quotas, admission limits, the MCP and IoT adapters, AWS and Google Cloud key providers and every `Security:*` and `Consumer:Max*` configuration key. A threat row whose control is in that list is not mitigated by the code today. What the built code does at each boundary, what a writer to the broker controls, and the decisions still open for 1.0 are in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md). Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
+Built: internal-by-default routes with explicit callers and the access guard, identity only from entry adapters, contract registration with rejection of unknown contracts, content types and oversize payloads before handlers run (`RejectReason`, payload limit `MessageSerializerOptions.MaxPayloadBytes`, 1 MiB), AES-256-GCM message-body encryption (`[Encrypted]` or `encrypt: true`) with the Azure Key Vault key provider, analyzer SNW0601 for `[PersonalData]` in an unencrypted message, the access check that runs before a stored response is returned for a repeated HTTP idempotency key, and quarantine whose replay and discard record who resolved a message, when and how. Tested on .NET 10 and .NET 11. Verified against: unit and property tests, PostgreSQL 17.6 and a fake key client. Not verified: an independent cryptography review, any real Key Vault. Not built: signed envelopes, the audit sink and `Sinew.Audit`, `AsSystem` and `ForTenant`, analyzers SNW0101 and SNW0103, redaction of `[PersonalData]` properties, the startup manifest check, claim check, the tenant catalog and quotas, admission limits, the MCP and IoT adapters, AWS and Google Cloud key providers and every `Security:*` and `Consumer:Max*` configuration key. A threat row whose control is in that list is not mitigated by the code today. What the built code does at each boundary, what a writer to the broker controls, and the decisions still open for 1.0 are in the [threat model](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/threat-model.md). Decision records: [ADR M6](/adr/M6-message-encryption), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M10](/adr/M10-consumer-lifecycle-and-failure-policies).
 :::
 
 This page is the threat model for Sinew: the trust boundaries, the threats at each one (STRIDE), the controls the framework provides, and the residual risks a service team still owns. It also specifies the deserialization allowlist, workload identity per cloud, encryption and audit.
@@ -55,7 +55,7 @@ Business data; messages (including personal data); idempotency receipts and dedu
 ### Threat model (STRIDE)
 
 ::: warning Partly built
-The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, SNW0601, `[PersonalData]`, the manifest startup check, claim check, the tenant catalog, the check of an envelope's tenant against the workload's allowed scope, admission limits, fair queueing, MCP or device callers are not enforced by the code. The consumer host takes the tenant from the envelope as it arrives. Expiry is set with `StageOptions.ExpiresIn`; there is no `[Expires]` attribute. The built controls are listed in the status banner.
+The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, the manifest startup check, claim check, the tenant catalog, the check of an envelope's tenant against the workload's allowed scope, admission limits, fair queueing, MCP or device callers are not enforced by the code. The consumer host takes the tenant from the envelope as it arrives. Expiry is set with `StageOptions.ExpiresIn`; there is no `[Expires]` attribute. The built controls are listed in the status banner.
 :::
 
 | ID | Category | Threat | Controls | Residual risk |
@@ -71,7 +71,7 @@ The table states the design. Rows that rely on signatures, the audit sink, `AsSy
 | T4 | Tampering | Bypassing the access review | Manifest embedded at build; host checks it at startup; CI diff fails on widening without CODEOWNERS approval (SNW0103) | Approver error |
 | R1 | Repudiation | Denying a privileged action | Mandatory audit for `AsSystem`, `ForTenant`, `Discard`, replay, quarantine operations, recurring operations, tenant operations | Audit sink outage (buffered, see below) |
 | R2 | Repudiation | Denying having sent a message | Envelope `source` plus broker-authenticated producer identity; optional JWS | Shared producer identities |
-| I1 | Disclosure | Personal data readable on the broker | `[PersonalData]` classification; `[Encrypted]` required on transport routes by SNW0601; headers carry no personal data | Teams suppressing the analyzer |
+| I1 | Disclosure | Personal data readable on the broker | `[PersonalData]` marks the property; SNW0601 warns when the message is not `[Encrypted]`; headers carry no personal data (a convention, nothing checks it) | Teams that do not mark the property or suppress the analyzer |
 | I2 | Disclosure | Personal data in telemetry, logs or quarantine | `Microsoft.Extensions.Compliance.Redaction` for classified fields; payloads never logged; quarantine keeps encrypted payloads encrypted and browsing is access-controlled | Custom logging in handlers |
 | I3 | Disclosure | Cross-tenant data access | Route policy plus `IResourceAuthorizer<T>`; tenant in every framework key; row-level security; per-tenant keys; leakage conformance tests | Business tables without RLS in custom stores |
 | I4 | Disclosure | Claim-check blob exposure | Private containers; blobs encrypted; consumers fetch with their own workload identity; no signed URLs in envelopes | Over-broad storage roles |
@@ -122,13 +122,13 @@ When `Security:Signing:Enabled` is set for a route:
 
 ### Payload encryption
 
-Built (ADR [M6](/adr/M6-message-encryption)): a contract registered with `encrypt: true` is encrypted with AES-256-GCM. The stored payload is `nonce (12 bytes) || ciphertext || tag (16 bytes)`, with a fresh random nonce per message. The envelope carries the key ID, the algorithm and the scheme version. Receivers read scheme versions 1 and 2; senders write version 2.
+Built (ADR [M6](/adr/M6-message-encryption)): a contract whose type is marked `[Encrypted]`, or that is registered with `encrypt: true`, is encrypted with AES-256-GCM. The stored payload is `nonce (12 bytes) || ciphertext || tag (16 bytes)`, with a fresh random nonce per message. The envelope carries the key ID, the algorithm and the scheme version. Receivers read scheme versions 1 and 2; senders write version 2.
 
 The associated data is built from a fixed magic string, the key ID, the algorithm, the scheme version, the message ID, the contract name and version, and the tenant (a flag byte, then the tenant when there is one). Each text field is length-prefixed, so moving characters from one field to the next cannot give the same bytes. Scheme version 1 stops there. Scheme version 2 adds the expiry: a flag byte, then the expiry as UTC ticks when the message has one. Because the scheme version is itself bound, a version 2 message relabelled as version 1 to drop the expiry fails authentication. The other envelope headers are not bound. A version 1 message, staged by a build before scheme 2 was added (after `1.0.0-rc.1.3`), has an unbound expiry. A build that reads only version 1 refuses version 2 as `InvalidEnvelope`, so receivers are upgraded before senders.
 
 Key providers in the code: `StaticMessageKeyProvider` (fixed keys in memory), `ConfigurationMessageKeyProvider` and `KeyVaultMessageKeyProvider`; `IMessageKeyProvider` is the extension point for a vault or KMS. The Azure Key Vault provider keeps wrapped data keys in configuration under a key ID, not in the envelope ([ADR M9](/adr/M9-azure-key-vault-key-provider)). See the [encryption guide](/guide/security/encryption) for what exists.
 
-The list below is the original design, kept as the record. `[Encrypted]`, `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library, claim-check blobs and the AWS and Google Cloud providers are not built. Where it disagrees with the paragraphs above, they win.
+The list below is the original design, kept as the record. `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library, claim-check blobs and the AWS and Google Cloud providers are not built. Where it disagrees with the paragraphs above, they win.
 
 - `[Encrypted]` contracts use AES-256-GCM with a 96-bit random nonce per message.
 - Data keys are generated locally, wrapped by the key-encryption key (Key Vault, AWS KMS or Cloud KMS; per tenant when `key_ref` is set) and cached for `Tenancy:DataKeyCacheTtl`.
@@ -151,7 +151,7 @@ The TLS and at-rest statements are guidance. The startup refusal for disabled ce
 ### Workload identity and secrets per cloud
 
 ::: warning Partly built
-Guidance only. The code uses `DefaultAzureCredential` in the Azure Service Bus registration and the Key Vault provider. `Security:WarnOnSharedKeys` and `dotnet sinew topology` are not built, and no AWS or Google Cloud adapter exists.
+Guidance only. The code uses `DefaultAzureCredential` in the Azure Service Bus registration and the Key Vault provider. [`sinew topology`](/guide/diagnostics#topology) lists the rights each identity needs. `Security:WarnOnSharedKeys` is not built, no command writes role assignments, and no AWS or Google Cloud adapter exists.
 :::
 
 The rule: no shared keys in configuration when a workload identity exists. In `Production`, startup warns when a connection string contains a shared access key or password (`Security:WarnOnSharedKeys`, default `true`).
@@ -166,12 +166,12 @@ The rule: no shared keys in configuration when a workload identity exists. In `P
 
 On-premises: a RabbitMQ user per service and vhost with per-exchange permissions; Kafka SASL/SCRAM or mutual TLS with topic ACLs; secrets from the organization's vault.
 
-Least privilege per route: the relay identity needs send rights only on the destinations of the service's routes; the consumer identity needs receive rights only on its subscriptions. The manifest lists both sets, so `dotnet sinew topology` can emit role assignments next to the topology.
+Least privilege per route: the relay identity needs send rights only on the destinations of the service's routes; the consumer identity needs receive rights only on its subscriptions. The route manifest lists neither set, because destinations and subscriptions are configured at run time. The service writes both with `MessagingTopology.ToJson()`, and `sinew topology` shows them with the right, the entity and the identity. A consumer can also need a send right, for a retry or a dead-letter queue ([ADR T1](/adr/T1-topology-and-environment-check)). Granting the rights stays in your infrastructure templates.
 
 ### Not built: Audit
 
 ::: warning Not built
-The audit sink, the `Sinew.Audit` category and audit records are design intent. The built record of operator actions is on the quarantine record: when a replay succeeds or a discard happens, the store writes the status (`Replayed` or `Discarded`), `resolved_by`, `resolved_at` and, for a discard, `resolution_note`, and the service logs the actor. Only the first resolve is kept, a replay that still fails is only logged, and `RetentionOptions.ResolvedQuarantine` deletes resolved records. `resolved_by` is whatever string the caller of `QuarantineService` passes; `MapSinewQuarantine` passes the caller's `sub` claim, or `ClaimTypes.NameIdentifier` when there is none, and refuses a caller with neither.
+The audit sink and audit records are design intent. The `Sinew.Audit` category has one event, for a scope that `CreateSystemScope` created. The built record of operator actions is on the quarantine record: when a replay succeeds or a discard happens, the store writes the status (`Replayed` or `Discarded`), `resolved_by`, `resolved_at` and, for a discard, `resolution_note`, and the service logs the actor. Only the first resolve is kept, a replay that still fails is only logged, and `RetentionOptions.ResolvedQuarantine` deletes resolved records. `resolved_by` is whatever string the caller of `QuarantineService` passes; `MapSinewQuarantine` passes the caller's `sub` claim, or `ClaimTypes.NameIdentifier` when there is none, and refuses a caller with neither.
 :::
 
 Audited actions (always, not configurable): `AsSystem` and `ForTenant` calls; `Discard` error actions; quarantine replay and discard; recurring pause, resume and trigger; tenant catalog changes, moves, onboarding and offboarding; access-widening approvals recorded by CI; disabling certificate validation. Sampled: consumer authorization denials (every denial counted, first per minute per route and workload recorded in full).
@@ -236,7 +236,7 @@ No key below is read by the code. The built options are properties such as `Mess
 ## Not built: Observability
 
 ::: warning Not built
-Of the signals below, only `sinew.quarantine.added` is emitted today, and the code also emits `sinew.quarantine.resolved` (tag `sinew.resolution`: `replayed` or `discarded`). `sinew.access.denied`, `sinew.audit.*` and `sinew.encryption.kms.duration` are not. See the [metrics reference](/reference/metrics).
+Of the signals below, only `sinew.quarantine.added` is emitted today, and the code also emits `sinew.quarantine.resolved` (tag `sinew.resolution`: `replayed`, `released` or `discarded`). `sinew.access.denied`, `sinew.audit.*` and `sinew.encryption.kms.duration` are not. See the [metrics reference](/reference/metrics).
 :::
 
 | Metric | Type | Meaning |
@@ -252,7 +252,7 @@ Security events never log payloads or tokens; identifiers classified as personal
 ## Testing
 
 ::: warning Partly built
-Only the encryption, contract-rejection and quarantine tests exist. The fuzzing, policy-test and analyzer items belong to unbuilt controls, and CK-T19, CK-T22 and CK-S13 are design names that were not verified against the conformance kit.
+Only the encryption, contract-rejection, quarantine and SNW0601 tests exist. The fuzzing and policy-test items and the other two analyzers belong to unbuilt controls, and CK-T19, CK-T22 and CK-S13 are design names that were not verified against the conformance kit.
 :::
 
 - **Conformance kit:** hostile ingress (CK-T19), replay and redrive authorization (CK-T22), cross-tenant leakage (CK-S13) ([testing strategy](/design/testing-strategy)).

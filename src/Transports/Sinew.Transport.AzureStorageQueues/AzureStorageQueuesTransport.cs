@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,7 +28,7 @@ namespace Sinew.Transport.AzureStorageQueues;
 /// attempted is counted in <c>sinew.consumer.lease.lost</c> and logged, and the settlement call returns normally; the service redelivers the message.
 /// </para>
 /// </remarks>
-public sealed class AzureStorageQueuesTransport : ITransport
+public sealed class AzureStorageQueuesTransport : ITransport, ITransportTopology
 {
     internal static readonly TimeSpan MaxDelay = TimeSpan.FromDays(7);
 
@@ -120,6 +121,14 @@ public sealed class AzureStorageQueuesTransport : ITransport
 
     /// <inheritdoc />
     public ValueTask DisposeAsync() => default;
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeSender(SenderDescriptor route) =>
+        [new(EntityRight.Send, "queue", ResolveQueueName(route.Destination))];
+
+    /// <inheritdoc />
+    IReadOnlyList<EntityAccess> ITransportTopology.DescribeReceiver(SubscriptionDescriptor subscription) =>
+        [new(EntityRight.Receive, "queue", ResolveQueueName(subscription.Source))];
 
     internal string ResolveQueueName(string destination)
     {

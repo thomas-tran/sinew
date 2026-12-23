@@ -48,7 +48,7 @@ Each item below has no public member in this package, so code that uses it fails
 
 ## Differences you will notice
 
-- **A caller is required.** `IMediator` is scoped and Sinew denies a dispatch in a scope with no caller. A web host sets the caller per request; a console program or background service sets one explicitly (`ICallerContextAccessor.Set(CallerContext.System(...))`). Injecting `IMediator` into a singleton fails scope validation.
+- **A caller is required.** `IMediator` is scoped and Sinew denies a dispatch in a scope with no caller. A web host sets the caller per request; a console program or background service creates its scope with `CreateSystemScope("reason")`. Injecting `IMediator` into a singleton fails scope validation.
 - **Handlers are discovered at build time.** A request with no handler, or with two, is a build error (SNW0001, SNW0002), not a runtime exception. Handlers from assemblies loaded at run time are not seen. Each project that contains handlers needs the generated `Add{Project}Module()` call.
 - **Notification handlers run in type-name order**, not registration order. Sequential publishing stops at the first failure, as in MediatR. `TaskWhenAllPublisher` runs every handler to completion in its own scope and rethrows the failures afterwards.
 - **Behaviors run for MediatR-shaped requests only,** not for routes written against the native contracts, and they sit outside every native behavior. They run after Sinew's access and validation stages, so a logging behavior no longer sees a request that was denied.

@@ -28,3 +28,9 @@ public sealed class InMemoryRetentionConformance : RetentionStoreConformanceTest
     protected override ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct) =>
         new(new InMemoryMessageStore(time));
 }
+
+public sealed class InMemoryOutboxQuarantineConformance : OutboxQuarantineStoreConformanceTests
+{
+    protected override ValueTask<IMessageStore> CreateStoreAsync(FakeTimeProvider time, CancellationToken ct) =>
+        new(new InMemoryMessageStore(time));
+}

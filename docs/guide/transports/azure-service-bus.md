@@ -30,7 +30,7 @@ Built. Tested on .NET 10 and .NET 11. Verified against a fake client, and run ag
 
 ## Register the transport
 
-`UseAzureServiceBus` takes the namespace host name, never a connection string, and signs in with `DefaultAzureCredential` unless you pass a credential. That is the managed identity in Azure and your own account on a workstation. The identity needs **Azure Service Bus Data Sender** and **Azure Service Bus Data Receiver** on the entities, and **Azure Service Bus Data Owner** for the management calls described below.
+`UseAzureServiceBus` takes the namespace host name, never a connection string, and signs in with `DefaultAzureCredential` unless you pass a credential. That is the managed identity in Azure and your own account on a workstation. The identity needs **Azure Service Bus Data Sender** and **Azure Service Bus Data Receiver** on the entities, and **Azure Service Bus Data Owner** for the management calls described below. [`sinew topology`](/guide/diagnostics#topology) lists which identity sends to and receives from which entity: `send` is the Data Sender role and `receive` the Data Receiver role on that entity.
 
 A destination is a queue of the same name unless you map it. Map a topic and its subscriptions to receive events on several consumers.
 

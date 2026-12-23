@@ -43,6 +43,23 @@ internal static class BehaviorMatcher
             .Select(c => c.Closed)];
     }
 
+    /// <summary>Reports an assembly-wide behavior whose namespace filter leaves it only events, which have no behaviors.</summary>
+    /// <param name="messages">Every message this project declares or handles.</param>
+    public static IEnumerable<Diagnostic> ReportOverEventsOnly(AssemblyFacts assembly, IReadOnlyList<MessageFact> messages) =>
+        assembly.Behaviors
+            .Where(b => b.Behavior.IsValid && NamespacePrefix(b.Namespace).Length > 0 && MatchesOnlyEvents(b, messages))
+            .Select(b => Diagnostic.Create(Diagnostics.BehaviorOverEventsOnly, b.Location?.ToLocation(), b.Behavior.Name, NamespacePrefix(b.Namespace)));
+
+    // The constraints decide only when the namespace holds other messages too: over events alone the behavior never runs whatever they say.
+    private static bool MatchesOnlyEvents(ApplyBehaviorFact apply, IReadOnlyList<MessageFact> messages)
+    {
+        var inNamespace = messages.Where(m => InNamespace(m, apply.Namespace)).ToList();
+        var events = inNamespace.Where(m => m.Kind == MessageKind.Event).ToList();
+        var routed = inNamespace.Where(m => m.Kind != MessageKind.Event).ToList();
+        return events.Count > 0
+            && (routed.Count == 0 || (!routed.Any(m => Satisfies(apply.Behavior, m)) && events.Any(m => SatisfiesConstraints(apply.Behavior, m))));
+    }
+
     private static ImplRef Close(BehaviorFact behavior, MessageFact message) =>
         new(Fill(behavior.OpenTypeFormat, message), behavior.ExplicitContractFormat is { } contract ? Fill(contract, message) : null);
 
@@ -51,20 +68,24 @@ internal static class BehaviorMatcher
 
     private static bool InNamespace(MessageFact message, string pattern)
     {
-        var prefix = pattern.TrimEnd('*').TrimEnd('.');
+        var prefix = NamespacePrefix(pattern);
         return prefix.Length == 0
             || message.Namespace == prefix
             || message.Namespace.StartsWith(prefix + ".", StringComparison.Ordinal);
     }
 
-    private static bool Satisfies(BehaviorFact behavior, MessageFact message)
+    private static string NamespacePrefix(string pattern) => pattern.TrimEnd('*').TrimEnd('.');
+
+    private static bool Satisfies(BehaviorFact behavior, MessageFact message) =>
+        behavior.IsStream == (message.Kind == MessageKind.StreamQuery) && SatisfiesConstraints(behavior, message);
+
+    private static bool SatisfiesConstraints(BehaviorFact behavior, MessageFact message)
     {
         var message0 = behavior.Constraints[0];
         var result1 = behavior.Constraints[1];
 
-        return behavior.IsStream == (message.Kind == MessageKind.StreamQuery)
-            && SatisfiesKind(message0, message.IsValueType, message.HasDefaultConstructor)
-            && SatisfiesKind(result1, message.ResultIsValueType, message.ResultHasDefaultConstructor)
+        return message0.AreTraitsSatisfiedBy(message.Traits)
+            && result1.AreTraitsSatisfiedBy(message.ResultTraits)
             && message0.TypeTemplates
                 .Select(template => Fill(template, message))
                 .All(required => required == message.Fqn || message.Ancestors.Contains(required))
@@ -72,9 +93,4 @@ internal static class BehaviorMatcher
                 .Select(template => Fill(template, message))
                 .All(required => required == message.ResultFqn || message.ResultAncestors.Contains(required));
     }
-
-    internal static bool SatisfiesKind(ConstraintFact constraint, bool isValueType, bool hasDefaultConstructor) =>
-        !(constraint.RequiresClass && isValueType)
-        && !(constraint.RequiresStruct && !isValueType)
-        && !(constraint.RequiresNew && !hasDefaultConstructor);
 }

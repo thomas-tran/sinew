@@ -420,5 +420,6 @@ public class QuarantineServiceTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await service.ListAsync(ct: Ct));
 
         Assert.Contains("does not support quarantine", error.Message, StringComparison.Ordinal);
+        Assert.Contains("in-memory, PostgreSQL and EF Core stores", error.Message, StringComparison.Ordinal);
     }
 }

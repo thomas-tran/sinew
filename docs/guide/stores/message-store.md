@@ -40,7 +40,7 @@ The types a store, a transport or a wire profile author implements or receives a
 | Area | Types |
 |---|---|
 | Store | `IMessageStore`, `IStoreTransaction`, `ILeaseStore`, and the records they exchange: `OutboxMessage`, `ClaimedOutboxMessage`, `OutboxClaim`, `InboxEntry`, `InboxOutcome`, `SagaKey`, `SagaRecord`, `SagaStatus`, `SagaConflictException`, `Lease` |
-| Optional store capabilities (tested with `is`) | `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IRetentionStore`, `IOutboxBacklogStore` and their records (`ReceiptKey`, `ReceiptClaim`, `RecurringRecord`, `QuarantineEntry`, `QuarantineRecord`, `QuarantineQuery`, `OutboxBacklog`) |
+| Optional store capabilities (tested with `is`) | `IReceiptTransaction`, `IRecurringTransaction`, `IQuarantineTransaction`, `IOutboxQuarantineStore`, `IRetentionStore`, `IOutboxBacklogStore` and their records (`ReceiptKey`, `ReceiptClaim`, `RecurringRecord`, `QuarantineEntry`, `QuarantineRecord`, `QuarantineQuery`, `OutboxBacklog`) |
 | Transport | `ITransport`, `ITransportSender` and `IReceiver`, `SenderDescriptor`, `IMessageSink`, `IReceivedMessage`, the envelope and settlement records, `TransportCapabilities`, and the optional `IFaultReportingReceiver` and `IBacklogReportingReceiver` |
 | Wire and keys | `IWireProfile`, `IContractCodec<T>`, `IMessageKeyProvider` |
 
@@ -69,7 +69,7 @@ What the rule means for an implementer: a library release can add a capability b
 | CK-S22, CK-S23 | An inbox entry may replace the stored payload hash of a reused ID; a rolled-back replacement keeps the old hash. |
 | CK-S24, CK-S25 | Marking or releasing claimed rows touches those rows only, matched by sequence and fence: not another tenant's row with the same message ID, nor another shard's row whose owner holds the same fence. |
 
-Four more abstract classes cover the optional capabilities, and a store runs the ones it implements: `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`.
+Five more abstract classes cover the optional capabilities, and a store runs the ones it implements: `ReceiptStoreConformanceTests`, `RecurringStoreConformanceTests`, `QuarantineStoreConformanceTests`, `OutboxQuarantineStoreConformanceTests` and `RetentionStoreConformanceTests`.
 
 Not covered yet: offset checkpoints, tenant isolation as a store-wide property (CK-S13), CDC, transaction limits and bulk dedupe (CK-S17). The in-memory, PostgreSQL and EF Core stores pass the cases that apply to them on `net10.0` and `net11.0`.
 

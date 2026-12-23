@@ -27,6 +27,7 @@ public sealed class SinewMessagingBuilder
     private IWireProfile? _defaultProfile;
     private readonly Dictionary<string, IWireProfile> _routeProfiles = new(StringComparer.Ordinal);
     private readonly HashSet<string> _directDestinations = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _orderedDestinations = new(StringComparer.Ordinal);
     private readonly List<Action<TraceContextOptions>> _traceContext = [];
     private TraceContextOptions? _builtTraceContext;
 
@@ -72,7 +73,10 @@ public sealed class SinewMessagingBuilder
     /// <param name="typeInfo">Generated JSON metadata for <typeparamref name="T"/>, from a <c>JsonSerializerContext</c>.</param>
     /// <param name="destination">The logical transport destination messages of this type are sent to.</param>
     /// <param name="orderingKey">Selects the ordering key, or <see langword="null"/> for unordered messages.</param>
-    /// <param name="encrypt">Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>.</param>
+    /// <param name="encrypt">
+    /// Encrypts the payload when sent and refuses an unencrypted message when received. Needs <see cref="UseKeyProvider"/>. A type marked
+    /// with <see cref="EncryptedAttribute"/> is encrypted even when this is <see langword="false"/>.
+    /// </param>
     /// <param name="inboundOnly">The service only receives this contract, so its wire name may be written by another system (any case). See <see cref="ContractRegistryBuilder"/>.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="InvalidOperationException">The type has no <see cref="MessageAttribute"/>, or the wire name and version or the type is already registered.</exception>
@@ -101,8 +105,8 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
-    /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c>, and lets a
-    /// service that only receives read encrypted messages of contracts it did not mark encrypted.
+    /// Sets where payload encryption keys come from. Required when any contract is added with <c>encrypt: true</c> or its type is
+    /// marked with <see cref="EncryptedAttribute"/>, and lets a service that only receives read encrypted messages of contracts it did not mark encrypted.
     /// </summary>
     /// <param name="provider">The key provider. It is a singleton and is called on every encrypted send and receive, so it should cache.</param>
     /// <returns>This builder.</returns>
@@ -219,8 +223,8 @@ public sealed class SinewMessagingBuilder
         AddSubscription(destination, consumer, configure, batch: null);
 
     /// <summary>
-    /// Receives the messages of one contract sent to a destination in batches and hands each batch to the <see cref="IBatchHandler{T}"/>
-    /// registered in dependency injection. A batch closes when it holds <see cref="BatchOptions.MaxSize"/> messages or
+    /// Receives the messages of one contract sent to a destination in batches and hands each batch to its <see cref="IBatchHandler{T}"/>,
+    /// the one you register or else the one a generated module registers. A batch closes when it holds <see cref="BatchOptions.MaxSize"/> messages or
     /// <see cref="BatchOptions.MaxWait"/> after its first message arrived. It holds one tenant's messages. The inbox records, the
     /// handler's writes and the messages it stages commit in one transaction per batch; settlement is per message. Other contracts on the
     /// destination are rejected as having no handler. Needs <see cref="UseHost"/>.
@@ -242,7 +246,26 @@ public sealed class SinewMessagingBuilder
         return AddSubscription(destination, consumer, configure, new BatchSubscription<T>(batch));
     }
 
-    private SinewMessagingBuilder AddSubscription(string destination, string consumer, Action<SubscriptionOptions>? configure, BatchSubscription? batch)
+    /// <summary>
+    /// Receives the messages sent to a destination and hands them to one or more sagas. The host starts, supervises and drains the
+    /// receiver like that of <see cref="Subscribe"/>. Other contracts on the destination are rejected as having no handler. Sagas that
+    /// read one queue belong in one subscription, because a consumer rejects the timeout of a saga it does not have. Needs <see cref="UseHost"/>.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/> and, when a saga has a timeout, to <see cref="AddSagaTimeouts"/>.</param>
+    /// <param name="consumer">The consumer name. The inbox keeps one record per message and consumer name, so every subscription of a service needs its own.</param>
+    /// <param name="sagas">Adds the sagas. At least one.</param>
+    /// <param name="configure">Changes the subscription settings.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">No saga was added, the subscription has no message store, or the consumer name is already used.</exception>
+    public SinewMessagingBuilder SubscribeSagas(string destination, string consumer, Action<SagaSubscriptionBuilder> sagas, Action<SubscriptionOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(sagas);
+        var builder = new SagaSubscriptionBuilder();
+        sagas(builder);
+        return AddSubscription(destination, consumer, configure, batch: null, builder.Build(consumer));
+    }
+
+    private SinewMessagingBuilder AddSubscription(string destination, string consumer, Action<SubscriptionOptions>? configure, BatchSubscription? batch, SagaSubscription? sagas = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
         ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
@@ -260,6 +283,7 @@ public sealed class SinewMessagingBuilder
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.HookLeaseRenewInterval, TimeSpan.Zero, nameof(configure));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryBaseDelay, TimeSpan.Zero, nameof(options.RetryBaseDelay));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.RetryMaxDelay, TimeSpan.Zero, nameof(options.RetryMaxDelay));
+        options.CircuitBreaker?.Validate(nameof(configure));
         if (!options.UseMessageStore
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.Inbox)
             && !ReferenceEquals(options.Dedupe, DedupeStrategies.HandlerIsIdempotent))
@@ -267,6 +291,13 @@ public sealed class SinewMessagingBuilder
             throw new InvalidOperationException(
                 $"Subscription '{consumer}' has no message store (UseMessageStore is false), so its Dedupe strategy cannot write a record. Leave Dedupe at its default or use DedupeStrategies.HandlerIsIdempotent, and make the handler idempotent.");
         }
+
+        if (sagas is not null && !options.UseMessageStore)
+        {
+            throw new InvalidOperationException(
+                $"Saga subscription '{consumer}' has no message store (UseMessageStore is false), but a saga keeps its state there. Use a message store.");
+        }
+
         if (options.QuarantineRejected && !options.UseMessageStore)
         {
             throw new InvalidOperationException(
@@ -291,7 +322,7 @@ public sealed class SinewMessagingBuilder
                 $"Subscription '{consumer}' collects batches and sets MaxInFlight to {options.MaxInFlight}, but a batch subscription holds BatchOptions.MaxSize times MaxConcurrentBatches messages at once and ignores MaxInFlight. Remove it and size the batch instead.");
         }
 
-        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options, batch));
+        _subscriptions.Add(new SubscriptionRegistration(destination, consumer, options, batch, sagas));
         return this;
     }
 
@@ -339,6 +370,12 @@ public sealed class SinewMessagingBuilder
             ArgumentOutOfRangeException.ThrowIfLessThan(host.ShutdownTimeout, TimeSpan.Zero, nameof(MessagingHostOptions.ShutdownTimeout));
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.MaintenanceInterval, TimeSpan.Zero, nameof(MessagingHostOptions.MaintenanceInterval));
             ArgumentOutOfRangeException.ThrowIfLessThan(host.BacklogSampleInterval, TimeSpan.Zero, nameof(MessagingHostOptions.BacklogSampleInterval));
+            ArgumentOutOfRangeException.ThrowIfLessThan(host.ClockProbeInterval, TimeSpan.Zero, nameof(MessagingHostOptions.ClockProbeInterval));
+            if (host.MaxClockSkew is { } maxSkew)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxSkew, TimeSpan.Zero, nameof(MessagingHostOptions.MaxClockSkew));
+            }
+
             ArgumentOutOfRangeException.ThrowIfLessThan(host.SagaPurgeBatchSize, 1, nameof(MessagingHostOptions.SagaPurgeBatchSize));
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(host.ReceiverRestartMinDelay, TimeSpan.Zero, nameof(MessagingHostOptions.ReceiverRestartMinDelay));
             ArgumentOutOfRangeException.ThrowIfLessThan(host.ReceiverRestartMaxDelay, host.ReceiverRestartMinDelay, nameof(MessagingHostOptions.ReceiverRestartMaxDelay));
@@ -401,6 +438,21 @@ public sealed class SinewMessagingBuilder
     }
 
     /// <summary>
+    /// Tells the transport that messages sent to a destination keep their order per ordering key. Call it in every service that sends to
+    /// a destination that a subscription reads with <see cref="SubscriptionOptions.OrderedByKey"/>. RabbitMQ then creates the queue with a
+    /// single active consumer, and Service Bus refuses a destination that is not mapped to an entity with sessions. A process that runs
+    /// the ordered subscription itself does not need it. The relay refuses to start when the transport cannot order.
+    /// </summary>
+    /// <param name="destination">The logical destination, as given to <see cref="AddContract{T}"/>.</param>
+    /// <returns>This builder.</returns>
+    public SinewMessagingBuilder KeepOrder(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        _orderedDestinations.Add(destination);
+        return this;
+    }
+
+    /// <summary>
     /// Changes the names of the broker properties that carry the trace context, for every route and wire profile. Calls accumulate and
     /// run in order. See <see cref="TraceContextOptions"/>.
     /// </summary>
@@ -434,17 +486,40 @@ public sealed class SinewMessagingBuilder
 
     internal IReadOnlySet<string> BuildDirectDestinations(IEnumerable<string> knownDestinations)
     {
-        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
-        foreach (var destination in _directDestinations)
+        RequireKnown(_directDestinations, knownDestinations, nameof(PublishDirect));
+        return _directDestinations;
+    }
+
+    // A process that receives has already checked that the transport can order these subscriptions, so an ordered sender is safe there.
+    // One that does not receive keeps the senders it had before KeepOrder existed.
+    internal IReadOnlySet<string> BuildOrderedDestinations(IEnumerable<string> knownDestinations)
+    {
+        RequireKnown(_orderedDestinations, knownDestinations, nameof(KeepOrder));
+        return _host is { RunReceivers: true }
+            ? _orderedDestinations.Concat(_subscriptions.Where(s => s.Options.OrderedByKey).Select(s => s.Destination)).ToHashSet(StringComparer.Ordinal)
+            : _orderedDestinations;
+    }
+
+    // Only for KeepOrder. The receiver checks an ordered subscription itself, and its message names the subscription.
+    internal ITransport RequireOrdering(ITransport transport)
+    {
+        if (_orderedDestinations.Count > 0 && transport.Capabilities.Ordering == OrderingModel.None)
         {
-            if (!known.Contains(destination))
-            {
-                throw new InvalidOperationException(
-                    $"PublishDirect was called for destination '{destination}', but no registered contract uses it. Check the spelling, or register the contract first.");
-            }
+            throw new InvalidOperationException(
+                $"KeepOrder was called for destination '{_orderedDestinations.Order(StringComparer.Ordinal).First()}', but transport '{transport.Name}' cannot order messages (it declares OrderingModel.None). Use a transport that orders, such as Service Bus with sessions, or remove the call.");
         }
 
-        return _directDestinations;
+        return transport;
+    }
+
+    private static void RequireKnown(HashSet<string> configured, IEnumerable<string> knownDestinations, string method)
+    {
+        var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
+        if (configured.FirstOrDefault(destination => !known.Contains(destination)) is { } unknown)
+        {
+            throw new InvalidOperationException(
+                $"{method} was called for destination '{unknown}', but no registered contract uses it. Check the spelling, or register the contract first.");
+        }
     }
 
     internal WireProfiles BuildWireProfiles(IEnumerable<string> knownDestinations)

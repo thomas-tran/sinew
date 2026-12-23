@@ -9,10 +9,10 @@ verified: 0e051d9
 # M6: Message-body encryption
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: unit and property tests and PostgreSQL 17.6, including a search of stored bytes. Not verified: an independent cryptography review, FIPS mode, any remote key service. Not built: AWS KMS and Google Cloud KMS providers, field-level encryption, crypto-shredding.
+Built. Tested on .NET 10 and .NET 11. Verified against: unit and property tests and PostgreSQL 17.6, including a search of stored bytes. Not verified: an independent cryptography review, FIPS mode, any remote key service. Not built: AWS KMS and Google Cloud KMS providers, field-level encryption, crypto-shredding, redaction of `[PersonalData]` properties.
 :::
 
-**Status:** Accepted by the product owner on 2026-12-06; implemented. Amended 2026-12-10: scheme version 2 binds the expiry (decision 5). No dedicated cryptography review; the outside security review of 2026-12-10 covered it · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
+**Status:** Accepted by the product owner on 2026-12-06; implemented. Amended 2026-12-10: scheme version 2 binds the expiry (decision 5). Amended 2026-12-23 by the implementer, not yet reviewed by the owner: `[Encrypted]`, `[PersonalData]` and SNW0601 (decision 6). No dedicated cryptography review; the outside security review of 2026-12-10 covered it · **Roadmap:** 2.3 · **Scope:** the envelope, the serializer, the key-provider interface, and the minimum in the stager and consumer
 
 ## Context
 
@@ -123,7 +123,14 @@ Not bound: the other envelope attributes (see the threat model), and the content
 
 `AddContract<T>(typeInfo, destination, orderingKey, encrypt: true)` or `ContractRegistryBuilder.Add(..., encrypt: true)`. The flag is part of the receiver's contract too: a contract marked encrypted refuses plaintext (`EncryptionRequired`), so an attacker who strips the encryption attributes cannot downgrade a message. A contract that is not marked encrypted still decrypts an encrypted message when a key provider is configured, so a producer can turn encryption on before every consumer has been redeployed with the flag; with no provider it refuses (`UnknownKey`). A service with any encrypted contract and no key provider fails at registration, not at the first message.
 
-An attribute on the message type (`[Encrypted]` in the earlier design) is not built. It would sit in `Sinew.Abstractions`, feed the generator and the analyzer SNW0601 together, and that work belongs with the analyzer item, not with the envelope.
+Amendment, 2026-12-23. The first version left an attribute on the message type for the analyzer item. It is built now, with the analyzer, because neither is of use alone: SNW0601 needs something on the type to look for, since it cannot see a registration in another project, and the attribute without the rule is easy to forget.
+
+- `[Encrypted]` and `[PersonalData]` are in `Sinew.Abstractions`, so a contracts project that references nothing else can use them.
+- `[Encrypted]` has the effect of `encrypt: true`. It is read once from the statically known type when the contract entry is built, which every registration path goes through. No message is inspected at run time.
+- The attribute wins over the registration. `encrypt: false` is the default value of the parameter, so it cannot be told apart from an argument that was not given; if it switched the attribute off, every ordinary registration would. To send the contract in plaintext, remove the attribute.
+- `[Encrypted]` is inherited, because a derived message carries the properties that made its base type sensitive.
+- `[PersonalData]` is a label for a property. It redacts, masks and encrypts nothing, and its documentation says so. SNW0601 is a warning and not an error, because a service may encrypt with `encrypt: true`, which the rule does not see.
+- The generator does not read either attribute. The earlier design had it feed a manifest fragment that is not built.
 
 ### 7. Payload hash: ciphertext
 
@@ -173,7 +180,7 @@ Reason details name the message ID and, for `UnknownKey`, the key ID. They never
 ## Not built
 
 - Azure Key Vault, AWS KMS and Google Cloud KMS providers (Azure tier and later); per-tenant key catalog; DEK and KEK wrapping in the library; crypto-shredding workflow.
-- `[Encrypted]` attribute, `[PersonalData]` classification and analyzer SNW0601.
+- Redaction or masking driven by `[PersonalData]`.
 - Encryption of claim-check blobs (claim check is not built).
 - A per-key counter metric to support the 2^30 rotation rule. It touches `MessagingTelemetry`, which the consumer-host work is changing; it follows that merge.
 - Field-level encryption.
@@ -184,5 +191,7 @@ On Windows 11 with the .NET 10 and .NET 11 SDKs, 2026-12-06:
 
 - Unit, property (CsCheck, fixed seed) and in-memory end-to-end tests for round trip, tamper (every bit of a sample payload, nonce, tag, key ID, message ID, tenant, contract), wrong key, unknown key, rotation, plaintext downgrade, replay under another ID, provider outage, nonce uniqueness over 2^18 draws, log content, and golden files for the plaintext and encrypted envelope.
 - PostgreSQL 17.6 in Docker (Testcontainers): the stored outbox row, the relay's bytes and the inbox record searched as raw bytes for the plaintext.
+
+On Windows 11 with SDKs 10.0.116 and 11.0.101, 2026-12-23, for `[Encrypted]`: `EncryptedAttributeTests` sends and receives through each registration path (the builder, the registry with JSON metadata and with a codec, `encrypt: false` given, `inboundOnly`), for a class, a struct and a derived type, and starts a service with no key provider.
 
 Not verified: a review of the design and the code by a cryptographer (the 1.0 plan asked for one before M3 closed; the owner accepted the general outside security review of 2026-12-10 for gate 3 instead); behaviour under FIPS-mode platform crypto; behaviour with a remote key service (only in-memory and configuration providers exist); throughput and latency (no benchmark was run).

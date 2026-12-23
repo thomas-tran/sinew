@@ -49,7 +49,7 @@ Name the Key Vault key **without a version**. Each wrapped data key records the 
 
 The service signs in with `DefaultAzureCredential`: a managed identity in Azure, your developer sign-in locally. There is no overload that takes a connection string, a client secret or a credential. `ManagedIdentityClientId` selects a user-assigned identity. If `AZURE_CLIENT_SECRET` is set in the environment, `DefaultAzureCredential` may use it; keep it unset in production.
 
-`UseKeyVaultKeyProvider` replaces `UseKeyProvider`; a service has one source of keys. The contract is declared and registered with `encrypt: true` as on the [encryption page](/guide/security/encryption#turn-it-on).
+`UseKeyVaultKeyProvider` replaces `UseKeyProvider`; a service has one source of keys. The contract is marked `[Encrypted]` or registered with `encrypt: true` as on the [encryption page](/guide/security/encryption#turn-it-on).
 
 ## Create a key and start using it
 

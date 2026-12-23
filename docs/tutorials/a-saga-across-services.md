@@ -9,7 +9,7 @@ verified: 5457b84
 # Tutorial 5: A saga across services
 
 ::: info Status
-Built. Tested on .NET 10 with PostgreSQL and Azurite in the Aspire shop sample, which targets `net10.0` only and references the `1.0.0` packages. The timeout scenario runs in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. Not built: the consumer host does not subscribe sagas, so the sample hosts the saga with its own receiver. Not verified: any real Azure service. See [sagas](/guide/sagas).
+Built. Tested on .NET 10 with PostgreSQL and Azurite in the Aspire shop sample, which targets `net10.0` only and references the `1.0.0` packages. The timeout scenario runs in `tests/AspireShop.Tests`, which needs Docker and is skipped without it. The sample hosts the saga with its own receiver, because `1.0.0` has no saga subscription; later versions have `SubscribeSagas`. Not verified: any real Azure service. See [sagas](/guide/sagas).
 :::
 
 An order spans services. Orders places it, Inventory reserves stock, and something must decide the outcome. A saga holds that state and reacts to each event. It takes about 25 minutes.
@@ -39,7 +39,7 @@ Replies can arrive late and in any order, so each handler guards on `Stage`. A `
 
 ## 2. Run it in a receiver
 
-The consumer host does not run sagas. The sample hosts the saga with a `MessageConsumer` of its own:
+The consumer host of `1.0.0` does not run sagas, so the sample hosts the saga with a `MessageConsumer` of its own. A later version replaces this class with one `SubscribeSagas` call ([lightweight sagas](/guide/messaging/lightweight-sagas#register-it)):
 
 <<< @/../samples/AspireShop/AspireShop.Notifications/OrderSagaService.cs#saga-receiver{csharp}
 

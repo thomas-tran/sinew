@@ -11,7 +11,7 @@ verified: 5457b84
 A batch subscription hands your handler many messages of one contract in one call, and commits their effects together. Use it when the cost is per call, not per message: a bulk insert, a search-index update, a warehouse load.
 
 ::: info Status
-Built and tested in memory (unit, host and property tests). Not run against a real broker. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: a way to reject one item of a batch from the handler, combining batches with [ordered processing](/guide/messaging/ordered-processing), per-message spans, and discovery of `IBatchHandler<T>` by the source generator.
+Built and tested in memory (unit, host and property tests). Not run against a real broker. Registration by the generated module is in the source and not yet in a release: in 1.0.0 you register the handler yourself. Decisions: [ADR M13](/adr/M13-batch-processing-and-ordered-consumption), accepted on 2026-12-07. Not built: a way to reject one item of a batch from the handler, combining batches with [ordered processing](/guide/messaging/ordered-processing), and per-message spans.
 :::
 
 ## Write the handler
@@ -32,7 +32,27 @@ Each item has the message and its `ConsumeContext`. `batch.Transaction` is the s
 | `IsolateFailures` | What a failing batch does. Default `true` |
 | `LeaseRenewInterval` | How often held messages have their lease extended. Default 10 seconds |
 
-A batch closes when it reaches `MaxSize` or when `MaxWait` has passed, whichever comes first. A batch holds one tenant's messages, because a handler runs as one tenant's workload caller. Other contracts sent to the same destination are rejected as having no handler, so give a batch subscription its own destination.
+A batch closes when it reaches `MaxSize` or when `MaxWait` has passed, whichever comes first. A batch holds one tenant's messages, because a handler runs as one tenant's workload caller. `[Access]` on the contract is checked once per batch, as for a single delivery; a denial goes to the failure policy. Other contracts sent to the same destination are rejected as having no handler, so give a batch subscription its own destination.
+
+## How the handler is registered
+
+The source generator finds the class and the `Add{Module}Module()` of its project registers it, as it does an event handler. The handler is scoped unless it has [`[HandlerLifetime]`](/guide/handlers/#choosing-a-handler-lifetime): a new instance for every batch. A project whose only Sinew type is a batch handler gets a module too.
+
+You can register the handler yourself, for example to build it with a factory:
+
+<<< @/../tests/Sinew.Messaging.Tests/DocSamples/BatchOrderingSamples.cs#register-batch-handler{csharp}
+
+| Situation | What the subscription calls |
+|---|---|
+| You register `IBatchHandler<T>` | Your registration, with its lifetime, in whatever order you call the module |
+| You do not | The handler that the module registers |
+| Two handlers for one contract in one project | The build fails with [SNW0018](/reference/analyzers#snw0018), unless that project registers one itself |
+| Two modules each bring a handler | The host does not start, and the error names both. Register the one to use |
+| No handler | The host does not start |
+
+The generator leaves out a class that generated code cannot create: a private, protected or file-local class, a generic class, a class nested in a generic type, and a struct. Nothing is reported for it. Register such a handler yourself.
+
+**Coming from 1.0.0.** Keep your registration or delete it; both work. While it is there, it is the one that is used, and `[HandlerLifetime]` on the class has no effect on it.
 
 ## What commits, and what is settled
 

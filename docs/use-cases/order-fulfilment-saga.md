@@ -89,7 +89,7 @@ Telemetry: the saga, relay and consumer metrics are in the [metrics reference](/
 
 ## Limits and what is not built
 
-- The consumer host does not subscribe sagas. You wire the receiver yourself.
+- The sample uses `1.0.0` and wires the saga's receiver itself. Later versions have [`SubscribeSagas`](/guide/messaging/lightweight-sagas#register-it).
 - Saga handlers are synchronous and cannot do I/O.
 - Storage Queues has no per-key order and no dead-letter queue, so the sample guards on `Stage` and quarantines.
 - Not built: long-running workflows (see [workflows](/guide/workflows)).
