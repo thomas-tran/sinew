@@ -40,7 +40,7 @@ public sealed class MigrationSampleTests(SqlServerFixture database)
         var versionAfterMigration = await CountVersionRowsAsync(db);
         await EfCoreSchema.EnsureAsync(db, TimeProvider.System, Ct);
 
-        Assert.Equal(6, tables);
+        Assert.Equal(8, tables);
         Assert.Equal(0, versionAfterMigration);
         Assert.NotEqual(0, await CountVersionRowsAsync(db));
     }
