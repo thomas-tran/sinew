@@ -375,7 +375,7 @@ function siteSidebar() {
         { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
         { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
         { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },
-        { text: 'MQTT (not built)', link: '/guide/transports/mqtt' },
+        { text: 'MQTT through a bridge', link: '/guide/transports/mqtt' },
         { text: 'Dapr (not built)', link: '/guide/transports/dapr' },
         { text: 'Database queues (not built)', link: '/guide/transports/database-queues' },
         { text: 'AWS (not built)', link: '/guide/cloud/aws' },

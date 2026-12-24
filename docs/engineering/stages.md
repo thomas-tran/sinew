@@ -262,6 +262,7 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 | Topology | `CreateMissing` (default), `Existing` (checks, names the missing entity), `ExistingUnchecked` |
 | Faults | The receiver reports a fault for a deleted queue and for a channel the broker closed with 311, 312, 313, 403, 404, 405 or 406; a cut connection is recovered by the client |
 | Startup refusal | Topic templates and patterns, consumer modes other than competing, names starting `amq.`, a connection factory without automatic and topology recovery, inconsistent options |
+| Routing key and MQTT (added 2026-12-24) | `IncomingEnvelope.NativeRoutingKey`, kept across retries, ordered retries, the dead-letter copy and quarantine. `RabbitMqMqttBridgeTests` publishes with an MQTT 5 client to the MQTT plugin and reads through a wire profile ([ADR M17, addendum](../adr/M17-rabbitmq-transport.md#addendum-2026-12-24-the-routing-key-and-mqtt), [guide](../guide/transports/mqtt.md)). Not tested: Event Grid, topic permissions |
 | Metric | `sinew.consumer.lease.lost` and `sinew.consumer.backlog`, tag `messaging.system` = `rabbitmq` |
 
 ### Not built

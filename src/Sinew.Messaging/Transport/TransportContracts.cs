@@ -342,6 +342,13 @@ public sealed class IncomingEnvelope
     /// <summary>The broker's native subject, or <see langword="null"/>.</summary>
     public string? NativeSubject { get; init; }
 
+    /// <summary>
+    /// The routing key or topic the sender published with, or <see langword="null"/> when the broker has none or the adapter does not report it.
+    /// Read by profiles that take meaning from the topic, such as the device in <c>devices.pump-7.temperature</c>. It stays the same when the
+    /// adapter retries the message.
+    /// </summary>
+    public string? NativeRoutingKey { get; init; }
+
     /// <summary>The broker's native content type, or <see langword="null"/>.</summary>
     public string? NativeContentType { get; init; }
 

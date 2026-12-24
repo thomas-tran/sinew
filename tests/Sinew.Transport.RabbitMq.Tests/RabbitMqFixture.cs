@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using RabbitMQ.Client;
 using Testcontainers.RabbitMq;
@@ -19,7 +20,14 @@ public sealed class RabbitMqFixture : IAsyncLifetime
     // Built inside InitializeAsync, not in a field initializer: Build() already asks Docker for its endpoint, and where Docker cannot be
     // reached it throws. In a field initializer that throw would fail every test of the assembly, including the ones that need no container.
     private RabbitMqContainer? _container;
+    private readonly Lock _mqttLock = new();
+    private Task<MqttEndpoint>? _mqtt;
     private Exception? _startFailure;
+
+    private const int MqttPort = 1883;
+
+    /// <summary>Where the broker's MQTT plugin listens, and the broker's user.</summary>
+    public sealed record MqttEndpoint(string Host, int Port, string User, string Password);
 
     /// <summary>The AMQP URI of the broker.</summary>
     public Uri Uri => _startFailure is null
@@ -31,7 +39,7 @@ public sealed class RabbitMqFixture : IAsyncLifetime
     {
         try
         {
-            _container = new RabbitMqBuilder(Image).Build();
+            _container = new RabbitMqBuilder(Image).WithPortBinding(MqttPort, assignRandomHostPort: true).Build();
             await _container.StartAsync();
         }
         catch (Exception e)
@@ -46,6 +54,25 @@ public sealed class RabbitMqFixture : IAsyncLifetime
         if (_container is not null)
         {
             await _container.DisposeAsync();
+        }
+    }
+
+    /// <summary>Turns on the MQTT plugin that ships in the image, once.</summary>
+    /// <returns>The endpoint for an MQTT client.</returns>
+    public Task<MqttEndpoint> EnableMqttAsync()
+    {
+        lock (_mqttLock)
+        {
+            return _mqtt ??= EnableAsync();
+        }
+
+        async Task<MqttEndpoint> EnableAsync()
+        {
+            var user = Uri.UserInfo.Split(':');
+            var result = await _container!.ExecAsync(["rabbitmq-plugins", "enable", "rabbitmq_mqtt"]);
+            return result.ExitCode == 0
+                ? new MqttEndpoint(_container.Hostname, _container.GetMappedPublicPort(MqttPort), user[0], user[1])
+                : throw new InvalidOperationException($"The MQTT plugin did not start: {result.Stderr}");
         }
     }
 

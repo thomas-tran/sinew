@@ -1,4 +1,6 @@
 #nullable enable
+Sinew.Messaging.IncomingEnvelope.NativeRoutingKey.get -> string?
+Sinew.Messaging.IncomingEnvelope.NativeRoutingKey.init -> void
 Sinew.Messaging.MessagingHostOptions.RunRecurring.get -> bool
 Sinew.Messaging.MessagingHostOptions.RunRecurring.set -> void
 Sinew.Messaging.SagaSubscriptionBuilder

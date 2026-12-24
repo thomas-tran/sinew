@@ -116,6 +116,29 @@ public class OrderedMessageSinkTests
         Received = source.Received,
     };
 
+    private sealed class RetryOnce(List<string?> routingKeys) : IMessageSink
+    {
+        public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
+        {
+            routingKeys.Add(envelope.NativeRoutingKey);
+            return new(envelope.DeliveryCount == 1 ? SettlementDecision.RetryLater(TimeSpan.Zero) : SettlementDecision.Complete);
+        }
+    }
+
+    [Fact]
+    public async Task A_retry_in_place_keeps_the_routing_key()
+    {
+        await using var rig = new Rig();
+        var seen = new List<string?>();
+        var sink = new OrderedMessageSink(new RetryOnce(seen), CloudEventsWireProfile.Instance, rig.Shop.Time, TimeSpan.Zero, RenewInterval, "inventory", rig.Shop.Meters);
+        var source = rig.Message("a", "k");
+
+        await sink.OnMessageAsync(
+            new IncomingEnvelope { Headers = source.Headers, Payload = source.Payload, DeliveryCount = 1, NativeRoutingKey = "devices.pump-7.temperature", Received = source.Received }, Ct);
+
+        Assert.Equal(["devices.pump-7.temperature", "devices.pump-7.temperature"], seen);
+    }
+
     [Fact]
     public async Task Messages_of_one_key_are_handled_one_at_a_time_in_arrival_order()
     {

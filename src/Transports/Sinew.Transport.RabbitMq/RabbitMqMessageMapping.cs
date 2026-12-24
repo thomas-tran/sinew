@@ -16,6 +16,9 @@ internal static class RabbitMqMessageMapping
     /// <summary>On a copy made for a delayed retry: the message ID of the first delivery.</summary>
     public const string OriginMessageId = "sinew.origin-message-id";
 
+    /// <summary>On a copy made for a delayed retry or a rejection: the routing key of the first delivery.</summary>
+    public const string OriginRoutingKey = "sinew.origin-routing-key";
+
     /// <summary>On a copy made for a delayed retry: how many deliveries came before it, so the delivery count keeps growing.</summary>
     public const string Redeliveries = "sinew.redeliveries";
 
@@ -87,10 +90,18 @@ internal static class RabbitMqMessageMapping
             NativeMessageId = origin ?? properties.MessageId,
             NativeCorrelationId = properties.CorrelationId,
             NativeSubject = properties.Type,
+            NativeRoutingKey = RoutingKeyOf(delivery),
             NativeContentType = properties.ContentType,
             Received = received,
         };
     }
+
+    // A retry copy comes back through the default exchange, addressed to its queue. On any other exchange the header is the publisher's own
+    // (an MQTT user property, for example), and believing it would let a device pass as another one.
+    private static string RoutingKeyOf(BasicDeliverEventArgs delivery) =>
+        delivery.Exchange.Length == 0 && delivery.BasicProperties.Headers is { } headers && headers.TryGetValue(OriginRoutingKey, out var origin)
+            ? ToText(origin)
+            : delivery.RoutingKey;
 
     public static int TotalDeliveries(BasicDeliverEventArgs delivery)
     {
@@ -116,7 +127,7 @@ internal static class RabbitMqMessageMapping
     }
 
     /// <summary>The properties of a copy of <paramref name="source"/> to publish again: the same message, with the transport's bookkeeping added.</summary>
-    public static BasicProperties CopyForRepublish(IReadOnlyBasicProperties source, int deliveries, IReadOnlyDictionary<string, object?>? extraHeaders = null)
+    public static BasicProperties CopyForRepublish(IReadOnlyBasicProperties source, int deliveries, string? routingKey, IReadOnlyDictionary<string, object?>? extraHeaders = null)
     {
         var headers = new Dictionary<string, object?>(StringComparer.Ordinal);
         if (source.Headers is { } existing)
@@ -135,6 +146,7 @@ internal static class RabbitMqMessageMapping
             headers[OriginMessageId] = id;
         }
 
+        headers[OriginRoutingKey] = routingKey;
         headers[Redeliveries] = deliveries;
         if (extraHeaders is not null)
         {

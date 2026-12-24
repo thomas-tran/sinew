@@ -39,6 +39,7 @@ internal static class QuarantineEnvelope
             WriteOptional(writer, "nativeMessageId", envelope.NativeMessageId);
             WriteOptional(writer, "nativeCorrelationId", envelope.NativeCorrelationId);
             WriteOptional(writer, "nativeSubject", envelope.NativeSubject);
+            WriteOptional(writer, "nativeRoutingKey", envelope.NativeRoutingKey);
             WriteOptional(writer, "nativeContentType", envelope.NativeContentType);
             writer.WriteEndObject();
         }
@@ -85,6 +86,7 @@ internal static class QuarantineEnvelope
                 NativeMessageId = ReadString(root, "nativeMessageId"),
                 NativeCorrelationId = ReadString(root, "nativeCorrelationId"),
                 NativeSubject = ReadString(root, "nativeSubject"),
+                NativeRoutingKey = ReadString(root, "nativeRoutingKey"),
                 NativeContentType = ReadString(root, "nativeContentType"),
                 Received = received,
             };
