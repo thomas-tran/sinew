@@ -98,6 +98,8 @@
     <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
     <!-- Testcontainers.RabbitMq (MIT, same release train) starts a RabbitMQ broker for the RabbitMQ transport tests. Tests only. -->
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
+    <!-- MQTTnet (MIT, the dotnet organisation on GitHub) publishes as a device in the test that reads MQTT messages from a RabbitMQ queue. No Microsoft package is a general MQTT client. Tests only. -->
+    <PackageVersion Include="MQTTnet" Version="5.2.0.1603" />
     <!-- Testcontainers.ServiceBus (MIT, same release train) starts the Azure Service Bus emulator and its SQL Server backend for the Service Bus tests, only when the person running the tests accepts the emulator and SQL Server licence terms (see ServiceBusEmulatorFixture). Tests only. -->
     <PackageVersion Include="Testcontainers.ServiceBus" Version="4.17.0" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />

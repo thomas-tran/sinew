@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [RabbitMQ](/guide/transports/rabbitmq), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, a RabbitMQ 4.1.8 container, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, a RabbitMQ cluster or managed broker, throughput and cost. Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr and database queues are not built. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
+Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [RabbitMQ](/guide/transports/rabbitmq), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, a RabbitMQ 4.1.8 container, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, a RabbitMQ cluster or managed broker, throughput and cost. Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, Dapr and database queues are not built. [MQTT](/guide/transports/mqtt) works through RabbitMQ; there is no MQTT transport. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
 A transport is the adapter between Sinew and a message broker. It moves envelopes and says what the broker does natively. Sinew supplies the guarantees the broker lacks, so the same outbox, inbox and consumer code runs on every transport. Read this page to choose a transport and to understand what each one promises.
@@ -117,7 +117,7 @@ Service Bus takes a namespace host name and signs in with Entra ID (`DefaultAzur
 
 - One transport per host; no per-route transport.
 - No claim check, topic filters, per-instance broadcast or ordering from contracts.
-- Not built: Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, MQTT, Dapr, database queues. Their pages say so.
+- Not built: Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, Dapr, database queues, and an MQTT transport. Their pages say so.
 - Nothing was run against a real Azure service. No throughput, latency or cost figure exists.
 
 ## Operations
@@ -132,6 +132,7 @@ Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messagi
 | A cheap Azure queue and the limits are acceptable | [Storage Queues](/guide/transports/azure-storage-queues) |
 | RabbitMQ is the broker you run, or you need a cloud-neutral one | [RabbitMQ](/guide/transports/rabbitmq) |
 | Functions hosts the consumer | [Functions trigger](/guide/transports/azure-functions) with Service Bus |
+| Devices publish over MQTT | [RabbitMQ with its MQTT plugin](/guide/transports/mqtt) |
 | Tests and local runs | [In-memory](/guide/transports/in-memory) |
 | Any other broker | Not built. Write an adapter against [the SPI](/design/transport-spi) and run the kit |
 

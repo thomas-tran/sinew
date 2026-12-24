@@ -443,6 +443,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             NativeMessageId = previous.NativeMessageId,
             NativeCorrelationId = previous.NativeCorrelationId,
             NativeSubject = previous.NativeSubject,
+            NativeRoutingKey = previous.NativeRoutingKey,
             NativeContentType = previous.NativeContentType,
             Received = this,
         };
@@ -486,7 +487,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             try
             {
                 await transport.EnsureRetryQueueAsync(_receiver._queue, step, CancellationToken.None).ConfigureAwait(false);
-                var properties = RabbitMqMessageMapping.CopyForRepublish(_args.BasicProperties, _envelope.DeliveryCount);
+                var properties = RabbitMqMessageMapping.CopyForRepublish(_args.BasicProperties, _envelope.DeliveryCount, _envelope.NativeRoutingKey);
                 await _receiver._publisher.PublishAsync(string.Empty, RabbitMqTransport.RetryQueue(_receiver._queue, step), mandatory: true, properties, Body, CancellationToken.None).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // The copy could not be queued: put the original back at once rather than lose the retry. The delay is shorter than asked, never the message gone.
@@ -527,7 +528,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
                     }
                 }
 
-                var copy = RabbitMqMessageMapping.CopyForRepublish(_args.BasicProperties, _envelope.DeliveryCount, extra);
+                var copy = RabbitMqMessageMapping.CopyForRepublish(_args.BasicProperties, _envelope.DeliveryCount, _envelope.NativeRoutingKey, extra);
                 await _receiver._publisher.PublishAsync(string.Empty, RabbitMqTransport.DeadQueue(_receiver._queue), mandatory: true, copy, Body, CancellationToken.None).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // A rejected message that could not be kept goes back to the queue; it is never acknowledged and lost.

@@ -252,12 +252,13 @@ public sealed class RabbitMqConfigurationTests
             Headers = new Dictionary<string, object?> { ["ce-id"] = "m-1", ["x-death"] = new List<object>(), ["x-delivery-count"] = 2L },
         };
 
-        var copy = RabbitMqMessageMapping.CopyForRepublish(source, deliveries: 3);
+        var copy = RabbitMqMessageMapping.CopyForRepublish(source, deliveries: 3, routingKey: "devices.pump-7.temperature");
 
         Assert.Equal("m-1", copy.MessageId);
         Assert.Equal("m-1", copy.Headers!["ce-id"]);
         Assert.Equal(3, copy.Headers["sinew.redeliveries"]);
         Assert.Equal("m-1", copy.Headers["sinew.origin-message-id"]);
+        Assert.Equal("devices.pump-7.temperature", copy.Headers["sinew.origin-routing-key"]);
         Assert.False(copy.Headers.ContainsKey("x-death"));
         Assert.False(copy.Headers.ContainsKey("x-delivery-count"));
     }

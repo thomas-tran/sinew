@@ -132,6 +132,7 @@ public class QuarantineConsumerTests
             NativeMessageId = "native-id",
             NativeCorrelationId = "native-corr",
             NativeSubject = "subject",
+            NativeRoutingKey = "devices.pump-7.temperature",
             NativeContentType = "application/json",
             Received = new SpyReceived(),
         };
@@ -145,6 +146,7 @@ public class QuarantineConsumerTests
         Assert.Equal("native-id", back.NativeMessageId);
         Assert.Equal("native-corr", back.NativeCorrelationId);
         Assert.Equal("subject", back.NativeSubject);
+        Assert.Equal("devices.pump-7.temperature", back.NativeRoutingKey);
         Assert.Equal("application/json", back.NativeContentType);
         Assert.Equal(7, back.DeliveryCount);
     }

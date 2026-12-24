@@ -104,6 +104,7 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 - **Stop.** The consumer is cancelled, handlers get the drain time, and unfinished messages return to the queue.
 - **Backlog.** The receiver reports the queue's message count to `sinew.consumer.backlog`.
 - **Faults.** If the broker cancels the consumer (the queue was deleted) or closes the channel for a reason that a retry cannot fix (access refused, queue not found, a precondition failed), the receiver reports a fault, and receiver supervision restarts it. A lost network connection is not a fault: the client reconnects and the consumer resumes, and a message that was in flight is delivered again. While it reconnects, a send or a new receiver fails at once and can be tried again; nothing replaces the connection under the running consumers. A connection that the application closed is a fault.
+- **Routing key.** A wire profile can read the routing key a message was published with from `IncomingEnvelope.NativeRoutingKey`. A retry copy and a dead-letter copy carry it in `sinew.origin-routing-key`. A queue you bind to a topic exchange can this way receive [MQTT messages](/guide/transports/mqtt).
 - **Headers.** Names starting `sinew.` are reserved and refused on send. The broker's own `x-` headers are not delivered to handlers.
 
 ## What fails at startup
@@ -135,6 +136,7 @@ The tests start RabbitMQ in a container with the Testcontainers package and the 
 | Backlog and a deleted queue | The count is reported; the receiver reports a fault |
 | Delivery limit | A message returned to the queue 30 times is not dropped by the broker |
 | Connection cut | The consumer keeps receiving; a message in flight is delivered again; sending fails naming the batch, then works |
+| Messages from the MQTT plugin | Topic, user properties and content type arrive; the topic survives retries and rejection and cannot be forged |
 | Outbox relay and `MessageConsumer` | Delivery once, a second relay cycle sends nothing, a failing handler succeeds on the retry |
 
 A container is one node on one machine. It does not exercise clustering, failover, TLS, memory alarms or flow control.

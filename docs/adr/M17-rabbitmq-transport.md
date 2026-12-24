@@ -82,6 +82,23 @@ The conformance kit requires a transport either to refuse an ordered subscriptio
 
 Settlement per message; no native deduplication; no native delayed delivery; native dead-letter when `DeadLetterQueue` is on; no lease renewal (the broker holds an unacknowledged message until the channel closes, with the consumer acknowledgement timeout of 30 minutes by default, which is why `MaxHeldRetry` stays below it); `MaxMessageBytes` from an option (16 MiB default; the broker's own limit is higher and configurable); no broker-side filtering.
 
+## Addendum 2026-12-24: the routing key and MQTT
+
+**Status:** Implemented; not yet reviewed by the product owner.
+
+**The question.** Devices speak MQTT. The architecture document defers an MQTT adapter until a team needs it. Should there be one now?
+
+| Option | For | Against |
+|---|---|---|
+| **A. Read MQTT through a broker's bridge (chosen)** | Retries, delivery counts and dead letters come from the queue; no new package | Needs a broker with a bridge; receive only |
+| B. An MQTT transport package | One broker less when an MQTT broker is all there is | An MQTT 5 broker resends only when the client reconnects, and treats a negative acknowledgement as delivered. The package would hold retries, delays and dead letters itself. Many devices send no message ID. A third-party client becomes a shipped dependency |
+
+**What was missing for A.** The adapter dropped the routing key, which carries the MQTT topic and so the device. `IncomingEnvelope.NativeRoutingKey` holds it now. A delayed retry leaves through one queue and comes back through another, so the copy carries the first routing key in `sinew.origin-routing-key`.
+
+**Invariant: a publisher cannot choose the routing key a consumer sees, other than by publishing with it.** The MQTT plugin turns user properties into headers, so a device can send that header itself. The adapter believes it only on a message from the default exchange, where its retry copies arrive and which an MQTT client cannot publish to, and it overwrites it on every copy it makes. An AMQP client that may write to the default exchange can set it; such a client can already send anything to the queue.
+
+**Revisit when** an adopter has only an MQTT broker and cannot bridge it, a service must send commands to devices with the outbox guarantee (a send-only adapter avoids most of the points against B), or an edge gateway with a local store is built.
+
 ## Not verified
 
 A cluster failover, a node restart in the middle of a send, TLS and client certificates, the consumer acknowledgement timeout, and a broker older than 4.0. The package does not claim Native AOT.

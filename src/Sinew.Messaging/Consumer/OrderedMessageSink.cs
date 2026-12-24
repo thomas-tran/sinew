@@ -297,6 +297,7 @@ internal sealed class OrderedMessageSink : IMessageSink
         NativeMessageId = source.NativeMessageId,
         NativeCorrelationId = source.NativeCorrelationId,
         NativeSubject = source.NativeSubject,
+        NativeRoutingKey = source.NativeRoutingKey,
         NativeContentType = source.NativeContentType,
         Received = source.Received,
     };
