@@ -211,6 +211,52 @@ public class InMemoryTransportTests
     }
 
     [Fact]
+    public async Task StopAsync_after_a_cancelled_one_ends_as_soon_as_the_message_is_settled()
+    {
+        var time = new TimerSignallingTimeProvider();
+        await using var transport = new InMemoryTransport("memory", time);
+        var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q", MaxInFlight = 2 }, sink, TestContext.Current.CancellationToken);
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+        await sender.SendBatchAsync(new[] { Message() }, TestContext.Current.CancellationToken);
+        var held = await sink.NextAsync();
+        using var shutdown = new CancellationTokenSource();
+        var cancelled = receiver.StopAsync(new DrainOptions(TimeSpan.FromMinutes(5)), shutdown.Token).AsTask();
+        await time.TimerCreated.WaitAsync(Guard, TestContext.Current.CancellationToken);
+        await shutdown.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+
+        await held.Received.CompleteAsync(TestContext.Current.CancellationToken);
+
+        // The clock never moves, so this stop ends only if it finds every slot free.
+        await receiver.StopAsync(new DrainOptions(TimeSpan.FromMinutes(5)), TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task StopAsync_counts_the_drain_time_once_for_all_messages()
+    {
+        var time = new TimerSignallingTimeProvider();
+        await using var transport = new InMemoryTransport("memory", time);
+        var sink = new ScriptedSink(_ => SettlementDecision.Deferred);
+        var sender = await transport.CreateSenderAsync(new SenderDescriptor { Route = "r", Destination = "q" }, TestContext.Current.CancellationToken);
+        await using var receiver = await transport.CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "s", Source = "q", MaxInFlight = 2 }, sink, TestContext.Current.CancellationToken);
+        await receiver.StartAsync(TestContext.Current.CancellationToken);
+        await sender.SendBatchAsync(new[] { Message("a"), Message("b") }, TestContext.Current.CancellationToken);
+        var first = await sink.NextAsync();
+        await sink.NextAsync();
+
+        var stopping = receiver.StopAsync(new DrainOptions(TimeSpan.FromSeconds(10)), TestContext.Current.CancellationToken).AsTask();
+        await time.TimerCreated.WaitAsync(Guard, TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(6));
+        await first.Received.CompleteAsync(TestContext.Current.CancellationToken);
+        time.Advance(TimeSpan.FromSeconds(6));
+
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task SendBatchAsync_when_the_payload_exceeds_MaxMessageBytes_throws_and_names_the_limit()
     {
         await using var transport = Create(new InMemoryTransportOptions { MaxMessageBytes = 2 });
@@ -268,6 +314,20 @@ public class InMemoryTransportTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await sender.SendBatchAsync(new[] { Message() }, cancelled.Token));
+    }
+
+    private sealed class TimerSignallingTimeProvider : FakeTimeProvider
+    {
+        private readonly TaskCompletionSource _timerCreated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task TimerCreated => _timerCreated.Task;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerCreated.TrySetResult();
+            return timer;
+        }
     }
 
     private sealed class ScriptedSink(Func<IncomingEnvelope, SettlementDecision> decide) : IMessageSink

@@ -39,9 +39,12 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
     private readonly CancellationTokenSource _stopFetching = new();
     private readonly CancellationTokenSource _handlers = new();
 
-    // Protects _inFlight, the set a drain walks to release unfinished messages.
+    // Protects _inFlight, the set a drain walks to release unfinished messages, and _retryLate.
     private readonly object _gate = new();
     private readonly HashSet<Delivery> _inFlight = [];
+
+    // Set by the drain as it walks _inFlight. A message received after that is not handled: it is returned (true) or left to its lock (false).
+    private bool? _retryLate;
     private readonly List<Task> _pumps = [];
     private readonly TaskCompletionSource<Exception> _faulted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ServiceBusReceiver? _receiver;
@@ -120,6 +123,7 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
         lock (_gate)
         {
             unfinished = [.. _inFlight];
+            _retryLate = drain.RetryUnfinished;
         }
 
         foreach (var delivery in unfinished)
@@ -230,7 +234,7 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
 
                 foreach (var message in messages)
                 {
-                    StartDelivery(scope, message);
+                    await StartDeliveryAsync(scope, message).ConfigureAwait(false);
                 }
             }
         }
@@ -345,7 +349,8 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
             }
 
             // Waiting for the delivery keeps the session's next message from starting before this one is settled.
-            await StartDelivery(scope, messages[0]).Completion.ConfigureAwait(false);
+            var delivery = await StartDeliveryAsync(scope, messages[0]).ConfigureAwait(false);
+            await delivery.Completion.ConfigureAwait(false);
         }
     }
 
@@ -378,12 +383,20 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
         return taken;
     }
 
-    private Delivery StartDelivery(Scope scope, ServiceBusReceivedMessage message)
+    private async ValueTask<Delivery> StartDeliveryAsync(Scope scope, ServiceBusReceivedMessage message)
     {
         var delivery = new Delivery(this, scope, message);
+        bool? retryLate;
         lock (_gate)
         {
             _inFlight.Add(delivery);
+            retryLate = _retryLate;
+        }
+
+        if (retryLate is { } retry)
+        {
+            await delivery.AbandonAsync(retry).ConfigureAwait(false);
+            return delivery;
         }
 
         // Not awaited: the pump goes back to receiving while handlers run. RunAsync does not throw.

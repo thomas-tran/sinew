@@ -500,6 +500,49 @@ public sealed class ReceiverTests
         Assert.True(Assert.Single(harness.Client.Receivers).Closed);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_message_that_arrives_after_the_drain_gave_up_is_returned_or_left_to_its_lock_and_is_not_handled(bool retryUnfinished)
+    {
+        await using var harness = Plain();
+        var orders = harness.Broker.Get("orders");
+        var listener = await harness.ListenAsync("orders", async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return SettlementDecision.Complete;
+        }, maxInFlight: 2);
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        var first = await listener.NextAsync();
+        var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        orders.HoldReceived = arrival.Task;
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        await WaitUntilAsync(() => orders.Pending().Count(m => m.State == FakeState.Locked) == 2);
+
+        var stopping = listener.Receiver.StopAsync(new DrainOptions(TimeSpan.Zero, retryUnfinished), Ct).AsTask();
+        await WaitUntilReleasedAsync(first, Assert.Single(harness.Client.Receivers));
+        arrival.SetResult();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        var expected = retryUnfinished ? FakeState.Active : FakeState.Locked;
+        Assert.Equal([expected, expected], orders.Pending().Select(m => m.State));
+        Assert.Single(listener.Deliveries);
+    }
+
+    // A delivery the drain has released no longer renews its lock, whether its message went back or not.
+    private static async Task WaitUntilReleasedAsync(IncomingEnvelope delivery, FakeReceiver receiver)
+    {
+        int before;
+        do
+        {
+            await Task.Yield();
+            Ct.ThrowIfCancellationRequested();
+            before = receiver.Renewals;
+            await delivery.Received.RenewLeaseAsync(Ct);
+        }
+        while (receiver.Renewals > before);
+    }
+
     private static async Task CancelStopDuringDrainAsync(IReceiver receiver)
     {
         using var shutdown = new CancellationTokenSource();
