@@ -10,11 +10,19 @@ internal static class RepositoryRoot
     {
         var start = System.IO.Path.Combine(Root, subdirectory);
         return Directory.EnumerateFiles(start, pattern, SearchOption.AllDirectories)
-            .Where(f => !IsBuildOutput(f))
+            .Where(f => IsSource(Relative(f)))
             .Order(StringComparer.Ordinal);
     }
 
     public static string Relative(string file) => System.IO.Path.GetRelativePath(Root, file).Replace((char)92, '/');
+
+    /// <summary>Whether a file belongs to this checkout's source: not build output, and not another checkout kept inside this one.</summary>
+    public static bool IsSource(string relative) =>
+        !relative.Contains("/bin/", StringComparison.Ordinal)
+        && !relative.Contains("/obj/", StringComparison.Ordinal)
+        && !relative.Contains("/node_modules/", StringComparison.Ordinal)
+        && !relative.StartsWith("artifacts/", StringComparison.Ordinal)
+        && !relative.StartsWith(".claude/worktrees/", StringComparison.Ordinal);
 
     // Walks up from the test binaries, not from a compile-time path, so CI path rewriting does not matter.
     private static string Find()
@@ -28,14 +36,5 @@ internal static class RepositoryRoot
         }
 
         throw new InvalidOperationException("Sinew.slnx was not found above " + AppContext.BaseDirectory + ". Run the tests from a checkout of the repository.");
-    }
-
-    private static bool IsBuildOutput(string file)
-    {
-        var relative = Relative(file);
-        return relative.Contains("/bin/", StringComparison.Ordinal)
-            || relative.Contains("/obj/", StringComparison.Ordinal)
-            || relative.Contains("/node_modules/", StringComparison.Ordinal)
-            || relative.StartsWith("artifacts/", StringComparison.Ordinal);
     }
 }
