@@ -520,7 +520,7 @@ public sealed class ReceiverTests
         await WaitUntilAsync(() => orders.Pending().Count(m => m.State == FakeState.Locked) == 2);
 
         var stopping = listener.Receiver.StopAsync(new DrainOptions(TimeSpan.Zero, retryUnfinished), Ct).AsTask();
-        await WaitUntilReleasedAsync(first, Assert.Single(harness.Client.Receivers));
+        await WaitUntilSettlingAsync(first, Assert.Single(harness.Client.Receivers));
         arrival.SetResult();
         await stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct);
 
@@ -529,8 +529,30 @@ public sealed class ReceiverTests
         Assert.Single(listener.Deliveries);
     }
 
-    // A delivery the drain has released no longer renews its lock, whether its message went back or not.
-    private static async Task WaitUntilReleasedAsync(IncomingEnvelope delivery, FakeReceiver receiver)
+    [Fact]
+    public async Task Stopping_during_the_delayed_retry_of_a_subscription_returns_the_message_before_the_receiver_closes()
+    {
+        await using var harness = new ServiceBusHarness(o => o.Topic("order-events"));
+        harness.Broker.AddTopic("order-events");
+        var billing = harness.Broker.AddSubscription("order-events", "billing");
+        var listener = await harness.ListenAsync("order-events", (_, _) => Decide(SettlementDecision.RetryLater(TimeSpan.FromMinutes(1))), consumer: "billing");
+        await harness.SendAsync("order-events", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        var delivery = await listener.NextAsync();
+        await WaitUntilSettlingAsync(delivery, Assert.Single(harness.Client.Receivers));
+        var link = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        billing.HoldAbandon = link.Task;
+
+        var stopping = listener.Receiver.StopAsync(new DrainOptions(TimeSpan.Zero), Ct).AsTask();
+        // A stop that does not wait for the abandon ends here, with the receiver closed; one that waits needs the link.
+        await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromMilliseconds(500), Ct));
+        link.SetResult();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        Assert.Equal(FakeState.Active, Assert.Single(billing.Pending()).State);
+    }
+
+    // A delivery that is being settled, by its handler or by the drain, no longer renews its lock when asked to.
+    private static async Task WaitUntilSettlingAsync(IncomingEnvelope delivery, FakeReceiver receiver)
     {
         int before;
         do
