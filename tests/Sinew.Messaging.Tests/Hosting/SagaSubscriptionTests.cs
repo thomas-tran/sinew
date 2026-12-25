@@ -186,7 +186,7 @@ public class SagaSubscriptionTests
         await StageAsync(app, new ParcelArrived("p-1"));
         await shared.WithClockAsync(() => shared.Broker.Rejected.Count == 1);
         await StageAsync(app, new ParcelSent("p-1"));
-        await shared.WithClockAsync(() => journal.Entries.Length == 1);
+        await shared.WithClockAsync(() => shared.Broker.Settlements.Any(s => s.Kind == SettlementKind.Complete));
 
         var quarantine = app.Services.GetRequiredService<QuarantineService>();
         var parked = Assert.Single(await quarantine.ListAsync(ct: Ct));
