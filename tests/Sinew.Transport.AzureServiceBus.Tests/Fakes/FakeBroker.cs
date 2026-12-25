@@ -191,6 +191,9 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
     /// <summary>When set, a receive that locked messages hands them over only once this completes, even when it is cancelled meanwhile, as an answer already on the wire does.</summary>
     public Task? HoldReceived { get; set; }
 
+    /// <summary>When set, an abandon reaches the entity only once this completes, as over a slow link.</summary>
+    public Task? HoldAbandon { get; set; }
+
     /// <summary>When set, the next settlement (complete, abandon or dead-letter) fails with this exception once and leaves the message locked, as an unreachable service does.</summary>
     public Exception? FailNextSettle { get; set; }
 

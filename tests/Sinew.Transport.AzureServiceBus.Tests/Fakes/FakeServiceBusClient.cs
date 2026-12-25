@@ -208,13 +208,14 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
 
     public void Complete(ServiceBusReceivedMessage message)
     {
-        AssertSessionLocked();
+        AssertCanSettle();
         Entity.Settle(FakeTokens.Of(message), FakeState.Completed);
     }
 
-    public void Abandon(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify)
+    public async Task AbandonAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify)
     {
-        AssertSessionLocked();
+        await (Entity.HoldAbandon ?? Task.CompletedTask).ConfigureAwait(false);
+        AssertCanSettle();
         Entity.Settle(FakeTokens.Of(message), FakeState.Active, m =>
         {
             m.LockToken = Guid.Empty;
@@ -227,7 +228,7 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
 
     public void DeadLetter(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify, string reason, string? description)
     {
-        AssertSessionLocked();
+        AssertCanSettle();
         Entity.Settle(FakeTokens.Of(message), FakeState.DeadLettered, m =>
         {
             m.DeadLetterReason = reason;
@@ -262,6 +263,13 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
         {
             Entity.UnlockSession(sessionId);
         }
+    }
+
+    // The SDK refuses to settle on a receiver that was closed.
+    private void AssertCanSettle()
+    {
+        ObjectDisposedException.ThrowIf(Closed, typeof(ServiceBusReceiver));
+        AssertSessionLocked();
     }
 
     private void AssertSessionLocked()
@@ -310,11 +318,8 @@ internal sealed class FakeReceiver(FakeBroker broker, string path) : ServiceBusR
         return Task.CompletedTask;
     }
 
-    public override Task AbandonMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify = null, CancellationToken cancellationToken = default)
-    {
-        _core.Abandon(message, propertiesToModify);
-        return Task.CompletedTask;
-    }
+    public override Task AbandonMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify = null, CancellationToken cancellationToken = default) =>
+        _core.AbandonAsync(message, propertiesToModify);
 
     public override Task DeadLetterMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object> propertiesToModify, string deadLetterReason, string? deadLetterErrorDescription = null, CancellationToken cancellationToken = default)
     {
@@ -391,11 +396,8 @@ internal sealed class FakeSessionReceiver : ServiceBusSessionReceiver
         return Task.CompletedTask;
     }
 
-    public override Task AbandonMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify = null, CancellationToken cancellationToken = default)
-    {
-        _core.Abandon(message, propertiesToModify);
-        return Task.CompletedTask;
-    }
+    public override Task AbandonMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify = null, CancellationToken cancellationToken = default) =>
+        _core.AbandonAsync(message, propertiesToModify);
 
     public override Task DeadLetterMessageAsync(ServiceBusReceivedMessage message, IDictionary<string, object> propertiesToModify, string deadLetterReason, string? deadLetterErrorDescription = null, CancellationToken cancellationToken = default)
     {

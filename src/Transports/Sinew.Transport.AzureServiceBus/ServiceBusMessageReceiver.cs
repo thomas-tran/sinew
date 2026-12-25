@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
@@ -126,6 +127,8 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
             await delivery.AbandonAsync(drain.RetryUnfinished).ConfigureAwait(false);
         }
 
+        // A delivery its handler was already settling is not the drain's to abandon, but that settlement needs the receiver open.
+        await Task.WhenAll(unfinished.Select(delivery => delivery.Completion)).ConfigureAwait(false);
         await Task.WhenAll(_pumps).ConfigureAwait(false);
         await CloseAsync().ConfigureAwait(false);
         _stopped = true;

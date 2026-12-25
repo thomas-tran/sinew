@@ -48,6 +48,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - A recurring schedule can send an encrypted message (`encrypt: true` or `[Encrypted]`). Before, `RecurringScheduler.SyncAsync` refused it, so the scheduler, or a host with `RunRecurring`, failed at start with "Call SerializeAsync instead of Serialize".
 - A Service Bus or Storage Queues receiver whose `StopAsync` is cancelled during the drain, as when the shutdown time of the host runs out, is stopped by `DisposeAsync` or a second `StopAsync`. Before, both returned at once: the handlers kept running with a token nobody cancelled, their messages were not returned to the broker, and the Service Bus receiver was not closed.
 - A Service Bus message that arrives just after the drain time of a stopping receiver ran out goes back to the entity at once, or is left to its lock, as `DrainOptions` says, and is not handled. Before, it was handled with a cancelled token and came back only when its lock ran out.
+- A Service Bus receiver that stops waits for the settlements still in progress before it closes. Before, a message in a delayed retry on a subscription without sessions, or one being completed as the drain time ran out, could come back only when its lock ran out.
 - `InMemoryTransport` counts `DrainOptions.Timeout` once for the whole drain. Before, the time started again after each message that finished. A stop that follows a cancelled one no longer waits for its whole drain time when the handlers have finished.
 
 ### Security
