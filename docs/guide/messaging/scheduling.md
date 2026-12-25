@@ -117,6 +117,7 @@ Each row has an automated test, on the in-memory store, and on PostgreSQL where 
 | One process cancels what another scheduled | Works: the row is the record (PostgreSQL) |
 | A transaction that scheduled a message rolls back | Nothing is stored |
 | The store fails while a tick stages an occurrence | The schedule is not advanced and the occurrence stays due; the next tick stages it. The tick goes on with the other due schedules, logs event 307 and counts `sinew.recurring.runs` with outcome `failed`. A schedule that fails again is held back for a growing time, up to 30 seconds, so it neither fills the tick nor logs on every tick |
+| The key provider is down when an encrypted occurrence is due | The same as a store failure: the occurrence stays due and is staged when the provider answers. The host start does not call the provider, so it does not notice a provider that is down |
 | Two schedulers tick at one due time | One occurrence is staged (both stores) |
 | A schedule in the store that this service no longer defines | Not fired, and not read: a tick lists only the schedules the service defines, so removed ones that stay due cannot take the places of `MaxSchedulesPerTick`. It stays stored (both stores) |
 
