@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
 
 namespace Sinew.Transport.AzureServiceBus.Tests.Fakes;
@@ -186,6 +187,9 @@ internal sealed class FakeEntity(FakeBroker broker, string path, string parent, 
 
     /// <summary>When set, the next receive fails with this exception once, as a broken link does.</summary>
     public Exception? FailNextReceive { get; set; }
+
+    /// <summary>When set, a receive that locked messages hands them over only once this completes, even when it is cancelled meanwhile, as an answer already on the wire does.</summary>
+    public Task? HoldReceived { get; set; }
 
     /// <summary>When set, the next settlement (complete, abandon or dead-letter) fails with this exception once and leaves the message locked, as an unreachable service does.</summary>
     public Exception? FailNextSettle { get; set; }
