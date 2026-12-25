@@ -47,6 +47,9 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
     private ServiceBusSender? _rescheduler;
     private int _started;
 
+    // Set only by a stop that ran to its end, so that a stop cancelled during the drain is finished by the next one or by dispose.
+    private bool _stopped;
+
     public ServiceBusMessageReceiver(
         ServiceBusClient client, ReceiveSource source, bool sessions, IMessageSink sink, int maxInFlight, AzureServiceBusOptions options,
         TimeProvider time, ILogger logger, ServiceBusTelemetry telemetry)
@@ -96,7 +99,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
     public async ValueTask StopAsync(DrainOptions drain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(drain);
-        if (Volatile.Read(ref _started) == 0 || _stopFetching.IsCancellationRequested)
+        if (Volatile.Read(ref _started) == 0 || _stopped)
         {
             return;
         }
@@ -121,6 +124,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
 
         await Task.WhenAll(_pumps).ConfigureAwait(false);
         await CloseAsync().ConfigureAwait(false);
+        _stopped = true;
     }
 
     public async ValueTask DisposeAsync()

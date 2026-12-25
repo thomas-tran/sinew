@@ -86,7 +86,6 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
 
         await _stopFetching.CancelAsync().ConfigureAwait(false);
         await _pump.ConfigureAwait(false);
-        _pump = null;
 
         var finished = await WaitForHandlersAsync(drain.Timeout, ct).ConfigureAwait(false);
         if (!finished)
@@ -104,6 +103,9 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
         {
             await delivery.AbandonAsync(drain.RetryUnfinished).ConfigureAwait(false);
         }
+
+        // Cleared last, so that a stop cancelled during the drain is finished by the next one or by dispose.
+        _pump = null;
     }
 
     public async ValueTask DisposeAsync() =>
@@ -114,9 +116,10 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
     {
         using var expiry = new CancellationTokenSource(timeout, _time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, expiry.Token);
+        var taken = 0;
         try
         {
-            for (var i = 0; i < _maxInFlight; i++)
+            for (; taken < _maxInFlight; taken++)
             {
                 await _slots.WaitAsync(linked.Token).ConfigureAwait(false);
             }
@@ -126,6 +129,14 @@ internal sealed class StorageQueueReceiver : IFaultReportingReceiver, IBacklogRe
         catch (OperationCanceledException) when (expiry.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             return false;
+        }
+        finally
+        {
+            // Put back what was taken: a stop that follows a cancelled one takes every slot again.
+            if (taken > 0)
+            {
+                _slots.Release(taken);
+            }
         }
     }
 

@@ -520,6 +520,68 @@ public sealed class StorageQueueBehaviourTests(AzuriteFixture azurite)
 
         Assert.Equal(2, (await other.NextAsync()).DeliveryCount);
     }
+
+    [Fact]
+    public async Task Disposing_after_a_stop_cancelled_during_the_drain_cancels_the_handler_and_returns_its_message()
+    {
+        // A visibility timeout of 30 minutes proves the message came back because dispose released it, not because the lease ran out.
+        await using var first = new StorageQueueHarness(azurite, o =>
+        {
+            o.VisibilityTimeout = TimeSpan.FromMinutes(30);
+            o.MaxLeaseRenewal = TimeSpan.FromHours(1);
+        });
+        await using var second = new StorageQueueHarness(azurite);
+        var queue = AzuriteFixture.NewQueueName();
+        CancellationToken handlerToken = default;
+        var stuck = await first.ListenAsync(queue, async (_, ct) =>
+        {
+            handlerToken = ct;
+            await Task.Delay(Timeout.Infinite, ct);
+            return SettlementDecision.Complete;
+        });
+        await first.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
+        await stuck.NextAsync();
+        await CancelStopDuringDrainAsync(stuck.Receiver);
+
+        await stuck.Receiver.DisposeAsync();
+
+        Assert.True(handlerToken.IsCancellationRequested);
+        var other = await second.ListenAsync(queue);
+        Assert.Equal(2, (await other.NextAsync()).DeliveryCount);
+    }
+
+    [Fact]
+    public async Task A_second_stop_after_a_cancelled_one_ends_as_soon_as_the_handler_does()
+    {
+        await using var harness = new StorageQueueHarness(azurite);
+        var queue = AzuriteFixture.NewQueueName();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = await harness.ListenAsync(queue, async (_, _) =>
+        {
+            await release.Task;
+            return SettlementDecision.Complete;
+        }, maxInFlight: 2);
+        await harness.SendAsync(queue, StorageQueueHarness.Envelope(StorageQueueHarness.NewId()));
+        await listener.NextAsync();
+        await CancelStopDuringDrainAsync(listener.Receiver);
+
+        release.SetResult();
+        await listener.Receiver.StopAsync(new DrainOptions(TimeSpan.FromMinutes(5)), Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(15), Ct);
+
+        Assert.Equal(0, await CountAsync(queue));
+    }
+
+    private static async Task CancelStopDuringDrainAsync(IReceiver receiver)
+    {
+        using var shutdown = new CancellationTokenSource();
+        var stopping = receiver.StopAsync(new DrainOptions(TimeSpan.FromMinutes(5)), shutdown.Token).AsTask();
+
+        // Nothing shows that the drain has begun to wait. Too short a delay weakens the test but cannot fail it.
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+        Assert.False(stopping.IsCompleted);
+        await shutdown.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+    }
 }
 
 /// <summary>A meter factory whose meters are scoped to it, so a listener sees only this test's measurements.</summary>

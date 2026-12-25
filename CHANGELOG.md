@@ -46,6 +46,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - A project that sets `EmitCompilerGeneratedFiles` builds when a closed generic message has a very long name. The route's file was named after the whole message, and Windows refuses a file name over 255 characters, so the build failed with `CS0016`. A route file name over 120 characters is now cut and ends in a stable hash of the full name. Shorter names and the generated class names are unchanged.
 - `EnvelopeFormat.TryRead` returns `false` for an envelope that holds text that is not valid UTF-8, or an unpaired surrogate escape. Before, it threw `InvalidOperationException`, although it is documented never to throw on a damaged envelope.
 - A recurring schedule can send an encrypted message (`encrypt: true` or `[Encrypted]`). Before, `RecurringScheduler.SyncAsync` refused it, so the scheduler, or a host with `RunRecurring`, failed at start with "Call SerializeAsync instead of Serialize".
+- A Service Bus or Storage Queues receiver whose `StopAsync` is cancelled during the drain, as when the shutdown time of the host runs out, is stopped by `DisposeAsync` or a second `StopAsync`. Before, both returned at once: the handlers kept running with a token nobody cancelled, their messages were not returned to the broker, and the Service Bus receiver was not closed.
 
 ### Security
 
