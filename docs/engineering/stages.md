@@ -14,7 +14,7 @@ Decided by the product owner on 2026-12-06. Each step is finished and verified b
 | 2. Azure stack | Azure Service Bus transport, Azure SQL (SQL Server) store, Cosmos DB store, Azure Functions and Container Apps hosting, Azure Monitor and OpenTelemetry export, Key Vault and Entra ID caller identity, Durable Task for long workflows | Local emulators and containers (Service Bus emulator, SQL Server, Cosmos DB emulator, Azurite) in CI; a real Azure subscription in the nightly workflow, which needs an account that does not exist yet |
 | 3. Other clouds (planned) | Amazon SQS/SNS, DynamoDB, Lambda and ECS hosting, CloudWatch; Google Pub/Sub, Firestore and Spanner, Cloud Run, Cloud Monitoring; Kafka stays cloud-neutral and may come earlier; RabbitMQ is built (see below) | LocalStack and the Pub/Sub emulator in CI; real accounts nightly |
 
-Built from rows 2 and 3 (details in the sections below): the Azure Storage Queues transport, the Azure Service Bus transport, the Azure Functions trigger adapter, the SQL Server store through the EF Core store, the Key Vault key provider and Entra app-only callers. Not built: the Cosmos DB store, Durable Task, Container Apps hosting packages, Azure Monitor export beyond OpenTelemetry, and everything in row 3. None of the built Azure parts has run against a real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
+Built from rows 2 and 3 (details in the sections below): the Azure Storage Queues transport, the Azure Service Bus transport, the Azure Functions trigger adapter, the SQL Server store through the EF Core store, the Key Vault key provider, Entra app-only callers, the Event Hubs transport, the Cosmos DB store, the claim check on Blob Storage and the Container Apps and Azure Monitor packages. Not built: Durable Task, and everything else in row 3. None of the built Azure parts has run against a real Azure service. Transports and stores are separate packages, so row 1 never depends on a cloud SDK, and the conformance kit is the gate every adapter must pass before it ships.
 
 ## Stage 1: local core
 
@@ -197,7 +197,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 
 ### Not built
 
-- Claim check, so an outbox row whose message exceeds 48 KiB blocks its shard until it exists.
+- An outbox row whose message exceeds 48 KiB blocks its shard unless a claim-check store is registered ([ADR M19](../adr/M19-claim-check.md)).
 - A poison queue. A rejected message is deleted; the database quarantine (0.3) is the planned record.
 - Marking routes ordered from contracts that declare an ordering key (consumer host). Until then a keyed contract on this transport has no order and nothing refuses it.
 - Any run against a real storage account, Entra ID authentication, throughput and cost figures, Native AOT publish. Superseded for the messaging packages: see [Production hardening](#production-hardening).
@@ -209,7 +209,7 @@ Decisions: [ADR M3](../adr/M3-consumer-host.md). Guide: [consumer host](../guide
 | Build, Release, whole solution | 0 warnings, 0 errors |
 | Tests of this package, per target framework | 81 per target framework: 40 unit (no Docker), 8 conformance, 27 specific, 6 end-to-end. Passed twice in a row on `net10.0` and `net11.0`. The whole solution passed except one test of this package that raced its own competing receiver on its first run; fixed by starting the competitor after the first delivery |
 | Conformance kit CK-T01 to CK-T05 | Passes against Azurite (8 cases) |
-| Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT; claim check. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
+| Not verified | Real Azure behaviour; throughput; cost; Entra ID; Native AOT. Native AOT and trimming of the messaging packages: see [Production hardening](#production-hardening) |
 
 ## Azure Service Bus transport and Azure Functions adapter (roadmap 1.8, M12)
 
@@ -231,7 +231,7 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 
 ### Not built
 
-- Claim check; topic filters and rules; per-instance broadcast; tier detection for the message size.
+- Topic filters and rules; per-instance broadcast; tier detection for the message size.
 - Ordering from contracts: the consumer host never marks routes ordered, so sessions come from the destination mapping.
 - Batch and session-enabled Functions triggers; honouring a retry delay in a trigger.
 
@@ -267,7 +267,7 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 
 ### Not built
 
-- Stream queues, broker-side filtering, routing keys, topic exchanges, native delayed delivery (the delayed-message plugin), claim check.
+- Stream queues, broker-side filtering, routing keys, topic exchanges, native delayed delivery (the delayed-message plugin).
 - Sharing one broker with a MassTransit or other framework's exchanges: the transport reads and writes queues you name.
 - Native AOT and trimming.
 
@@ -377,7 +377,6 @@ Contracts whose type is marked `[Encrypted]`, or that are registered with `encry
 
 - AWS KMS and Google Cloud KMS providers; per-tenant key catalog; wrapped data keys in the library; the crypto-shredding workflow. The Azure Key Vault provider is a separate package: see "Azure Key Vault key provider (M9)" below.
 - Redaction or masking of `[PersonalData]` properties.
-- Encryption of claim-check blobs (claim check is not built).
 - A per-key message counter metric. The rotation rule (2^30 messages per key) is the operator's to enforce until it exists.
 - Field-level encryption.
 
@@ -544,7 +543,7 @@ Decisions and options: [ADR M14](../adr/M14-retention-and-receiver-supervision.m
 - A wire-profile producer name on the producing span (needs an additive `IWireProfile` member; see the ADR).
 - Settle spans and consumer backlog for Service Bus (that transport is built elsewhere).
 - Partitioned tables as a way to delete, a retention window per tenant, and a wall-clock cap on a cycle.
-- Retention for Cosmos DB and DynamoDB, which do not exist.
+- Retention for DynamoDB, which does not exist.
 - A test that makes the Storage Queues receiver report a fault.
 - Giving up after n restarts of a receiver.
 
@@ -671,7 +670,6 @@ Known gaps:
 
 ### Not built
 
-- A blob store for the claim check; the pointer is only carried.
 - Profiles for other formats (MassTransit, NServiceBus, Wolverine envelopes).
 - Native fields on the Azure Storage Queues transport (ignored there) and any Service Bus work (SG-06).
 - An upgrade script from PostgreSQL schema version 1 or 2.
@@ -914,3 +912,64 @@ User pages: [HTTP endpoints](../guide/http.md#controllers-and-hand-written-endpo
 | Native AOT | `samples/ShopApi`, which now has a hand-written endpoint, published for `net10.0` and `net11.0` (win-x64) with no warnings and passed its 19 checks on each |
 | Razor Page and SignalR hub | Run once by hand on `net10.0`, not part of the test suite: the page dispatched as the signed-in user and an anonymous request was denied; the hub method was denied with `no-caller-context` |
 | Not verified | A real identity provider; Blazor; the Linux `native-aot` job in CI with this change; the first-start recipe on Azure SQL, a managed PostgreSQL or the SQL Server container; a restricted login on SQL Server |
+
+## Claim check (ADR M19)
+
+User page: [claim check](../guide/durability/claim-check.md). Decisions: [ADR M19](../adr/M19-claim-check.md), not reviewed by the product owner.
+
+| Item | What exists |
+|---|---|
+| Core | `IClaimCheckStore`, `ClaimCheckOptions` (`Threshold`, `Exclude`), `SinewMessagingBuilder.UseClaimCheck` and `MaxPayloadBytes`, four `RejectReason` constants, the metric `sinew.claimcheck.payloads`. The relay and direct publish store, the consumer host and replay restore |
+| `Sinew.ClaimCheck.AzureBlob` | `UseAzureBlobClaimCheck` with a URI and Entra ID, or a client factory. A check at the start that the container exists |
+| Tests | `tests/Sinew.Messaging.Tests/ClaimCheck`, `ClaimCheckStoreConformanceTests` in the kit, `tests/Sinew.ClaimCheck.AzureBlob.Tests` on Azurite |
+
+Not built: deletion of payloads, stores for other clouds, claim check for a `MessageConsumer` or `OutboxRelay` created by hand. Not verified: a real storage account, Entra ID, a lifecycle rule, throughput, memory use with many large payloads.
+
+## Azure Event Hubs transport (ADR M20)
+
+User page: [Azure Event Hubs](../guide/transports/azure-event-hubs.md). Decisions: [ADR M20](../adr/M20-azure-event-hubs-transport.md), not reviewed by the product owner.
+
+| Item | What exists |
+|---|---|
+| `Sinew.Transport.AzureEventHubs` | `UseAzureEventHubs` with Entra ID and a checkpoint container, `UseAzureEventHubsEmulator`, checks of the entities at start, the metric `sinew.consumer.unreadable`, log events 600 to 607 |
+| Tests | `tests/Sinew.Transport.AzureEventHubs.Tests`: 133 cases, on fakes and, with `SINEW_ACCEPT_EVENTHUBS_EMULATOR_EULA=Y`, 20 of them on the emulator 2.2.1. Without the variable those 20 are skipped, as in CI |
+
+Known: in three of about 145 runs against the emulator an event was not delivered within 30 seconds. In the one run that was captured, the emulator had closed the link of a partition that moved to another instance, and the retry of the SDK received nothing until the test ended. It is not known whether the SDK recovers later or whether the real service can do this. The tests were not loosened.
+
+Not verified: a real namespace, Entra ID and the roles, throttling, throughput, a slow network at the check of a consumer group.
+
+## Azure Cosmos DB store (ADR M21)
+
+User page: [Cosmos DB store](../guide/stores/cosmos-db.md). Decisions: [ADR M21](../adr/M21-cosmos-db-store.md), not reviewed by the product owner.
+
+| Item | What exists |
+|---|---|
+| `Sinew.Store.CosmosDb` | `UseCosmosDb` with an endpoint and Entra ID, or a client factory; every store interface, optional ones included; `CosmosDbStoreTransaction.Enlist` for writes of the application; `CosmosDbSchema`; a check of the account and the container at start |
+| Tests | `tests/Sinew.Store.CosmosDb.Tests`: the six store kits, lost answers, throttling and takeover by another process, on the emulator `vnext-EN20261123`. 184 cases |
+| Conformance kit | `MaxRowsPerTransaction`, for stores that limit a transaction |
+
+Not built: more than one logical partition, the change feed. Not verified: a real account, Entra ID, direct mode, consistency between replicas, request-unit cost, real throttling, the 2 MB limit of the service itself (the emulator does not enforce it), expiry of lock documents, throughput. The implementation was written before its tests ran; 93 of the 106 kit cases were then seen failing with the commit removed.
+
+## Azure hosting packages (ADR M22)
+
+User pages: [Azure Container Apps](../guide/cloud/azure-container-apps.md), [Azure Monitor](../guide/cloud/azure-monitor.md). Decisions: [ADR M22](../adr/M22-azure-hosting-packages.md), not reviewed by the product owner.
+
+| Item | What exists |
+|---|---|
+| `Sinew.Hosting.AzureContainerApps` | `UseAzureContainerApps` (shutdown timeouts, relay name, readiness check), `MapSinewProbes`. Tests in `tests/Sinew.Hosting.AzureContainerApps.Tests` on a test server |
+| `Sinew.Hosting.AzureMonitor` | `AddSinewAzureMonitor`. Tests in `tests/Sinew.Hosting.AzureMonitor.Tests` against a local stand-in for the ingestion endpoint |
+
+Not built: scale rules or infrastructure code. Not verified: a container app, a real Application Insights resource, Entra ID, live metrics.
+
+## OWASP Top 10 assessment
+
+User page: [OWASP Top 10](../guide/security/owasp-top-10.md). Findings F20 to F31 of the [threat model](threat-model.md).
+
+| Item | Status |
+|---|---|
+| Method | The code was read against each category of the 2025 list, and suspected defects were tried in tests on 2026-12-25 |
+| F20 to F29 | Fixed, each with a test that failed before the fix |
+| F30, F31 | Open and documented |
+| Dependencies | No known vulnerability in the locked NuGet packages (OSV, 2026-12-25). A nightly job now also checks the packages of the documentation site |
+
+This is a self-assessment by the implementer. Not done: a penetration test of a running service, an independent review, a cryptography review.

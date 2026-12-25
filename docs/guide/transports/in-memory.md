@@ -65,7 +65,7 @@ The in-memory transport is a broker inside one process. Each destination is a qu
 |---|---|---|
 | `An ordered subscription of the in-memory transport needs the queue to itself` | Two receivers on one queue, one of them ordered | Use one receiver, or a broker adapter with sessions |
 | `The in-memory transport has no topics. Leave TopicPatterns empty and filter in the consumer.` | A subscription with topic patterns | Remove the patterns |
-| `... the in-memory transport accepts at most 1048576. Use claim check for larger payloads.` | Payload over the limit; claim check is not built | Shrink the payload or raise the option through the constructor |
+| `... the in-memory transport accepts at most 1048576. Use a claim check for larger payloads (UseClaimCheck).` | Payload over the limit | Shrink the payload, register a [claim check](/guide/durability/claim-check) store or raise the option through the constructor |
 
 ## Limits
 

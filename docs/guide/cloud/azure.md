@@ -1,26 +1,26 @@
 ---
 title: Azure
-description: Which Azure services Sinew supports today (Service Bus, Storage Queues, Key Vault, Functions), how they fit together, and what is not built.
+description: Which Azure services Sinew supports today, how they fit together, and what was never run in Azure.
 type: concept
 area: transports
-verified: 5457b84
+verified: develop e9aa58c
 ---
 
 # Azure
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the [Service Bus transport](/guide/transports/azure-service-bus), the [Storage Queues transport](/guide/transports/azure-storage-queues), the [Functions trigger adapter](/guide/transports/azure-functions) and the [Key Vault key provider](/guide/security/key-vault). Verified against: a fake client and the emulator (Service Bus), Azurite (Storage Queues), a fake `CryptographyClient` (Key Vault), a fake `ServiceBusMessageActions` (Functions). Not verified: any real Azure service, Entra ID sign-in, a Functions host, throughput and cost. Not built: a Cosmos DB store, Event Hubs, Azure Monitor export, Blob Storage claim check, Container Apps hosting support. Azure SQL is not verified: the [EF Core store](/guide/stores/entity-framework-core) was tested on SQL Server 2022 on LocalDB and PostgreSQL only. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M9](/adr/M9-azure-key-vault-key-provider), [ADR M12](/adr/M12-azure-service-bus-and-functions).
+Built. Tested on .NET 10 and .NET 11: the packages in the table below. Verified against: emulators and containers (Service Bus, Azurite, Event Hubs, Cosmos DB) and local stand-ins (Key Vault, Functions, Azure Monitor). Not verified: **any real Azure service**, Entra ID sign-in, a Functions host, Container Apps, throughput and cost. Not built: Bicep or Terraform export, Durable Task, Event Grid. Azure SQL is not verified: the [EF Core store](/guide/stores/entity-framework-core) was tested on SQL Server 2022 on LocalDB and PostgreSQL only. Decision records: [M7](/adr/M7-azure-storage-queues), [M9](/adr/M9-azure-key-vault-key-provider), [M12](/adr/M12-azure-service-bus-and-functions), [M19](/adr/M19-claim-check), [M20](/adr/M20-azure-event-hubs-transport), [M21](/adr/M21-cosmos-db-store), [M22](/adr/M22-azure-hosting-packages).
 :::
 
-This page says which Azure services Sinew works with, how the pieces connect, and where the edges are. The earlier version described an Azure reference architecture with Event Hubs, Cosmos DB, CDC and Blob Storage claim check. None of those exist in the code, so they are removed.
+This page says which Azure services Sinew works with, how the pieces connect, and where the edges are.
 
 ## Definition
 
-Sinew supports Azure through four packages: `Sinew.Transport.AzureServiceBus`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Transport.AzureFunctions` and `Sinew.Messaging.KeyVault`. Each is a separate NuGet package, so the core never depends on an Azure SDK.
+Sinew supports Azure through nine packages, one per service. The core never depends on an Azure SDK.
 
 ## Context
 
-The service keeps its business data and its outbox and inbox in its own database through a store package (`Sinew.Store.PostgreSql`, or `Sinew.Store.EntityFrameworkCore` on SQL Server or PostgreSQL). A transport package carries messages between services. The Azure packages supply the transport, the hosting adapter for Functions and the message-encryption key source.
+The service keeps its business data and its outbox and inbox in its own database through a store package (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` on SQL Server or PostgreSQL, or `Sinew.Store.CosmosDb`). A transport package carries messages between services. The other Azure packages supply the keys for message encryption, the place for large payloads, and the hosting.
 
 ## Concepts
 
@@ -28,9 +28,14 @@ The service keeps its business data and its outbox and inbox in its own database
 |---|---|---|---|
 | Commands, events with topics, ordered by key, dead-letter | Service Bus | `Sinew.Transport.AzureServiceBus` | Entra ID sign-in, existing-topology mode by default |
 | Cheap queue, no topics or order | Storage Queues | `Sinew.Transport.AzureStorageQueues` | 48 KiB messages, reject deletes |
+| A stream that many readers follow at their own pace | Event Hubs | `Sinew.Transport.AzureEventHubs` | An offset per partition, no per-message settlement: read [its limits](/guide/transports/azure-event-hubs) first |
 | Consumer runs as a Function | Functions (isolated worker) | `Sinew.Transport.AzureFunctions` | Service Bus trigger only; auto-complete off |
 | Message-body key protection | Key Vault | `Sinew.Messaging.KeyVault` | Wraps a local data key; `DefaultAzureCredential` only |
 | Business data and outbox | Azure Database for PostgreSQL or Azure SQL (neither verified) | `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` | Verified only against PostgreSQL 17.6 in a container and SQL Server 2022 on LocalDB |
+| Business data and outbox in documents | Cosmos DB for NoSQL | `Sinew.Store.CosmosDb` | A transaction covers one logical partition: read [its limits](/guide/stores/cosmos-db) first |
+| Payloads above the limit of the broker | Blob Storage | `Sinew.ClaimCheck.AzureBlob` | You delete old blobs with a lifecycle rule |
+| Hosting | Container Apps | `Sinew.Hosting.AzureContainerApps` | Shutdown, relay names, probes |
+| Traces, metrics and logs | Application Insights | `Sinew.Hosting.AzureMonitor` | Microsoft's OpenTelemetry exporter |
 
 ## How it works
 
@@ -44,6 +49,11 @@ No Azure-specific diagram is written. The [Aspire shop sequence](/diagrams/09b-a
 - Storage Queues: `UseAzureStorageQueues(connectionString)` or a client factory for managed identity. See [Azure Storage Queues](/guide/transports/azure-storage-queues).
 - Functions: `RunReceivers = false`, `AddSinewServiceBusTrigger()`, auto-complete off. See [Azure Functions trigger](/guide/transports/azure-functions).
 - Key Vault: `UseKeyVaultKeyProvider(keyUri, wrappedKeysConfiguration, configure)`. See [Key Vault key provider](/guide/security/key-vault).
+- Event Hubs: `UseAzureEventHubs(...)`. See [Azure Event Hubs](/guide/transports/azure-event-hubs).
+- Cosmos DB: `UseCosmosDb(...)`. See [Cosmos DB store](/guide/stores/cosmos-db).
+- Blob Storage: `UseAzureBlobClaimCheck(containerUri)`. See [claim check](/guide/durability/claim-check).
+- Container Apps: `UseAzureContainerApps()` and `MapSinewProbes()`. See [Azure Container Apps](/guide/cloud/azure-container-apps).
+- Application Insights: `AddSinewAzureMonitor()`. See [Azure Monitor](/guide/cloud/azure-monitor).
 - Local development: the Aspire shop sample runs on Azurite. For the Service Bus emulator, `UseAzureServiceBusEmulator` registers the transport; the emulator needs you to accept its licence terms. See the Service Bus guide.
 
 ## Configuration
@@ -57,17 +67,17 @@ Each package has its own options; the pages above list them. Key Vault options (
 | Service Bus entity missing in the default mode | The host refuses to start and names the entity | Create it, or use `CreateMissing` in development |
 | Identity lacks the management right | The topology check fails and says so | Grant Data Owner for the check, or use `ExistingUnchecked` |
 | Key Vault unreachable at start | Start fails when `VerifyOnStartup` is true | Fix access, or set it false knowingly |
-| Storage Queues message above 48 KiB | The send fails; the outbox row blocks its shard | Shrink the payload; claim check is not built |
+| Storage Queues message above 48 KiB | The send fails; the outbox row blocks its shard | Shrink the payload, or register a [claim check](/guide/durability/claim-check) store |
 | Trigger with auto-complete on | The host completes the message again and fails | Turn auto-complete off |
 
 ## Security considerations
 
-Service Bus and Key Vault use Entra ID through `DefaultAzureCredential`; the managed identity is the intended identity in Azure. Roles needed: Service Bus Data Sender and Data Receiver on entities, Data Owner for the management check, Key Vault `unwrapKey` on the key (and `wrapKey` where you create wrapped keys). Storage Queues takes a connection string with a key, or a factory with a credential; Entra ID was not exercised. Scope roles to entities, not the namespace.
+Service Bus and Key Vault use Entra ID through `DefaultAzureCredential`; the managed identity is the intended identity in Azure. Roles needed: Service Bus Data Sender and Data Receiver on entities, Data Owner for the management check, Key Vault `unwrapKey` on the key (and `wrapKey` where you create wrapped keys). Storage Queues takes a connection string with a key, or a factory with a credential; Entra ID was not exercised. The guide of each other package names its roles. Scope roles to entities, not the namespace.
 
 ## Limits and non-goals
 
 - No real Azure service has been used in verification. The Service Bus emulator and Azurite differ from the services in places, listed in the guides.
-- No Cosmos DB store, Event Hubs, Azure Monitor exporter, Blob Storage claim check or Bicep export. OpenTelemetry sources and meters named `Sinew` work with any exporter you add; the Azure Monitor exporter was not verified.
+- No Bicep or Terraform export.
 - Cost and throughput are not measured.
 
 ## Operations

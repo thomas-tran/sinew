@@ -31,6 +31,12 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     /// <summary>The store under test, empty at the start of every case.</summary>
     protected IMessageStore Store => _store ?? throw new InvalidOperationException("The store is created in InitializeAsync.");
 
+    /// <summary>
+    /// The most outbox rows the store takes in one transaction. Default unlimited. A store with a limit (a transactional batch of
+    /// Azure Cosmos DB holds 100 operations) returns it, and cases that need more rows stage them in several transactions.
+    /// </summary>
+    protected virtual int MaxRowsPerTransaction => int.MaxValue;
+
     private IMessageStore? _store;
 
     /// <summary>Creates an empty store that reads <paramref name="time"/>. Cases run one at a time and may share a database if it is emptied here.</summary>
@@ -217,11 +223,11 @@ public abstract class StoreConformanceTests : IAsyncLifetime
     {
         using var guard = new CancellationTokenSource(Guard);
         var expected = new HashSet<string>();
-        await using (var tx = await Store.BeginTransactionAsync(guard.Token))
+        foreach (var rows in Enumerable.Range(0, 120).Select(_ => Message(0)).Chunk(Math.Min(120, MaxRowsPerTransaction)))
         {
-            for (var i = 0; i < 120; i++)
+            await using var tx = await Store.BeginTransactionAsync(guard.Token);
+            foreach (var message in rows)
             {
-                var message = Message(0);
                 expected.Add(message.MessageId);
                 await tx.StageAsync(message, guard.Token);
             }

@@ -59,14 +59,15 @@ internal static class QuarantineEndpoints
     {
         group.MapGet(string.Empty, Guarded(ListAsync, policy));
         group.MapGet("/{id}", Guarded(ShowAsync, policy));
-        group.MapPost("/{id}/replay", Guarded(ReplayAsync, policy));
-        group.MapPost("/{id}/discard", Guarded(DiscardAsync, policy));
+        group.MapPost("/{id}/replay", Guarded(SameOrigin(ReplayAsync), policy));
+        group.MapPost("/{id}/discard", Guarded(SameOrigin(DiscardAsync), policy));
     }
 
     // The authorization middleware already applied the policy, unless the endpoint also carries AllowAnonymous metadata (from an outer
     // group, say), which makes the middleware skip every policy. The handler checks again so that metadata cannot open these endpoints.
     private static RequestDelegate Guarded(RequestDelegate handler, string policy) => async context =>
     {
+        context.Response.Headers.CacheControl = "no-store";
         var authorization = context.RequestServices.GetRequiredService<IAuthorizationService>();
         if ((await authorization.AuthorizeAsync(context.User, policy).ConfigureAwait(false)).Succeeded)
         {
@@ -74,7 +75,25 @@ internal static class QuarantineEndpoints
             return;
         }
 
+        AccessDenial.Report(context, RouteName, AccessDenial.PolicyDenied);
         await ProblemWriter.WriteAsync(context, HttpFailure.Denied(HttpCaller.IsAuthenticated(context.User)), RouteName).ConfigureAwait(false);
+    };
+
+    // A page on another origin can make a browser post here with the operator's cookie. It cannot add an Authorization header without this
+    // service allowing it through CORS, so a request that has one was meant. Tools that are not browsers do not send Sec-Fetch-Site.
+    private static RequestDelegate SameOrigin(RequestDelegate handler) => async context =>
+    {
+        var site = context.Request.Headers["Sec-Fetch-Site"].ToString();
+        if (site is "" or "same-origin" or "none" || context.Request.Headers.ContainsKey("Authorization"))
+        {
+            await handler(context).ConfigureAwait(false);
+            return;
+        }
+
+        AccessDenial.Report(context, RouteName, AccessDenial.CrossSiteRequest);
+        await TypedResults.Problem(
+            detail: "The request came from a page of another origin and carries no Authorization header, so it could have been forged. Call this endpoint from its own origin, or with a token.",
+            statusCode: StatusCodes.Status403Forbidden).ExecuteAsync(context).ConfigureAwait(false);
     };
 
     /// <summary>The HTTP status of a replay outcome. A replay that ran but did not succeed is still a 200: the body says what happened.</summary>
@@ -179,10 +198,13 @@ internal static class QuarantineEndpoints
         return null;
     }
 
-    private static Task NoActorAsync(HttpContext context) =>
-        TypedResults.Problem(
+    private static Task NoActorAsync(HttpContext context)
+    {
+        AccessDenial.Report(context, RouteName, AccessDenial.NoSubject);
+        return TypedResults.Problem(
             detail: "The caller has no 'sub' claim, so the replay or discard could not be recorded against anyone. Sign in with an identity that has a subject.",
             statusCode: StatusCodes.Status403Forbidden).ExecuteAsync(context);
+    }
 
     private static QuarantineItem ToItem(QuarantineRecord record) => new(
         record.Entry.QuarantineId,

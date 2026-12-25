@@ -51,6 +51,8 @@ For every message a saga handles, the saga host (`SagaHost`, which `SubscribeSag
 4. Saves the state with an optimistic-concurrency check on `Version`, and stages every message the handler emitted in the outbox, in the transaction that also holds the consumer's dedupe record.
 5. Settles the incoming message with the broker.
 
+Before step 1, `[Access]` on the contract is checked against the `Workload` caller of the consumer, as for an event handler ([access](/guide/security/access)).
+
 If anything fails before commit, nothing happened: no state change, no outgoing messages. If the process crashes after commit, the redelivered message is recognised as a duplicate. A saga can therefore never update its state without sending its commands, or send commands for a state it did not save. The step-by-step order, including the version-conflict retry, is on [lightweight sagas](/guide/messaging/lightweight-sagas#handling-one-message).
 
 ## Saga state

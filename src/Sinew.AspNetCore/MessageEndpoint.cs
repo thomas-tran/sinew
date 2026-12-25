@@ -44,6 +44,7 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
         else if (!accessor.HasCaller)
         {
             // The dispatcher would deny a request with no caller, so refuse it before spending work on its body.
+            AccessDenial.Report(context, routeId, AccessDenial.NoCaller);
             await ProblemWriter.WriteAsync(context, HttpFailure.Denied(authenticated), routeId).ConfigureAwait(false);
             return;
         }
@@ -51,14 +52,13 @@ internal sealed class MessageEndpoint<TMessage, TResult>(
         var bound = await binder.BindAsync(context, ct).ConfigureAwait(false);
         if (bound.Failure is { } bindFailure)
         {
-            // Without a caller the route would deny the request, so do not tell it what is wrong with its input.
-            await ProblemWriter.WriteAsync(context, caller is null ? HttpFailure.Denied(authenticated) : bindFailure, routeId).ConfigureAwait(false);
+            await ProblemWriter.WriteAsync(context, bindFailure, routeId).ConfigureAwait(false);
             return;
         }
 
-        if (context.GetEndpoint()?.Metadata.GetMetadata<IdempotencyMetadata>() is { } idempotency && caller is not null)
+        if (context.GetEndpoint()?.Metadata.GetMetadata<IdempotencyMetadata>() is { } idempotency)
         {
-            await HandleIdempotentAsync(context, idempotency, caller, bound.Message, authenticated, ct).ConfigureAwait(false);
+            await HandleIdempotentAsync(context, idempotency, accessor.Current, bound.Message, authenticated, ct).ConfigureAwait(false);
             return;
         }
 

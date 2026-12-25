@@ -457,6 +457,26 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 | `PlainPropertiesProfile` | sealed class | 5 | samples 1 |  |  |  |
 | `TypeSource` | enum | 2 | samples 1 |  |  |  |
 
+### Sinew.ClaimCheck.AzureBlob
+
+0 types, 0 members (`src/Providers/Sinew.ClaimCheck.AzureBlob/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+
+### Sinew.Hosting.AzureContainerApps
+
+0 types, 0 members (`src/Hosting/Sinew.Hosting.AzureContainerApps/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+
+### Sinew.Hosting.AzureMonitor
+
+0 types, 0 members (`src/Hosting/Sinew.Hosting.AzureMonitor/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+
+### Sinew.Store.CosmosDb
+
+0 types, 0 members (`src/Stores/Sinew.Store.CosmosDb/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+
+### Sinew.Transport.AzureEventHubs
+
+0 types, 0 members (`src/Transports/Sinew.Transport.AzureEventHubs/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+
 ### Sinew.Messaging.KeyVault
 
 4 types, 19 members (`src/Providers/Sinew.Messaging.KeyVault/PublicAPI.Shipped.txt`).

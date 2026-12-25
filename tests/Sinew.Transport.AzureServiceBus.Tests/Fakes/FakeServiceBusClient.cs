@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure.Core.Amqp;
 using Azure.Messaging.ServiceBus;
 
 namespace Sinew.Transport.AzureServiceBus.Tests.Fakes;
@@ -189,6 +190,11 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
                 throw failure;
             }
 
+            if (Broker.ReturnNullBatches)
+            {
+                return null!;
+            }
+
             var taken = current.Lock(maxMessages, owner, sessionId);
             if (taken.Count > 0)
             {
@@ -271,7 +277,18 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
         }
     }
 
-    private ServiceBusReceivedMessage ToReceived(FakeStored m) => ServiceBusModelFactory.ServiceBusReceivedMessage(
+    private ServiceBusReceivedMessage ToReceived(FakeStored m)
+    {
+        var received = Binary(m);
+        if (m.Properties.ContainsKey(FakeBroker.ValueBody))
+        {
+            received.GetRawAmqpMessage().Body = AmqpMessageBody.FromValue("text");
+        }
+
+        return received;
+    }
+
+    private ServiceBusReceivedMessage Binary(FakeStored m) => ServiceBusModelFactory.ServiceBusReceivedMessage(
         body: BinaryData.FromBytes(m.Body),
         messageId: m.MessageId,
         sessionId: m.SessionId,

@@ -103,7 +103,8 @@ internal static class MessageFrame
             headers = parsed;
             return true;
         }
-        catch (JsonException)
+        // JsonDocument checks the syntax only; reading a string that holds invalid UTF-8 or half a surrogate pair throws the second type.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return false;
         }

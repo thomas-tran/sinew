@@ -101,11 +101,11 @@ Rules:
 
 ## What the adapter does
 
-- **Send.** A batch is built with the SDK's batch, which knows the service's size limit, and split when it does not fit. A failure leaves the earlier batches sent and reports the first message of the failed batch and all later ones as `SendBatchException`. A message that cannot fit alone fails with its size; claim check, the planned remedy, does not exist yet, so **an outbox row that can never fit blocks its shard.** A timeout may leave a batch accepted in whole or part. The entity's duplicate detection and the consumer's inbox absorb the resend.
+- **Send.** A batch is built with the SDK's batch, which knows the service's size limit, and split when it does not fit. A failure leaves the earlier batches sent and reports the first message of the failed batch and all later ones as `SendBatchException`. A message that cannot fit alone fails with its size; **an outbox row that can never fit blocks its shard.** Register a [claim check](/guide/durability/claim-check) store if payloads can grow that large. A timeout may leave a batch accepted in whole or part. The entity's duplicate detection and the consumer's inbox absorb the resend.
 - **Headers.** Envelope headers travel as application properties, as text. A header name that starts with `sinew.` is refused on send: those names are the transport's own.
 - **Scheduling.** A delivery time in the future becomes the scheduled enqueue time. No time to live is set.
 - **Receive.** At most `MaxInFlight` messages are handled at once, and the adapter fetches only as many as there are free slots. While a handler runs the lock is renewed. If renewal fails because the lock is gone, the handler's token is cancelled and `sinew.consumer.lease.lost` is counted.
-- **Reject.** The message is dead-lettered with the reason, the description and the properties the settlement decision carries.
+- **Reject.** The message is dead-lettered with the reason, the description and the properties the settlement decision carries. A message whose AMQP body is not binary data, which Sinew never sends, is dead-lettered as `InvalidEnvelope` without reaching the consumer.
 - **Retry with a delay.** The service has no delayed abandon. On a queue without sessions the adapter sends a scheduled copy under a new message ID and completes the original. The copy has a new ID because duplicate detection would drop a repeat of the old one even after completion. The consumer still sees the first message's ID, and its delivery count keeps growing. If the process dies between scheduling and completing, the message is delivered twice; the inbox absorbs it. On a subscription or a session the adapter keeps the message locked for the delay and then abandons it, because a copy cannot be sent to one subscription and would change order. **This occupies a `MaxInFlight` slot for the delay and is limited by `MaxLockRenewal`; a longer delay is refused.**
 - **Retry without a delay** abandons at once.
 - **Handler failure.** A sink that throws before settling has its message abandoned.
@@ -173,7 +173,6 @@ A pass against the emulator says the adapter keeps its contract over the real cl
 
 ## Not built
 
-- Claim check for oversize messages.
 - Topic filters and rules, and per-instance broadcast.
 - Detecting the namespace tier for `MaxMessageBytes`.
 - Marking routes ordered from contracts, so that sessions follow from the contract.

@@ -440,7 +440,7 @@ public static class EnvelopeFormat
     // Values with no length rule of their own still reach database columns and broker headers, where a control character breaks the write.
     private static bool TryCheckFreeText(IReadOnlyDictionary<string, string> attributes, [NotNullWhen(false)] out string? error)
     {
-        string[] names = [Attributes.Source, Attributes.Type, Attributes.Subject, Attributes.OrderingKey];
+        string[] names = [Attributes.Source, Attributes.Type, Attributes.DataContentType, Attributes.Subject, Attributes.OrderingKey, Attributes.ClaimCheck, Attributes.OriginSubject];
         foreach (var name in names)
         {
             if (attributes.TryGetValue(name, out var text) && !IdRules.TryCheckText("envelope attribute '" + name + "'", text, out error))

@@ -100,7 +100,7 @@ The full list is in the [configuration reference](/reference/configuration).
 | Two contracts claim one name and version | Throws at startup | None sent | `InvalidOperationException` naming the contract | Rename or bump the version |
 | Message ID longer than 128 characters | Refuses at staging | Nothing staged | An exception at `StageAsync` | Shorten the supplied ID |
 | Unknown contract arrives | Rejects before deserialization | Handler never runs | `sinew.quarantine.added` with reason `UnknownContract`, when quarantine is on | Deploy readers first, then replay |
-| Payload over the limit | Rejects | Handler never runs | Reason `Oversize` | Send a smaller payload; claim check is not built |
+| Payload over the limit | Rejects | Handler never runs | Reason `Oversize` | Send a smaller payload, or raise `MaxPayloadBytes` |
 | Payload cannot be decoded | Rejects | Handler never runs | Reason `DecodeFailed` | Fix the producer or add a version |
 
 ## Security considerations
@@ -109,7 +109,7 @@ A receiver parses only types you registered, so a payload cannot select its own 
 
 ## Limits and non-goals
 
-Remote commands (a command with a wire name and no local handler, staged by `SendAsync`) are not built; publish an event the other service handles. Upcasters, a binary envelope, payload signing and claim check are not built. A message cannot be larger than the transport allows; see [transports](/concepts/transports).
+Remote commands (a command with a wire name and no local handler, staged by `SendAsync`) are not built; publish an event the other service handles. Upcasters, a binary envelope, and payload signing are not built. A payload that is larger than the transport allows needs a [claim check](/guide/durability/claim-check); see [transports](/concepts/transports).
 
 ## Operations
 

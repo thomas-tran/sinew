@@ -12,7 +12,8 @@ namespace Sinew.AspNetCore;
 /// Evaluates the policy of <see cref="AccessAttribute"/> with <see cref="IAuthorizationService"/>, so the policy
 /// handlers and requirements an application already has keep working.
 /// </summary>
-internal sealed class AuthorizationPolicyEvaluator(IAuthorizationService authorization, ILogger<AuthorizationPolicyEvaluator> logger)
+internal sealed class AuthorizationPolicyEvaluator(
+    IAuthorizationService authorization, ILogger<AuthorizationPolicyEvaluator> logger, PolicySchemeWarning? schemes = null)
     : IAccessPolicyEvaluator
 {
     private const string AuthenticationType = "Sinew";
@@ -21,6 +22,11 @@ internal sealed class AuthorizationPolicyEvaluator(IAuthorizationService authori
     {
         try
         {
+            if (schemes is not null)
+            {
+                await schemes.CheckAsync(policy).ConfigureAwait(false);
+            }
+
             // The principal is rebuilt from the caller's claims, not taken from HttpContext.User, so a policy sees
             // the same identity whichever entry adapter created the caller.
             var principal = new ClaimsPrincipal(Identity(caller));

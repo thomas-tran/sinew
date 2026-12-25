@@ -21,6 +21,7 @@ internal sealed class MessagingTelemetry
     private readonly Counter<long> _idempotency;
     private readonly Counter<long> _relaySent;
     private readonly Counter<long> _directPublish;
+    private readonly Counter<long> _claimChecks;
     private readonly Counter<long> _leaseLost;
     private readonly Counter<long> _shardFailures;
     private readonly Counter<long> _rowsQuarantined;
@@ -63,6 +64,7 @@ internal sealed class MessagingTelemetry
         _recurringRuns = meter.CreateCounter<long>("sinew.recurring.runs", "{run}", "Recurring occurrences handled, per outcome: run (on time), missed (late catch-up staged), skipped (late, not staged), failed (staging threw; retried next tick).");
         _idempotency = meter.CreateCounter<long>("sinew.idempotency.requests", "{request}", "Keyed requests handled by the idempotent executor, per outcome: executed, replayed, mismatch, in-progress, declined.");
         _directPublish = meter.CreateCounter<long>("sinew.direct.publish", "{message}", "Messages sent by a direct publish (no outbox), per destination and outcome: sent (the broker accepted) or failed (the send threw). A cancelled call is not counted: the outcome is unknown.");
+        _claimChecks = meter.CreateCounter<long>("sinew.claimcheck.payloads", "{payload}", "Payloads moved through the claim-check store, per operation (store, restore) and outcome: success, failed (the store threw; the message is retried) or refused (restore only: the reference or the stored bytes are not usable).");
         _relaySent = meter.CreateCounter<long>("sinew.relay.sent", "{message}", "Messages the broker accepted from the relay.");
         _leaseLost = meter.CreateCounter<long>("sinew.relay.lease.lost", "{lease}", "Relay leases lost or fenced.");
         _shardFailures = meter.CreateCounter<long>("sinew.relay.shard.failures", "{failure}", "Relay attempts on a shard that found a claimed row it could not prepare for sending (for example an unreadable envelope). The shard is blocked and backs off; other shards continue.");
@@ -145,6 +147,9 @@ internal sealed class MessagingTelemetry
 
     public void DirectPublished(string destination, string outcome) =>
         _directPublish.Add(1, new KeyValuePair<string, object?>("messaging.destination.name", destination), new KeyValuePair<string, object?>("sinew.outcome", outcome));
+
+    public void ClaimCheck(string operation, string outcome) =>
+        _claimChecks.Add(1, new KeyValuePair<string, object?>("sinew.operation", operation), new KeyValuePair<string, object?>("sinew.outcome", outcome));
 
     public void RelaySent(long count, int shard) =>
         _relaySent.Add(count, new KeyValuePair<string, object?>("sinew.shard", shard));

@@ -53,7 +53,8 @@ internal sealed class DirectSender(
     int shards,
     IReadOnlySet<string> orderedDestinations,
     MessagingTelemetry telemetry,
-    ILogger? logger = null) : IDisposable
+    ILogger? logger = null,
+    ClaimCheck? claimCheck = null) : IDisposable
 {
     private readonly Dictionary<string, ITransportSender> _senders = new(StringComparer.Ordinal);
 
@@ -84,11 +85,16 @@ internal sealed class DirectSender(
                 $"Wire profile '{profile.Name}' of destination '{destination}' cannot send contract '{header.Contract.Name}': {problem}");
         }
 
-        var envelope = OutgoingEnvelopes.From(header, profile.Write(header, serialized.Payload));
+        OutgoingEnvelope[] batch = [OutgoingEnvelopes.From(header, profile.Write(header, serialized.Payload))];
         try
         {
             var sender = await GetSenderAsync(destination, ct).ConfigureAwait(false);
-            await sender.SendBatchAsync(new[] { envelope }, ct).ConfigureAwait(false);
+            if (claimCheck is not null)
+            {
+                await claimCheck.StoreLargeAsync(destination, batch, transport.Capabilities.MaxMessageBytes, ct).ConfigureAwait(false);
+            }
+
+            await sender.SendBatchAsync(batch, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

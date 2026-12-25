@@ -79,8 +79,8 @@ jobs:
           path: artifacts/sbom/sinew.spdx.json
 
   # Build provenance (SLSA) for the packages and the SBOM, signed keylessly with this workflow's OIDC identity and stored by
-  # GitHub. This is the only job with id-token: write (the OIDC token Sigstore exchanges for a short-lived certificate) and
-  # attestations: write (to store the result). It runs no repository code: it downloads the artifacts of the test job and
+  # GitHub. This is the only job with attestations: write (to store the result), and one of two with id-token: write: here for the
+  # OIDC token that Sigstore exchanges for a short-lived certificate, in publish for the one NuGet exchanges for a key. It runs no repository code: it downloads the artifacts of the test job and
   # attests their digests, so the attested bytes are the bytes publish pushes. Consumers check a package with
   # `gh attestation verify <file>.nupkg --repo <owner>/<repo>`. The packages carry no author certificate signature (SUPPORT.md).
   attest:

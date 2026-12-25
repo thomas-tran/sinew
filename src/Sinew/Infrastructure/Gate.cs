@@ -72,8 +72,10 @@ internal static class Gate
     /// <summary>True when the verdict does not reject: the dispatch may go on, after the policy if one is required.</summary>
     public static bool Permits(this Verdict verdict) => verdict is Verdict.Allowed or Verdict.PolicyRequired;
 
-    /// <summary>The failure for a rejecting verdict.</summary>
-    public static Failure FailureFor(Verdict verdict, RouteDescriptor route, DispatchScope scope) => verdict switch
+    /// <summary>The failure for a rejecting verdict. A denial is also reported, see <see cref="DispatchScope.ReportDenied"/>.</summary>
+    public static Failure FailureFor(Verdict verdict, RouteDescriptor route, DispatchScope scope) => Reported(Describe(verdict, route, scope), route.Id, scope);
+
+    private static Failure Describe(Verdict verdict, RouteDescriptor route, DispatchScope scope) => verdict switch
     {
         Verdict.TooDeep => new Failure(
             FailureKind.Error,
@@ -91,7 +93,7 @@ internal static class Gate
     {
         // PolicyRequired is only returned for a route with a policy and a registered evaluator.
         var decision = await scope.PolicyEvaluator!.EvaluateAsync(route.Policy!, scope.Accessor.Current, ct).ConfigureAwait(false);
-        return decision.Allowed ? null : Denied("policy-denied", $"Policy '{route.Policy}' denied the caller.");
+        return decision.Allowed ? null : Reported(Denied("policy-denied", $"Policy '{route.Policy}' denied the caller."), route.Id, scope);
     }
 
     /// <summary>The whole gate as a failure, for routes that do not need the verdict itself (events).</summary>
@@ -108,8 +110,19 @@ internal static class Gate
     }
 
     /// <summary>The check that holds even when no route exists, so a missing caller surfaces whether or not anything listens.</summary>
-    public static Failure? RequireCaller(DispatchScope scope) =>
-        scope.Accessor.HasCaller ? null : NoCallerFailure;
+    public static Failure? RequireCaller(Type message, DispatchScope scope) =>
+        scope.Accessor.HasCaller ? null : Reported(NoCallerFailure, message.FullName ?? message.Name, scope);
+
+    /// <summary>Returns the failure, after reporting it when it refuses the caller.</summary>
+    public static Failure Reported(Failure failure, string route, DispatchScope scope)
+    {
+        if (failure.Kind == FailureKind.Denied)
+        {
+            scope.ReportDenied(route, failure.Code);
+        }
+
+        return failure;
+    }
 
     // Built once: the same denial every time, so a call without a caller allocates nothing.
     private static readonly Failure NoCallerFailure = Denied("no-caller-context", "No caller is set for this scope.");

@@ -1,0 +1,4 @@
+#nullable enable
+Sinew.ClaimCheck.AzureBlob.AzureBlobClaimCheckRegistration
+static Sinew.ClaimCheck.AzureBlob.AzureBlobClaimCheckRegistration.UseAzureBlobClaimCheck(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Func<System.IServiceProvider!, Azure.Storage.Blobs.BlobContainerClient!>! containerFactory, System.Action<Sinew.Messaging.ClaimCheckOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.ClaimCheck.AzureBlob.AzureBlobClaimCheckRegistration.UseAzureBlobClaimCheck(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Uri! containerUri, Azure.Core.TokenCredential? credential = null, System.Action<Sinew.Messaging.ClaimCheckOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!

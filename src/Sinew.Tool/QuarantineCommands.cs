@@ -297,31 +297,33 @@ internal sealed class QuarantineCommands(HttpMessageHandler? handler, Func<strin
                 throw Failure(response);
             }
 
+            // The ID of a bulk replay comes from the server's list, not from the command line.
+            var shown = Display.Safe(id);
             switch (outcome)
             {
                 case "Handled":
-                    output.WriteLine($"Replayed {id}: the consumer handled it and the record is resolved.");
+                    output.WriteLine($"Replayed {shown}: the consumer handled it and the record is resolved.");
                     return ReplayResult.Replayed;
                 case "Released":
-                    output.WriteLine($"Released {id}: the message is back in the outbox and the relay sends it. The record is resolved.");
+                    output.WriteLine($"Released {shown}: the message is back in the outbox and the relay sends it. The record is resolved.");
                     return ReplayResult.Replayed;
                 case "AlreadyInOutbox":
-                    error.WriteLine($"'{id}' was not released: the outbox already holds a message with its ID. Discard the record if that message replaces it.");
+                    error.WriteLine($"'{shown}' was not released: the outbox already holds a message with its ID. Discard the record if that message replaces it.");
                     return ReplayResult.Failed;
                 case "StillFailing":
-                    error.WriteLine($"The consumer still fails '{id}'. It stays quarantined. Fix the cause and replay it again, or discard it.");
+                    error.WriteLine($"The consumer still fails '{shown}'. It stays quarantined. Fix the cause and replay it again, or discard it.");
                     return ReplayResult.Failed;
                 case "NotFound":
-                    error.WriteLine($"No quarantined message '{id}'.");
+                    error.WriteLine($"No quarantined message '{shown}'.");
                     return ReplayResult.AlreadyResolved;
                 case "NotActive":
-                    error.WriteLine($"Message '{id}' was already replayed or discarded.");
+                    error.WriteLine($"Message '{shown}' was already replayed or discarded.");
                     return ReplayResult.AlreadyResolved;
                 case "UnknownConsumer":
-                    error.WriteLine($"The service at {_root} does not run the consumer that rejected '{id}'. Call the service that owns that consumer.");
+                    error.WriteLine($"The service at {_root} does not run the consumer that rejected '{shown}'. Call the service that owns that consumer.");
                     return ReplayResult.Failed;
                 case "Unreadable":
-                    error.WriteLine($"This version of the service cannot read the stored message '{id}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service. An outbox row can be repaired first (see the outbox runbook).");
+                    error.WriteLine($"This version of the service cannot read the stored message '{shown}' (written by a newer version, or damaged). Discard it, or replay it after upgrading the service. An outbox row can be repaired first (see the outbox runbook).");
                     return ReplayResult.Failed;
                 default:
                     throw new ToolException($"The service answered with the outcome '{Display.Safe(outcome)}', which this version of the tool does not know. Upgrade the tool.");

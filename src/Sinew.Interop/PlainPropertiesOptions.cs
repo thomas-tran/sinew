@@ -46,7 +46,7 @@ public sealed class PlainPropertiesOptions
     /// </summary>
     public string? TenantProperty { get; set; }
 
-    /// <summary>The property that holds a claim check pointer. Default <c>ClaimCheck</c>. The pointer is carried, never resolved: Sinew has no blob store.</summary>
+    /// <summary>The property that holds a claim check pointer. Default <c>ClaimCheck</c>. The pointer is carried, never resolved.</summary>
     public string ClaimCheckProperty { get; set; } = "ClaimCheck";
 
     /// <summary>

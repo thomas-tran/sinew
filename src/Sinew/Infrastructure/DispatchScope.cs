@@ -69,6 +69,16 @@ public sealed class DispatchScope
     internal void ReportUnhandledException(string route, Exception exception) =>
         _logger.HandlerFailed(route, exception);
 
+    /// <summary>
+    /// Leaves a trace of a refused caller: a warning and a count. The log names the kind of caller and never its ID, which is personal
+    /// data; the trace the entry belongs to leads to the request.
+    /// </summary>
+    internal void ReportDenied(string route, string reason)
+    {
+        Telemetry.RecordDenied(route, reason);
+        _logger.AccessDenied(route, Accessor.HasCaller ? Accessor.Current.Kind.ToString() : "missing", reason);
+    }
+
     internal void EnterDispatch() => Interlocked.Increment(ref _depth);
 
     internal void ExitDispatch() => Interlocked.Decrement(ref _depth);

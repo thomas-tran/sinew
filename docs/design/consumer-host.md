@@ -184,7 +184,7 @@ Everything below is the earlier design. None of it is in the code, and it is kep
 
 ### Not built: responsibilities
 
-- Receive loops for offset-based transports (Kafka consumer groups, Event Hubs) and share groups, and `IPartitionAwareSink` for them. The three built adapters are per-message.
+- Receive loops for offset-based transports (Kafka consumer groups) and share groups in the consumer host, and `IPartitionAwareSink` for them. The Event Hubs transport keeps its positions itself and hands the host one message at a time ([ADR M20](/adr/M20-azure-event-hubs-transport)).
 - Weighted fair queueing across tenants, and limits on lanes, buffered messages per key and concurrency per tenant.
 - Order-preserving retry across restarts by parking keys in the store.
 - Contiguous offset watermarks for key-parallel processing on ordered logs.

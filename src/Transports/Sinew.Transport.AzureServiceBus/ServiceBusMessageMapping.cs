@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Azure.Core.Amqp;
 using Azure.Messaging.ServiceBus;
 using Sinew.Messaging;
 
@@ -12,6 +13,21 @@ namespace Sinew.Transport.AzureServiceBus;
 /// </summary>
 internal static class ServiceBusMessageMapping
 {
+    /// <summary>
+    /// The refusal of a message whose body is an AMQP value or sequence, or null when the body is binary. Sinew sends binary, and the SDK
+    /// throws when any other body is read, so a sender of one would otherwise fail every delivery.
+    /// </summary>
+    public static SettlementDecision? RefusalOf(ServiceBusReceivedMessage message)
+    {
+        var bodyType = message.GetRawAmqpMessage().Body.BodyType;
+        return bodyType == AmqpMessageBodyType.Data
+            ? null
+            : SettlementDecision.Reject(RejectReason.InvalidEnvelope, $"The message body is an AMQP {bodyType} section, and Sinew reads only binary data sections.");
+    }
+
+    /// <summary>The message ID for a log line. The sender chooses it, so it may hold line breaks.</summary>
+    public static string LogId(ServiceBusReceivedMessage message) => WireText.Show(message.MessageId ?? string.Empty);
+
     public static IncomingEnvelope ToEnvelope(ServiceBusReceivedMessage message, IReceivedMessage received) => new()
     {
         Headers = ReadHeaders(message),

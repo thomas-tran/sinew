@@ -29,7 +29,7 @@ public static partial class PostgreSqlSchema
     // Serializes concurrent starters: two CREATE TABLE IF NOT EXISTS statements can still race on the catalog.
     private const long AdvisoryLockKey = 0x5149_4E45_5701;
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,62}$")]
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,62}\z")]
     private static partial Regex IdentifierPattern();
 
     /// <summary>Checks that a schema name is a plain identifier, so it is safe to place in SQL.</summary>

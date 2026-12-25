@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Sinew.Messaging;
 using Sinew.Transport.AzureServiceBus.Tests.Fakes;
@@ -16,7 +17,7 @@ internal sealed class ServiceBusHarness : IAsyncDisposable
 {
     private readonly List<IReceiver> _receivers = [];
 
-    public ServiceBusHarness(Action<AzureServiceBusOptions>? configure = null, FakeTimeProvider? time = null, ScopedMeterFactory? meters = null)
+    public ServiceBusHarness(Action<AzureServiceBusOptions>? configure = null, FakeTimeProvider? time = null, ScopedMeterFactory? meters = null, ILogger<AzureServiceBusTransport>? logger = null)
     {
         Time = time;
         Broker = new FakeBroker(time ?? TimeProvider.System);
@@ -32,7 +33,7 @@ internal sealed class ServiceBusHarness : IAsyncDisposable
             MaxFailureBackoff = TimeSpan.FromMilliseconds(40),
         };
         configure?.Invoke(Options);
-        Transport = new AzureServiceBusTransport("bus", Client, Administration, Options, time, Meters);
+        Transport = new AzureServiceBusTransport("bus", Client, Administration, Options, time, Meters, logger);
     }
 
     public FakeTimeProvider? Time { get; }

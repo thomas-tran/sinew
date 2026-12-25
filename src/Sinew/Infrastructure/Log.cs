@@ -13,4 +13,7 @@ internal static partial class Log
 
     [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "A scope was created for the system caller, with the reason {Reason}.")]
     public static partial void SystemScopeCreated(this ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Access to {Route} was denied for a {CallerKind} caller ({Reason}).")]
+    public static partial void AccessDenied(this ILogger logger, string route, string callerKind, string reason);
 }

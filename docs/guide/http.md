@@ -112,7 +112,7 @@ Every failure is an RFC 9457 ProblemDetails response (`application/problem+json`
 | `FailureKind.Invalid`: validation errors, `HookResult.Invalid(...)`, a binding error, a missing, repeated or malformed `Idempotency-Key` | 400 | `HttpValidationProblemDetails` with an `errors` map. A missing key is an error only when the route was mapped with `requireKey: true` |
 | Request has no verified caller | 401 | The authentication handler's challenge decides the headers (for example `WWW-Authenticate`); a handler that redirects keeps its redirect |
 | `FailureKind.Denied` for an authenticated caller | 403 | The detail never names the policy |
-| `FailureKind.NotFound`, `HookResult.NotFound(...)`, `AuthorizationOutcome.NotFound` | 404 | |
+| `FailureKind.NotFound`, `HookResult.NotFound(...)`, `AuthorizationOutcome.NotFound` | 404 | A dispatch inside the handler that finds no route is also a 404. It names the message type in Development only |
 | `FailureKind.Conflict`; an idempotency key reused with a different request; a duplicate still running past the wait | 409 | The still-running case sets `Retry-After: 1` |
 | Body is not `application/json` | 415 | |
 | Client disconnected | 499 | The handler's token is cancelled. Nobody reads the response; the code labels logs and metrics |
@@ -222,7 +222,7 @@ Endpoint-level `RequireAuthorization(...)` runs first if you add it, in the ASP.
 - **A handler that throws** (for example because the database is down) answers 500 with no detail outside Development. The client retries, with the same `Idempotency-Key` on an idempotent route.
 - **Deny path:** 401 or 403 with no handler code run.
 - **Overload:** a `Shed` failure is 503, or 504 for an expired deadline. Neither sets `Retry-After`. Adaptive load shedding is not built.
-- **Binding problems:** a route parameter without a matching property fails when the endpoints are mapped; a bad value in a request is a 400.
+- **Binding problems:** a route parameter without a matching property fails when the endpoints are mapped; a bad value in a request is a 400, also when a converter or a constructor of the message throws.
 
 ## Testing
 

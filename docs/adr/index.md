@@ -37,6 +37,10 @@ These are design records, not usage pages. Each one says what was decided, why, 
 | [M7](/adr/M7-azure-storage-queues) | Azure Storage Queues transport |
 | [M12](/adr/M12-azure-service-bus-and-functions) | Azure Service Bus transport, existing-topology mode and the Azure Functions trigger adapter |
 | [M17](/adr/M17-rabbitmq-transport) | RabbitMQ transport |
+| [M19](/adr/M19-claim-check) | Claim check for large payloads (not reviewed) |
+| [M20](/adr/M20-azure-event-hubs-transport) | Azure Event Hubs transport (not reviewed) |
+| [M21](/adr/M21-cosmos-db-store) | Azure Cosmos DB store (not reviewed) |
+| [M22](/adr/M22-azure-hosting-packages) | Azure Monitor and Container Apps packages (not reviewed) |
 | [M6](/adr/M6-message-encryption) | Message-body encryption |
 | [M9](/adr/M9-azure-key-vault-key-provider) | Azure Key Vault key provider |
 

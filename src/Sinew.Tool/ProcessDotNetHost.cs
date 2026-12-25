@@ -2,19 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 
 namespace Sinew.Tool;
 
-/// <summary>Starts the <c>dotnet</c> that is on the path and returns what it printed. Arguments are passed as a list, never through a shell.</summary>
+/// <summary>Starts the <c>dotnet</c> that <see cref="DotNetPath"/> finds and returns what it printed. Arguments are passed as a list, never through a shell.</summary>
 internal sealed class ProcessDotNetHost : IDotNetHost
 {
     private readonly string _fileName;
 
-    public ProcessDotNetHost(string fileName = "dotnet") => _fileName = fileName;
+    public ProcessDotNetHost()
+        : this(DotNetPath.Find(Environment.GetEnvironmentVariable, File.Exists) ?? string.Empty)
+    {
+    }
+
+    public ProcessDotNetHost(string fileName) => _fileName = fileName;
 
     public HostResult Run(IReadOnlyList<string> arguments)
     {
+        if (_fileName.Length == 0)
+        {
+            throw new ToolException("Could not find 'dotnet'. Is .NET on the path? Set DOTNET_ROOT to the folder it is installed in, or add that folder to PATH.");
+        }
+
         var info = new ProcessStartInfo(_fileName) { RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments)
         {

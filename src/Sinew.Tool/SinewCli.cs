@@ -62,7 +62,7 @@ internal static class SinewCli
         }
         catch (Exception ex) when (ex is ToolException or FormatException or InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            error.WriteLine($"error: {ex.Message}");
+            error.WriteLine($"error: {Display.SafeLines(ex.Message)}");
             return 2;
         }
     }
@@ -158,10 +158,10 @@ internal static class SinewCli
             output.WriteLine($"{group.ToString().ToUpperInvariant()} ({inGroup.Count}){GroupHint(group)}");
             foreach (var route in inGroup.GroupBy(change => change.RouteId))
             {
-                output.WriteLine($"  {route.Key}");
+                output.WriteLine($"  {Display.Safe(route.Key)}");
                 foreach (var change in route)
                 {
-                    output.WriteLine($"    {change.Rule} {change.Description}");
+                    output.WriteLine($"    {change.Rule} {Display.Safe(change.Description)}");
                 }
             }
         }
@@ -223,9 +223,9 @@ internal static class SinewCli
     private static string ExplainText(RouteDescriptor route)
     {
         var text = new StringBuilder();
-        text.Append($"{route.Id} ({route.Kind.ToString().ToLowerInvariant()})\n");
+        text.Append($"{Display.Safe(route.Id)} ({route.Kind.ToString().ToLowerInvariant()})\n");
         text.Append(route.Access == AccessLevel.Protected
-            ? $"  Access: protected{(route.Policy is null ? string.Empty : $", policy \"{route.Policy}\"")}, callers: {Display.Callers(route.Callers)}\n"
+            ? $"  Access: protected{(route.Policy is null ? string.Empty : $", policy \"{Display.Safe(route.Policy)}\"")}, callers: {Display.Callers(route.Callers)}\n"
             : "  Access: internal (in-process callers only)\n");
         if (route.Pipeline.Count == 0)
         {
@@ -237,7 +237,7 @@ internal static class SinewCli
         for (var i = 0; i < route.Pipeline.Count; i++)
         {
             var (label, meaning) = StageDescriptions.Describe(route.Pipeline[i], route);
-            text.Append($"    {i + 1}. {label}{(meaning.Length == 0 ? string.Empty : $" - {meaning}")}\n");
+            text.Append($"    {i + 1}. {Display.Safe(label)}{(meaning.Length == 0 ? string.Empty : $" - {Display.Safe(meaning)}")}\n");
         }
 
         return text.ToString();
@@ -252,7 +252,7 @@ internal static class SinewCli
         var routesByAssembly = AssemblyRouteReader.ReadByAssembly(assemblies);
         sources?.WriteLine("Routes read from " + string.Join(", ", routesByAssembly
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => $"{entry.Key} ({entry.Value.Count})")) + ".");
+            .Select(entry => $"{Display.Safe(entry.Key)} ({entry.Value.Count})")) + ".");
         return RouteManifest.Create(routesByAssembly.Values.SelectMany(routes => routes));
     }
 

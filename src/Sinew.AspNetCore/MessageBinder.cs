@@ -129,7 +129,7 @@ internal sealed class MessageBinder<TMessage>
                 body = await JsonDocument.ParseAsync(context.Request.Body, new JsonDocumentOptions { MaxDepth = _maxDepth }, ct).ConfigureAwait(false);
             }
 
-            return Assemble(context.Request, body);
+            return AssembleChecked(context.Request, body);
         }
         catch (JsonException ex)
         {
@@ -150,6 +150,21 @@ internal sealed class MessageBinder<TMessage>
         0 => false,
         _ => request.HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? request.Headers.ContainsKey("Transfer-Encoding"),
     };
+
+    // A converter, a validating constructor and a string that is not valid Unicode each throw their own type, always because of what the client sent.
+    private BindResult<TMessage> AssembleChecked(HttpRequest request, JsonDocument? body)
+    {
+        try
+        {
+            return Assemble(request, body);
+        }
+#pragma warning disable CA1031 // Nothing here does I/O: the request is in memory, so any other exception is about its content.
+        catch (Exception ex) when (ex is not (JsonException or OutOfMemoryException))
+#pragma warning restore CA1031
+        {
+            throw new JsonException("The request could not be read.", ex);
+        }
+    }
 
     private BindResult<TMessage> Assemble(HttpRequest request, JsonDocument? body)
     {

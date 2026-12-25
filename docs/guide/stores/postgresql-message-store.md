@@ -90,4 +90,4 @@ The PostgreSQL-specific cases cover concurrent idempotent schema creation, ident
 
 - CDC relay mode, signal wake-up, row-level security for shared tenancy, partitioning.
 - Migrations beyond the idempotent create script (the schema version is 3; versions 1 and 2 were development layouts and have no upgrade).
-- Other databases. SQL Server is supported through the [EF Core store](/guide/stores/entity-framework-core); Cosmos DB and DynamoDB are [not built](/guide/stores/other-stores).
+- Other databases. SQL Server is supported through the [EF Core store](/guide/stores/entity-framework-core); Cosmos DB has a [store of its own](/guide/stores/cosmos-db); DynamoDB is [not built](/guide/stores/other-stores).

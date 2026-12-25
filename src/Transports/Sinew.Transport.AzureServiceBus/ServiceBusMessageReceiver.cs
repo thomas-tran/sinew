@@ -21,7 +21,7 @@ internal readonly record struct ReceiveSource(string? Topic, string Name)
 /// once and a locked message never waits for a handler. Without sessions one pump receives for all slots. With sessions, MaxInFlight
 /// workers each accept a session and handle its messages one at a time, which is what keeps the order within a key.
 /// </summary>
-internal sealed class ServiceBusMessageReceiver : IReceiver
+internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
 {
     // The most messages one receive call asks for.
     private const int MaxBatch = 32;
@@ -43,6 +43,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
     private readonly object _gate = new();
     private readonly HashSet<Delivery> _inFlight = [];
     private readonly List<Task> _pumps = [];
+    private readonly TaskCompletionSource<Exception> _faulted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ServiceBusReceiver? _receiver;
     private ServiceBusSender? _rescheduler;
     private int _started;
@@ -65,6 +66,10 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         _telemetry = telemetry;
         _slots = new SemaphoreSlim(maxInFlight, maxInFlight);
     }
+
+    /// <inheritdoc />
+    /// <remarks>A failed receive is retried inside the loop and does not complete this. It completes only for a fault the loop cannot retry.</remarks>
+    public Task<Exception> Faulted => _faulted.Task;
 
     // A delayed retry sends a scheduled copy and completes the original, which needs a sender to that very queue. A subscription has no
     // sender (a send to its topic would reach every subscription), and with sessions a copy would fall behind later messages of the key.
@@ -233,6 +238,13 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         {
             // Stopping is the normal end of the loop.
         }
+#pragma warning disable CA1031 // The loop is dead either way; the host is told so it can replace this receiver.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            ServiceBusLog.PumpFaulted(_logger, ex, _source.Path);
+            _faulted.TrySetResult(ex);
+        }
     }
 
     private async Task SessionWorkerAsync(CancellationToken ct)
@@ -276,6 +288,13 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Stopping is the normal end of the loop.
+        }
+#pragma warning disable CA1031 // The loop is dead either way; the host is told so it can replace this receiver.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            ServiceBusLog.PumpFaulted(_logger, ex, _source.Path);
+            _faulted.TrySetResult(ex);
         }
     }
 
@@ -340,7 +359,7 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            ServiceBusLog.SettleFailed(_logger, ex, _source.Path, message.MessageId);
+            ServiceBusLog.SettleFailed(_logger, ex, _source.Path, ServiceBusMessageMapping.LogId(message));
         }
     }
 
@@ -417,7 +436,6 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
         private readonly ServiceBusMessageReceiver _owner;
         private readonly Scope _scope;
         private readonly ServiceBusReceivedMessage _message;
-        private readonly IncomingEnvelope _envelope;
         private readonly CancellationTokenSource _handlerCts;
         private readonly CancellationTokenSource _lostCts = new();
         private readonly CancellationTokenSource _renewCts = new();
@@ -436,13 +454,12 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
             _started = owner._time.GetUtcNow();
             _lockedUntil = scope.LockedUntil(message);
             _handlerCts = CancellationTokenSource.CreateLinkedTokenSource(owner._handlers.Token, _lostCts.Token);
-            _envelope = ServiceBusMessageMapping.ToEnvelope(message, this);
         }
 
         /// <summary>Completes when the delivery is settled and its slot released. A session waits on it before the next message.</summary>
         public Task Completion => _finished.Task;
 
-        private string MessageId => _message.MessageId;
+        private string MessageId => ServiceBusMessageMapping.LogId(_message);
 
         private string Entity => _owner._source.Path;
 
@@ -452,7 +469,8 @@ internal sealed class ServiceBusMessageReceiver : IReceiver
             SettlementDecision decision;
             try
             {
-                decision = await _owner._sink.OnMessageAsync(_envelope, _handlerCts.Token).ConfigureAwait(false);
+                decision = ServiceBusMessageMapping.RefusalOf(_message)
+                    ?? await _owner._sink.OnMessageAsync(ServiceBusMessageMapping.ToEnvelope(_message, this), _handlerCts.Token).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // A sink that throws failed before settling: the message is abandoned so the broker redelivers it.
             catch (Exception ex)

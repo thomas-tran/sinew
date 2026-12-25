@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.ClaimCheck.AzureBlob</RootNamespace>
+    <Description>Azure Blob Storage claim-check store for Sinew. A payload too large for the broker goes to a private container and the message carries its SHA-256; the receiver fetches it with its own identity and verifies it before anything reads the message.</Description>
+    <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+    <!-- Not in the 1.0.0 baseline. Remove this line once the package has been published. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sinew.ClaimCheck.AzureBlob.Tests" />
+  </ItemGroup>
+
+</Project>

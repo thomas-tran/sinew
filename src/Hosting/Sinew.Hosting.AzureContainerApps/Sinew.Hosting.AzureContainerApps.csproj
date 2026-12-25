@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Hosting.AzureContainerApps</RootNamespace>
+    <Description>Azure Container Apps hosting for Sinew. Fits the shutdown of the relay and the consumers into the termination grace period, names the relay after its replica and maps liveness and readiness probes that do not restart a replica because its database is down.</Description>
+    <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- Not in the 1.0.0 baseline. Remove this line once the package has been published. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\Sinew.Messaging\Sinew.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>

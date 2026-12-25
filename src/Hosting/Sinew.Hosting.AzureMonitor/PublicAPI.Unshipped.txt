@@ -1,0 +1,3 @@
+#nullable enable
+Sinew.Hosting.AzureMonitor.AzureMonitorServiceCollectionExtensions
+static Sinew.Hosting.AzureMonitor.AzureMonitorServiceCollectionExtensions.AddSinewAzureMonitor(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Azure.Monitor.OpenTelemetry.Exporter.AzureMonitorExporterOptions!>? configure = null) -> OpenTelemetry.OpenTelemetryBuilder!

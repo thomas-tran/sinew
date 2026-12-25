@@ -358,6 +358,22 @@ public class CliTests
     }
 
     [Fact]
+    public void Text_from_a_manifest_is_printed_without_control_characters()
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var manifest = temp.File("routes.json");
+        Run("manifest", TestAssembly.Path, "--out", manifest);
+        var policy = TestAssembly.Runtime().Routes.First(r => r.Id == IdOf<PlaceOrder>()).Policy!;
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace(policy, "Orders\\u001b[2J\\u202E", StringComparison.Ordinal));
+
+        var explained = Run("explain", IdOf<PlaceOrder>(), "--manifest", manifest);
+        var compared = Run("manifest", "check", TestAssembly.Path, "--baseline", manifest);
+
+        Assert.Contains("Orders?[2J?", explained.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', explained.Output + compared.Output + compared.Error);
+    }
+
+    [Fact]
     public void Explain_lists_the_handlers_of_an_event()
     {
         var result = Run("explain", IdOf<OrderPlaced>(), TestAssembly.Path);
@@ -445,6 +461,16 @@ public class CliTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("--colour", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_usage_error_keeps_its_lines()
+    {
+        var result = Run("frobnicate");
+
+        Assert.DoesNotContain("??", result.Error, StringComparison.Ordinal);
+        Assert.StartsWith("error: Unknown command 'frobnicate'.", result.Error.ReplaceLineEndings("\n").Split('\n')[0], StringComparison.Ordinal);
+        Assert.True(result.Error.ReplaceLineEndings("\n").Split('\n').Length > 5);
     }
 
     [Fact]

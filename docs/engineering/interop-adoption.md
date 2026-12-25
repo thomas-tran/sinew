@@ -59,7 +59,7 @@ Three of the gaps change public types that cannot change after 1.0 (message and 
 These gaps add three pieces of work and move two. They are placed before batching and partitioning because they change public types that freeze at 1.0.
 
 - **New, in order:** (1) string identity, business key, wire profiles and body rules (SG-01 to SG-05, with `Sinew.Interop`); (2) the consumer lifecycle: store-less mode, hooks, failure policies and settlement details (SG-08 to SG-11, merged with roadmap 0.2 and 0.3); (3) Service Bus existing-topology mode and the Functions adapter (SG-06, SG-07), then direct publish, telemetry additions and the Entra option (SG-12 to SG-14).
-- **After 1.0:** the blob claim-check store and `[PersonalData]` marking. The marking was built on 2026-12-23 as a label that analyzer SNW0601 checks; redaction is not built.
+- **After 1.0:** the blob claim-check store (built on 2026-12-25, [ADR M19](../adr/M19-claim-check.md)) and `[PersonalData]` marking. The marking was built on 2026-12-23 as a label that analyzer SNW0601 checks; redaction is not built.
 - **If the schedule slips, cut in this order:** the Azure Storage Queues transport, the polish on the Aspire sample, then SG-12 direct publish. SG-01 to SG-11 are not cut; without them the adopter profile cannot use Sinew at all.
 
 Streams already running (consumer host, EF Core store, idempotency, encryption, Storage Queues) were told that message and correlation identifiers will become strings, so they do not add new `Guid`-typed public members or `uuid` columns where text is as cheap. This avoids rework in the stores.

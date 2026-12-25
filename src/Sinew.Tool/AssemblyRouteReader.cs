@@ -79,7 +79,7 @@ internal static class AssemblyRouteReader
             builds.TryAdd(name, (build, fullPath));
             reached.Add(name);
             routesByAssembly.TryAdd(name, routes);
-            foreach (var reference in references)
+            foreach (var reference in references.Where(IsPlainName))
             {
                 var candidate = Path.Combine(folder, reference + ".dll");
                 if (!reached.Contains(reference, StringComparer.OrdinalIgnoreCase) && File.Exists(candidate))
@@ -91,6 +91,9 @@ internal static class AssemblyRouteReader
 
         return reached;
     }
+
+    // A reference name is data from the file: one with a separator or a drive would make the tool open a file outside the folder, or on a server.
+    private static bool IsPlainName(string reference) => reference.AsSpan().IndexOfAny('/', '\\', ':') < 0;
 
     private static (string Name, Guid Build, IReadOnlyList<RouteDescriptor> Routes, IReadOnlyList<string> References) ReadAssembly(string path)
     {

@@ -82,10 +82,15 @@ public sealed partial class MessageConsumer
 
         var started = _time.GetTimestamp();
         var readable = new List<BatchEntry>(decisions.Length);
+        var restored = await RestorePayloadsAsync(envelopes, started, ct).ConfigureAwait(false);
         for (var i = 0; i < decisions.Length; i++)
         {
-            var envelope = envelopes[i];
-            if (_options.WireProfile.TryRead(envelope, out var received, out var error))
+            var (envelope, settled) = restored[i];
+            if (settled is { } decision)
+            {
+                decisions[i] = decision;
+            }
+            else if (_options.WireProfile.TryReadChecked(envelope, out var received, out var error))
             {
                 readable.Add(new BatchEntry(i, envelope, received.Header, received.Payload));
             }
@@ -132,6 +137,21 @@ public sealed partial class MessageConsumer
         }
 
         return decisions;
+    }
+
+    private async ValueTask<(IncomingEnvelope Envelope, SettlementDecision? Settled)[]> RestorePayloadsAsync(IReadOnlyList<IncomingEnvelope> envelopes, long started, CancellationToken ct)
+    {
+        var restored = envelopes.Select(e => (Envelope: e, Settled: (SettlementDecision?)null)).ToArray();
+        var referenced = Enumerable.Range(0, restored.Length).Where(i => ClaimCheck.IsReferenced(restored[i].Envelope)).ToArray();
+        if (referenced.Length > 0)
+        {
+            await Parallel.ForEachAsync(
+                referenced,
+                new ParallelOptions { MaxDegreeOfParallelism = ClaimCheck.MaxParallelCalls, CancellationToken = ct },
+                async (i, token) => restored[i] = await RestorePayloadAsync(restored[i].Envelope, started, token).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        return restored;
     }
 
     // A batch handler is the only handler of its type, so one message for it runs as a batch of one. That keeps quarantine replay and any

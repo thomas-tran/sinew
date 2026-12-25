@@ -47,4 +47,16 @@ public static class RejectReason
     /// (<see cref="UnreadableRowPolicy.Quarantine"/>). The message was never sent.
     /// </summary>
     public const string UnreadableOutboxRow = "UnreadableOutboxRow";
+
+    /// <summary>The message refers to a payload in a claim-check store, and the reference is malformed or the message also carries a payload.</summary>
+    public const string InvalidClaimCheck = "InvalidClaimCheck";
+
+    /// <summary>The message refers to a payload in a claim-check store, and this service has none (<see cref="SinewMessagingBuilder.UseClaimCheck"/>). Replay it once the store is configured.</summary>
+    public const string ClaimCheckNotConfigured = "ClaimCheckNotConfigured";
+
+    /// <summary>The claim-check store has no payload under the reference. It expired before the message was handled, or sender and receiver use different stores.</summary>
+    public const string ClaimCheckMissing = "ClaimCheckMissing";
+
+    /// <summary>The bytes in the claim-check store are not the ones the sender stored.</summary>
+    public const string ClaimCheckMismatch = "ClaimCheckMismatch";
 }

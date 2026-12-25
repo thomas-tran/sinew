@@ -455,10 +455,10 @@ public sealed class MessageSerializer
         {
             return new DeserializeResult(entry.Decode(payload));
         }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException or FormatException or OverflowException)
+#pragma warning disable CA1031 // A converter or a validating constructor may throw any type for a bad value, and the same bytes fail the same way again.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+#pragma warning restore CA1031
         {
-            // The argument, format and overflow cases are what a validating constructor or a converter throws for a bad value. They are
-            // the payload's fault, so the message is refused instead of retried for ever.
             return new DeserializeResult(RejectReason.DecodeFailed, $"The payload is not a valid '{entry.Key}': {ex.GetType().Name}.");
         }
     }

@@ -396,7 +396,7 @@ public sealed class InMemoryTransport : ITransport
                 if (envelope.Payload.Length > max)
                 {
                     throw new ArgumentException(
-                        $"Message {envelope.MessageId} has a {envelope.Payload.Length}-byte payload; the in-memory transport accepts at most {max}. Use claim check for larger payloads.",
+                        $"Message {envelope.MessageId} has a {envelope.Payload.Length}-byte payload; the in-memory transport accepts at most {max}. Use a claim check for larger payloads (UseClaimCheck).",
                         nameof(batch));
                 }
             }

@@ -60,7 +60,7 @@ Keep liveness separate from readiness: a broker outage should take an instance o
 
 ### Logs
 
-Categories and event IDs are defined with the messaging code; see [Messaging telemetry](/guide/messaging/telemetry) for the log scope of a handler. The category `Sinew.Audit` has one event, ID 3 at Information: a [system scope](/guide/security/access#background-jobs) was created, with its reason. Secrets and payloads are not logged; `NoSecretsInTelemetryTests` and the connection-secret tests cover this.
+Categories and event IDs are defined with the messaging code; see [Messaging telemetry](/guide/messaging/telemetry) for the log scope of a handler. The category `Sinew.Audit` has one event, ID 3 at Information: a [system scope](/guide/security/access#background-jobs) was created, with its reason. Events that matter for security are listed on the [OWASP page](/guide/security/owasp-top-10#a09-security-logging-and-alerting-failures). Secrets and payloads are not logged; `NoSecretsInTelemetryTests` and the connection-secret tests cover this.
 
 ## Suggested alerts
 

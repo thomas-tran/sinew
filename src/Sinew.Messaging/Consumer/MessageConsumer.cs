@@ -105,6 +105,8 @@ public sealed class MessageConsumerOptions
     // Told the outcome of every delivery of the consumer host's receivers. Null when the subscription has no circuit breaker.
     internal CircuitBreaker? Breaker { get; set; }
 
+    internal ClaimCheck? ClaimCheck { get; set; }
+
     /// <summary>The consumer name. A message is handled once per name, so two services (or two handlers of one event) use different names.</summary>
     public required string Name { get; set; }
 
@@ -370,7 +372,16 @@ public sealed partial class MessageConsumer : IMessageSink
     private async ValueTask<SettlementDecision> HandleDeliveryAsync(IncomingEnvelope envelope, ReplayClaim? claim, CancellationToken ct)
     {
         var started = _time.GetTimestamp();
-        if (!_options.WireProfile.TryRead(envelope, out var received, out var error))
+        if (ClaimCheck.IsReferenced(envelope))
+        {
+            (envelope, var settled) = await RestorePayloadAsync(envelope, started, ct).ConfigureAwait(false);
+            if (settled is { } decision)
+            {
+                return decision;
+            }
+        }
+
+        if (!_options.WireProfile.TryReadChecked(envelope, out var received, out var error))
         {
             return await RefuseAsync(envelope, null, ConsumerStage.Validation, RejectReason.InvalidEnvelope, error, null, started, null, ct).ConfigureAwait(false);
         }
@@ -444,6 +455,34 @@ public sealed partial class MessageConsumer : IMessageSink
             return await FailAsync(envelope, header, stage, ex, started, activity, ct).ConfigureAwait(false);
         }
     }
+
+    // Before the wire profile reads the message, because a profile may read the payload too.
+    private async ValueTask<(IncomingEnvelope Envelope, SettlementDecision? Settled)> RestorePayloadAsync(IncomingEnvelope envelope, long started, CancellationToken ct)
+    {
+        RestoredEnvelope restored;
+        try
+        {
+            restored = await ClaimCheck.RestoreAsync(_options.ClaimCheck, envelope, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A store that cannot answer goes to the failure policy, like any failure of a delivery.
+        catch (Exception ex) when (HeaderOf(envelope) is not null)
+#pragma warning restore CA1031
+        {
+            return (envelope, await FailAsync(envelope, HeaderOf(envelope)!, ConsumerStage.Validation, ex, started, null, ct).ConfigureAwait(false));
+        }
+
+        return restored.Envelope is { } whole
+            ? (whole, null)
+            : (envelope, await RefuseAsync(envelope, HeaderOf(envelope), ConsumerStage.Validation, restored.Reason!, restored.Detail!, null, started, null, ct).ConfigureAwait(false));
+    }
+
+    // Null for a profile that keeps the envelope in the payload. The failure then goes to the receiver, which has the broker redeliver.
+    private EnvelopeHeader? HeaderOf(IncomingEnvelope envelope) =>
+        _options.WireProfile.TryReadChecked(envelope, out var received, out _) ? received.Header : null;
 
     private enum HandlerOutcome
     {
@@ -652,6 +691,10 @@ public sealed partial class MessageConsumer : IMessageSink
         if (added)
         {
             _telemetry.QuarantineAdded(entry.Reason);
+        }
+        else if (_logger is not null)
+        {
+            ConsumerLog.AlreadyQuarantined(_logger, _options.Name, entry.Reason);
         }
     }
 

@@ -54,7 +54,7 @@ Read the concept first, then do the matching [tutorial](/tutorials/): tutorial 1
 
 ## Limits and non-goals
 
-Not built, and therefore not concepts you can use yet: rate limiting, an after-commit hook, `PublishToTopicAsync`, request/reply, claim check, cells and regions. Pages that describe them, such as [scale tiers](/guide/hyperscale/scale-tiers), are marked "not built" in the sidebar.
+Not built, and therefore not concepts you can use yet: rate limiting, an after-commit hook, `PublishToTopicAsync`, request/reply, cells and regions. Pages that describe them, such as [scale tiers](/guide/hyperscale/scale-tiers), are marked "not built" in the sidebar.
 
 ## Related
 

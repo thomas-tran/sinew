@@ -184,7 +184,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 ## Packages
 
 <details>
-<summary>18 packages. Start with <code>Sinew</code>; add the others as you need them.</summary>
+<summary>23 packages. Start with <code>Sinew</code>; add the others as you need them.</summary>
 
 | Package | Purpose |
 |---|---|
@@ -196,14 +196,19 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 | `Sinew.Messaging` | Outbox, relay, inbox consumer, sagas, `AddSinewMessaging` |
 | `Sinew.Store.PostgreSql` | PostgreSQL message store |
 | `Sinew.Store.EntityFrameworkCore` | Message store joined to your `DbContext` (SQL Server and PostgreSQL) |
+| `Sinew.Store.CosmosDb` | Azure Cosmos DB message store. New, not on NuGet yet |
 | `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher, for migration |
 | `Sinew.Interop` | Plain-property wire profile for partner systems |
 | `Sinew.Transport.InMemory` | In-process transport for development and tests |
 | `Sinew.Transport.AzureServiceBus` | Azure Service Bus transport: queues, topics and subscriptions, managed identity, native duplicate detection and dead-lettering, scheduled delivery, sessions, existing-topology mode |
 | `Sinew.Transport.AzureFunctions` | Azure Functions isolated-worker adapter: runs the consumer pipeline for a Service Bus trigger message and settles through `ServiceBusMessageActions` |
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
+| `Sinew.Transport.AzureEventHubs` | Azure Event Hubs transport. New, not on NuGet yet |
 | `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New in `1.0.0-rc.2` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
+| `Sinew.ClaimCheck.AzureBlob` | Sends payloads that are too large for the broker through Azure Blob Storage. New, not on NuGet yet |
+| `Sinew.Hosting.AzureContainerApps` | Shutdown inside the grace period, relay names and health probes in Azure Container Apps. New, not on NuGet yet |
+| `Sinew.Hosting.AzureMonitor` | Traces, metrics and logs to Application Insights with one call. New, not on NuGet yet |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI: route manifest, `explain`, messaging topology, environment check and quarantine commands |
 
@@ -211,14 +216,15 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 
 ## Status and limits
 
-`1.0.0` is the first stable release, on NuGet with all 18 packages. The public API is frozen for the 1.0 line: a 1.x release adds members and removes none. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0` is the first stable release, on NuGet with 18 packages. The public API is frozen for the 1.0 line: a 1.x release adds members and removes none. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 
-- Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. RabbitMQ was tested against a single-node container, not a cluster or a managed broker. The Key Vault provider was tested against a fake.
+- Azure Service Bus and Storage Queues were tested against the official emulator and Azurite, not a real Azure subscription. RabbitMQ was tested against a single-node container, not a cluster or a managed broker. Event Hubs and Cosmos DB were tested against their emulators. The Key Vault provider was tested against a fake, and the Container Apps and Azure Monitor packages never ran in Azure.
 - One outside security review has been done (December 2026, not a dedicated cryptography review), and packages are not author-signed (nuget.org adds its repository signature, and each release has a build provenance attestation).
+- The [OWASP Top 10 page](https://github.com/thomas-tran/sinew/blob/develop/docs/guide/security/owasp-top-10.md) is a self-assessment, not a certification.
 - There are no messaging throughput figures yet. The only recorded numbers are dispatch time and allocation on one named machine, in [stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md#performance).
-- Not built: Kafka, AWS and Google Cloud transports, Cosmos DB and DynamoDB stores, a monitoring UI.
+- Not built: Kafka, AWS and Google Cloud transports, a DynamoDB store, a monitoring UI.
 
 [Stage status](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) lists everything that is built, verified and not verified.
 

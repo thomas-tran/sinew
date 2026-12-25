@@ -11,7 +11,7 @@ verified: 5457b84
 A wire profile decides how a message looks on the broker: which headers or properties carry the message ID and type, whether the body is CloudEvents, and what the broker's own subject and correlation fields hold. CloudEvents is the default. Use another profile on a route when the other side of the broker is a system you cannot change: a partner that sends plain application properties, or a subscription filter that reads a property by name.
 
 ::: info Status
-Built and tested in memory: string message, correlation and causation IDs, the business key, the wire profile abstraction with a per-route setting, the `Sinew.Interop` plain-properties profile, and the consumer setting for an ID that arrives with a changed payload. The Service Bus transport carries the native message ID, subject and correlation ID; it was tested against a fake client and the emulator. Not built: a blob store for the claim check, and a profile for any other format. The acceptance tests use invented messages, not recordings from a real system; see [limits](#limits). Decisions: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
+Built and tested in memory: string message, correlation and causation IDs, the business key, the wire profile abstraction with a per-route setting, the `Sinew.Interop` plain-properties profile, and the consumer setting for an ID that arrives with a changed payload. The Service Bus transport carries the native message ID, subject and correlation ID; it was tested against a fake client and the emulator. Not built: a profile for any other format. The acceptance tests use invented messages, not recordings from a real system; see [limits](#limits). Decisions: [ADR M8](/adr/M8-string-identity-and-wire-profiles).
 :::
 
 ## String IDs and the business key
@@ -45,6 +45,8 @@ Register the contracts, then give a destination its profile. A route without one
 The same profile is used in three places for a destination: the stager checks that a message can be written, the relay writes it, and the consumer of a subscription on that destination reads it. A profile for a destination that no contract uses makes `AddSinewMessaging` throw, so a misspelled name is found before the first message.
 
 The outbox keeps the envelope in Sinew's own format whatever the profile. Changing a route's profile changes how rows are sent from then on, including rows already staged.
+
+The consumer checks the header that a profile returns. A message ID, type, source, tenant or other value that is too long or has control characters is refused as `InvalidEnvelope`, whatever the profile let through.
 
 ## The plain-properties profile
 
@@ -86,7 +88,7 @@ Some systems cannot send or accept a zero-byte body. With `EmptyBodyAsObject`, t
 
 The option is off by default because it changes how a real `{}` payload reads: a contract whose payload is exactly `{}` arrives as empty. The default JSON codec cannot decode an empty payload, so use the option with a codec that can, as the acceptance tests do.
 
-A claim check pointer travels as a plain property. The profile refuses, at staging, a message that has both a pointer and a body.
+A claim check pointer travels as a plain property. It belongs to your code: Sinew never follows it. The [claim check](/guide/durability/claim-check) that Sinew runs itself uses a header the other system does not know, so exclude an interop destination from it. The profile refuses, at staging, a message that has both a pointer and a body.
 
 <<< @/../samples/DocSamples/Interop.cs#claim-check-pointer{csharp}
 

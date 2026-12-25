@@ -102,7 +102,7 @@ internal sealed class BatchingMessageSink : IMessageSink
         ArgumentNullException.ThrowIfNull(envelope);
 
         // Tenants are compared as given; the prefix keeps a tenant that is literally named "unreadable" apart from the bucket for bad envelopes.
-        var tenant = _profile.TryRead(envelope, out var received, out _) ? "t:" + received.Header.Tenant : UnreadableTenant;
+        var tenant = _profile.TryReadChecked(envelope, out var received, out _) ? "t:" + received.Header.Tenant : UnreadableTenant;
         var pending = new Pending(this, envelope, ct);
         OpenBatch? full = null;
         lock (_gate)

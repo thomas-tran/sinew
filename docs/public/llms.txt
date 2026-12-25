@@ -35,6 +35,7 @@ Use Sinew when a project needs in-process dispatch with a reviewable record of w
 - Sinew.Compat.MediatR: adapter for existing MediatR requests, notifications and behaviors
 - Sinew.Interop: plain-properties wire profile for systems that do not use CloudEvents
 - Sinew.Messaging, Sinew.Store.PostgreSql, Sinew.Store.EntityFrameworkCore, Sinew.Transport.InMemory, Sinew.Transport.AzureStorageQueues, Sinew.Transport.AzureServiceBus, Sinew.Transport.AzureFunctions, Sinew.Transport.RabbitMq, Sinew.Messaging.KeyVault: messaging core, stores, transports and the Key Vault key provider (Sinew.Transport.RabbitMq is new in 1.0.0-rc.2)
+- Sinew.Transport.AzureEventHubs, Sinew.Store.CosmosDb, Sinew.ClaimCheck.AzureBlob, Sinew.Hosting.AzureContainerApps, Sinew.Hosting.AzureMonitor: Azure Event Hubs transport, Cosmos DB store, large payloads in Blob Storage, Container Apps hosting and Application Insights export (new after 1.0.0)
 - Sinew.Tool: `sinew` CLI for the route manifest (`manifest`, `manifest check`, `explain`), the messaging topology a service wrote (`topology`, `topology check`), the SDK, runtimes and package versions (`environment check`) and quarantine (`quarantine list`, `show`, `replay`, `discard`)
 
 ## Optional

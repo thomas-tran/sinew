@@ -109,7 +109,7 @@ internal sealed class OrderedMessageSink : IMessageSink
     {
         ArgumentNullException.ThrowIfNull(envelope);
 
-        if (!_profile.TryRead(envelope, out var received, out _) || received.Header.OrderingKey is not { } orderingKey)
+        if (!_profile.TryReadChecked(envelope, out var received, out _) || received.Header.OrderingKey is not { } orderingKey)
         {
             // Nothing to order by. An unreadable message is rejected by the consumer; it needs no place in a line.
             return _inner.OnMessageAsync(envelope, ct);
@@ -191,7 +191,7 @@ internal sealed class OrderedMessageSink : IMessageSink
                 // Parked: the key stays held through the delay, so nothing behind this message runs before it succeeds or is rejected.
                 _telemetry.OrderedRetried(_name);
                 await Task.Delay(decision.Delay ?? _fallbackDelay, _time, ct).ConfigureAwait(false);
-                attempt = WithDelivery(attempt, attempt.DeliveryCount + 1);
+                attempt = attempt.With(attempt.DeliveryCount + 1);
             }
         }
         catch when (holdsKey)
@@ -229,7 +229,7 @@ internal sealed class OrderedMessageSink : IMessageSink
             bounces = _bounced.TryGetValue(key + "\n" + messageId, out var seen) ? seen.Count : 0;
         }
 
-        return bounces == 0 ? envelope : WithDelivery(envelope, Math.Max(1, envelope.DeliveryCount - bounces));
+        return bounces == 0 ? envelope : envelope.With(Math.Max(1, envelope.DeliveryCount - bounces));
     }
 
     private void ForgetBounces(string key, string messageId)
@@ -285,22 +285,6 @@ internal sealed class OrderedMessageSink : IMessageSink
             }
         }
     }
-
-    private static IncomingEnvelope WithDelivery(IncomingEnvelope source, int deliveryCount) => new()
-    {
-        Headers = source.Headers,
-        Payload = source.Payload,
-        Partition = source.Partition,
-        Offset = source.Offset,
-        DeliveryCount = deliveryCount,
-        EnqueuedAt = source.EnqueuedAt,
-        NativeMessageId = source.NativeMessageId,
-        NativeCorrelationId = source.NativeCorrelationId,
-        NativeSubject = source.NativeSubject,
-        NativeRoutingKey = source.NativeRoutingKey,
-        NativeContentType = source.NativeContentType,
-        Received = source.Received,
-    };
 
     private sealed class Lane
     {

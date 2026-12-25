@@ -9,7 +9,7 @@ verified: 5457b84
 # Message store schema
 
 ::: info Status
-Built: the three scripts below, with the PostgreSQL store at version 3 and the EF Core store at version 1, and the guarded upgrade of columns added within a version. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6, SQL Server 2022 on LocalDB and the store conformance kit. Not verified: Azure SQL or any other real cloud database. Not built: partitioning, row-level security, a migration runner and numbered upgrade scripts, a tenant catalog, and stores for Cosmos DB, DynamoDB and MongoDB.
+Built: the three scripts below, with the PostgreSQL store at version 3 and the EF Core store at version 1, and the guarded upgrade of columns added within a version. Tested on .NET 10 and .NET 11. Verified against: PostgreSQL 17.6, SQL Server 2022 on LocalDB and the store conformance kit. Not verified: Azure SQL or any other real cloud database. Not built: partitioning, row-level security, a migration runner and numbered upgrade scripts, a tenant catalog, and stores for DynamoDB and MongoDB. The Cosmos DB store has documents, not tables: see [ADR M21](/adr/M21-cosmos-db-store).
 :::
 
 The message store holds what the framework must commit with your business data: outbox rows, inbox records, saga state, quarantine, leases, idempotency receipts and recurring schedules. This page describes the tables as they ship. Choosing a store is covered in [stores](/guide/stores/), and the decision on where the SQL lives is [ADR M15](/adr/M15-sql-assets).
@@ -24,7 +24,7 @@ Three scripts, one per store and dialect. They are separate on purpose: the two 
 | EF Core on PostgreSQL | `Sinew.Store.EntityFrameworkCore` | PostgreSQL | `scripts/sql/efcore-postgresql.sql` | 1 |
 | EF Core on SQL Server | `Sinew.Store.EntityFrameworkCore` | T-SQL | `scripts/sql/efcore-sqlserver.sql` | 1 |
 
-There is no store, and no schema, for Cosmos DB, DynamoDB or MongoDB.
+There is no store, and no schema, for DynamoDB or MongoDB. The Cosmos DB store is described in [ADR M21](/adr/M21-cosmos-db-store).
 
 ## Tables
 
@@ -95,7 +95,7 @@ A script for another schema name is rendered, not committed: call `Script(schema
 - Partitioning, row-level security for shared tenancy, and CDC relay mode.
 - A migration runner and numbered upgrade scripts.
 - A tenant catalog table. Tenancy is a column on every key.
-- Stores for Cosmos DB, DynamoDB and MongoDB.
+- Stores for DynamoDB and MongoDB.
 
 ## Related
 

@@ -100,20 +100,20 @@ Purpose: check that Sinew includes the features of the alternatives, and find wh
 | Sequential / parallel local queues, max parallelism | **Designed** | Y | - | - | - | - | |
 | Partitioned sequential messaging (per-key order) | **Designed** (`partitioning.md`); store sharding by ordering key **Built** (`MessageStager.ShardOf`) | Y (v5+; local, sharded external, global) | - | - | - | - | MT partitioner |
 | Batch handlers | **Built** (updated 2026-12-23): `IBatchHandler<T>` and `SubscribeBatch<T>` with size and time triggers; the generator registers the handler | Y (size, trigger time, coalesce, group) | - | - | - | - | MT: not on page read |
-| Claim check for large messages | **Designed** (`durability/claim-check.md`) | - | - | - | - | - | MT message data Y, NSB data bus (not on page read), Re (not read) |
+| Claim check for large messages | **Built** (updated 2026-12-25): `UseClaimCheck`, `Sinew.ClaimCheck.AzureBlob` | - | - | - | - | - | MT message data Y, NSB data bus (not on page read), Re (not read) |
 | Message-body encryption | **Built** (updated 2026-12-23): `[Encrypted]` or `AddContract(..., encrypt: true)` | ? (404 on page tried) | - | - | - | - | Re / NSB: not verified |
 | Compression | **Designed** in part (envelope doc mentions) | ? | - | - | - | - | |
 | Broker priority queues | **Designed** (mentions found; not verified as a feature) | - | - | - | - | - | |
 | Transport SPI + conformance kit | **Built**: `ITransport`, `TransportCapabilities`, `TransportConformanceTests`, `StoreConformanceTests` | Y (doc on building a transport) | - | - | - | - | |
-| Transports built | **In-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ** and an Azure Functions trigger adapter (`src/Transports/`) | 15+ listed | - | - | - | - | MT 8, CAP 7, Br 8 |
-| Transports designed, not built | Event Hubs, Kafka, SQS/SNS, Pub/Sub, MQTT, Dapr, PostgreSQL queue, SQL Server queue (`reference/packages.md`) | | | | | | |
+| Transports built | **In-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ, Azure Event Hubs** (the last added 2026-12-25) and an Azure Functions trigger adapter (`src/Transports/`) | 15+ listed | - | - | - | - | MT 8, CAP 7, Br 8 |
+| Transports designed, not built | Kafka, SQS/SNS, Pub/Sub, MQTT, Dapr, PostgreSQL queue, SQL Server queue (`reference/packages.md`) | | | | | | |
 | Transports **not designed** | Redis, NATS native, Pulsar, TCP, SignalR transport, external DB tables | Y (Redis, NATS, Pulsar, TCP, SignalR, external tables) | - | - | - | - | CAP: NATS, Redis Streams, Pulsar; Br: Redis Streams |
-| Stores built | In-memory, PostgreSQL (`Sinew.Store.PostgreSql`) | PostgreSQL, SQL Server, MySQL, SQLite, Oracle, RavenDb, CosmosDB, Marten, EF Core | - | - | - | - | |
-| Stores designed | SQL Server, EF Core, Cosmos DB, DynamoDB, MongoDB, SQLite | | | | | | |
+| Stores built | In-memory, PostgreSQL (`Sinew.Store.PostgreSql`), EF Core on SQL Server and PostgreSQL, Cosmos DB (`Sinew.Store.CosmosDb`, updated 2026-12-25) | PostgreSQL, SQL Server, MySQL, SQLite, Oracle, RavenDb, CosmosDB, Marten, EF Core | - | - | - | - | |
+| Stores designed | Dedicated SQL Server, DynamoDB, MongoDB, SQLite | | | | | | |
 | Stores **not designed** | MySQL, Oracle, RavenDb | Y | - | - | - | - | CAP: MySQL; Br: MySQL |
 | EF Core integration for outbox | **Designed** (`stores/entity-framework-core.md`) | Y | - | - | - | - | MT, NSB, CAP Y |
 | Marten / event sourcing integration | **Gap by choice** (`choosing.md` says keep Wolverine) | Y (aggregates, projections, forwarding) | - | - | - | - | MT: Marten saga repo |
-| Cosmos / DynamoDB stores | **Designed** | Cosmos Y | - | - | - | - | |
+| Cosmos / DynamoDB stores | Cosmos DB **Built** (updated 2026-12-25), DynamoDB **Designed** | Cosmos Y | - | - | - | - | |
 
 ### Sagas and workflows
 
@@ -230,7 +230,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 8. ~~**Batch handlers.**~~ Built: size and time triggers and failure isolation.
 9. ~~**Message-body encryption.**~~ Built.
 10. **Durable local queues.** Wolverine's local queues are a main selling point for the in-process case.
-11. **Additional stores** (SQL Server, EF Core, Cosmos, DynamoDB).
+11. **Additional stores** (SQL Server, DynamoDB).
 12. **Observability completion**: messaging spans, health checks, the metrics page's unemitted instruments.
 13. **Multi-tenancy runtime** (catalog, per-tenant stores and transports, `ForTenant`).
 14. **Admission control and rate limiting** beyond the deadline check; HTTP 429 mapping.
@@ -239,7 +239,7 @@ Ordered by importance. "Built" evidence for the neighbouring pieces is in the ma
 17. **Test kit**: `ExecuteAndWaitAsync`, `StubTransport`, controlled time helpers.
 18. **`MapStream` (SSE)** in `Sinew.AspNetCore`.
 19. **Analyzers** SNW0101-SNW0501 other than SNW0201.
-20. **Other codecs** (Protobuf, MessagePack, Avro), claim check, `Sinew.AI`, Aspire, serverless.
+20. **Other codecs** (Protobuf, MessagePack, Avro), `Sinew.AI`, Aspire, serverless.
 
 ## Where Sinew goes beyond
 

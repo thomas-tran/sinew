@@ -354,6 +354,26 @@ public sealed class IncomingEnvelope
 
     /// <summary>Settles the message when the sink returned <see cref="SettlementDecision.Deferred"/>.</summary>
     public required IReceivedMessage Received { get; init; }
+
+    internal IncomingEnvelope With(int deliveryCount) => Copy(Headers, Payload, deliveryCount);
+
+    internal IncomingEnvelope With(IReadOnlyDictionary<string, string> headers, ReadOnlyMemory<byte> payload) => Copy(headers, payload, DeliveryCount);
+
+    private IncomingEnvelope Copy(IReadOnlyDictionary<string, string> headers, ReadOnlyMemory<byte> payload, int deliveryCount) => new()
+    {
+        Headers = headers,
+        Payload = payload,
+        Partition = Partition,
+        Offset = Offset,
+        DeliveryCount = deliveryCount,
+        EnqueuedAt = EnqueuedAt,
+        NativeMessageId = NativeMessageId,
+        NativeCorrelationId = NativeCorrelationId,
+        NativeSubject = NativeSubject,
+        NativeRoutingKey = NativeRoutingKey,
+        NativeContentType = NativeContentType,
+        Received = Received,
+    };
 }
 
 /// <summary>What happens to a message after the sink handled it.</summary>

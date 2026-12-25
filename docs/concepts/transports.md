@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Service Bus, Azure Storage Queues and RabbitMQ transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client, the Service Bus emulator 2.0.1 and a RabbitMQ 4.1.8 container. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host, a RabbitMQ cluster. Not built: Kafka, SQS, Pub/Sub and Event Hubs transports, claim check, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
+Built. Tested on .NET 10 and .NET 11: the transport SPI, the conformance kit (cases CK-T01 to CK-T06), and the in-memory, Azure Service Bus, Azure Storage Queues, Azure Event Hubs and RabbitMQ transports and the Azure Functions trigger adapter. Verified against: the in-memory transport, Azurite 3.38.0, a fake Service Bus client, the Service Bus emulator 2.0.1, the Event Hubs emulator 2.2.1 and a RabbitMQ 4.1.8 container. Not verified: a real Service Bus namespace, a real storage account, Entra ID, a Functions host, a RabbitMQ cluster. Not built: Kafka, SQS and Pub/Sub transports, routing to several brokers from one host. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
 A transport is the adapter between Sinew and a message broker. You choose one per host. It moves envelopes and says what the broker does natively. See also [Transports](/guide/transports/), the guide page that lists each built transport and what it declares.
@@ -113,7 +113,7 @@ Each transport page lists every option: [Service Bus](/guide/transports/azure-se
 | Failure | What the framework does | Guarantee | What you see | What you do |
 |---|---|---|---|---|
 | Broker unavailable | Relay releases the batch and backs off | Nothing lost | `sinew.relay.shards.backing_off` | Restore the broker |
-| Message above the size limit | The send fails (`SendBatchException`, prefix rule); claim check is not built | The outbox row blocks its shard until fixed | An exception from the sender | Reduce the payload |
+| Message above the size limit | The send fails (`SendBatchException`, prefix rule); unless a [claim check](/guide/durability/claim-check) store is registered | The outbox row blocks its shard until fixed | An exception from the sender | Reduce the payload or register the store |
 | Lock lost while handling | Counts the loss; the broker redelivers | The inbox removes the duplicate | `sinew.consumer.lease.lost` | Shorten the handler or renew |
 | Ordered subscription on a transport that cannot order | Host refuses to start | Nothing runs unordered | A startup error | Use sessions or partitions |
 | Missing Service Bus entity in `Existing` mode | Startup check names it | Nothing runs | `ServiceBusTopologyException` | Create it or use `CreateMissing` |

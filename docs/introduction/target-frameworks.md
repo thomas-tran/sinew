@@ -50,7 +50,7 @@ The public API and the documented behaviour are the same. `Sinew.Validation` sit
 | `Sinew.Messaging`, `Sinew.Transport.InMemory`, `Sinew.Store.PostgreSql`, `Sinew.Transport.AzureStorageQueues` | AOT compatible and trimmable | `samples/MessagingAot` |
 | `Sinew.AspNetCore` | AOT compatible | `samples/ShopApi`, published in CI |
 | `Sinew.Store.EntityFrameworkCore` | Not claimed (EF Core does not support it) | None |
-| `Sinew.Validation`, Service Bus and Functions packages, `Sinew.Compat.MediatR`, `Sinew.Testing` | Not claimed | None |
+| `Sinew.Validation`, Service Bus, Functions, Event Hubs, Cosmos DB, claim-check and Azure hosting packages, `Sinew.Compat.MediatR`, `Sinew.Testing` | Not claimed | None |
 
 The `AotClaimTests` test fails when a package claims AOT without a run behind it. Not covered by the runs: code paths the samples do not reach (sagas, scheduling, idempotency, health checks, the Key Vault and configuration key providers).
 

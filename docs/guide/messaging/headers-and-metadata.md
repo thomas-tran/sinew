@@ -24,7 +24,7 @@ Used with `MessageStager.StageAsync`, `ConsumeContext.StageAsync` and `IDirectPu
 | `CorrelationId` | `string?` | the message's own ID | The business flow. |
 | `CausationId` | `string?` | none | The message that caused this one. |
 | `BusinessKey` | `BusinessKey?` | from `[BusinessKey]`, else inherited | Name and value people search by. |
-| `ClaimCheck` | `string?` | none | Pointer to a body stored elsewhere. Carried, never resolved. |
+| `ClaimCheck` | `string?` | none | Pointer to a body your own code stored. Carried, never resolved. Not used by the [claim check](/guide/durability/claim-check) |
 | `Tenant` | `string?` | caller's tenant | Tenant, 1 to 128 characters, no control characters, like an ID. The receiver rejects a longer or malformed tenant as `InvalidEnvelope`. |
 | `OriginSubject` | `string?` | none | Originating user, for audit only. |
 | `OrderingKey` | `string?` | the contract's key function | Overrides the key for one message. No control characters. |
