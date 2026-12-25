@@ -12,7 +12,7 @@ public class RecurringHostTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static HostedApp App(SharedInfrastructure shared, bool? run) =>
+    private static HostedApp App(SharedInfrastructure shared, bool? run, IMessageKeyProvider? keys = null) =>
         HostedApp.Create(shared, messaging =>
         {
             messaging.Recurring("nightly", RecurringSchedule.Every(TimeSpan.FromHours(1)), Nightly);
@@ -23,7 +23,7 @@ public class RecurringHostTests
                     host.RunRecurring = value;
                 }
             });
-        });
+        }, shipmentKeys: keys);
 
     [Fact]
     public async Task Each_due_occurrence_reaches_the_handler_when_the_host_runs_the_schedules()
@@ -36,6 +36,20 @@ public class RecurringHostTests
         await app.StopAsync(Ct);
 
         Assert.All(shared.Probe.Completed, id => Assert.Equal(Nightly.OrderId, id));
+    }
+
+    [Fact]
+    public async Task An_encrypted_message_reaches_the_handler_when_the_host_runs_the_schedules()
+    {
+        await using var shared = new SharedInfrastructure();
+        await using var app = App(shared, run: true, new StaticMessageKeyProvider(MessageKey.Generate("k1")));
+        await app.StartAsync(Ct);
+
+        await shared.WithClockAsync(() => shared.Broker.Settlements.Count == 1, TimeSpan.FromMinutes(1));
+        await app.StopAsync(Ct);
+
+        Assert.Equal(Nightly.OrderId, Assert.Single(shared.Probe.Completed));
+        Assert.Equal("k1", shared.Broker.Settlements[0].Headers["ce_sinewenckeyid"]);
     }
 
     [Fact]

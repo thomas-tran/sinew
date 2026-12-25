@@ -150,7 +150,7 @@ public sealed class SinewMessagingBuilder
             name,
             schedule,
             missed,
-            serializer => serializer.Serialize(message),
+            serializer => serializer.RequireStageable(message),
             async (stager, transaction, options, ct) => await stager.StageAsync(transaction, message, options, ct).ConfigureAwait(false)));
         return this;
     }

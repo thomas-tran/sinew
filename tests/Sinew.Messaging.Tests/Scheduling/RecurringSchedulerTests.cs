@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Sinew.Messaging.Tests.Encryption;
 using Sinew.Messaging.Tests.Publishing;
 
 namespace Sinew.Messaging.Tests.Scheduling;
@@ -377,5 +378,40 @@ public class RecurringSchedulerTests
 
         Assert.Equal(0, failed);
         Assert.Equal(1, retried);
+    }
+
+    [Fact]
+    public async Task An_encrypted_occurrence_stays_due_while_the_key_provider_is_down_and_the_start_does_not_need_it()
+    {
+        var keys = new KeyProviderWithOutage(new StaticMessageKeyProvider(MessageKey.Generate("k1"))) { IsDown = true };
+        await using var app = OutboxApp.Create(b => b
+            .UseKeyProvider(keys)
+            .AddContract(WiringJsonContext.Default.SecretOrderPlaced, "orders", encrypt: true)
+            .Recurring("secret", RecurringSchedule.Every(TimeSpan.FromMinutes(15)), new SecretOrderPlaced(Guid.Empty, "SKU-1")));
+        var sink = await app.ListenAsync("orders");
+        var scheduler = NewScheduler(app);
+        await scheduler.SyncAsync(Ct);
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+        var due = app.Time.GetUtcNow();
+
+        var failed = await scheduler.TickAsync(Ct);
+        keys.IsDown = false;
+        var retried = await scheduler.TickAsync(Ct);
+        await app.Relay.RunOnceAsync(Ct);
+
+        Assert.Equal(0, failed);
+        Assert.Equal(1, retried);
+        Assert.Equal(1, app.Measure.Sum("sinew.recurring.runs", "outcome", "failed"));
+        Assert.Equal(RecurringScheduler.OccurrenceId("secret", due), CollectingSink.IdOf(await sink.NextAsync()));
+    }
+
+    private sealed class KeyProviderWithOutage(IMessageKeyProvider inner) : IMessageKeyProvider
+    {
+        public bool IsDown { get; set; }
+
+        public ValueTask<string> GetCurrentKeyIdAsync(ContractKey contract, string? tenant, CancellationToken ct) =>
+            IsDown ? throw new TimeoutException("The key vault did not answer.") : inner.GetCurrentKeyIdAsync(contract, tenant, ct);
+
+        public ValueTask<MessageKey?> GetKeyAsync(string keyId, CancellationToken ct) => inner.GetKeyAsync(keyId, ct);
     }
 }

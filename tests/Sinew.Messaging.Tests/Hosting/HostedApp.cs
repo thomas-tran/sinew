@@ -111,7 +111,8 @@ internal sealed class HostedApp : IAsyncDisposable
         IMessageStore? store = null,
         ITransport? transport = null,
         Action<IServiceCollection>? services = null,
-        bool subscribe = true)
+        bool subscribe = true,
+        IMessageKeyProvider? shipmentKeys = null)
     {
         store ??= shared.Store;
         transport ??= shared.Broker;
@@ -125,7 +126,12 @@ internal sealed class HostedApp : IAsyncDisposable
             messaging.ServiceName = "shipping";
             messaging.UseInMemoryStore();
             messaging.UseInMemoryTransport();
-            messaging.AddContract(HostingJsonContext.Default.ShipmentBooked, destination: "shipping", orderingKey: e => e.OrderId.ToString());
+            messaging.AddContract(HostingJsonContext.Default.ShipmentBooked, destination: "shipping", orderingKey: e => e.OrderId.ToString(), encrypt: shipmentKeys is not null);
+            if (shipmentKeys is not null)
+            {
+                messaging.UseKeyProvider(shipmentKeys);
+            }
+
             messaging.AddContract(HostingJsonContext.Default.CustomerNotified, destination: "notifications");
             messaging.AddContract(HostingJsonContext.Default.ShipmentLost, destination: "shipping");
             messaging.ConfigureRelay(relay =>

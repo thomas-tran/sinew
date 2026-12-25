@@ -48,7 +48,7 @@ internal sealed record RecurringDefinition(
     string Name,
     RecurringSchedule Schedule,
     Missed Missed,
-    Func<MessageSerializer, object> Probe,
+    Action<MessageSerializer> RequireStageable,
     Func<MessageStager, IStoreTransaction, StageOptions, CancellationToken, ValueTask<string>> Stage);
 
 /// <summary>
@@ -294,7 +294,7 @@ public sealed class RecurringScheduler
     {
         try
         {
-            _ = definition.Probe(_serializer);
+            definition.RequireStageable(_serializer);
         }
         catch (InvalidOperationException ex)
         {

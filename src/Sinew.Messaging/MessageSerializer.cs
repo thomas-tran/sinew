@@ -195,6 +195,14 @@ public sealed class MessageSerializer
         return new SerializedMessage(header, payload, PayloadHash.Compute(payload), entry.Destination, due);
     }
 
+    /// <summary>
+    /// Refuses a message that could never be staged. It does not call the key provider, so a key vault that is down is not mistaken for a
+    /// message that is wrong.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The message type has no registered contract, or this service does not own its name.</exception>
+    internal void RequireStageable<T>(T message)
+        where T : notnull => _ = Prepare(message, options: null);
+
     /// <summary>Whether this serializer can encode a message of the type: it has a contract that this service owns.</summary>
     internal bool CanSend(Type type) => _contracts.TryGetByType(type, out var entry) && !entry.InboundOnly;
 
