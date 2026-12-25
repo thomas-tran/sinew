@@ -932,11 +932,16 @@ User page: [Azure Event Hubs](../guide/transports/azure-event-hubs.md). Decision
 | Item | What exists |
 |---|---|
 | `Sinew.Transport.AzureEventHubs` | `UseAzureEventHubs` with Entra ID and a checkpoint container, `UseAzureEventHubsEmulator`, checks of the entities at start, the metric `sinew.consumer.unreadable`, log events 600 to 607 |
-| Tests | `tests/Sinew.Transport.AzureEventHubs.Tests`: 133 cases, on fakes and, with `SINEW_ACCEPT_EVENTHUBS_EMULATOR_EULA=Y`, 20 of them on the emulator 2.2.1. Without the variable those 20 are skipped, as in CI |
+| Tests | `tests/Sinew.Transport.AzureEventHubs.Tests`: 135 cases, on fakes and, with `SINEW_ACCEPT_EVENTHUBS_EMULATOR_EULA=Y`, 21 of them on the emulator 2.2.1. Without the variable those 21 are skipped, as in CI |
 
-Known: in three of about 145 runs against the emulator an event was not delivered within 30 seconds. In the one run that was captured, the emulator had closed the link of a partition that moved to another instance, and the retry of the SDK received nothing until the test ended. It is not known whether the SDK recovers later or whether the real service can do this. The tests were not loosened.
+Fixed before the first release: a partition could pause for up to 60 seconds. That failed an emulator test in four of about 160 test runs. Two causes worked together:
 
-Not verified: a real namespace, Entra ID and the roles, throttling, throughput, a slow network at the check of a consumer group.
+- After a receive fails with an error that can be retried, `AmqpConsumer` of `Azure.Messaging.EventHubs` 5.12.2 waits for the rest of its receive time before it opens a new link, 60 seconds by default. The transport now sets 5 seconds. When a test cut the connections of the client, delivery went on after 57 seconds before the change and after 2 seconds with it.
+- The transport opened a reader on partition 0 to find out whether the consumer group exists. When a second instance took that partition at the same moment, the emulator was slow to open the link of the new owner. This took 5 seconds in 37 of 187 takeovers. The reader is gone, and the start of the receiver reports a missing group. In 303 takeovers since then no partition paused. In two of them the SDK's own check made the start of the receiver return after 6 seconds, while events already arrived.
+
+The wait is in the SDK, so it applies to the real service too. Whether the real service was slow after the check is not known.
+
+Not verified: a real namespace, Entra ID and the roles, throttling, throughput.
 
 ## Azure Cosmos DB store (ADR M21)
 

@@ -54,6 +54,12 @@ A checkpoint is a write to Blob Storage. One for each event would cost more than
 
 Two consumers in one group would split its partitions, and each would lose events without an error. The transport refuses that within one process. It cannot see another service that uses the same group.
 
+### 8. A receive waits 5 seconds, and nothing else opens the consumer group
+
+After a receive fails with an error that can be retried, `AmqpConsumer` in version 5.12.2 of the SDK waits for the rest of its receive time before it opens a new link. The default time is 60 seconds, so a lost connection stopped every partition for up to a minute. The transport sets `MaximumWaitTime` to 5 seconds. It is not an option: a longer wait only makes the pause longer.
+
+The transport also does not open the consumer group itself to find out whether it exists. A second reader on a partition that was moving to this instance delayed the move by 5 seconds on the emulator. The SDK checks the group when the receiver starts, and the transport turns that error into `EventHubsTopologyException`. A group that is mapped but has no subscription in the process is therefore not checked.
+
 ## Consequences
 
 - New package `Sinew.Transport.AzureEventHubs`, the counter `sinew.consumer.unreadable` and log events 600 to 607.

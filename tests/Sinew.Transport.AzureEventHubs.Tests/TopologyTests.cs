@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure;
 using Azure.Messaging.EventHubs;
 using Sinew.Messaging;
 
@@ -30,46 +31,55 @@ public sealed class TopologyTests
     }
 
     [Fact]
-    public async Task A_missing_consumer_group_fails_the_check_and_is_named()
+    public async Task A_consumer_group_mapped_on_a_missing_event_hub_fails_the_check()
     {
-        await using var harness = new EventHubsHarness(o => o.ConsumerGroup("orders", "shipping"));
+        await using var harness = new EventHubsHarness(o => o.ConsumerGroup("invoices", "billing"));
 
-        Assert.Equal("orders/shipping", (await CheckFailsAsync(harness)).EntityName);
-        var error = await Assert.ThrowsAsync<EventHubsTopologyException>(async () => await harness.Transport.CreateReceiverAsync(
-            new SubscriptionDescriptor { Subscription = "shipping", Source = "orders" }, new Listener(null), CancellationToken.None));
-        Assert.Equal("orders/shipping", error.EntityName);
+        Assert.Equal("invoices", (await CheckFailsAsync(harness)).EntityName);
     }
 
-    [Theory]
-    [InlineData(EventHubsException.FailureReason.ConsumerDisconnected)]
-    [InlineData(EventHubsException.FailureReason.QuotaExceeded)]
-    public async Task A_consumer_group_that_is_in_use_exists(EventHubsException.FailureReason reason)
+    [Fact]
+    public async Task A_missing_consumer_group_fails_the_start_of_its_receiver_and_is_named()
     {
-        await using var harness = new EventHubsHarness(o => o.ConsumerGroup("orders", "billing"));
-        harness.Connector.FailReader = new EventHubsException(false, "orders", "in use", reason);
+        await using var harness = new EventHubsHarness();
 
-        await harness.Transport.CheckTopologyAsync(CancellationToken.None);
+        var error = await StartFailsAsync(harness, "shipping");
+
+        Assert.Equal("orders/shipping", error.EntityName);
+        Assert.Contains("does not exist", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Any_other_failure_to_open_a_consumer_group_names_it_too()
     {
-        await using var harness = new EventHubsHarness(o => o.ConsumerGroup("orders", "billing"));
-        harness.Connector.FailReader = new EventHubsException(true, "orders", "try again", EventHubsException.FailureReason.GeneralError);
+        await using var harness = new EventHubsHarness();
+        harness.Connector.FailStart = new EventHubsException(true, "orders", "try again", EventHubsException.FailureReason.GeneralError);
 
-        var error = await CheckFailsAsync(harness);
+        var error = await StartFailsAsync(harness, "billing");
 
         Assert.Equal("orders/billing", error.EntityName);
-        Assert.Same(harness.Connector.FailReader, error.InnerException);
+        Assert.Same(harness.Connector.FailStart, error.InnerException);
     }
 
     [Fact]
     public async Task Access_that_is_refused_names_the_role_to_grant()
     {
-        await using var harness = new EventHubsHarness(o => o.ConsumerGroup("orders", "billing"));
-        harness.Connector.FailReader = new UnauthorizedAccessException("Unauthorized access. 'Listen' claim(s) are required.");
+        await using var harness = new EventHubsHarness();
+        harness.Connector.FailStart = new UnauthorizedAccessException("Unauthorized access. 'Listen' claim(s) are required.");
 
-        Assert.Contains("Azure Event Hubs Data Receiver", (await CheckFailsAsync(harness)).Message, StringComparison.Ordinal);
+        Assert.Contains("Azure Event Hubs Data Receiver", (await StartFailsAsync(harness, "billing")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failure_that_is_not_about_the_consumer_group_is_not_renamed()
+    {
+        await using var harness = new EventHubsHarness();
+        harness.Connector.FailStart = new RequestFailedException(403, "the storage account refused");
+        await using var receiver = await harness.Transport.CreateReceiverAsync(Billing, new Listener(null), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<AggregateException>(async () => await receiver.StartAsync(CancellationToken.None));
+
+        Assert.Same(harness.Connector.FailStart, error.InnerException);
     }
 
     [Fact]
@@ -114,6 +124,13 @@ public sealed class TopologyTests
         Assert.Equal<IEnumerable<EntityAccess>>([new(EntityRight.Send, "event hub", "shop-orders")], topology.DescribeSender(new SenderDescriptor { Route = "orders", Destination = "orders" }));
         Assert.Equal<IEnumerable<EntityAccess>>([new(EntityRight.Receive, "consumer group", "shop-orders/billing")], topology.DescribeReceiver(Billing));
         Assert.Equal<IEnumerable<EntityAccess>>([new(EntityRight.Receive, "consumer group", "shop-orders/ship")], topology.DescribeReceiver(Billing with { Subscription = "shipping" }));
+    }
+
+    private static async Task<EventHubsTopologyException> StartFailsAsync(EventHubsHarness harness, string consumer)
+    {
+        await using var receiver = await harness.Transport.CreateReceiverAsync(
+            new SubscriptionDescriptor { Subscription = consumer, Source = "orders" }, new Listener(null), CancellationToken.None);
+        return await Assert.ThrowsAsync<EventHubsTopologyException>(async () => await receiver.StartAsync(CancellationToken.None));
     }
 
     private static Task<EventHubsTopologyException> CheckFailsAsync(EventHubsHarness harness) =>

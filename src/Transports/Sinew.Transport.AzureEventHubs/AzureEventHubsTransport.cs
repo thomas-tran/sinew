@@ -76,9 +76,9 @@ public sealed class AzureEventHubsTransport : ITransport, ITransportTopology
     public TransportCapabilities Capabilities { get; }
 
     /// <summary>
-    /// Checks that every event hub mapped with <see cref="AzureEventHubsOptions.Hub"/> and every consumer group mapped with
-    /// <see cref="AzureEventHubsOptions.ConsumerGroup"/> exists, and the checkpoint container when there is such a group. Runs at host start
-    /// through a hosted service. The roles for sending and receiving are enough for it.
+    /// Checks that every event hub named in <see cref="AzureEventHubsOptions.Hub"/> or <see cref="AzureEventHubsOptions.ConsumerGroup"/>
+    /// exists, and the checkpoint container when a consumer group is mapped. Runs at host start through a hosted service. The roles for
+    /// sending and receiving are enough for it. A consumer group is checked when its receiver starts, which is during host start too.
     /// </summary>
     /// <param name="ct">Cancels the check.</param>
     /// <returns>A task that completes when every entity was found.</returns>
@@ -92,7 +92,7 @@ public sealed class AzureEventHubsTransport : ITransport, ITransportTopology
 
         foreach (var mapping in _options.ConsumerGroups)
         {
-            await _entities.RequireConsumerGroupAsync(HubFor(mapping.Destination), mapping.GroupName, ct).ConfigureAwait(false);
+            await _entities.RequireHubAsync(HubFor(mapping.Destination), ct).ConfigureAwait(false);
         }
 
         if (_options.ConsumerGroups.Count > 0)
@@ -128,7 +128,7 @@ public sealed class AzureEventHubsTransport : ITransport, ITransportTopology
         var hub = HubFor(subscription.Source);
         var group = GroupFor(subscription.Source, subscription.Subscription);
         ClaimGroup(hub, group, subscription);
-        await _entities.RequireConsumerGroupAsync(hub, group, ct).ConfigureAwait(false);
+        await _entities.RequireHubAsync(hub, ct).ConfigureAwait(false);
         await _entities.RequireCheckpointContainerAsync(ct).ConfigureAwait(false);
 
         var context = new ConsumerContext(hub, group, sink, subscription.Ordered, subscription.MaxInFlight, _options, _time, _logger, _telemetry);

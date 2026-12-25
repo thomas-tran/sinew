@@ -43,7 +43,7 @@ Use it for a stream that several services read at their own pace. For commands, 
 
 Leave the credential out to use `DefaultAzureCredential`. Pass `null` for the container in a service that only sends. A connection string or a shared access signature is refused, and the error does not repeat it.
 
-A destination is the event hub of the same name, and a consumer reads through the consumer group of the same name. `Hub` and `ConsumerGroup` map other names and have them checked when the host starts. Two consumers cannot use one group: they would share its partitions, and each would miss events.
+A destination is the event hub of the same name, and a consumer reads through the consumer group of the same name. `Hub` and `ConsumerGroup` map other names. The host checks the event hubs when it starts, and each consumer group when it starts its receiver. Two consumers cannot use one group: they would share its partitions, and each would miss events.
 
 ### 2. Keep the order you need
 
@@ -97,7 +97,7 @@ The relay sends the event, each consumer group handles it once per delivery, and
 
 - An event above the limit blocks its outbox shard, as on every transport. Register a [claim check](/guide/durability/claim-check).
 - Headers that start with `sinew.` are reserved: refused on send and dropped on receipt.
-- In three of about 145 test runs, the emulator stopped delivering one partition for at least 30 seconds. The cause is not proven, and it is not known whether the real service can do it. Alert on `sinew.consumer.backlog`, which each instance reports for its own partitions.
+- After a lost connection, a partition can pause for about 5 seconds before it goes on by itself. No event is lost, and nothing is logged during the pause.
 - The number of partitions limits how many instances of one consumer get work.
 - Event Hubs Capture, the schema registry and the Kafka endpoint are not used.
 

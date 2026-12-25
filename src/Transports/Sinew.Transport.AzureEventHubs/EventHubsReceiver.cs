@@ -50,7 +50,15 @@ internal sealed class EventHubsReceiver : IFaultReportingReceiver, IBacklogRepor
             throw new InvalidOperationException("The receiver is already started.");
         }
 
-        await _source.StartAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _source.StartAsync(ct).ConfigureAwait(false);
+        }
+        catch (AggregateException ex) when (EventHubsEntities.ConsumerGroupError(_context.Hub, _context.ConsumerGroup, ex) is { } error)
+        {
+            throw error;
+        }
+
         _watch = Task.Run(() => WatchAsync(_stopping.Token), CancellationToken.None);
     }
 

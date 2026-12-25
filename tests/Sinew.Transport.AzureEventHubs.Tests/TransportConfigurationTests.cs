@@ -19,6 +19,12 @@ public sealed class TransportConfigurationTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void A_receive_ends_soon_because_the_client_waits_for_the_rest_of_it_after_a_lost_connection()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(5), EventHubsConnector.ProcessorOptions(new AzureEventHubsOptions()).MaximumWaitTime);
+    }
+
+    [Fact]
     public async Task Capabilities_declare_what_event_hubs_does()
     {
         await using var harness = new EventHubsHarness(o => o.MaxUnsettledEvents = 100);

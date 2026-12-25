@@ -89,6 +89,21 @@ public sealed class EventHubsEmulatorTests(EventHubsEmulatorFixture emulator) : 
     }
 
     [Fact]
+    public async Task Delivery_goes_on_soon_after_the_connections_are_lost()
+    {
+        await using var proxy = new CuttableProxy(emulator.ConnectionString);
+        var direct = Transport();
+        var listener = await ListenAsync(Transport(connectionString: proxy.ConnectionString));
+        await SendAsync(direct, "before");
+        Assert.Equal("before", (await listener.NextAsync()).NativeMessageId);
+
+        Assert.NotEqual(0, proxy.Cut());
+        await SendAsync(direct, "after");
+
+        await EventHubsHarness.UntilAsync(() => listener.Ids.Contains("after"));
+    }
+
+    [Fact]
     public async Task An_event_without_a_binary_body_does_not_stop_its_partition()
     {
         var transport = Transport();
@@ -133,7 +148,8 @@ public sealed class EventHubsEmulatorTests(EventHubsEmulatorFixture emulator) : 
     public async Task A_missing_event_hub_and_a_missing_consumer_group_are_named_at_startup()
     {
         var hub = await Assert.ThrowsAsync<EventHubsTopologyException>(async () => await Transport(o => o.Hub("invoices")).CheckTopologyAsync(CancellationToken.None));
-        var group = await Assert.ThrowsAsync<EventHubsTopologyException>(async () => await Transport(o => o.ConsumerGroup(Hub, "shipping")).CheckTopologyAsync(CancellationToken.None));
+        await using var receiver = await Transport().CreateReceiverAsync(new SubscriptionDescriptor { Subscription = "shipping", Source = Hub }, new Listener(null), CancellationToken.None);
+        var group = await Assert.ThrowsAsync<EventHubsTopologyException>(async () => await receiver.StartAsync(CancellationToken.None));
 
         Assert.Equal("invoices", hub.EntityName);
         Assert.Equal(Hub + "/shipping", group.EntityName);
@@ -199,7 +215,7 @@ public sealed class EventHubsEmulatorTests(EventHubsEmulatorFixture emulator) : 
         Assert.True(await new BlobContainerClient(emulator.StorageConnectionString, container).ExistsAsync(TestContext.Current.CancellationToken));
     }
 
-    private AzureEventHubsTransport Transport(Action<AzureEventHubsOptions>? configure = null)
+    private AzureEventHubsTransport Transport(Action<AzureEventHubsOptions>? configure = null, string? connectionString = null)
     {
         var options = new AzureEventHubsOptions
         {
@@ -208,7 +224,7 @@ public sealed class EventHubsEmulatorTests(EventHubsEmulatorFixture emulator) : 
             PartitionOwnershipExpiration = TimeSpan.FromSeconds(10),
         };
         configure?.Invoke(options);
-        var connector = new EventHubsConnector(new EventHubsAddress(null, null, emulator.ConnectionString), _checkpoints, options);
+        var connector = new EventHubsConnector(new EventHubsAddress(null, null, connectionString ?? emulator.ConnectionString), _checkpoints, options);
         var transport = new AzureEventHubsTransport("emulator", connector, options, meterFactory: _meters, logger: _log);
         _resources.Add(transport);
         return transport;

@@ -5,7 +5,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure;
 using Azure.Messaging.EventHubs;
-using Azure.Messaging.EventHubs.Primitives;
 using Azure.Messaging.EventHubs.Processor;
 using Azure.Messaging.EventHubs.Producer;
 using Azure.Storage.Blobs;
@@ -199,8 +198,8 @@ internal sealed class FakeConnector(FakeNamespace ns, AzureEventHubsOptions opti
 
     public BlobContainerClient? Checkpoints => container;
 
-    /// <summary>What opening a consumer group fails with although the group exists.</summary>
-    public Exception? FailReader { get; set; }
+    /// <summary>What the client's own check at start fails with although the group exists.</summary>
+    public Exception? FailStart { get; set; }
 
     public EventHubProducerClient CreateProducer(string hub)
     {
@@ -209,11 +208,9 @@ internal sealed class FakeConnector(FakeNamespace ns, AzureEventHubsOptions opti
         return producer;
     }
 
-    public PartitionReceiver CreateReader(string hub, string consumerGroup, string partition) => new FakeReader(ns, hub, consumerGroup, FailReader);
-
     public IPartitionSource CreateSource(string hub, string consumerGroup, IPartitionListener listener)
     {
-        var source = new FakeSource(ns, hub, consumerGroup, options.StartFrom, listener);
+        var source = new FakeSource(ns, hub, consumerGroup, options.StartFrom, listener) { FailStart = FailStart };
         Sources.Add(source);
         return source;
     }
@@ -281,17 +278,6 @@ internal sealed class FakeProducer(FakeNamespace ns, string hub) : EventHubProdu
     }
 }
 
-internal sealed class FakeReader(FakeNamespace ns, string hub, string group, Exception? failure) : PartitionReceiver
-{
-    public override Task<IEnumerable<EventData>> ReceiveBatchAsync(int maximumEventCount, TimeSpan maximumWaitTime, CancellationToken cancellationToken = default)
-    {
-        ns.RequireGroup(hub, group);
-        return failure is null ? Task.FromResult<IEnumerable<EventData>>([]) : Task.FromException<IEnumerable<EventData>>(failure);
-    }
-
-    public override Task CloseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-}
-
 internal sealed class FakeContainer(bool exists = true) : BlobContainerClient
 {
     public bool Present { get; private set; } = exists;
@@ -324,10 +310,27 @@ internal sealed class FakeSource(FakeNamespace ns, string hub, string group, Eve
 
     public bool Stopped { get; private set; }
 
+    public Exception? FailStart { get; init; }
+
     public Exception? FailStop { get; set; }
 
     public Task StartAsync(CancellationToken ct)
     {
+        // The SDK checks the entities when it starts, and puts what it finds in an AggregateException.
+        try
+        {
+            ns.RequireGroup(hub, group);
+        }
+        catch (EventHubsException missing)
+        {
+            throw new AggregateException(missing);
+        }
+
+        if (FailStart is { } failure)
+        {
+            throw new AggregateException(failure);
+        }
+
         IsRunning = true;
         foreach (var partition in ns.Hub(hub).PartitionIds)
         {

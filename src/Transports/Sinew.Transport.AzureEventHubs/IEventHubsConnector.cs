@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Azure.Messaging.EventHubs.Primitives;
 using Azure.Messaging.EventHubs.Processor;
 using Azure.Messaging.EventHubs.Producer;
 using Azure.Storage.Blobs;
@@ -16,9 +15,6 @@ internal interface IEventHubsConnector
 
     EventHubProducerClient CreateProducer(string hub);
 
-    /// <summary>A reader that takes no ownership, to find out whether the consumer group can be opened.</summary>
-    PartitionReceiver CreateReader(string hub, string consumerGroup, string partition);
-
     IPartitionSource CreateSource(string hub, string consumerGroup, IPartitionListener listener);
 }
 
@@ -28,6 +24,7 @@ internal interface IPartitionSource
     /// <summary>False when the loop that reads and balances partitions has ended.</summary>
     bool IsRunning { get; }
 
+    /// <summary>Checks that the consumer group can be read and starts. What the check finds is in an <see cref="AggregateException"/>.</summary>
     Task StartAsync(CancellationToken ct);
 
     /// <summary>Stops reading and gives the partitions up.</summary>

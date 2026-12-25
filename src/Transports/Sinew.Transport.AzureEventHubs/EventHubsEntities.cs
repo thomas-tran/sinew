@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Messaging.EventHubs;
@@ -9,15 +10,11 @@ namespace Sinew.Transport.AzureEventHubs;
 /// <summary>Finds out whether the entities exist, with the data-plane rights of a sender or receiver and no management right.</summary>
 internal sealed class EventHubsEntities(IEventHubsConnector connector, Func<string, EventHubProducerClient> producer, bool createContainer)
 {
-    // Opening the link is what tells whether the group exists; the wait for an event only has to be short.
-    private static readonly TimeSpan ProbeWait = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>Returns the partition IDs of the event hub.</summary>
-    public async Task<string[]> RequireHubAsync(string hub, CancellationToken ct)
+    public async Task RequireHubAsync(string hub, CancellationToken ct)
     {
         try
         {
-            return (await producer(hub).GetEventHubPropertiesAsync(ct).ConfigureAwait(false)).PartitionIds;
+            await producer(hub).GetEventHubPropertiesAsync(ct).ConfigureAwait(false);
         }
         catch (EventHubsException ex) when (ex.Reason == EventHubsException.FailureReason.ResourceNotFound)
         {
@@ -37,38 +34,26 @@ internal sealed class EventHubsEntities(IEventHubsConnector connector, Func<stri
         }
     }
 
-    public async Task RequireConsumerGroupAsync(string hub, string group, CancellationToken ct)
+    /// <summary>
+    /// Says what is wrong with the consumer group when the client's own check at start failed because of it. Nothing else may open the group
+    /// to find out: a second reader on a partition that is moving to this instance delays the move.
+    /// </summary>
+    /// <returns>The error to throw, or <see langword="null"/> when the failure was about something else.</returns>
+    public static EventHubsTopologyException? ConsumerGroupError(string hub, string group, AggregateException failure)
     {
-        var partitions = await RequireHubAsync(hub, ct).ConfigureAwait(false);
         var entity = hub + "/" + group;
-        var reader = connector.CreateReader(hub, group, partitions[0]);
-        await using (reader.ConfigureAwait(false))
+        return failure.Flatten().InnerExceptions.FirstOrDefault(e => e is EventHubsException or UnauthorizedAccessException) switch
         {
-            try
-            {
-                await reader.ReceiveBatchAsync(1, ProbeWait, ct).ConfigureAwait(false);
-            }
-            catch (EventHubsException ex) when (ex.Reason is EventHubsException.FailureReason.ConsumerDisconnected or EventHubsException.FailureReason.QuotaExceeded)
-            {
-                // Another instance owns the partition or its readers are used up, which only happens in a group that exists.
-            }
-            catch (EventHubsException ex) when (ex.Reason == EventHubsException.FailureReason.ResourceNotFound)
-            {
-                throw new EventHubsTopologyException(
-                    entity,
-                    $"Consumer group '{group}' of event hub '{hub}' does not exist. Create it, or map the consumer to the right one with ConsumerGroup(destination, consumer, consumerGroup). This transport creates no consumer groups.",
-                    ex);
-            }
-            catch (EventHubsException ex)
-            {
-                throw new EventHubsTopologyException(
-                    entity, $"Consumer group '{group}' of event hub '{hub}' could not be opened. Check that it exists. The service said: {ex.Reason}.", ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                throw new EventHubsTopologyException(entity, $"Reading event hub '{hub}' through consumer group '{group}' was refused. Grant the identity 'Azure Event Hubs Data Receiver'.", ex);
-            }
-        }
+            EventHubsException { Reason: EventHubsException.FailureReason.ResourceNotFound } ex => new EventHubsTopologyException(
+                entity,
+                $"Consumer group '{group}' of event hub '{hub}' does not exist. Create it, or map the consumer to the right one with ConsumerGroup(destination, consumer, consumerGroup). This transport creates no consumer groups.",
+                ex),
+            EventHubsException ex => new EventHubsTopologyException(
+                entity, $"Consumer group '{group}' of event hub '{hub}' could not be opened. Check that it exists. The service said: {ex.Reason}.", ex),
+            UnauthorizedAccessException ex => new EventHubsTopologyException(
+                entity, $"Reading event hub '{hub}' through consumer group '{group}' was refused. Grant the identity 'Azure Event Hubs Data Receiver'.", ex),
+            _ => null,
+        };
     }
 
     public async Task RequireCheckpointContainerAsync(CancellationToken ct)

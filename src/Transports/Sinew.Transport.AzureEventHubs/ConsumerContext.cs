@@ -11,6 +11,8 @@ internal sealed class ConsumerContext(
 {
     public string Hub => hub;
 
+    public string ConsumerGroup => consumerGroup;
+
     public string Entity { get; } = hub + "/" + consumerGroup;
 
     public IMessageSink Sink => sink;
