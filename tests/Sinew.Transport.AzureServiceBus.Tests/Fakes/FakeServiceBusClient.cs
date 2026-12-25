@@ -192,6 +192,7 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
             var taken = current.Lock(maxMessages, owner, sessionId);
             if (taken.Count > 0)
             {
+                await (current.HoldReceived ?? Task.CompletedTask).ConfigureAwait(false);
                 return taken.Select(ToReceived).ToArray();
             }
 

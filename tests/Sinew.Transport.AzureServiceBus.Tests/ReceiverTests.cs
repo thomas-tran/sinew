@@ -500,6 +500,33 @@ public sealed class ReceiverTests
         Assert.True(Assert.Single(harness.Client.Receivers).Closed);
     }
 
+    [Fact]
+    public async Task A_message_that_arrives_after_the_drain_gave_up_goes_back_at_once_and_is_not_handled()
+    {
+        await using var harness = Plain();
+        var orders = harness.Broker.Get("orders");
+        var listener = await harness.ListenAsync("orders", async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return SettlementDecision.Complete;
+        }, maxInFlight: 2);
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        await listener.NextAsync();
+        var arrival = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        orders.HoldReceived = arrival.Task;
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        await WaitUntilAsync(() => orders.Pending().Count(m => m.State == FakeState.Locked) == 2);
+
+        // The first message coming back shows that the drain has already looked at what is in flight.
+        var stopping = listener.Receiver.StopAsync(new DrainOptions(TimeSpan.Zero), Ct).AsTask();
+        await WaitUntilAsync(() => orders.Pending().Any(m => m.State == FakeState.Active));
+        arrival.SetResult();
+        await stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        Assert.Equal([FakeState.Active, FakeState.Active], orders.Pending().Select(m => m.State));
+        Assert.Single(listener.Deliveries);
+    }
+
     private static async Task CancelStopDuringDrainAsync(IReceiver receiver)
     {
         using var shutdown = new CancellationTokenSource();

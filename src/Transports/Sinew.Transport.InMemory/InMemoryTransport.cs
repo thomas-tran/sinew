@@ -490,16 +490,27 @@ public sealed class InMemoryTransport : ITransport
 
         private async Task DrainAsync(DrainOptions drain, CancellationToken ct)
         {
+            using var expiry = new CancellationTokenSource(drain.Timeout, _transport._time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, expiry.Token);
+            var taken = 0;
             try
             {
-                for (var i = 0; i < _maxInFlight; i++)
+                for (; taken < _maxInFlight; taken++)
                 {
-                    await _slots.WaitAsync(CancellationToken.None).WaitAsync(drain.Timeout, _transport._time, ct).ConfigureAwait(false);
+                    await _slots.WaitAsync(linked.Token).ConfigureAwait(false);
                 }
             }
-            catch (TimeoutException)
+            catch (OperationCanceledException) when (expiry.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 // Handlers did not finish in time: unfinished messages go back to the queue when asked to.
+            }
+            finally
+            {
+                // Put back what was taken: a stop that follows a cancelled one takes every slot again.
+                if (taken > 0)
+                {
+                    _slots.Release(taken);
+                }
             }
 
             Delivery[] unfinished;
