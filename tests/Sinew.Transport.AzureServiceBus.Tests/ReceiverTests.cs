@@ -478,6 +478,37 @@ public sealed class ReceiverTests
         await harness.DisposeAsync();
     }
 
+    [Fact]
+    public async Task Disposing_after_a_stop_cancelled_during_the_drain_cancels_the_handler_returns_its_message_and_closes_the_receiver()
+    {
+        await using var harness = Plain();
+        CancellationToken handlerToken = default;
+        var listener = await harness.ListenAsync("orders", async (_, ct) =>
+        {
+            handlerToken = ct;
+            await Task.Delay(Timeout.Infinite, ct);
+            return SettlementDecision.Complete;
+        });
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId()));
+        await listener.NextAsync();
+        await CancelStopDuringDrainAsync(listener.Receiver);
+
+        await listener.Receiver.DisposeAsync();
+
+        Assert.True(handlerToken.IsCancellationRequested);
+        Assert.Equal(FakeState.Active, Assert.Single(harness.Broker.Get("orders").Pending()).State);
+        Assert.True(Assert.Single(harness.Client.Receivers).Closed);
+    }
+
+    private static async Task CancelStopDuringDrainAsync(IReceiver receiver)
+    {
+        using var shutdown = new CancellationTokenSource();
+        var stopping = receiver.StopAsync(new DrainOptions(TimeSpan.FromMinutes(5)), shutdown.Token).AsTask();
+        Assert.False(stopping.IsCompleted);
+        await shutdown.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stopping.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(30));
