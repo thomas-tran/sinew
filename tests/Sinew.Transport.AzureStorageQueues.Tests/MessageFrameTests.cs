@@ -72,4 +72,18 @@ public sealed class MessageFrameTests
 
         Assert.False(MessageFrame.TryDecode(frame, out _, out _, out _));
     }
+
+    [Theory]
+    [InlineData("invalid UTF-8")]
+    [InlineData("lone surrogate")]
+    public void Header_text_that_is_not_valid_unicode_is_refused_not_thrown(string kind)
+    {
+        var frame = MessageFrame.Encode(new Dictionary<string, string> { ["a"] = "QQQQQQ" }, new byte[1]);
+        var at = frame.AsSpan().IndexOf("QQQQQQ"u8);
+        ReadOnlySpan<byte> bad = kind == "invalid UTF-8" ? [0xFF] : @"\ud800"u8;
+        bad.CopyTo(frame.AsSpan(at));
+
+        Assert.False(MessageFrame.TryDecode(frame, out _, out _, out var error));
+        Assert.NotEmpty(error);
+    }
 }

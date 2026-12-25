@@ -1,29 +1,105 @@
 ---
-title: Claim check (not built)
-description: Claim check, storing large message bodies in blob storage, is not built; this page says what to do instead.
-type: concept
+title: Claim check
+description: Send payloads that are too large for the broker through Azure Blob Storage, or a store of your own, and get them back before the handler runs.
+type: guide
 area: durability
-verified: 5457b84
+verified: develop 931c6cd
 ---
 
-# Claim check (not built)
+# Claim check
 
 ::: info Status
-Not built. No package, option or API for this exists in version 1. A message that is too large for the transport fails when it is sent.
+Built. Tested on .NET 10 and .NET 11. Verified against: in-memory stores in tests, and Azurite for `Sinew.ClaimCheck.AzureBlob`. Not verified: a real storage account, Entra ID sign-in, lifecycle rules, throughput. Not built: encryption of its own (use [message encryption](/guide/security/encryption)), deletion of blobs, a store for Amazon S3 or Google Cloud Storage. Decision record: [ADR M19](/adr/M19-claim-check).
 :::
 
-Claim check is not built. It would store a large message body in blob storage and send a small envelope that carries a reference to it. Sinew does not do this. The only related piece is the pointer property of the interop wire profile, which carries a reference written by another system.
+A broker refuses a message above its size limit: 48 KiB for [Azure Storage Queues](/guide/transports/azure-storage-queues), 256 KiB for [Azure Service Bus](/guide/transports/azure-service-bus) by default. The outbox row then blocks its shard. With a claim check the sender puts a large payload in a store and sends a small message that refers to it. The receiver fetches the payload before it reads the message, so your handler sees no difference.
 
-## What to do today
+Prefer a small message with an identifier where you can. Use a claim check when the content must travel with the message.
 
-- Keep messages below the transport limit. Send an identifier in the message and let the consumer fetch the data from your own storage.
-- Check the size limit of your transport on its guide page: [Azure Storage Queues](/guide/transports/azure-storage-queues) (a frame of at most 49152 bytes) or [Azure Service Bus](/guide/transports/azure-service-bus) (256 KiB by default).
-- Know what an oversize message does to the outbox. The relay cannot send the row, so it releases it and backs the shard off, and rows behind it in the same shard wait. Keep contracts small enough that this cannot happen.
+## Prerequisites
 
-Blob claim check is listed for after 1.0 in the [version 1.0 plan](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/v1-plan.md).
+- `Sinew.Messaging` with a store and a transport.
+- `Sinew.ClaimCheck.AzureBlob` and a blob container that exists, with public access off. Sinew does not create the container.
+- The same container for the senders and every service that receives the messages.
+
+| Service | Role on the container |
+|---|---|
+| Sends large messages | Storage Blob Data Contributor |
+| Only receives them | Storage Blob Data Reader |
+
+## Steps
+
+### 1. Register the store
+
+<<< @/../tests/Sinew.ClaimCheck.AzureBlob.Tests/DocSamples/ClaimCheckSamples.cs#register-claim-check{csharp}
+
+Leave the credential out to use `DefaultAzureCredential`. An overload takes a function that creates the `BlobContainerClient`, for Azurite or an account that cannot use Entra ID. The URI overload refuses a shared access signature.
+
+The host checks at the start that the container exists and that it can be read. A missing container or role stops the start.
+
+### 2. Raise the receive limit
+
+`MaxPayloadBytes` limits what a receiver accepts, 1 MiB by default, and applies to the stored payload too. A larger one is rejected as `Oversize` before it is fetched. The payload is held in memory, so the limit times the concurrency of the consumer bounds that memory.
+
+### 3. Expire the blobs
+
+Sinew never deletes a payload. A message can be delivered again, read by several subscriptions or replayed from the quarantine, and Sinew cannot know which was the last. Add a lifecycle rule to the container that deletes blobs by the days since modification. Make it longer than all of these together:
+
+- the time a message can wait in the outbox and on the broker, its dead-letter queue included;
+- the longest retry delay;
+- the time you want to be able to replay a message that a broker still holds.
+
+A message that is already in the quarantine carries its payload, so it does not need the blob.
+
+### 4. Exclude readers that are not Sinew
+
+The reference is a header that only Sinew follows. Call `options.Exclude(destination)` for a destination that another system reads. A payload that is too large then fails to send, instead of arriving there as an empty message.
+
+## Expected result
+
+A small message is sent as before, with no call to the store. A large one is stored under the SHA-256 of its bytes, crosses the broker with an empty body and the header `sinew-claimcheck`, and reaches the handler whole. The counter `sinew.claimcheck.payloads` counts both sides.
+
+## Configuration
+
+| Option | Default | Range | Effect |
+|---|---|---|---|
+| `ClaimCheckOptions.Threshold` | `null` | 0 or more bytes | The largest payload that stays in the message. `null` stores only what the transport could not carry: its limit less 16 KiB for headers. A higher value is lowered to that |
+| `ClaimCheckOptions.Exclude(destination)` | none | A destination name | Never stores the payloads of this destination |
+| `SinewMessagingBuilder.MaxPayloadBytes` | 1048576 | 1 or more | The largest payload a receiver accepts |
+
+The relay stores a payload when it sends, inside the time limit of a send, which is half of `RelayOptions.LeaseTtl` (15 seconds by default). Raise `LeaseTtl` if your payloads need longer to upload.
+
+## Behaviour under failure
+
+| Failure | What the framework does | What you see | What you do |
+|---|---|---|---|
+| The store cannot be reached when sending | The send fails and the row stays in the outbox. The shard backs off | `sinew.claimcheck.payloads` with `store`, `failed` | Restore the store |
+| The transaction rolls back | Nothing was stored | Nothing | Nothing |
+| The store cannot be reached when receiving | The message is retried by the failure policy | `restore`, `failed` | Restore the store |
+| The blob is gone | Rejected as `ClaimCheckMissing` | `restore`, `refused` | Make the lifecycle rule longer. The payload is lost unless the sender has it |
+| The bytes are not the ones that were sent | Rejected as `ClaimCheckMismatch` | `restore`, `refused` | Find out who can write to the container |
+| The header is malformed, or the message also has a body | Rejected as `InvalidClaimCheck` | `restore`, `refused` | Find out who publishes to the destination |
+| The receiver has no claim-check store | Rejected as `ClaimCheckNotConfigured` | Log and quarantine | Register the store, then replay the message |
+
+## Security considerations
+
+- A payload of a contract that is not [encrypted](/guide/security/encryption) is stored in clear, and stays until your rule deletes it. That is longer than it would stay on a broker. Encrypt contracts that hold personal data. An encrypted contract is stored as ciphertext, under the hash of the ciphertext.
+- The receiver checks the length and the SHA-256 of what it fetched, so a changed blob is refused. This does not prove who sent the message: someone who can publish to the broker and write to the container controls both sides. Only encryption authenticates the content.
+- The reference holds no address. A receiver looks only in its own container, so a forged message cannot make it call another host.
+- A person who can read the container can read every payload that is not encrypted. Give the container to these services only.
+
+## Another storage service
+
+Implement `IClaimCheckStore` (two methods) and pass it to `UseClaimCheck`. Derive a test class from `ClaimCheckStoreConformanceTests` in `Sinew.Testing.Conformance` to check it.
+
+## Limits
+
+- `MessageConsumer` and `OutboxRelay` created by hand do not use the claim check. Only the ones the host runs do.
+- `StageOptions.ClaimCheck` is something else: a pointer to a body your own code stored, which Sinew carries and never follows ([wire profiles](/guide/messaging/wire-profiles-and-interop)).
 
 ## Related
 
-- [Message stores](/guide/stores/)
-- [Stores that are not built](/guide/stores/other-stores)
-- [Roadmap](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/roadmap.md)
+- [Outbox and relay](/guide/messaging/outbox-and-relay)
+- [Quarantine](/guide/durability/quarantine)
+- [Azure](/guide/cloud/azure)
+- [Metrics](/reference/metrics)

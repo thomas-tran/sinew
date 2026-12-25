@@ -22,11 +22,9 @@ A message store is the component that commits outbox rows, inbox records and sag
 
 | Store or feature | State | Use instead |
 |---|---|---|
-| Cosmos DB | Not built, see [Cosmos DB](/guide/stores/cosmos-db) | PostgreSQL or EF Core |
 | DynamoDB | Not built, see [DynamoDB](/guide/stores/dynamodb) | PostgreSQL or EF Core |
 | MongoDB, SQLite, MySQL, Spanner, Aurora DSQL | Not built, no decision record | PostgreSQL or EF Core |
 | A dedicated ADO.NET SQL Server package | Not built. There is no `Sinew.Store.SqlServer` package | SQL Server through the [EF Core store](/guide/stores/sql-server) |
-| Claim check (blob storage for large bodies) | Not built, see [claim check](/guide/durability/claim-check) | Send an identifier |
 | CDC relay, row-level security, partitioned tables | Not built | The polling relay and a `tenant` key column |
 
 ## Built

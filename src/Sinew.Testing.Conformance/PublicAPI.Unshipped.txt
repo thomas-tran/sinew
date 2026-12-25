@@ -18,3 +18,14 @@ Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.Store.get -> Sin
 Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.Time.get -> Microsoft.Extensions.Time.Testing.FakeTimeProvider!
 abstract Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.CreateStoreAsync(Microsoft.Extensions.Time.Testing.FakeTimeProvider! time, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IMessageStore!>
 virtual Sinew.Testing.Conformance.OutboxQuarantineStoreConformanceTests.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheckStoreConformanceTests() -> void
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_cancelled_read_throws() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_payload_can_be_stored_again() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_payload_can_be_stored_concurrently() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_read_stops_at_the_limit() -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_stored_payload_reads_back_unchanged(int length) -> System.Threading.Tasks.Task!
+Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.ClaimCheck_unknown_payload_is_reported_as_absent() -> System.Threading.Tasks.Task!
+abstract Sinew.Testing.Conformance.ClaimCheckStoreConformanceTests.CreateStoreAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IClaimCheckStore!>
+virtual Sinew.Testing.Conformance.RetentionStoreConformanceTests.MaxRowsPerTransaction.get -> int
+virtual Sinew.Testing.Conformance.StoreConformanceTests.MaxRowsPerTransaction.get -> int

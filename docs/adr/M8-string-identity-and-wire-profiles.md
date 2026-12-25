@@ -136,4 +136,4 @@ Verified on 2026-12-06 on Windows with SDKs 10.0.x and 11.0.x: the solution buil
 - The Service Bus transport is built: check the native subject, correlation and message ID mapping, and add the existing-topology mode.
 - A transport other than in-memory reports native fields: Storage Queues could carry them in its frame if a profile needs them.
 - `[BusinessKey]` shows up in a profile: replace the reflection with a generated reader.
-- Claim check is built: the pointer property becomes resolvable and the oversize rule in ADR M7 can divert instead of block.
+- Claim check is built: the oversize rule in ADR M7 can divert instead of block. Done with [ADR M19](/adr/M19-claim-check), which uses a header of its own; the pointer property is still never resolved.

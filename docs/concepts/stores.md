@@ -9,7 +9,7 @@ verified: 5457b84
 # Stores
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL, each through the store conformance kit. Verified against: PostgreSQL 17.6 in Docker and SQL Server on LocalDB (the SQL Server 2022 Linux container in CI). Not verified: Azure SQL, availability groups and standbys, a SQL Server edition other than LocalDB and the 2022 container, production-sized tables. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite and MySQL stores, a SQL Server store without EF Core, enlisting a second `DbContext`, per-tenant stores. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql), the EF Core store on SQL Server and PostgreSQL, and the Cosmos DB store, each through the store conformance kit. Verified against: PostgreSQL 17.6 in Docker and SQL Server on LocalDB (the SQL Server 2022 Linux container in CI), and the Cosmos DB emulator. Not verified: Azure SQL, availability groups and standbys, a SQL Server edition other than LocalDB and the 2022 container, production-sized tables. Not built: DynamoDB, MongoDB, SQLite and MySQL stores, a SQL Server store without EF Core, enlisting a second `DbContext`, per-tenant stores. Decision records: [ADR M2](/adr/M2-outbox-ordering), [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets), [ADR M21](/adr/M21-cosmos-db-store).
 :::
 
 A message store is the part of your own database that holds what must commit together with your business data. You pick one per service.
@@ -83,14 +83,14 @@ With EF Core on SQL Server or PostgreSQL, add the model and register the store:
 
 See the [configuration reference](/reference/configuration).
 
-| Capability | In-memory | PostgreSQL | EF Core |
-|---|---|---|---|
-| Outbox, inbox, sagas, leases | Yes | Yes | Yes |
-| Quarantine, also of outbox rows | Yes | Yes | Yes |
-| Retention and backlog | Yes | Yes | Yes |
-| Idempotency receipts | Yes | Yes | Yes |
-| Recurring schedules | Yes | Yes | Yes |
-| Native AOT | Yes | Yes | No (EF Core) |
+| Capability | In-memory | PostgreSQL | EF Core | Cosmos DB |
+|---|---|---|---|---|
+| Outbox, inbox, sagas, leases | Yes | Yes | Yes | Yes |
+| Quarantine, also of outbox rows | Yes | Yes | Yes | Yes |
+| Retention and backlog | Yes | Yes | Yes | Yes |
+| Idempotency receipts | Yes | Yes | Yes | Yes |
+| Recurring schedules | Yes | Yes | Yes | Yes |
+| Native AOT | Yes | Yes | No (EF Core) | Not claimed |
 
 ## Behaviour under failure
 
@@ -129,7 +129,8 @@ Names are in the [metrics reference](/reference/metrics).
 | Uses Npgsql or Dapper on PostgreSQL | The PostgreSQL store |
 | Uses SQL Server without EF Core | Not supported |
 | Is a test | The in-memory store |
-| Uses Cosmos DB, DynamoDB or another database | Not built |
+| Uses Azure Cosmos DB | [Cosmos DB store](/guide/stores/cosmos-db), after you read its limits |
+| Uses DynamoDB or another database | Not built |
 
 ## Related
 

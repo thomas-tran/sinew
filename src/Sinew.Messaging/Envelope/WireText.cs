@@ -10,10 +10,15 @@ internal static class WireText
 {
     private const int MaxShownLength = 100;
 
-    public static string Quote(string value) =>
-        value.Length <= MaxShownLength && IsPrintableAscii(value)
-            ? "'" + value + "'"
-            : "(a value of " + value.Length.ToString(CultureInfo.InvariantCulture) + " characters that is not shown)";
+    public static string Quote(string value) => CanShow(value) ? "'" + value + "'" : Hidden(value);
+
+    /// <summary>The value without quotes, for a log property that queries match on.</summary>
+    public static string Show(string value) => CanShow(value) ? value : Hidden(value);
+
+    private static bool CanShow(string value) => value.Length <= MaxShownLength && IsPrintableAscii(value);
+
+    private static string Hidden(string value) =>
+        "(a value of " + value.Length.ToString(CultureInfo.InvariantCulture) + " characters that is not shown)";
 
     private static bool IsPrintableAscii(string value)
     {

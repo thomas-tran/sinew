@@ -1,0 +1,58 @@
+#nullable enable
+Sinew.Store.CosmosDb.CosmosDbMessageStore
+Sinew.Store.CosmosDb.CosmosDbMessageStore.BeginTransactionAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IStoreTransaction!>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.ClaimOutboxAsync(Sinew.Messaging.OutboxClaim! claim, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>!>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.DeleteExpiredReceiptsAsync(int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.DeleteInboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.DeleteResolvedQuarantineAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.DeleteSentOutboxAsync(System.TimeSpan minAge, int maxRows, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.GetOutboxBacklogAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxBacklog>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.GetStoreTimeAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.DateTimeOffset>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.Leases.get -> Sinew.Messaging.ILeaseStore!
+Sinew.Store.CosmosDb.CosmosDbMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.MarkSentAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.PurgeSagasAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.QuarantineOutboxAsync(Sinew.Messaging.ClaimedOutboxMessage! row, long fence, Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.ReleaseAsync(Sinew.Messaging.Lease! lease, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<Sinew.Messaging.ClaimedOutboxMessage!>! rows, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.ReleaseOutboxAsync(System.Collections.Generic.IReadOnlyList<string!>! messageIds, long fence, string! failure, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.ReleaseQuarantinedOutboxAsync(string! quarantineId, Sinew.Messaging.OutboxMessage! message, string! releasedBy, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.OutboxReleaseOutcome>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.RenewAsync(Sinew.Messaging.Lease! lease, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
+Sinew.Store.CosmosDb.CosmosDbMessageStore.TryAcquireAsync(string! resource, string! owner, System.TimeSpan ttl, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.Lease?>
+Sinew.Store.CosmosDb.CosmosDbMessagingRegistration
+Sinew.Store.CosmosDb.CosmosDbSchema
+Sinew.Store.CosmosDb.CosmosDbStoreOptions
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.CosmosDbStoreOptions() -> void
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.LockDuration.get -> System.TimeSpan
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.LockDuration.set -> void
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.Partition.get -> string!
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.Partition.set -> void
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.PartitionKeyPath.get -> string!
+Sinew.Store.CosmosDb.CosmosDbStoreOptions.PartitionKeyPath.set -> void
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.AddQuarantineAsync(Sinew.Messaging.QuarantineEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.AdvanceRecurringAsync(string! name, int expectedVersion, System.DateTimeOffset nextDue, System.DateTimeOffset firedDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.CancelStagedAsync(string! messageId, string? tenant, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.ClaimReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! requestHash, System.TimeSpan retention, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ReceiptClaim>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.CommitAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.CompleteReceiptAsync(Sinew.Messaging.ReceiptKey key, byte[]! result, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.Container.get -> Microsoft.Azure.Cosmos.Container!
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.Enlist(System.Action<Microsoft.Azure.Cosmos.TransactionalBatch!>! addOperation) -> void
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.GetQuarantineAsync(string! quarantineId, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.QuarantineRecord?>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.InsertSagaAsync(Sinew.Messaging.SagaRecord! record, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.ListDueRecurringAsync(System.Collections.Generic.IReadOnlyCollection<string!>! names, int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.ListDueRecurringAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.RecurringRecord!>!>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.ListQuarantineAsync(Sinew.Messaging.QuarantineQuery! query, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Sinew.Messaging.QuarantineRecord!>!>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.LoadSagaAsync(Sinew.Messaging.SagaKey key, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.SagaRecord?>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.PartitionKey.get -> Microsoft.Azure.Cosmos.PartitionKey
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.PurgeReceiptsAsync(int maxRecords, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<int>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.RecordInboxAsync(Sinew.Messaging.InboxEntry! entry, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.InboxOutcome>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.ResolveQuarantineAsync(string! quarantineId, Sinew.Messaging.QuarantineStatus status, string! resolvedBy, string? note, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<bool>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.StageAsync(Sinew.Messaging.OutboxMessage! message, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.SyncRecurringAsync(string! name, string! schedule, System.DateTimeOffset firstDue, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.RecurringRecord!>
+Sinew.Store.CosmosDb.CosmosDbStoreTransaction.UpdateSagaAsync(Sinew.Messaging.SagaRecord! record, int expectedVersion, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+static Sinew.Store.CosmosDb.CosmosDbMessagingRegistration.UseCosmosDb(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Func<System.IServiceProvider!, Microsoft.Azure.Cosmos.CosmosClient!>! client, string! databaseId, string! containerId, System.Action<Sinew.Store.CosmosDb.CosmosDbStoreOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Store.CosmosDb.CosmosDbMessagingRegistration.UseCosmosDb(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Uri! accountEndpoint, string! databaseId, string! containerId, Azure.Core.TokenCredential? credential = null, System.Action<Sinew.Store.CosmosDb.CosmosDbStoreOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Store.CosmosDb.CosmosDbSchema.CreateIfNotExistsAsync(Microsoft.Azure.Cosmos.Database! database, string! containerId, Sinew.Store.CosmosDb.CosmosDbStoreOptions? options = null, Microsoft.Azure.Cosmos.ThroughputProperties? throughput = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Sinew.Store.CosmosDb.CosmosDbSchema.DefineContainer(string! containerId, Sinew.Store.CosmosDb.CosmosDbStoreOptions? options = null) -> Microsoft.Azure.Cosmos.ContainerProperties!

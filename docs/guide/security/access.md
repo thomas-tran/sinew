@@ -62,7 +62,7 @@ Nested dispatch from a handler uses the same caller context.
 - **A route without `[Access]`.** It runs for any caller context of any kind. `MapCommand` and `MapQuery` refuse at startup to map such a route to HTTP, but nothing stops in-process code, a controller, a job or a message handler from dispatching it.
 - **`[Access]` without `Policy`.** Only the caller kind is checked. The default `Callers` includes `Workload`, so an event route with a default `[Access]` accepts every message the consumer host delivers.
 - **Who the caller is.** The guard trusts the caller context it is given. `ICallerContextAccessor.Set` accepts any `ICallerContext`, so code in the process can dispatch as any caller.
-- **Handlers wired by hand.** A delegate passed to `MessageConsumer.Handle` or `HandleBatch` is not a route, so `[Access]` on its contract is not checked. `Subscribe` and `SubscribeBatch` do check it.
+- **Handlers wired by hand.** A delegate passed to `MessageConsumer.Handle` or `HandleBatch` is not a route, so `[Access]` on its contract is not checked. `Subscribe`, `SubscribeBatch` and `SubscribeSagas` do check it.
 
 ## Using it
 
@@ -123,7 +123,10 @@ All option names are in the [configuration reference](/reference/configuration).
 | Default | Routes are internal until `[Access]`. An internal route still needs a caller context but accepts any kind. `MapCommand` and `MapQuery` refuse to map one; do not expose one through any other binding |
 | Widening | Adding a caller kind or removing a policy widens access. Catch it with `sinew manifest check` in CI |
 | Tenant | The tenant is part of the caller context; see [multi-tenancy](/guide/multi-tenancy) |
-| Logging | The denial code and route are logged; the policy expression is not |
+| Logging | A denial is logged as event 4 at Warning, with the route, the caller kind and the reason. The user ID and the policy expression are not in it |
+| Authentication schemes of a policy | Not run by a dispatch: the caller is already known. Put `RequireAuthorization` on the endpoint. Sinew logs event 104 once for such a policy |
+| `RequireAuthenticatedUser` in a policy | Passes for the `Workload` caller of a received message, which has no claims. Require a claim, or leave `Workload` out of `Callers` |
+| Sagas | A message for a saga of `SubscribeSagas` is checked against the `[Access]` of its contract. A `SagaHost` created by hand checks nothing |
 
 ## Limits and non-goals
 
@@ -133,7 +136,7 @@ All option names are in the [configuration reference](/reference/configuration).
 
 ## Operations
 
-A denied dispatch is recorded in `sinew.dispatch.duration` with `sinew.outcome` = `denied`; there is no separate access metric. See the [metrics reference](/reference/metrics).
+A denied dispatch is recorded in `sinew.dispatch.duration` with `sinew.outcome` = `denied`. `sinew.access.denied` counts denials by route and reason, those of the HTTP adapter included. Alert on a rise. See the [metrics reference](/reference/metrics).
 
 ## Compare and choose
 

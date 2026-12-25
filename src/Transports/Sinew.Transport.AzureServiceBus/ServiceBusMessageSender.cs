@@ -160,7 +160,7 @@ internal sealed class ServiceBusMessageSender(ServiceBusSender sender, ServiceBu
         Range(index, total),
         new ArgumentException(
             $"Message {envelope.MessageId} does not fit in a Service Bus message ({envelope.Payload.Length.ToString(CultureInfo.InvariantCulture)}-byte payload plus headers). " +
-            "The service counts headers and properties too and limits a message to 256 KB on the Standard tier. Send a smaller payload, or use claim check for large payloads (planned, not yet available)."));
+            "The service counts headers and properties too and limits a message to 256 KB on the Standard tier. Send a smaller payload, or use a claim check for large payloads (UseClaimCheck)."));
 
     private static int[] Range(int first, int total) => Enumerable.Range(first, total - first).ToArray();
 }

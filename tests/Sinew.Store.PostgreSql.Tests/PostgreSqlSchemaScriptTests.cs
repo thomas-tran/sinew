@@ -40,6 +40,7 @@ public sealed class PostgreSqlSchemaScriptTests
     [InlineData("{{schema}}")]
     [InlineData("a\"b")]
     [InlineData("1abc")]
+    [InlineData("sinew\n")]
     [InlineData("")]
     public void A_schema_name_that_is_not_a_plain_identifier_is_refused_before_any_text_is_built(string schema)
     {

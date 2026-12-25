@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Hosting.AzureMonitor</RootNamespace>
+    <Description>Azure Monitor export for Sinew. One call sends the dispatch and message traces, the Sinew metrics and the application's logs to Application Insights through OpenTelemetry, with a managed identity when you give it one.</Description>
+    <!-- Not claimed: no Native AOT sample has published and run this package, so neither IsAotCompatible nor IsTrimmable is set. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <!-- Not in the 1.0.0 baseline. Remove this line once the package has been published. -->
+    <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sinew\Sinew.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+</Project>

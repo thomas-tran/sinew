@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(SinewTargetFrameworks)</TargetFrameworks>
+    <RootNamespace>Sinew.Store.CosmosDb.Tests</RootNamespace>
+    <SinewModuleName>CosmosDbStoreTests</SinewModuleName>
+  </PropertyGroup>
+
+  <!-- Inside this repository the package is a project reference, so the props that let the generator read SinewModuleName are imported by hand. -->
+  <Import Project="../../src/Sinew/buildTransitive/Sinew.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sinew.Generators\Sinew.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Stores\Sinew.Store.CosmosDb\Sinew.Store.CosmosDb.csproj" />
+    <ProjectReference Include="..\..\src\Sinew.Testing.Conformance\Sinew.Testing.Conformance.csproj" />
+    <ProjectReference Include="..\..\src\Transports\Sinew.Transport.InMemory\Sinew.Transport.InMemory.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Testcontainers.CosmosDb" />
+  </ItemGroup>
+
+</Project>

@@ -9,7 +9,7 @@ verified: 5457b84
 # Envelope and codecs design
 
 ::: info Status
-Built and tested in memory: the CloudEvents envelope and its stored JSON form, `ce_*` header mapping, string message IDs, XxHash128 payload hashing, the contract allowlist, receiver checks, header limits, payload encryption (scheme version 2 binds the expiry) and the wire profile abstraction. The Service Bus and Storage Queues adapters carry the envelope as application properties and as a framed message. Not built: the compact binary envelope, codecs other than System.Text.Json, a claim-check blob store (the `claimcheck` attribute is carried and never resolved), upcasting, signatures, the `originregion`, `cell` and `replyto` attributes, the `Envelope:*`, `Codecs:*` and `ClaimCheck:*` keys, the envelope metrics, and the header mappings for Kafka, Event Hubs, SQS, SNS, Pub/Sub, MQTT, Dapr and database queues. Sections about those are design intent, were not verified against the code, and are marked. Nothing here ran against a real broker. Where this page and [envelope and contracts](/guide/messaging/envelope-and-contracts) differ, the guide and the code win. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M6](/adr/M6-message-encryption).
+Built and tested in memory: the CloudEvents envelope and its stored JSON form, `ce_*` header mapping, string message IDs, XxHash128 payload hashing, the contract allowlist, receiver checks, header limits, payload encryption (scheme version 2 binds the expiry) and the wire profile abstraction. The Service Bus and Storage Queues adapters carry the envelope as application properties and as a framed message. Not built: the compact binary envelope, codecs other than System.Text.Json, upcasting, signatures, the `originregion`, `cell` and `replyto` attributes, the `Envelope:*`, `Codecs:*` and `ClaimCheck:*` keys, the envelope metrics, and the header mappings for Kafka, SQS, SNS, Pub/Sub, MQTT, Dapr and database queues. Sections about those are design intent, were not verified against the code, and are marked. Nothing here ran against a real broker. Where this page and [envelope and contracts](/guide/messaging/envelope-and-contracts) differ, the guide and the code win. Decision records: [ADR M8](/adr/M8-string-identity-and-wire-profiles), [ADR M6](/adr/M6-message-encryption).
 :::
 
 Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Sinew extensions) and a payload (bytes produced once by a codec at staging and never re-serialized). This page defines the envelope fields, their mapping to transport headers, payload encryption and hashing, the contract allowlist and message IDs. It also keeps the design of the compact binary envelope and of claim check, which are not built. The user-facing view is in [headers and metadata](/guide/messaging/headers-and-metadata) and [envelope and contracts](/guide/messaging/envelope-and-contracts).
@@ -21,7 +21,7 @@ Every durable message travels as an envelope (CloudEvents 1.0 attributes plus Si
 - Provide a compact binary envelope for high-volume telemetry routes (not built).
 - Encode payloads once; hash the stored bytes for ID-conflict detection.
 - Resolve the wire type from an allowlist before any deserialization; enforce the payload size limit. Depth limits are not built.
-- Decide claim check at staging from transport and store limits (not built).
+- Decide claim check at staging from transport and store limits (replaced: the relay decides when it sends, [ADR M19](/adr/M19-claim-check)).
 
 ## Non-goals
 
@@ -57,7 +57,7 @@ The envelope is built by the message serializer when a message is staged, stored
 | `cell` | Extension | `cell-3` | Not built. Producing cell |
 | `replyto` | Extension | Reply address | Not built. Only on `RequestAsync` requests |
 | `originsub` | Extension | `c-8a1f` | Originating user subject, for consumer audit only; set with `StageOptions.OriginSubject` and copied by a consumer when it stages. There is no `Envelope:PropagateOriginSubject` key |
-| `claimcheck` | Extension | An opaque pointer | Carried and never resolved: Sinew has no blob store. The design adds the blob reference, the SHA-256 of the stored bytes and the length |
+| `claimcheck` | Extension | An opaque pointer | Carried and never resolved. The design adds the blob reference, the SHA-256 of the stored bytes and the length |
 | `sinewencalg`, `sinewenckeyid`, `sinewencver` | Extension | `A256GCM`; `orders-2026-12`; `2` | Built (ADR [M6](/adr/M6-message-encryption)). Present together, only on encrypted messages: algorithm, key ID, scheme version (written as 2; 1 is still read). The wrapped-data-key attributes `encdek` and `enckek` of the earlier design are not built |
 | `signature` | Extension | Detached JWS | Not built. Optional producer signature |
 | `sinewenvversion` | Extension | `1`, or `2` when the payload is encrypted | Envelope format version ([versioning](/design/versioning-and-compatibility)). A reader that predates encryption refuses `2` |
@@ -169,7 +169,7 @@ A typical telemetry event with tenant and ordering key carries about 60 bytes of
 
 1. The codec encodes the message once. The default is System.Text.Json with a source-generated `JsonTypeInfo<T>`; a custom `IContractCodec<T>` can replace it for one contract. Codecs for other formats are not built.
 2. For a contract whose type is marked `[Encrypted]`, or that is registered with `encrypt: true`, the encoded bytes are encrypted with AES-256-GCM under the key the key provider names as current, with a random 96-bit nonce. The payload becomes `nonce || ciphertext || tag`. The associated data binds the key ID, algorithm, scheme version, message ID, contract name and version, the tenant and, from scheme version 2, the expiry, each text field length-prefixed. A ciphertext therefore cannot be moved to another envelope, and its expiry cannot be changed or removed. The key ID, algorithm and scheme version travel in `sinewenckeyid`, `sinewencalg` and `sinewencver`. The full layout is in [security](/design/security#payload-encryption). A wrapped data key in every message (`encdek`, `enckek`) is not built.
-3. Claim check, which would replace an oversized body with a reference, is not built.
+3. An oversized body is replaced with a reference later, when the relay sends it ([ADR M19](/adr/M19-claim-check)).
 4. The bytes are hashed, written to the outbox and never touched again. The relay sends exactly these bytes.
 
 ```csharp
@@ -189,7 +189,7 @@ public interface IContractCodec<T>
 | Payload hash | The stored payload bytes (after encoding and encryption) | `XxHash128` (16 bytes), `PayloadHash.Compute` | Outbox and inbox `payload_hash`, `IdConflict` detection |
 | Request hash | The serialized request of an idempotent HTTP route | SHA-256 | Idempotency receipts ([idempotency receipts](/guide/durability/idempotency-receipts)) |
 
-The design adds a SHA-256 claim-check hash over blob bytes, because a blob crosses a separate trust boundary. Claim check is not built.
+The design adds a SHA-256 claim-check hash over blob bytes, because a blob crosses a separate trust boundary. It is built: the hash is the name of the blob and is checked on receive ([ADR M19](/adr/M19-claim-check)).
 
 The payload hash is non-cryptographic on purpose. It detects a producer that reuses an ID with different content, which is a bug, not an attack: a producer able to forge a collision can already publish to the destination. It is 16 bytes per inbox row.
 
@@ -210,13 +210,13 @@ The receive-side steps run in this order, before the handler and before any type
 The consumer adds its own reasons (`IdConflict`, `NoHandler`, `RetriesExhausted`) as described in [consumer host](/design/consumer-host). Every rejection is a quarantine with the reason code, never a silent drop.
 
 ::: warning Not built
-A tenant check against an allowed scope, claim-check download and verification (`ClaimCheckMissing`, `ClaimCheckMismatch`), the `Codecs:MaxPayloadBytes`, `Codecs:MaxDepth` and `ClaimCheck:MaxBytes` keys, a decode depth limit and a size limit taken from the transport are design intent only.
+A tenant check against an allowed scope, the `Codecs:MaxPayloadBytes`, `Codecs:MaxDepth` and `ClaimCheck:MaxBytes` keys, a decode depth limit and a size limit taken from the transport are design intent only.
 :::
 
-### Not built: Size limits and claim-check thresholds
+### Size limits and claim-check thresholds
 
-::: warning Not built
-Claim check is not built: Sinew has no blob store and no threshold logic. The only built size limits are `MessageSerializerOptions.MaxPayloadBytes` on receive and the 48 KiB frame of the Storage Queues adapter. The broker and store limits below are design inputs and were not checked.
+::: warning The built claim check differs
+[ADR M19](/adr/M19-claim-check) replaced this design: the payload is stored at send and not at staging, the blob is named after its SHA-256, the store limit plays no part, and there are no configuration keys. The built size limits are `MaxPayloadBytes` on receive and `MaxMessageBytes` of each transport. The broker and store limits below are design inputs and were not checked.
 :::
 
 The claim-check threshold is the transport's limit minus `ClaimCheck:HeaderReserveBytes` (16 KiB), so headers and encryption overhead fit. For stores with item size limits, the store limit also applies, because the outbox row must fit in one item.
@@ -286,7 +286,7 @@ These are design statements, not measurements.
 Built: `sinew.duplicates` (counter, tags `sinew.layer` and `sinew.consumer`) and `sinew.quarantine.added` (tag `sinew.reason`), which counts every refusal reason above. See the [metrics reference](/reference/metrics).
 
 ::: warning Not built
-`sinew.envelope.rejected`, `sinew.payload.size`, `sinew.claim_check.uploads` and `sinew.claim_check.download.duration` are design intent and are not emitted.
+`sinew.envelope.rejected`, `sinew.payload.size`, `sinew.claim_check.uploads` and `sinew.claim_check.download.duration` are design intent and are not emitted. The claim check emits `sinew.claimcheck.payloads`.
 :::
 
 ## Testing

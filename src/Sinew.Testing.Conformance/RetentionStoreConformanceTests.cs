@@ -26,6 +26,12 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
     /// <summary>The store under test, empty at the start of every case.</summary>
     protected IMessageStore Store => _store ?? throw new InvalidOperationException("The store is created in InitializeAsync.");
 
+    /// <summary>
+    /// The most outbox rows the store takes in one transaction. Default unlimited. A store with a limit (a transactional batch of
+    /// Azure Cosmos DB holds 100 operations) returns it, and cases that need more rows stage them in several transactions.
+    /// </summary>
+    protected virtual int MaxRowsPerTransaction => int.MaxValue;
+
     private IMessageStore? _store;
 
     /// <summary>Creates an empty store that reads <paramref name="time"/>. It must implement <see cref="IRetentionStore"/> and <see cref="IOutboxBacklogStore"/>.</summary>
@@ -413,11 +419,12 @@ public abstract class RetentionStoreConformanceTests : IAsyncLifetime
     }
 
     // Stages the rows on shard 0 and sends them through the same calls a relay makes: claim, then mark sent under the claim's fence.
-    private async Task StageAndSend(IReadOnlyList<OutboxMessage> messages, CancellationToken ct)
+    private async Task StageAndSend(OutboxMessage[] messages, CancellationToken ct)
     {
-        await using (var tx = await Store.BeginTransactionAsync(ct))
+        foreach (var rows in messages.Chunk(Math.Min(messages.Length, MaxRowsPerTransaction)))
         {
-            foreach (var message in messages)
+            await using var tx = await Store.BeginTransactionAsync(ct);
+            foreach (var message in rows)
             {
                 await tx.StageAsync(message, ct);
             }

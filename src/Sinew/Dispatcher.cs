@@ -114,7 +114,7 @@ internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery, IAccessChec
         var routes = _routes.FindEventRoutes(evt.GetType());
         return routes.Length switch
         {
-            0 => PublishToNobody(),
+            0 => PublishToNobody(evt.GetType()),
             1 => PublishToAsync(routes[0], evt, ct),
             _ => PublishToAllAsync(routes, evt, ct),
         };
@@ -125,7 +125,7 @@ internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery, IAccessChec
     // whose events silently stay in process after a configuration mistake would lose them without any error.
     private ValueTask PublishIntegrationEventAsync(IIntegrationEvent evt, CancellationToken ct)
     {
-        if (Gate.RequireCaller(_scope) is { } failure)
+        if (Gate.RequireCaller(evt.GetType(), _scope) is { } failure)
         {
             return ValueTask.FromException(failure.ToException());
         }
@@ -143,8 +143,8 @@ internal sealed class Dispatcher : IDispatcher, ILocalEventDelivery, IAccessChec
     }
 
     // An event nobody handles is valid, but publishing without a caller is a bug in the publisher and must not depend on who listens.
-    private ValueTask PublishToNobody() =>
-        Gate.RequireCaller(_scope) is { } failure ? ValueTask.FromException(failure.ToException()) : default;
+    private ValueTask PublishToNobody(Type message) =>
+        Gate.RequireCaller(message, _scope) is { } failure ? ValueTask.FromException(failure.ToException()) : default;
 
     private ValueTask PublishToAsync<TEvent>(EventRoute route, TEvent evt, CancellationToken ct)
         where TEvent : IEvent =>

@@ -55,7 +55,7 @@ Business data; messages (including personal data); idempotency receipts and dedu
 ### Threat model (STRIDE)
 
 ::: warning Partly built
-The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, the manifest startup check, claim check, the tenant catalog, the check of an envelope's tenant against the workload's allowed scope, admission limits, fair queueing, MCP or device callers are not enforced by the code. The consumer host takes the tenant from the envelope as it arrives. Expiry is set with `StageOptions.ExpiresIn`; there is no `[Expires]` attribute. The built controls are listed in the status banner.
+The table states the design. Rows that rely on signatures, the audit sink, `AsSystem`, `ForTenant`, SNW0101, SNW0103, the manifest startup check, the tenant catalog, the check of an envelope's tenant against the workload's allowed scope, admission limits, fair queueing, MCP or device callers are not enforced by the code. The consumer host takes the tenant from the envelope as it arrives. Expiry is set with `StageOptions.ExpiresIn`; there is no `[Expires]` attribute. The built controls are listed in the status banner.
 :::
 
 | ID | Category | Threat | Controls | Residual risk |
@@ -128,14 +128,14 @@ The associated data is built from a fixed magic string, the key ID, the algorith
 
 Key providers in the code: `StaticMessageKeyProvider` (fixed keys in memory), `ConfigurationMessageKeyProvider` and `KeyVaultMessageKeyProvider`; `IMessageKeyProvider` is the extension point for a vault or KMS. The Azure Key Vault provider keeps wrapped data keys in configuration under a key ID, not in the envelope ([ADR M9](/adr/M9-azure-key-vault-key-provider)). See the [encryption guide](/guide/security/encryption) for what exists.
 
-The list below is the original design, kept as the record. `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library, claim-check blobs and the AWS and Google Cloud providers are not built. Where it disagrees with the paragraphs above, they win.
+The list below is the original design, kept as the record. `Tenancy:DataKeyCacheTtl`, `key_ref`, per-tenant keys in the library and the AWS and Google Cloud providers are not built. Where it disagrees with the paragraphs above, they win.
 
 - `[Encrypted]` contracts use AES-256-GCM with a 96-bit random nonce per message.
 - Data keys are generated locally, wrapped by the key-encryption key (Key Vault, AWS KMS or Cloud KMS; per tenant when `key_ref` is set) and cached for `Tenancy:DataKeyCacheTtl`.
 - The envelope carries the key reference, key version and wrapped data key; headers needed for routing stay readable.
 - Associated data binds the ciphertext to `id`, `type`, version and tenant, so a ciphertext cannot be moved to another message or tenant.
 - Rotation: new messages use the newest key version; old versions stay available for at least the longest retention (dedupe, quarantine, claim check).
-- Claim-check blobs are encrypted the same way, with random blob names, and deleted after `ClaimCheck:Retention`.
+- Claim-check blobs are encrypted the same way. As built, they are named after the hash of the ciphertext, and a lifecycle rule of the storage account deletes them ([ADR M19](/adr/M19-claim-check)).
 - Card data never enters messages; only payment tokens do, which keeps the messaging path out of card-data scope.
 
 ### Encryption in transit and at rest

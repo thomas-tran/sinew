@@ -9,7 +9,7 @@ verified: 5457b84
 # Transports
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [RabbitMQ](/guide/transports/rabbitmq), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus emulator, Azurite, a RabbitMQ 4.1.8 container, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, a RabbitMQ cluster or managed broker, throughput and cost. Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, Dapr and database queues are not built. [MQTT](/guide/transports/mqtt) works through RabbitMQ; there is no MQTT transport. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
+Built. Tested on .NET 10 and .NET 11: [Azure Service Bus](/guide/transports/azure-service-bus), [Azure Storage Queues](/guide/transports/azure-storage-queues), [Azure Event Hubs](/guide/transports/azure-event-hubs), [RabbitMQ](/guide/transports/rabbitmq), [in-memory](/guide/transports/in-memory) and the [Azure Functions trigger adapter](/guide/transports/azure-functions). Verified against: a fake client (Service Bus), the Service Bus and Event Hubs emulators, Azurite, a RabbitMQ 4.1.8 container, and the transport conformance kit. Not verified: any real Azure service, Entra ID sign-in, a RabbitMQ cluster or managed broker, throughput and cost. Kafka, Amazon SQS and SNS, Google Pub/Sub, Dapr and database queues are not built. [MQTT](/guide/transports/mqtt) works through RabbitMQ; there is no MQTT transport. Decision records: [ADR M7](/adr/M7-azure-storage-queues), [ADR M12](/adr/M12-azure-service-bus-and-functions), [ADR M17](/adr/M17-rabbitmq-transport).
 :::
 
 A transport is the adapter between Sinew and a message broker. It moves envelopes and says what the broker does natively. Sinew supplies the guarantees the broker lacks, so the same outbox, inbox and consumer code runs on every transport. Read this page to choose a transport and to understand what each one promises.
@@ -47,22 +47,22 @@ A transport should declare only what the conformance kit can verify.
 
 ### What the built transports declare
 
-| Capability | Service Bus | Storage Queues | RabbitMQ | In-memory |
-|---|---|---|---|---|
-| Settlement | Per message | Per message | Per message | Per message |
-| Ordering | `MessageGroup` only when a destination is mapped with sessions, otherwise `None` | `None` | `SingleActiveConsumer` | `SingleActiveConsumer` |
-| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No | No |
-| Native delay | Yes | Yes, up to 7 days | No (retries use TTL queues) | No |
-| Lease renewal | Yes | Yes | No | No |
-| Message size | 256 KiB default option | 49152 bytes | 16 MiB default option | 1 MiB default option |
-| Topics and fan-out | Topics with one subscription per consumer | No | Fan-out exchange with one queue per consumer | No |
-| Broker-side filtering | No | No | No | No |
+| Capability | Service Bus | Storage Queues | Event Hubs | RabbitMQ | In-memory |
+|---|---|---|---|---|---|
+| Settlement | Per message | Per message | Offset | Per message | Per message |
+| Ordering | `MessageGroup` only when a destination is mapped with sessions, otherwise `None` | `None` | `PartitionKey` | `SingleActiveConsumer` | `SingleActiveConsumer` |
+| Native deduplication | Only when `DuplicateDetectionWindow` is set | No | No | No | No |
+| Native delay | Yes | Yes, up to 7 days | No (retries wait in memory) | No (retries use TTL queues) | No |
+| Lease renewal | Yes | Yes | No | No | No |
+| Message size | 256 KiB default option | 49152 bytes | 1 MiB default option | 16 MiB default option | 1 MiB default option |
+| Topics and fan-out | Topics with one subscription per consumer | No | One consumer group per consumer | Fan-out exchange with one queue per consumer | No |
+| Broker-side filtering | No | No | No | No | No |
 
-Dead letters differ in practice. Service Bus dead-letters a rejected message with its reason. RabbitMQ keeps it in `<queue>.dead`, with the reason in headers. Storage Queues deletes it. The in-memory transport records it in `Rejected`. Check the Service Bus size against your tier.
+Dead letters differ in practice. Service Bus dead-letters a rejected message with its reason. RabbitMQ keeps it in `<queue>.dead`, with the reason in headers. Storage Queues deletes it. Event Hubs skips it: the event stays until its retention ends. The in-memory transport records it in `Rejected`. Check the Service Bus size against your tier.
 
 ### Who owns the guarantee
 
-The framework owns the guarantee; a native feature only saves work. Duplicates are removed by the inbox even when the broker also deduplicates. Dead letters are recorded in the database [quarantine](/guide/durability/quarantine) when it is enabled. Long schedules stay in the store. Large payloads have no remedy yet: claim check is not built, so a message above the transport limit fails the send.
+The framework owns the guarantee; a native feature only saves work. Duplicates are removed by the inbox even when the broker also deduplicates. Dead letters are recorded in the database [quarantine](/guide/durability/quarantine) when it is enabled. Long schedules stay in the store. A message above the transport limit fails the send, unless a [claim check](/guide/durability/claim-check) store is registered.
 
 ## How it works
 
@@ -90,6 +90,7 @@ Registration is one call on the messaging builder, inside `AddSinewMessaging`:
 - `UseInMemoryTransport(name = "memory")`
 - `UseAzureStorageQueues(connectionString or clientFactory, configure, name = "storage-queues")`
 - `UseAzureServiceBus(namespace, credential, configure, name = "service-bus")` and `UseAzureServiceBusEmulator(...)`
+- `UseAzureEventHubs(namespace, checkpointContainerUri, credential, configure, name = "event-hubs")` and `UseAzureEventHubsEmulator(...)`
 - `UseRabbitMq(uri or connectionFactory, configure, name = "rabbitmq")`
 
 Compiled examples are on each transport page. Configuration is code; there is no `Sinew:Transports` configuration section.
@@ -105,24 +106,24 @@ Options are per transport; each page lists them with defaults and ranges. There 
 | Broker unavailable | The relay backs off; rows stay in the outbox | Nothing committed is lost | `sinew.outbox.oldest_age` grows | Restore the broker |
 | Send outcome unknown (timeout) | The relay sends the batch again | At least once; the inbox removes duplicates | `sinew.relay.resent` | None |
 | Partial batch failure | `SendBatchException` names the failed indexes; accepted rows are marked sent | Prefix rule: order within a key holds | Retries on the failed rows | Check the broker error |
-| Message over the transport limit | The send fails with its size | The row blocks its shard until it can fit | `sinew.relay.shards.failing` above 0 | Shrink the payload; claim check is not built |
+| Message over the transport limit | The send fails with its size | The row blocks its shard until it can fit | `sinew.relay.shards.failing` above 0 | Shrink the payload or register a [claim check](/guide/durability/claim-check) store |
 | Lock or lease lost | The handler token is cancelled; the settlement does nothing | The broker redelivers; the inbox absorbs it | `sinew.consumer.lease.lost` | Raise the lock or shorten the handler |
 | Receiver loop dies | The host replaces the receiver if it implements `IFaultReportingReceiver` | Delivery resumes | `sinew.receiver.restarts` | Read the logged exception |
 
 ## Security considerations
 
-Service Bus takes a namespace host name and signs in with Entra ID (`DefaultAzureCredential` unless you pass a credential). Its only connection-string entry point is for the emulator and refuses a string without `UseDevelopmentEmulator=true`. Storage Queues takes a connection string, or a client factory for a credential. RabbitMQ takes an AMQP URI, which carries the password, or a connection factory: read it from a secret store, and use `amqps://` over any network you do not control. Headers travel as broker properties, so do not put secrets in them. Message-body encryption is separate: [encryption](/guide/security/encryption).
+Service Bus takes a namespace host name and signs in with Entra ID (`DefaultAzureCredential` unless you pass a credential). Its only connection-string entry point is for the emulator and refuses a string without `UseDevelopmentEmulator=true`. Event Hubs does the same, and takes a container URI for its checkpoints. Storage Queues takes a connection string, or a client factory for a credential. RabbitMQ takes an AMQP URI, which carries the password, or a connection factory: read it from a secret store, and use `amqps://` over any network you do not control. Headers travel as broker properties, so do not put secrets in them. Message-body encryption is separate: [encryption](/guide/security/encryption).
 
 ## Limits and non-goals
 
 - One transport per host; no per-route transport.
-- No claim check, topic filters, per-instance broadcast or ordering from contracts.
-- Not built: Kafka, Amazon SQS and SNS, Google Pub/Sub, Event Hubs, Dapr, database queues, and an MQTT transport. Their pages say so.
+- No topic filters, per-instance broadcast or ordering from contracts.
+- Not built: Kafka, Amazon SQS and SNS, Google Pub/Sub, Dapr, database queues, and an MQTT transport. Their pages say so.
 - Nothing was run against a real Azure service. No throughput, latency or cost figure exists.
 
 ## Operations
 
-Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messaging.destination.name`) from Service Bus, Storage Queues and RabbitMQ. Storage Queues and RabbitMQ also feed `sinew.consumer.backlog` through `IBacklogReportingReceiver`. Relay, consumer and receiver signals are in [Observability](/guide/observability).
+Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messaging.destination.name`) from Service Bus, Storage Queues, Event Hubs and RabbitMQ. Storage Queues, Event Hubs and RabbitMQ also feed `sinew.consumer.backlog` through `IBacklogReportingReceiver`. Relay, consumer and receiver signals are in [Observability](/guide/observability).
 
 ## Compare and choose
 
@@ -130,6 +131,7 @@ Transport metric: `sinew.consumer.lease.lost` (tags `messaging.system`, `messagi
 |---|---|
 | Topics, per-key order, native duplicate detection, dead-lettering | [Service Bus](/guide/transports/azure-service-bus) |
 | A cheap Azure queue and the limits are acceptable | [Storage Queues](/guide/transports/azure-storage-queues) |
+| A stream that several services read at their own pace | [Event Hubs](/guide/transports/azure-event-hubs) |
 | RabbitMQ is the broker you run, or you need a cloud-neutral one | [RabbitMQ](/guide/transports/rabbitmq) |
 | Functions hosts the consumer | [Functions trigger](/guide/transports/azure-functions) with Service Bus |
 | Devices publish over MQTT | [RabbitMQ with its MQTT plugin](/guide/transports/mqtt) |

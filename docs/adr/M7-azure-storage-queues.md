@@ -120,6 +120,6 @@ Verified on 2026-12-06 on Windows with Docker Desktop and Azurite 3.38.0 (`--ski
 ## Revisit when
 
 - The quarantine store (0.3) is built: confirm that Reject-as-delete loses nothing the store needs.
-- Claim check is built: an oversize row should be diverted instead of blocking its shard.
+- Claim check is built: an oversize row should be diverted instead of blocking its shard. Done with [ADR M19](/adr/M19-claim-check) for a service that registers a store.
 - The consumer host marks ordered routes: add a test that the host and this adapter agree.
 - A storage account is available to CI: run the same suite against it nightly.

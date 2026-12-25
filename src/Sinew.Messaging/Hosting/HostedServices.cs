@@ -100,6 +100,7 @@ internal sealed class ReceiverHostedService(
             foreach (var subscription in subscriptions)
             {
                 RequireTransportCanHold(subscription);
+                WarnWhenRejectedMessagesAreLost(subscription, logger);
                 // The sink is made once and reused by every replacement: it holds the consumer's caches, not the broker connection.
                 var breaker = subscription.Options.CircuitBreaker is { } settings ? new CircuitBreaker(settings, time) : null;
                 var sink = SubscriptionConsumers.CreateSink(services, subscription, breaker);
@@ -128,6 +129,14 @@ internal sealed class ReceiverHostedService(
             // A host that fails to start does not call StopAsync, so the receivers that did start are stopped here.
             await StopReceiversAsync(TimeSpan.Zero, CancellationToken.None).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private void WarnWhenRejectedMessagesAreLost(SubscriptionRegistration subscription, ILogger? logger)
+    {
+        if (logger is not null && !transport.Capabilities.NativeDeadLetter && !subscription.Options.QuarantineRejected)
+        {
+            ReceiverHostLog.RejectedMessagesAreLost(logger, subscription.Consumer, transport.Name);
         }
     }
 
@@ -353,6 +362,7 @@ internal static class SubscriptionConsumers
                 IsolateBatchFailures = subscription.Batch?.Options.IsolateFailures ?? true,
                 PropagateBaggage = services.GetRequiredService<TraceBaggageOption>().Enabled,
                 Breaker = breaker,
+                ClaimCheck = services.GetService<ClaimCheck>(),
             },
             services.GetService<System.Diagnostics.Metrics.IMeterFactory>(),
             services.GetService<ILogger<MessageConsumer>>());
@@ -384,4 +394,10 @@ internal static class SubscriptionConsumers
 
         return consumer;
     }
+}
+
+internal static partial class ReceiverHostLog
+{
+    [LoggerMessage(EventId = 326, Level = LogLevel.Warning, Message = "Consumer {Consumer} loses the messages it rejects: transport {Transport} has no dead-letter queue and QuarantineRejected is off. Turn QuarantineRejected on to keep them.")]
+    public static partial void RejectedMessagesAreLost(ILogger logger, string consumer, string transport);
 }

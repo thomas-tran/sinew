@@ -57,6 +57,7 @@ See [target frameworks](/introduction/target-frameworks).
 | `Sinew.Transport.InMemory` | `net10.0`, `net11.0` | In-process transport for tests and development | `Sinew.Messaging` |
 | `Sinew.Transport.AzureStorageQueues` | `net10.0`, `net11.0` | Azure Storage Queues transport | `Sinew.Messaging`; `Azure.Storage.Queues`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
 | `Sinew.Transport.AzureServiceBus` | `net10.0`, `net11.0` | Azure Service Bus transport | `Sinew.Messaging`; `Azure.Messaging.ServiceBus`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
+| `Sinew.Transport.AzureEventHubs` | `net10.0`, `net11.0` | Azure Event Hubs transport. New after `1.0.0` | `Sinew.Messaging`; `Azure.Messaging.EventHubs.Processor`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions` |
 | `Sinew.Transport.RabbitMq` | `net10.0`, `net11.0` | RabbitMQ transport (AMQP 0-9-1). New in `1.0.0-rc.2` | `Sinew.Messaging`; `RabbitMQ.Client`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Diagnostics.Abstractions` |
 | `Sinew.Transport.AzureFunctions` | `net10.0`, `net11.0` | Azure Functions isolated-worker adapter for a Service Bus trigger | `Sinew.Messaging`; `Sinew.Transport.AzureServiceBus`; `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions` |
 
@@ -68,6 +69,7 @@ See [Transports](/guide/transports/). There is no durable local transport.
 |---|---|---|---|
 | `Sinew.Store.PostgreSql` | `net10.0`, `net11.0` | PostgreSQL message store (outbox, inbox, saga state, leases) | `Sinew.Messaging`; `Npgsql` |
 | `Sinew.Store.EntityFrameworkCore` | `net10.0`, `net11.0` | EF Core message store over the SQL Server and PostgreSQL EF Core providers | `Sinew.Messaging`; `Microsoft.EntityFrameworkCore.Relational` |
+| `Sinew.Store.CosmosDb` | `net10.0`, `net11.0` | Azure Cosmos DB message store. New after `1.0.0` | `Sinew.Messaging`; `Microsoft.Azure.Cosmos`; `Newtonsoft.Json` (its build requires it); `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Hosting.Abstractions` |
 
 The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 
@@ -76,6 +78,14 @@ The in-memory store is part of `Sinew.Messaging`. See [Stores](/guide/stores/).
 | Package | Targets | Contents | Package dependencies |
 |---|---|---|---|
 | `Sinew.Messaging.KeyVault` | `net10.0`, `net11.0` | Azure Key Vault key provider for message encryption | `Sinew.Messaging`; `Azure.Security.KeyVault.Keys`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Logging.Abstractions`, `.Configuration.Abstractions`, `.Diagnostics.Abstractions`, `.Hosting.Abstractions` |
+| `Sinew.ClaimCheck.AzureBlob` | `net10.0`, `net11.0` | Azure Blob Storage store for large payloads ([claim check](/guide/durability/claim-check)). New after `1.0.0` | `Sinew.Messaging`; `Azure.Storage.Blobs`; `Azure.Identity`; `Microsoft.Extensions.DependencyInjection.Abstractions`, `.Hosting.Abstractions` |
+
+## Hosting
+
+| Package | Targets | Contents | Package dependencies |
+|---|---|---|---|
+| `Sinew.Hosting.AzureContainerApps` | `net10.0`, `net11.0` | `UseAzureContainerApps`, `MapSinewProbes` ([guide](/guide/cloud/azure-container-apps)). New after `1.0.0` | `Sinew.Messaging`; the ASP.NET Core shared framework |
+| `Sinew.Hosting.AzureMonitor` | `net10.0`, `net11.0` | `AddSinewAzureMonitor` ([guide](/guide/cloud/azure-monitor)). New after `1.0.0` | `Sinew`; `Azure.Monitor.OpenTelemetry.Exporter`; `OpenTelemetry.Extensions.Hosting` |
 
 ## Testing and tooling
 

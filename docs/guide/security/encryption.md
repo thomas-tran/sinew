@@ -148,7 +148,6 @@ None of these is in `src/` or in the public API.
 - Per-tenant keys from the tenant catalog. A provider can already choose a key by tenant, since the tenant is passed to `GetCurrentKeyIdAsync`.
 - A crypto-shredding workflow: destroying a key makes every message encrypted under it unreadable, which works today; the offboarding steps around it are not built.
 - Redaction or masking of `[PersonalData]` properties in logs, traces or quarantine listings.
-- Encryption of claim-check blobs (claim check itself is not built).
 - A per-key message counter metric, to support the rotation rule above.
 - Field-level encryption.
 

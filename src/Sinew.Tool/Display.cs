@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -16,15 +17,24 @@ internal static class Display
             .Select(kind => kind.ToString())
             .Order(StringComparer.Ordinal));
 
-    /// <summary>Replaces control characters with <c>?</c>, so text from a server cannot move the cursor, recolour the terminal or fake a line.</summary>
+    /// <summary>Replaces control and invisible characters with <c>?</c>, so text from a server cannot move the cursor, recolour the terminal or fake a line.</summary>
     public static string Safe(string? text) =>
         text is null ? string.Empty : string.Create(text.Length, text, static (span, source) =>
         {
             for (var i = 0; i < source.Length; i++)
             {
-                span[i] = char.IsControl(source[i]) ? '?' : source[i];
+                span[i] = IsUnsafe(source[i]) ? '?' : source[i];
             }
         });
+
+    /// <summary>As <see cref="Safe"/>, but keeps the line breaks of a message this tool composed over several lines.</summary>
+    public static string SafeLines(string text) => string.Join(
+        Environment.NewLine,
+        text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Safe));
+
+    // The categories cover invisible characters, line separators and the ones that reverse the reading direction.
+    private static bool IsUnsafe(char c) =>
+        char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     /// <summary>Writes a header and rows in columns as wide as their longest cell. Every cell goes through <see cref="Safe"/>.</summary>
     public static void WriteTable(TextWriter output, string[] header, IEnumerable<string[]> rows)

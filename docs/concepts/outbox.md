@@ -105,7 +105,7 @@ Outbox rows hold the encoded payload in your database, so database access contro
 
 ## Limits and non-goals
 
-Polling only: no CDC mode and no signal wake-up. Without retention the table grows; enable `UseRetention`. Children scopes (parallel event handlers) do not inherit the current transaction. Exactly-once delivery is not provided. Claim check for payloads over a transport's limit is not built. Not verified: behaviour at production scale.
+Polling only: no CDC mode and no signal wake-up. Without retention the table grows; enable `UseRetention`. Children scopes (parallel event handlers) do not inherit the current transaction. Exactly-once delivery is not provided. A payload over the transport's limit needs a [claim check](/guide/durability/claim-check). Not verified: behaviour at production scale.
 
 ## Operations
 

@@ -167,7 +167,7 @@ The latest published version is 1.0.0, the first stable release. The public API 
 | Stores: PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built and tested |
 | Transports: in-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ, Azure Functions trigger adapter | Built; tested against fakes, Azurite, the Service Bus emulator and a RabbitMQ container, not against a real Azure service |
 | Aspire shop sample | Built and run locally |
-| Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, Aspire package, AI package | Not built |
+| Kafka, AWS and Google Cloud adapters, DynamoDB store, Aspire package, AI package | Not built |
 
 </div>
 

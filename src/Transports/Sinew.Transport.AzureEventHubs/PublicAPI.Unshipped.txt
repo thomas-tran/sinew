@@ -1,0 +1,39 @@
+#nullable enable
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.AzureEventHubsOptions() -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.CheckpointInterval.get -> System.TimeSpan
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.CheckpointInterval.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.ConsumerGroup(string! destination, string! consumer, string? consumerGroup = null) -> Sinew.Transport.AzureEventHubs.AzureEventHubsOptions!
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.CreateCheckpointContainer.get -> bool
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.CreateCheckpointContainer.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.HandlerFailureDelay.get -> System.TimeSpan
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.HandlerFailureDelay.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.Hub(string! destination, string? hubName = null) -> Sinew.Transport.AzureEventHubs.AzureEventHubsOptions!
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.LoadBalancingInterval.get -> System.TimeSpan
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.LoadBalancingInterval.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.MaxMessageBytes.get -> int
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.MaxMessageBytes.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.MaxUnsettledEvents.get -> int
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.MaxUnsettledEvents.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.PartitionOwnershipExpiration.get -> System.TimeSpan
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.PartitionOwnershipExpiration.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.PrefetchCount.get -> int
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.PrefetchCount.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.StartFrom.get -> Sinew.Transport.AzureEventHubs.EventHubsStartPosition
+Sinew.Transport.AzureEventHubs.AzureEventHubsOptions.StartFrom.set -> void
+Sinew.Transport.AzureEventHubs.AzureEventHubsRegistration
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.Capabilities.get -> Sinew.Messaging.TransportCapabilities!
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.CheckTopologyAsync(System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.CreateReceiverAsync(Sinew.Messaging.SubscriptionDescriptor! subscription, Sinew.Messaging.IMessageSink! sink, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.IReceiver!>
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.CreateSenderAsync(Sinew.Messaging.SenderDescriptor! route, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<Sinew.Messaging.ITransportSender!>
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Sinew.Transport.AzureEventHubs.AzureEventHubsTransport.Name.get -> string!
+Sinew.Transport.AzureEventHubs.EventHubsStartPosition
+Sinew.Transport.AzureEventHubs.EventHubsStartPosition.Earliest = 0 -> Sinew.Transport.AzureEventHubs.EventHubsStartPosition
+Sinew.Transport.AzureEventHubs.EventHubsStartPosition.Latest = 1 -> Sinew.Transport.AzureEventHubs.EventHubsStartPosition
+Sinew.Transport.AzureEventHubs.EventHubsTopologyException
+Sinew.Transport.AzureEventHubs.EventHubsTopologyException.EntityName.get -> string!
+Sinew.Transport.AzureEventHubs.EventHubsTopologyException.EventHubsTopologyException(string! entityName, string! message, System.Exception? innerException = null) -> void
+static Sinew.Transport.AzureEventHubs.AzureEventHubsRegistration.UseAzureEventHubs(this Sinew.Messaging.SinewMessagingBuilder! builder, string! fullyQualifiedNamespace, System.Uri? checkpointContainerUri, Azure.Core.TokenCredential? credential = null, System.Action<Sinew.Transport.AzureEventHubs.AzureEventHubsOptions!>? configure = null, string! name = "event-hubs") -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Transport.AzureEventHubs.AzureEventHubsRegistration.UseAzureEventHubsEmulator(this Sinew.Messaging.SinewMessagingBuilder! builder, string! connectionString, string! storageConnectionString, System.Action<Sinew.Transport.AzureEventHubs.AzureEventHubsOptions!>? configure = null, string! name = "event-hubs-emulator", string! checkpointContainer = "sinew-checkpoints") -> Sinew.Messaging.SinewMessagingBuilder!

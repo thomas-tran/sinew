@@ -2,7 +2,7 @@
 
 Status: **written by the author's side, reviewed outside the project on 2026-12-10.** Release gate 3 ([v1 plan](v1-plan.md)) asks for a threat model reviewed by someone other than the person who wrote the code. A source review read this page and the code at `d70d947` on 2026-12-10, and the owner accepted it as that review ([decisions](v1-decisions.md) item 13). Its findings are in the table below and in [Decisions for 1.0](#decisions-for-10). It was not a dedicated cryptography review, and no one has attacked a running deployment. Treat every "Mitigated" below as "the code does this and a test says so", not as "an expert agrees it is enough".
 
-Written 2026-12-07 against `develop` at `3f9166e` plus `wt/release-readiness`. Updated 2026-12-10 against `develop` at `d7b8d31`, after the fixes listed under Unreleased, Security in the [changelog](../../CHANGELOG.md): findings F1 to F4, F11 and F16 to F19, components 1, 2, 5, 6, 7, 9 and 10, and the sections [Broker trust](#broker-trust) and [Decisions for 1.0](#decisions-for-10). The owner decided those three items the same day; F17 and F18 are fixed. The design-level model is in [Security model](../design/security.md); this page is narrower and checks the claims against the code that exists.
+Written 2026-12-07 against `develop` at `3f9166e` plus `wt/release-readiness`. Updated 2026-12-10 against `develop` at `d7b8d31`, after the fixes listed under Unreleased, Security in the [changelog](../../CHANGELOG.md): findings F1 to F4, F11 and F16 to F19, components 1, 2, 5, 6, 7, 9 and 10, and the sections [Broker trust](#broker-trust) and [Decisions for 1.0](#decisions-for-10). The owner decided those three items the same day; F17 and F18 are fixed. Updated 2026-12-25 for findings F20 to F31, the claim check and the new Azure packages, after a self-assessment against the [OWASP Top 10](../guide/security/owasp-top-10.md). No one outside the project has reviewed that update. The design-level model is in [Security model](../design/security.md); this page is narrower and checks the claims against the code that exists.
 
 ## How to read it
 
@@ -93,6 +93,19 @@ These are defects or gaps found while writing this page. Confidence is how sure 
 | F18 | An HTTP request that repeated an idempotency key got the stored response without a dispatch, so Sinew's access guard did not run for it (`MessageEndpoint.cs`) | High | Low | Fixed (owner decision 2026-12-10): a replay runs the route's access steps before the stored response is sent: [decisions](#decisions-for-10), item C |
 | F19 | A batch handler did not go through the access guard. The consumer host set the `Workload` caller and called `IBatchHandler<T>` directly, so `[Access]` on the contract type, which a single delivery of the same event checks through its event route, was not checked for a batch | High | Low | Fixed 2026-12-23: the host reads `[Access]` from the contract and runs the gate once per batch, before the handler (`BatchSubscription.cs`; `tests/Sinew.Messaging.Tests/Batching/BatchAccessTests.cs`). `1.0.0` has the defect |
 
+| F20 | A Service Bus message whose AMQP body is not binary data threw in the receive loop. The loop ended, and nothing reported or replaced the receiver (`ServiceBusMessageMapping.cs`) | High | High | Fixed 2026-12-25: such a message is dead-lettered with a reason, and the receiver reports a loop that dies, so the host replaces it (`HostileMessageTests`) |
+| F21 | A Storage Queues frame with an unpaired surrogate escape in its headers threw in the receive loop, again on every redelivery (`MessageFrame.cs`) | High | Medium | Fixed 2026-12-25 (`MessageFrameTests`) |
+| F22 | A converter that threw anything but `JsonException` on a payload escaped decoding. The message was retried instead of refused, and one bad message failed a whole batch (`MessageSerializer.cs`) | High | Medium | Fixed 2026-12-25: refused as `DecodeFailed` (`UndecodablePayloadTests`) |
+| F23 | A saga did not go through the access guard, as F19 for batches (`SagaHost.cs`) | High | Medium | Fixed 2026-12-25 for `SubscribeSagas` and the timeouts it receives (`SagaAccessTests`). A `SagaHost` created by hand checks nothing |
+| F24 | The plain-properties profile passed the tenant, source, type and pointer of a message on unchecked, control characters and any length included (`PlainPropertiesProfile.cs`) | High | Medium | Fixed 2026-12-25: the consumer checks the header any profile returns (`ReceivedHeaderCheckTests`) |
+| F25 | Most denials were not logged or counted, although this page said they were | High | Medium | Fixed 2026-12-25: event 4 and `sinew.access.denied` (`AccessDenialAuditTests`, `SecurityHardeningTests`) |
+| F26 | A failed or refused replay or discard did not name the operator | High | Low | Fixed 2026-12-25: events 211, 213, 214, 216 and 217 (`OperatorAuditTests`) |
+| F27 | With cookie sign-in, another site could make an operator's browser replay or discard a quarantined message (`QuarantineEndpoints.cs`) | High | Low to Medium | Fixed 2026-12-25: refused by `Sec-Fetch-Site`. A browser that does not send that header is not covered, and neither are routes the adopter maps |
+| F28 | An assembly given to the tool could name a reference with path separators and make the tool read a file elsewhere, and a planted `dotnet` in the current directory could run (`AssemblyRouteReader.cs`, `ProcessDotNetHost.cs`) | High | Medium for the tool | Fixed 2026-12-25 (`DotNetPathTests` and the reader's tests) |
+| F29 | `WithIdempotency(requireKey: true)` was not applied when middleware had set the caller (`MessageEndpoint.cs`) | High | Low to Medium | Fixed 2026-12-25 (`SecurityHardeningTests`) |
+| F30 | The user ID, and so the scope of an idempotency receipt, is the `sub` claim without its issuer. Two issuers that give out one `sub` share receipts | High | Low (needs several issuers) | Open, documented. Adding the issuer to the receipt scope would make a retry across the upgrade run twice |
+| F31 | Duplicate detection compares payloads by XxHash128, which is not collision resistant. A publisher can make two payloads that count as one | Medium | Low (needs the right to publish) | Open, documented |
+
 ### Fixed on this branch
 
 - F5: `SagaState.Id` and `SagaState.Version` setters are `internal`. The runtime assigns both after loading, so only the framework sets them. The change is to an unshipped API, so it costs nothing now. Test: `tests/Sinew.Messaging.Tests/Checkout/SagaStateShapeTests.cs`.
@@ -106,7 +119,7 @@ Assets: AS3, AS2, AS6. Attacker: anyone who can publish to a topic or queue the 
 | STRIDE | Threat | Mitigation | Residual risk |
 |---|---|---|---|
 | S | Message claims a source or type it does not have | Contract allowlist: type must match a registered contract; id and source go through `IdRules.cs`. `EnvelopeFormatTests.cs`, `MessageSerializerTests.cs`, golden files in `tests/Sinew.Messaging.Tests/Golden/` | `source` is a claim, not an identity. No origin proof until signed envelopes exist (F14). Not verified for a hostile publisher on a shared topic |
-| T | Header or payload altered in transit | Encrypted contracts (envelope v2) bind the message ID, contract name and version, tenant, key ID, algorithm and scheme version as AAD, so changing one of them fails authentication. `tests/Sinew.Messaging.Tests/Encryption/*` | Other headers, the expiry included, are not bound (F11, F17). Plaintext contracts have no integrity check beyond the transport; see [Broker trust](#broker-trust) |
+| T | Header or payload altered in transit | Encrypted contracts (envelope v2) bind the message ID, contract name and version, tenant, key ID, algorithm and scheme version as AAD, so changing one of them fails authentication; so does changing the expiry from scheme version 2. `tests/Sinew.Messaging.Tests/Encryption/*` | Other headers are not bound, nor is the expiry in scheme version 1 (F11, F17). Plaintext contracts have no integrity check beyond the transport; see [Broker trust](#broker-trust) |
 | T | Malformed envelope crashes the consumer | Parser rejects with a reason and the message is quarantined or dead-lettered, not thrown to the host. `EnvelopeFormatTests.cs` | F3: header limits apply to both received profiles; the stored form read by the relay is not limited |
 | T | A sender writes line breaks or long text into logs, quarantine descriptions and the operator API through a value the receiver refuses | A refusal repeats a received value (contract name, content type, envelope version) only when it is at most 100 printable ASCII characters, otherwise only its length (`WireText.cs`; tests in `CloudEventsHeadersTests` and `MessageSerializerTests`) | Covers Sinew's refusal text only; a handler's own exception messages are the adopter's |
 | D | Oversized or deeply nested payload | A payload over `MessageSerializerOptions.MaxPayloadBytes` (1 MiB by default) is refused as `Oversize` before the contract lookup and decoding, and quarantined without the payload (`A_message_over_the_receive_limit_is_quarantined_with_its_size_but_not_its_payload`) | The transport has already read the message into memory; the broker's limit bounds that. F3. No depth limit set by Sinew; System.Text.Json default depth applies. Not verified |
@@ -121,7 +134,7 @@ Assets: AS1. Attacker: an unauthenticated or under-privileged caller, or a messa
 | S | Caller identity forged inside the process | The Gate reads the caller from the ambient accessor; the HTTP layer builds it from the validated principal (`HttpCaller.cs`). `UseSinewCaller()` uses the same code for controllers and hand-written endpoints, sets nothing for an unauthenticated request, and runs after authorization wherever it is registered (`SinewCallerTests.cs`) | F2: kind classification is a heuristic for non-Entra tokens |
 | E | A route runs for a caller it was not meant for | The Gate denies a dispatch with no caller context, a caller kind not in `Callers`, a named policy with no evaluator, and a policy that does not allow; the ASP.NET Core evaluator denies an unknown policy or a failing policy store and logs it (`Gate.cs`; `tests/Sinew.Tests/AccessTests.cs`, `Unknown_policy_is_denied_and_logged` in `PolicyEvaluatorTests.cs`). `MapCommand` and `MapQuery` refuse at startup to map a route without `[Access]` or without a `User` or `Service` caller kind (`RouteChecks.cs`) | Not deny by default: a route without `[Access]` runs for any caller context of any kind, so with `UseSinewCaller()` a controller that dispatches one exposes it to every authenticated user (documented in the HTTP guide), and `[Access]` without `Policy` checks the kind only. The Gate trusts whatever `ICallerContextAccessor.Set` was given. Not applied to a delegate wired by hand on `MessageConsumer`. Report-only mode lets denied calls through by design and counts them (`sinew.entra.app_only.denied`, `sinew.mode`); leaving it on is a configuration error. Not verified in production |
 | E | An event handler runs with a stronger caller than the sender had | The consumer host runs each received event as a `Workload` caller with service ID `consumer:{name}` and the envelope's tenant (`EventDelivery.cs`); the envelope's origin subject is not an access input | The tenant comes from the envelope unchecked (F14). See [Broker trust](#broker-trust) |
-| R | A denial cannot be traced | Denials are logged and counted | No `IAuditSink` (F14); logs are the only record |
+| R | A denial cannot be traced | Every denial by the gate, by a resource authorizer and by the HTTP adapter is logged (event 4, with route, caller kind and reason) and counted (`sinew.access.denied`) (`AccessDenialAuditTests.cs`) | The log has no user ID. No `IAuditSink` (F14); logs are the only record |
 | E | Background code runs as the system without anyone noticing | There is no default system caller: a scope without a caller is denied. `CreateSystemScope(reason)` needs a reason and logs it to `Sinew.Audit` (`SystemScopeTests.cs`) | Any code in the process can create a system scope, also inside a request. `ICallerContextAccessor.Set` with `CallerContext.System` logs nothing. A host can filter the category out |
 
 ### 3. Entra app-only tokens (ASP.NET Core)
@@ -200,7 +213,7 @@ Assets: AS2, AS4. Attacker: someone with read access to the broker or the store;
 | S | Anyone with send rights forges a message | Broker authorization (managed identity, RBAC) is the adopter's | No signed envelopes (F14). Not verified |
 | T | Reserved properties set by a sender | Mapping reads known names only; `sinew.redeliveries` can only add deliveries, capped at `int.MaxValue` | F4: a sender can still raise the count |
 | D | Redelivery storm | Delivery count and quarantine; settlement tests in `tests/Sinew.Interop.Tests/BrokerSettlementTests.cs` | Not verified against a live broker |
-| T | Storage Queue frame malformed | `MessageFrame.cs` has a format byte and a length prefix for the headers | I did not verify the reader's bounds checks for a truncated frame; Storage Queue's own size limit applies |
+| T | Storage Queue frame malformed | `MessageFrame.cs` has a format byte and a length prefix for the headers, and a frame that cannot be read is hidden and logged (`MessageFrameTests`) | Such a message is logged at every sighting and not counted; an operator has to delete it |
 
 ### 10. Idempotency receipts, retention and scheduling
 
@@ -208,7 +221,7 @@ Assets: AS2, AS4. Attacker: someone with read access to the broker or the store;
 |---|---|---|---|
 | T | Same key reused with a different request | Receipt key is tenant + scope + caller key, and a repeat with another request hash is `RequestMismatch` (`IdempotentExecutor.cs`) | The caller computes the hash; a reviewer should check it covers the whole request (`IdempotencyKey.cs`) |
 | I | Stored results read by others | Results sit in the store table. Over HTTP the receipt scope is the route, caller kind, user or service ID and acting-for (`IdempotencyKey.Scope`), plus the tenant (`IdempotentExecutor.cs`), and a request without a caller never reaches a receipt | F7 |
-| E | A repeated HTTP idempotency key skips the access check | None: the stored response is returned without a dispatch (`MessageEndpoint.cs`) | F18 |
+| E | A repeated HTTP idempotency key skips the access check | A replay runs the route's access steps before the stored response is sent (F18) | F30 |
 | I | Keys in exceptions | Messages give lengths only | F6: the key objects still print their values if logged whole |
 | T | Replay after retention | Message expiry, bound into the AAD of an encrypted message from scheme version 2 | F11: on a plaintext message, and an encrypted one of scheme version 1, the expiry is not authenticated (F17) |
 
@@ -217,7 +230,35 @@ Assets: AS2, AS4. Attacker: someone with read access to the broker or the store;
 | STRIDE | Threat | Mitigation | Residual risk |
 |---|---|---|---|
 | T | Concurrent updates | The stored record carries a version, and the runtime takes it from the record, not from handler code (`SagaHost.cs`) | Optimistic-concurrency behaviour is in the store conformance kit; I did not re-read it for this page (not verified) |
+| E | A message starts or continues a saga its sender may not reach | `SubscribeSagas` checks `[Access]` on the contract as a `Workload` caller (`SagaAccessTests.cs`) | F23: a `SagaHost` created by hand checks nothing |
 | D | Timeout storm | Timeout is a message through the normal pipeline | Not verified under load |
+
+### Claim check
+
+Assets: AS2, AS3, AS6. Attacker: someone who can publish to the broker, or read or write the container.
+
+| STRIDE | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| T | The stored payload is changed | Length and SHA-256 are compared with the reference (`ClaimCheckReference.cs`, `tests/Sinew.Messaging.Tests/ClaimCheck/`) | Someone who can also publish controls the reference. Only encryption authenticates the content |
+| E | A forged reference makes the receiver call another host | The reference has no address; the receiver uses its own container | It can name any payload in that container, which a publisher who knows its hash already knows |
+| D | A reference to a huge payload | The length is checked against `MaxPayloadBytes` before the fetch, and the read stops at that length | Memory is the limit times the concurrency |
+| I | Payloads read in the container | Encrypted contracts are stored as ciphertext | Other contracts are in clear until the adopter's lifecycle rule deletes them |
+
+### Event Hubs transport and Cosmos DB store
+
+Added 2026-12-25 with [ADR M20](../adr/M20-azure-event-hubs-transport.md) and [ADR M21](../adr/M21-cosmos-db-store.md). Checked by reading the code and by tests on the emulators, which check no roles.
+
+| STRIDE | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| D | A publisher writes an event that cannot be read, to stop a partition | It is logged, counted and skipped; reading it never throws | None known |
+| T | A publisher sets headers of the transport | Names that start with `sinew.` are dropped on receipt and refused on send | None known |
+| D | An event keeps failing, to hold a partition back | At most `MaxUnsettledEvents` events pass it, then the partition waits | Limit the attempts and turn on the quarantine |
+| T | Someone who can write to the checkpoint container moves a position forward | Nothing: the SDK trusts the container | Events are missed. Give the container to the consumers only |
+| I | A key or a shared access signature ends up in configuration | Both packages sign in with Entra ID and refuse an address with more than a host or a container, without repeating it | The overloads that take a client accept what you build |
+| E | A value from a message changes a Cosmos DB query | Values are parameters. The conditions of patches, which cannot have any, hold numbers and the store's own time only | None known |
+| T | A tenant or message ID breaks a document ID, or two of them collide | The ID is a SHA-256 over parts with their lengths | None known |
+| T | The account is set up so that two regions, or a stale read, handle a message twice | The host does not start | A change of the account after the start is not seen |
+| I | Data at rest | Payloads that are not encrypted are readable in the event hub until its retention ends, and in the Cosmos DB container | Use `[Encrypted]` |
 
 ### 12. Supply chain and release
 

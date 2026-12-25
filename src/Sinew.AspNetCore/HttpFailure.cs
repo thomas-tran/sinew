@@ -13,6 +13,7 @@ internal sealed record HttpFailure(int Status, FailureKind Kind, string? Detail,
 {
     private const string DeadlineExpired = "deadline-expired";
     private const string InvalidCode = "invalid";
+    private const string RouteNotFound = "route-not-found";
 
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
@@ -22,11 +23,14 @@ internal sealed record HttpFailure(int Status, FailureKind Kind, string? Detail,
     /// </summary>
     /// <param name="problem">The failure the dispatcher returned.</param>
     /// <param name="authenticated"><see langword="true"/> when the request carried verified credentials.</param>
-    /// <param name="showErrorDetail"><see langword="true"/> to include the detail of an <see cref="FailureKind.Error"/>, in Development.</param>
+    /// <param name="showErrorDetail"><see langword="true"/> to include the detail of an <see cref="FailureKind.Error"/> and of a missing route, in Development.</param>
     public static HttpFailure From(DispatchProblem problem, bool authenticated, bool showErrorDetail) => problem.Kind switch
     {
         FailureKind.Invalid => new(StatusCodes.Status400BadRequest, problem.Kind, problem.Detail, problem.Errors ?? NoErrors, problem.Code),
         FailureKind.Denied => Denied(authenticated),
+
+        // The detail names a message type and a method to call: advice for the developer of the service, not for its client.
+        FailureKind.NotFound when problem.Code == RouteNotFound && !showErrorDetail => new(StatusCodes.Status404NotFound, problem.Kind, null, Code: problem.Code),
         FailureKind.NotFound => new(StatusCodes.Status404NotFound, problem.Kind, problem.Detail, Code: problem.Code),
         FailureKind.Conflict => new(StatusCodes.Status409Conflict, problem.Kind, problem.Detail, Code: problem.Code),
         FailureKind.Shed => new(problem.Code == DeadlineExpired ? StatusCodes.Status504GatewayTimeout : StatusCodes.Status503ServiceUnavailable, problem.Kind, problem.Detail, Code: problem.Code),

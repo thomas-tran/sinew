@@ -576,6 +576,17 @@ public class QuarantineCommandTests
     }
 
     [Fact]
+    public void Replay_all_does_not_print_control_characters_a_server_put_in_an_id()
+    {
+        var server = Quarantine(["q-\\u001b[2J1"]);
+
+        var result = Run(server, Token, "quarantine", "replay", "--all", "--rate", "1000", "--url", Url);
+
+        Assert.DoesNotContain('\u001b', result.Output);
+        Assert.DoesNotContain('\u001b', result.Error);
+    }
+
+    [Fact]
     public void Replay_all_stops_at_the_first_failure_and_says_how_many_were_not_tried()
     {
         var server = Quarantine(["q-1", "q-2", "q-3", "q-4"], new() { ["q-2"] = "StillFailing" });

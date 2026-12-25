@@ -477,3 +477,15 @@ User page: [Interop acceptance suite](../guide/messaging/interop-acceptance.md).
 - **EF Core business tables come from a migration, the Sinew tables from `EnsureAsync`.** An applied migration does not run again, so a later version of the script would need a new one. The script inside a migration stays documented for pipelines that only apply migrations.
 - **The migration in `samples/EfCoreShop` is written by hand**, with no designer file and no snapshot, so that one file serves both providers. EF Core then skips its check for model changes without a migration.
 - **Nothing checks the tables at start.** The guide points to the relay health check. A start-up check like `VerifyOnStartup` of the Key Vault provider would be new API with a default to decide, so it was not added.
+
+## Claim check, Azure hosting packages and the OWASP assessment
+
+- **A large payload is stored when the relay sends it, not at staging.** The design uploaded at staging. The reasons are in ADR M19.
+- **`Sinew.ClaimCheck.AzureBlob` is a package of its own**, as the Key Vault provider is, instead of the `Sinew.Cloud.Azure` the design planned.
+- **The hosting packages are in a new folder, `src/Hosting`.** A folder is not API.
+- **`UseAzureContainerApps` guesses nothing from the environment** except the replica name. The grace period has to be given when it is not 30 seconds.
+- **Event Hubs retries wait in memory, and the consumer host does not change.** The design planned a partition-aware interface. The reasons are in ADR M20.
+- **The Cosmos DB store keeps everything in one logical partition.** The 20 GB and 10,000 request units per second are the price of an atomic commit. The reasons are in ADR M21.
+- **The scope of an idempotency receipt still omits the issuer (F30).** A change would make retries that cross the upgrade run twice, so it waits for the owner's decision.
+- **Denials are logged without the user ID.** The standards allow no personal data in logs. The trace ID of the request leads to the caller where the application logs one.
+- **"Pass" is read as: every category was assessed, every defect found was fixed or written down.** OWASP certifies no product.

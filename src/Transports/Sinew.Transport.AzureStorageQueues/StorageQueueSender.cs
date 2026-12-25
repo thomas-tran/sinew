@@ -45,7 +45,7 @@ internal sealed class StorageQueueSender(QueueClient queue, TimeProvider time) :
         {
             throw new ArgumentException(
                 $"Message {envelope.MessageId} needs {frame.Length} bytes ({envelope.Payload.Length}-byte payload plus headers). A Storage Queues message holds at most " +
-                $"{MessageFrame.MaxFrameBytes} bytes before Base64 encoding (64 KiB after). Send a smaller payload, or use claim check for large payloads (planned, not yet available).");
+                $"{MessageFrame.MaxFrameBytes} bytes before Base64 encoding (64 KiB after). Send a smaller payload, or use a claim check for large payloads (UseClaimCheck).");
         }
 
         var visibility = VisibilityFor(envelope);

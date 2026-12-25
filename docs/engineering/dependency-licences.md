@@ -45,6 +45,8 @@ Two checks are still open. First, the claim that no packed `.nupkg` depends on t
 
 The Azure Service Bus emulator and the SQL Server container images are not NuGet packages, so `LicenceTests` never sees them. They are closed source. They are used only in opt-in tests and in CI jobs (`.github/workflows/emulator.yml` and the SQL Server container jobs), and nothing in a Sinew package ships or depends on them. The owner accepted their terms on 2026-12-07; `emulator.yml` records that by setting `SINEW_ACCEPT_SERVICEBUS_EMULATOR_EULA`. They are listed here because the rule above talks about dependencies, and an image is a test-time dependency that a reader would otherwise not find.
 
+The Azure Cosmos DB emulator and the Azure Event Hubs emulator are closed source images too, and only tests use them. The owner accepted the terms of both on 2026-12-25 for local runs. The Event Hubs tests are skipped unless `SINEW_ACCEPT_EVENTHUBS_EMULATOR_EULA` is `Y`. The Cosmos DB image asks for no such statement, so its tests run wherever Docker runs, CI on Linux included, with its telemetry switched off.
+
 ## What it does not prove
 
 - The check trusts the licence a package declares. A package can declare MIT and bundle code under another licence (some native binaries do). Nothing here scans package contents or third-party notices.

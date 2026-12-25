@@ -9,7 +9,7 @@ verified: 5457b84
 # Configuration reference
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Checked against the options classes in `src/` at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, claim check, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
+Built. Tested on .NET 10 and .NET 11. Checked against the options classes in `src/` at 5457b84 by `docs/scripts/check-reference.mjs`, which fails when a property named here no longer exists. Sinew has no `Sinew` configuration section: every option below is set in code through the callback of the registration method named in the heading. Settings that were designed (scale tiers, admission, tenancy, cells, AI) have no code and are not listed. Not verified: valid ranges that the code does not enforce.
 :::
 
 Durations are `TimeSpan`. "Enforced" in the range column means the code throws for a value outside it.
@@ -28,6 +28,26 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `ServiceName` | `string` | entry assembly name, else `service` | any | Used in the envelope `source`, `/services/{ServiceName}` | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
 | `MaxPayloadBytes` | `int` | `1048576` | at least 1 | Larger payloads are rejected as `Oversize` before decoding | [Envelope and contracts](/guide/messaging/envelope-and-contracts) |
 | `KeyProvider` | `IMessageKeyProvider?` | `null` | any | Supplies keys for encrypted contracts; required when any contract is encrypted | [Encryption](/guide/security/encryption) |
+
+## ClaimCheckOptions (UseClaimCheck, UseAzureBlobClaimCheck)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Threshold` | `int?` | `null`: the transport limit less 16 KiB | 0 or more (enforced); lowered to the default when above it | The largest payload that stays in the message | [Claim check](/guide/durability/claim-check) |
+
+## CosmosDbStoreOptions (UseCosmosDb)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `Partition` | `string` | `sinew` | Not empty (enforced) | The partition key value of every document of the store | [Cosmos DB store](/guide/stores/cosmos-db) |
+| `PartitionKeyPath` | `string` | `/pk` | One top-level property the store does not use (enforced) | The partition key path of the container | [Cosmos DB store](/guide/stores/cosmos-db) |
+| `LockDuration` | `TimeSpan` | `00:01:00` | Above 0, at most 1 day (enforced) | How long a crashed instance can keep others from the same message | [Cosmos DB store](/guide/stores/cosmos-db) |
+
+## AzureContainerAppsOptions (UseAzureContainerApps)
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `TerminationGracePeriod` | `TimeSpan` | `00:00:30` | 10 seconds or more (enforced) | The shutdown timeouts of the host and the messaging host follow from it | [Azure Container Apps](/guide/cloud/azure-container-apps) |
 
 ## TraceContextOptions (ConfigureTraceContext)
 
@@ -211,6 +231,20 @@ Durations are `TimeSpan`. "Enforced" in the range column means the code throws f
 | `SessionIdleTimeout` | `TimeSpan` | `00:00:05` | above zero | Idle time before a session is released | [Azure Service Bus](/guide/transports/azure-service-bus) |
 | `MinFailureBackoff` | `TimeSpan` | `00:00:00.500` | above zero, not above `MaxFailureBackoff` | First wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
 | `MaxFailureBackoff` | `TimeSpan` | `00:00:30` | not below `MinFailureBackoff` | Longest wait after a failed receive | [Azure Service Bus](/guide/transports/azure-service-bus) |
+
+## AzureEventHubsOptions
+
+| Property | Type | Default | Valid range | Effect | Explained in |
+|---|---|---|---|---|---|
+| `StartFrom` | `EventHubsStartPosition` | `Earliest` | `Earliest`, `Latest` | Where a consumer group without a checkpoint starts | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `CheckpointInterval` | `TimeSpan` | `00:00:05` | Above 0 (enforced) | How often positions are saved | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `MaxUnsettledEvents` | `int` | 256 | 1 or more (enforced) | The most unsettled events held for each partition, and the largest batch | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `HandlerFailureDelay` | `TimeSpan` | `00:00:01` | 0 or more (enforced) | The wait after a handler threw before settling | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `MaxMessageBytes` | `int` | 1048576 | 1 or more (enforced) | The largest event | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `PrefetchCount` | `int` | 300 | 0 or more (enforced) | Events fetched ahead for each partition | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `LoadBalancingInterval` | `TimeSpan` | `00:00:30` | Above 0 (enforced) | How often partitions are renewed and taken over | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `PartitionOwnershipExpiration` | `TimeSpan` | `00:02:00` | At least twice `LoadBalancingInterval` (enforced) | How long a crashed instance keeps its partitions | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
+| `CreateCheckpointContainer` | `bool` | `false` | | Creates the checkpoint container when it is missing | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
 
 ## AzureStorageQueuesOptions
 

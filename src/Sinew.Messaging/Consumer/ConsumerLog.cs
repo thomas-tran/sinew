@@ -19,4 +19,7 @@ internal static partial class ConsumerLog
 
     [LoggerMessage(EventId = 204, Level = LogLevel.Warning, Message = "Consumer {Consumer}: renewing the lease of a message it is holding for a batch or an ordering key failed. The message stays held; the transport's own lease handling applies.")]
     public static partial void HeldLeaseRenewalFailed(ILogger logger, Exception exception, string consumer);
+
+    [LoggerMessage(EventId = 205, Level = LogLevel.Warning, Message = "Consumer {Consumer} rejected a message ({Reason}) whose ID is already in its quarantine, so this copy was not kept. That is expected for a redelivery; for a different message it means two messages were sent with one ID.")]
+    public static partial void AlreadyQuarantined(ILogger logger, string consumer, string reason);
 }

@@ -75,3 +75,18 @@ override Sinew.Messaging.EntityAccess.ToString() -> string!
 Sinew.Messaging.SinewMessagingBuilder.KeepOrder(string! destination) -> Sinew.Messaging.SinewMessagingBuilder!
 static Sinew.Messaging.EntityAccess.operator !=(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
 static Sinew.Messaging.EntityAccess.operator ==(Sinew.Messaging.EntityAccess? left, Sinew.Messaging.EntityAccess? right) -> bool
+Sinew.Messaging.ClaimCheckOptions
+Sinew.Messaging.ClaimCheckOptions.ClaimCheckOptions() -> void
+Sinew.Messaging.ClaimCheckOptions.Exclude(string! destination) -> Sinew.Messaging.ClaimCheckOptions!
+Sinew.Messaging.ClaimCheckOptions.Threshold.get -> int?
+Sinew.Messaging.ClaimCheckOptions.Threshold.set -> void
+Sinew.Messaging.IClaimCheckStore
+Sinew.Messaging.IClaimCheckStore.GetAsync(string! name, int maxBytes, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>?>
+Sinew.Messaging.IClaimCheckStore.PutAsync(string! name, System.ReadOnlyMemory<byte> payload, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Sinew.Messaging.SinewMessagingBuilder.MaxPayloadBytes.get -> int
+Sinew.Messaging.SinewMessagingBuilder.MaxPayloadBytes.set -> void
+Sinew.Messaging.SinewMessagingBuilder.UseClaimCheck(System.Func<System.IServiceProvider!, Sinew.Messaging.IClaimCheckStore!>! store, System.Action<Sinew.Messaging.ClaimCheckOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+const Sinew.Messaging.RejectReason.ClaimCheckMismatch = "ClaimCheckMismatch" -> string!
+const Sinew.Messaging.RejectReason.ClaimCheckMissing = "ClaimCheckMissing" -> string!
+const Sinew.Messaging.RejectReason.ClaimCheckNotConfigured = "ClaimCheckNotConfigured" -> string!
+const Sinew.Messaging.RejectReason.InvalidClaimCheck = "InvalidClaimCheck" -> string!

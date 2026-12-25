@@ -75,6 +75,8 @@ public sealed class RelayOptions
     /// <summary>The destinations whose senders are created as ordered (<see cref="SinewMessagingBuilder.KeepOrder"/>).</summary>
     internal IReadOnlySet<string> OrderedDestinations { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 
+    internal ClaimCheck? ClaimCheck { get; set; }
+
     internal void Validate()
     {
         if (!Enum.IsDefined(UnreadableRows))
@@ -552,6 +554,11 @@ public sealed class OutboxRelay : IDisposable
         try
         {
             var sender = await GetSenderAsync(destination, send.Token).ConfigureAwait(false);
+            if (_options.ClaimCheck is { } claimCheck)
+            {
+                await claimCheck.StoreLargeAsync(destination, batch, _transport.Capabilities.MaxMessageBytes, send.Token).ConfigureAwait(false);
+            }
+
             await sender.SendBatchAsync(batch, send.Token).ConfigureAwait(false);
             elapsed = _time.GetElapsedTime(started);
         }

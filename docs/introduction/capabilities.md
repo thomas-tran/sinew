@@ -54,8 +54,11 @@ A capability is something you can use today with the packages in this repository
 | Stores: in-memory, PostgreSQL, EF Core (SQL Server and PostgreSQL) | Built | [Stores](/guide/stores/) |
 | Transports: in-memory, Azure Service Bus, Azure Storage Queues, RabbitMQ, Azure Functions trigger adapter | Built | [Transports](/guide/transports/) |
 | Kafka, AWS and Google Cloud adapters | Not built | [Transports](/guide/transports/) |
-| Cosmos DB and DynamoDB stores | Not built | [Stores](/guide/stores/) |
-| Claim check, request/reply, `PublishToTopicAsync` | Not built | |
+| Azure Event Hubs transport, Cosmos DB store | Built, tested on the emulators | [Event Hubs](/guide/transports/azure-event-hubs), [Cosmos DB](/guide/stores/cosmos-db) |
+| Azure Container Apps and Azure Monitor packages | Built, never run in Azure | [Container Apps](/guide/cloud/azure-container-apps), [Azure Monitor](/guide/cloud/azure-monitor) |
+| DynamoDB store | Not built | [Stores](/guide/stores/) |
+| Claim check (large payloads through Azure Blob Storage) | Built | [Claim check](/guide/durability/claim-check) |
+| Request/reply, `PublishToTopicAsync` | Not built | |
 | Aspire package, `Sinew.AI` | Not built | |
 
 ## How it compares

@@ -278,7 +278,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
 
         private ReadOnlyMemory<byte> Body => _envelope.Payload;
 
-        private string MessageId => _args.BasicProperties.MessageId ?? string.Empty;
+        private string LogId => WireText.Show(_args.BasicProperties.MessageId ?? string.Empty);
 
         public async Task RunAsync()
         {
@@ -299,7 +299,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
                 catch (Exception ex)
 #pragma warning restore CA1031
                 {
-                    RabbitMqLog.SinkFailed(_receiver._transport.Logger, ex, _receiver._queue, MessageId);
+                    RabbitMqLog.SinkFailed(_receiver._transport.Logger, ex, _receiver._queue, LogId);
                     var failureDelay = _receiver._transport.Options.HandlerFailureDelay;
                     if (_receiver._ordered)
                     {
@@ -398,7 +398,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
 #pragma warning restore CA1031
             {
                 _receiver._transport.Telemetry.LeaseLost(_receiver._queue);
-                RabbitMqLog.SettleLost(_receiver._transport.Logger, ex, _receiver._queue, MessageId, ex.GetType().Name);
+                RabbitMqLog.SettleLost(_receiver._transport.Logger, ex, _receiver._queue, LogId, ex.GetType().Name);
             }
             finally
             {
@@ -460,7 +460,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             var options = _receiver._transport.Options;
             if (wait > options.MaxHeldRetry)
             {
-                RabbitMqLog.HeldRetryShortened(_receiver._transport.Logger, _receiver._queue, MessageId, wait, options.MaxHeldRetry);
+                RabbitMqLog.HeldRetryShortened(_receiver._transport.Logger, _receiver._queue, LogId, wait, options.MaxHeldRetry);
                 wait = options.MaxHeldRetry;
             }
 
@@ -481,7 +481,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             var step = transport.StepFor(wait);
             if (wait > step)
             {
-                RabbitMqLog.RetryDelayClamped(transport.Logger, _receiver._queue, MessageId, wait, step);
+                RabbitMqLog.RetryDelayClamped(transport.Logger, _receiver._queue, LogId, wait, step);
             }
 
             try
@@ -494,7 +494,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             catch (Exception ex)
 #pragma warning restore CA1031
             {
-                RabbitMqLog.SettleLost(transport.Logger, ex, _receiver._queue, MessageId, "retry queue " + ex.GetType().Name);
+                RabbitMqLog.SettleLost(transport.Logger, ex, _receiver._queue, LogId, "retry queue " + ex.GetType().Name);
                 await NackAsync().ConfigureAwait(false);
                 return;
             }
@@ -507,7 +507,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             var transport = _receiver._transport;
             if (!transport.Options.DeadLetterQueue)
             {
-                RabbitMqLog.RejectedAndDropped(transport.Logger, _receiver._queue, MessageId, reason);
+                RabbitMqLog.RejectedAndDropped(transport.Logger, _receiver._queue, LogId, reason);
                 await AckAsync().ConfigureAwait(false);
                 return;
             }
@@ -535,7 +535,7 @@ internal sealed class RabbitMqReceiver : IFaultReportingReceiver, IBacklogReport
             catch (Exception ex)
 #pragma warning restore CA1031
             {
-                RabbitMqLog.SettleLost(transport.Logger, ex, _receiver._queue, MessageId, "dead-letter queue " + ex.GetType().Name);
+                RabbitMqLog.SettleLost(transport.Logger, ex, _receiver._queue, LogId, "dead-letter queue " + ex.GetType().Name);
                 await NackAsync().ConfigureAwait(false);
                 return;
             }

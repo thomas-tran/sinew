@@ -60,7 +60,8 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.consumer.in_flight` | Up-down counter | `{message}` | `sinew.consumer` | Deliveries being handled now | [Consumer host](/guide/messaging/consumer-host) |
 | `sinew.consumer.backlog` | Observable gauge | `{message}` | `sinew.consumer` | Messages waiting in the consumer's source, as of the last sample. Only for transports that report a backlog | [Consumer host](/guide/messaging/consumer-host) |
 | `sinew.consumer.hook.failures` | Counter | `{failure}` | `sinew.hook` (`on-succeeded`, `on-failed`) | Lifecycle hooks that threw | [Consumer lifecycle](/guide/messaging/consumer-lifecycle) |
-| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system` (`servicebus`, `azure_storage_queues`, `rabbitmq`), `messaging.destination.name` | Message locks lost while the handler ran. Emitted by the Service Bus, Storage Queues and RabbitMQ transports and by the Azure Functions adapter (which reports `messaging.system` as `servicebus`) | [Failure behaviour](/guide/operations/failure-behaviour) |
+| `sinew.consumer.lease.lost` | Counter | `{lease}` | `messaging.system` (`servicebus`, `azure_storage_queues`, `eventhubs`, `rabbitmq`), `messaging.destination.name` | Message locks, or partitions, lost while the handler ran. Emitted by the Service Bus, Storage Queues, Event Hubs and RabbitMQ transports and by the Azure Functions adapter (which reports `messaging.system` as `servicebus`) | [Failure behaviour](/guide/operations/failure-behaviour) |
+| `sinew.consumer.unreadable` | Counter | `{message}` | `messaging.system` (`eventhubs`), `messaging.destination.name` | Events that are not a message at all and were skipped before they reached a consumer | [Azure Event Hubs](/guide/transports/azure-event-hubs) |
 | `sinew.duplicates` | Counter | `{message}` | `sinew.layer` (`consumer`, `saga`), `sinew.consumer` | Duplicates detected by the inbox or the saga runtime | [Consumer and inbox](/guide/messaging/consumer-and-inbox) |
 | `sinew.idempotency.requests` | Counter | `{request}` | `outcome` (`executed`, `replayed`, `mismatch`, `in-progress`, `declined`) | Keyed requests handled by the idempotent executor | [Idempotency receipts](/guide/durability/idempotency-receipts) |
 | `sinew.receiver.restarts` | Counter | `{restart}` | `sinew.consumer` | Receivers replaced after their delivery loop died | [Consumer host](/guide/messaging/consumer-host) |
@@ -78,6 +79,18 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 | `sinew.batch.wait` | Histogram (double) | `s` | `sinew.consumer` | First message of a batch arriving to hand-over | [Batch processing](/guide/messaging/batch-processing) |
 | `sinew.batch.duration` | Histogram (double) | `s` | `sinew.consumer`, `sinew.outcome` (`committed`, `failed`) | Batch handler and commit, per run of the handler | [Batch processing](/guide/messaging/batch-processing) |
 | `sinew.batch.isolations` | Counter | `{batch}` | `sinew.consumer` | Batches rolled back and rerun one message at a time | [Batch processing](/guide/messaging/batch-processing) |
+
+## Claim check
+
+| Metric | Instrument | Unit | Tags | Meaning | Explained in |
+|---|---|---|---|---|---|
+| `sinew.claimcheck.payloads` | Counter | `{payload}` | `sinew.operation` (`store`, `restore`), `sinew.outcome` (`success`, `failed`, `refused`) | Payloads stored outside the broker or fetched back. `failed`: the store could not answer. `refused`: the reference or the bytes were wrong | [Claim check](/guide/durability/claim-check) |
+
+## Cosmos DB store
+
+| Metric | Instrument | Unit | Tags | Meaning | Explained in |
+|---|---|---|---|---|---|
+| `sinew.cosmosdb.sequence.conflicts` | Counter | `{conflict}` | none | Commits of outbox messages that were repeated because another process committed first. A steady rate means too many processes commit at once | [Cosmos DB store](/guide/stores/cosmos-db) |
 
 ## Quarantine and retention
 
@@ -107,6 +120,7 @@ Built. Tested on .NET 10 and .NET 11. Checked against the instrument registratio
 
 | Metric | Instrument | Unit | Tags | Meaning | Explained in |
 |---|---|---|---|---|---|
+| `sinew.access.denied` | Counter | `{denial}` | `sinew.route`, `sinew.reason` (`no-caller-context`, `caller-kind-not-allowed`, `no-policy-evaluator`, `policy-denied`, `resource-denied`, `no-subject`, `cross-site-request`) | Calls refused by the access guard, a resource authorizer or the HTTP adapter. Each is also logged as event 4 | [Access](/guide/security/access) |
 | `sinew.keyvault.calls` | Counter | `{call}` | `sinew.keyvault.operation` (`wrap`, `unwrap`), `sinew.keyvault.outcome` (`success`, `failure`) | Calls the Key Vault key provider makes to Key Vault | [Key Vault](/guide/security/key-vault) |
 | `sinew.keyvault.cache.hits` | Counter | `{hit}` | none | Keys served from the unwrapped-key cache | [Key Vault](/guide/security/key-vault) |
 | `sinew.entra.app_only.denied` | Counter | `{request}` | `sinew.mode` (`enforced`, `report_only`), `sinew.reason` (`not_allowed`) | App-only tokens denied, or that would be denied in report-only mode | [Entra app-only callers](/guide/security/entra-app-only) |

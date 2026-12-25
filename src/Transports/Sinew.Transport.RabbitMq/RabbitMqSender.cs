@@ -47,7 +47,7 @@ internal sealed class RabbitMqSender(RabbitMqTransport transport, string exchang
             throw new ArgumentException(
                 $"Message {envelope.MessageId} needs about {size.ToString(CultureInfo.InvariantCulture)} bytes ({envelope.Payload.Length.ToString(CultureInfo.InvariantCulture)}-byte payload plus headers). " +
                 $"The transport sends at most {maxMessageBytes.ToString(CultureInfo.InvariantCulture)} ({nameof(RabbitMqOptions.MaxMessageBytes)}), and RabbitMQ closes the connection of a publisher that sends more than its max_message_size. " +
-                "Send a smaller payload, or use claim check for large payloads (planned, not yet available).");
+                "Send a smaller payload, or use a claim check for large payloads (UseClaimCheck).");
         }
 
         await _publisher.PublishAsync(exchange, routingKey, mandatory, RabbitMqMessageMapping.ToProperties(envelope), envelope.Payload, ct).ConfigureAwait(false);

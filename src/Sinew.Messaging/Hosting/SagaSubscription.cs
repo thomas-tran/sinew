@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.Metrics;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Sinew.Infrastructure;
 
 namespace Sinew.Messaging;
 
@@ -72,7 +76,10 @@ internal sealed class SagaSubscription(IReadOnlyList<Action<IServiceProvider, Sa
     /// <summary>Registers the sagas on the consumer. Fails at host start when a saga cannot work as configured.</summary>
     public void Attach(MessageConsumer consumer, IServiceProvider services, SubscriptionRegistration subscription)
     {
-        var host = new SagaHost(services.GetRequiredService<TimeProvider>(), options, services.GetService<IMeterFactory>());
+        var host = new SagaHost(services.GetRequiredService<TimeProvider>(), options, services.GetService<IMeterFactory>())
+        {
+            AccessGuard = new SagaAccess(services.GetRequiredService<IServiceScopeFactory>(), subscription.Consumer).RequireAsync,
+        };
         foreach (var add in sagas)
         {
             add(services, host);
@@ -92,6 +99,27 @@ internal sealed class SagaSubscription(IReadOnlyList<Action<IServiceProvider, Sa
         {
             throw new InvalidOperationException(
                 $"Saga subscription '{subscription.Consumer}' reads destination '{subscription.Destination}', but saga timeouts are sent to '{destination}', so a timeout would never reach its saga. Pass '{subscription.Destination}' to AddSagaTimeouts. A service has one timeout destination: put every saga with a timeout on it.");
+        }
+    }
+}
+
+/// <summary>Asks the gate whether the consumer may hand a message to a saga, for the message types that declare <c>[Access]</c>.</summary>
+internal sealed class SagaAccess(IServiceScopeFactory scopes, string consumer)
+{
+    private readonly ConcurrentDictionary<Type, RouteDescriptor?> _access = new();
+
+    public async ValueTask RequireAsync(Type message, ConsumeContext context, CancellationToken ct)
+    {
+        if (_access.GetOrAdd(message, ContractAccess.Of) is not { } access)
+        {
+            return;
+        }
+
+        var scope = DeliveryScope.For(context.HasTransaction ? context.Transaction : null, scopes);
+        await using (scope.ConfigureAwait(false))
+        {
+            ContractAccess.SetCaller(scope.Services, consumer, context.Header.Tenant);
+            await ContractAccess.RequireAsync(scope.Services, access, ct).ConfigureAwait(false);
         }
     }
 }

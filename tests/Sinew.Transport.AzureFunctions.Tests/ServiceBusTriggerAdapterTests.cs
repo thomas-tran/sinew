@@ -4,6 +4,7 @@ using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure.Core.Amqp;
 using Azure.Messaging.ServiceBus;
 using Sinew.Messaging;
 
@@ -32,6 +33,20 @@ public class ServiceBusTriggerAdapterTests
 
         Assert.Single(handled);
         Assert.Equal(["complete"], actions.Calls);
+    }
+
+    [Fact]
+    public async Task A_message_whose_body_is_not_binary_is_dead_lettered_without_running_the_handler()
+    {
+        var harness = new FunctionsHarness();
+        var consumer = harness.Consumer().Handle<OrderPlaced>((_, _, _) => throw new InvalidOperationException("must not run"));
+        var message = await harness.OrderPlacedAsync();
+        message.GetRawAmqpMessage().Body = AmqpMessageBody.FromValue("text");
+        var actions = new FakeActions();
+
+        await Adapter().HandleAsync(consumer, message, actions, Ct);
+
+        Assert.Equal(["dead-letter"], actions.Calls);
     }
 
     [Fact]

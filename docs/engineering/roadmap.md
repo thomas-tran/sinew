@@ -2,7 +2,7 @@
 
 What is built, what comes after 1.0, and what is only a decision to make. [Stages](stages.md) records how each built item was verified. The [version 1.0 plan](v1-plan.md) lists the release gates. The [feature-parity matrix](feature-parity.md) compares Sinew with other libraries.
 
-Updated 2026-12-23, against `develop`.
+Updated 2026-12-25, against `develop`.
 
 ## Where things stand
 
@@ -50,6 +50,18 @@ The numbers are the item IDs that other pages refer to. "Built" means the code i
 | 3.5 | Lock files and locked restore, Native AOT for the verified set of seven packages, package and reproducible-pack checks | [stages](stages.md#production-hardening) |
 | D1 to D3, D5 | Rewritten docs, decision pages, migration guides (MediatR, Wolverine, MassTransit, NServiceBus, Mediator.Net), and the Aspire e-commerce sample | [guide](../guide/samples/aspire-shop.md) |
 
+## Built after 1.0
+
+On the branch for the next minor version, not on NuGet yet. None of it has run against a real Azure service.
+
+| Item | Decision record |
+|---|---|
+| Azure Event Hubs transport | [ADR M20](../adr/M20-azure-event-hubs-transport.md) |
+| Azure Cosmos DB store | [ADR M21](../adr/M21-cosmos-db-store.md) |
+| Claim check, with Azure Blob Storage | [ADR M19](../adr/M19-claim-check.md) |
+| Azure Monitor and Container Apps hosting packages | [ADR M22](../adr/M22-azure-hosting-packages.md) |
+| OWASP Top 10 of 2025: assessment and fixes | [page](../guide/security/owasp-top-10.md), [threat model](threat-model.md) F20 to F31 |
+
 ## After 1.0
 
 No date is given for any item. The order below is the order of the four questions above.
@@ -82,11 +94,11 @@ Each is named in the status box of its page. The ones that can lose data or weak
 
 ### 3. New adapters and stores
 
-- A dedicated ADO.NET SQL Server store, if benchmarks show the EF Core overhead matters on the relay path; a Cosmos DB store.
-- A claim-check blob store (the pointer property and its rule are built). `[PersonalData]` is built as a label that SNW0601 checks; redaction is not.
+- A dedicated ADO.NET SQL Server store, if benchmarks show the EF Core overhead matters on the relay path.
+- `[PersonalData]` is built as a label that SNW0601 checks; redaction is not.
 - A Kafka transport, which is cloud-neutral and may come earlier if a user needs it; then Amazon and Google, which stay plans until the Azure stack is verified against real services.
 - An MQTT transport only if an adopter cannot bridge MQTT to a queue, or needs to send commands to devices. Receiving through RabbitMQ's MQTT plugin is built and tested ([ADR M17, addendum](../adr/M17-rabbitmq-transport.md#addendum-2026-12-24-the-routing-key-and-mqtt)). Event Grid as the bridge is not tested.
-- AWS KMS and Google Cloud KMS key providers; Azure Monitor and Container Apps hosting packages.
+- AWS KMS and Google Cloud KMS key providers.
 - The eBay-style bidding ebook (D4), which needs batching, ordering and sagas.
 
 ## Decisions, not commitments
@@ -99,7 +111,7 @@ Each of these needs an ADR with an answer, and the answer may be "not built". Wh
 | Extension points: custom publish strategy, routing conventions (1.3) | Teams with unusual rules cannot adopt without them. If rejected, record the non-goal |
 | MediatR compatibility gaps (1.5): `Send(object)`, stream requests, processors, exception handlers | Code that uses them fails to compile against `Sinew.Compat.MediatR`; the [migration page](../introduction/from-mediatr.md) lists what is supported |
 | Saga extras (3.1): `Reply`, resequencer, scatter-gather, state machines, routing slips | Candidates only |
-| Stream ingestion (3.2): Kafka or Event Hubs into handlers | Windowing and stateful operators belong to an existing runtime (ADR A1); needs a Kafka or Event Hubs transport |
+| Stream ingestion (3.2): Kafka or Event Hubs into handlers | Windowing and stateful operators belong to an existing runtime (ADR A1); the Event Hubs transport is built |
 | Durable Task and Microsoft Agent Framework bridge (ADR A1) | Sinew as the policy-checked tool layer and the idempotent side-effect layer, never a rewrite of the durable runtime |
 | Monitoring UI, kill switch, gRPC binding, other DI containers, type-forwarding aliases | Not designed |
 | An endpoint for the messaging topology and `sinew topology --url` ([ADR T1](../adr/T1-topology-and-environment-check.md)) | Recommendation: do not build it until a user asks. The topology changes only with a release, so the file from the build says the same, and an endpoint shows internal names. If built, it takes a required policy as `MapSinewQuarantine` does. Proposed by the implementer on 2026-12-23, not reviewed |

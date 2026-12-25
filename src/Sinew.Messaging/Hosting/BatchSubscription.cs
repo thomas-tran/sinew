@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,7 +41,7 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
     where T : notnull
 {
     // Read from the type once, because a contract with only a batch handler has no generated route to take it from.
-    private static readonly RouteDescriptor? Access = DescribeAccess();
+    private static readonly RouteDescriptor? Access = ContractAccess.Of(typeof(T));
 
     public async ValueTask HandleAsync(MessageBatch<T> batch, CancellationToken ct)
     {
@@ -62,11 +61,10 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
         await using (scope.ConfigureAwait(false))
         {
             var services = scope.Services;
-            services.GetRequiredService<ICallerContextAccessor>().Set(
-                CallerContext.Create(CallerKind.Workload, "consumer", serviceId: "consumer:" + consumer, tenant: tenant));
+            ContractAccess.SetCaller(services, consumer, tenant);
             if (Access is not null)
             {
-                await services.GetRequiredService<ILocalEventDelivery>().RequireAccessAsync(Access, ct).ConfigureAwait(false);
+                await ContractAccess.RequireAsync(services, Access, ct).ConfigureAwait(false);
             }
 
             var accessor = services.GetRequiredService<StoreTransactionAccessor>();
@@ -77,9 +75,4 @@ internal sealed class BatchDelivery<T>(IServiceScopeFactory scopes, string consu
             await handler.HandleAsync(batch, ct).ConfigureAwait(false);
         }
     }
-
-    private static RouteDescriptor? DescribeAccess() =>
-        typeof(T).GetCustomAttribute<AccessAttribute>(inherit: false) is { } access
-            ? new RouteDescriptor(typeof(T).FullName ?? typeof(T).Name, RouteKind.Event, AccessLevel.Protected, access.Policy, access.Callers)
-            : null;
 }

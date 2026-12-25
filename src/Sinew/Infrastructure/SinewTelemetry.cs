@@ -23,12 +23,14 @@ internal sealed class SinewTelemetry : IDisposable
     private readonly Meter _meter;
     private readonly bool _ownsMeter;
     private readonly Histogram<double> _duration;
+    private readonly Counter<long> _denied;
 
     public SinewTelemetry(IMeterFactory? meterFactory = null)
     {
         _ownsMeter = meterFactory is null;
         _meter = meterFactory?.Create(Name) ?? new Meter(Name);
         _duration = _meter.CreateHistogram<double>("sinew.dispatch.duration", unit: "s", description: "Duration of a dispatch.");
+        _denied = _meter.CreateCounter<long>("sinew.access.denied", unit: "{denial}", description: "Callers refused access.");
     }
 
     public Observation Begin(RouteDescriptor route)
@@ -57,6 +59,10 @@ internal sealed class SinewTelemetry : IDisposable
             activity.Dispose();
         }
     }
+
+    /// <summary>Counts a refused caller. Both tags are fixed by the code: the route and a reason code.</summary>
+    public void RecordDenied(string route, string reason) =>
+        _denied.Add(1, new KeyValuePair<string, object?>(RouteTag, route), new KeyValuePair<string, object?>("sinew.reason", reason));
 
     /// <summary>Counts a dispatch that found no route. The route tag is the message type, which the code fixes, so it stays low cardinality.</summary>
     public void RecordNotFound(string messageType)

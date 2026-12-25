@@ -44,7 +44,8 @@ public sealed record EnvelopeHeader
 
     /// <summary>
     /// A pointer to a body stored outside the broker (a claim check), or <see langword="null"/>. Sinew carries and exposes it and never
-    /// resolves it: there is no blob store, so a message that carries a pointer is read by a handler that follows it.
+    /// resolves it: a handler that needs the body follows the pointer. Payloads that Sinew itself stores outside the broker
+    /// (<see cref="SinewMessagingBuilder.UseClaimCheck"/>) do not use this value.
     /// </summary>
     public string? ClaimCheck { get; init; }
 

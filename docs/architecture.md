@@ -9,10 +9,10 @@ verified: 5457b84
 # Architecture overview
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the Service Bus emulator. Not verified: any real Azure service, production load. Not built: Kafka, AWS and Google Cloud adapters, Cosmos DB and DynamoDB stores, an Aspire package, `Sinew.AI`. Decisions are recorded in the [ADRs](/adr/M1-dispatcher-to-outbox). The earlier design document is kept in the repository as history only.
+Built. Tested on .NET 10 and .NET 11. Verified against: in-process fakes, PostgreSQL 17.6, SQL Server 2022, Azurite and the emulators of Service Bus, Event Hubs and Cosmos DB. Not verified: any real Azure service, production load. Not built: Kafka, AWS and Google Cloud adapters, a DynamoDB store, an Aspire package, `Sinew.AI`. Decisions are recorded in the [ADRs](/adr/M1-dispatcher-to-outbox). The earlier design document is kept in the repository as history only.
 :::
 
-Sinew is a set of 18 NuGet packages. A service references the core and adds the messaging, store and transport packages it needs. The source generator and analyzers are not packages of their own; they ship inside `Sinew`.
+Sinew is a set of 23 NuGet packages. A service references the core and adds the messaging, store and transport packages it needs. The source generator and analyzers are not packages of their own; they ship inside `Sinew`.
 
 ## Definition
 
@@ -35,10 +35,13 @@ Without a shared structure, in-process calls and broker messages get different a
 | `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher | Sinew |
 | `Sinew.Messaging` | Outbox, relay, consumer host, inbox, sagas, scheduling, idempotency, encryption, quarantine, in-memory store | Sinew, Abstractions |
 | `Sinew.Interop` | Plain-property wire profile for partner systems | Messaging |
-| `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore` | Message stores | Messaging |
-| `Sinew.Transport.InMemory`, `.AzureStorageQueues`, `.AzureServiceBus`, `.RabbitMq` | Transports | Messaging |
+| `Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Store.CosmosDb` | Message stores | Messaging |
+| `Sinew.Transport.InMemory`, `.AzureStorageQueues`, `.AzureServiceBus`, `.AzureEventHubs`, `.RabbitMq` | Transports | Messaging |
 | `Sinew.Transport.AzureFunctions` | Adapter for a Service Bus trigger in an isolated-worker function | Messaging, `Sinew.Transport.AzureServiceBus` |
 | `Sinew.Messaging.KeyVault` | Key Vault key provider | Messaging |
+| `Sinew.ClaimCheck.AzureBlob` | Large payloads in Azure Blob Storage | Messaging |
+| `Sinew.Hosting.AzureContainerApps` | Shutdown, relay name and probes in Azure Container Apps | Messaging, ASP.NET Core |
+| `Sinew.Hosting.AzureMonitor` | Export of traces, metrics and logs to Application Insights | Sinew |
 | `Sinew.Testing` | `TestHost`, `FakeDispatcher`, `TestCaller` | Sinew |
 | `Sinew.Testing.Conformance` | Store and transport conformance kits | Messaging |
 | `Sinew.Tool` | `sinew` CLI: route manifest, manifest check, explain, topology, environment check, quarantine commands | Sinew, Sinew.Messaging |

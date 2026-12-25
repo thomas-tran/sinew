@@ -19,13 +19,18 @@ public class AotClaimTests
 
     public static TheoryData<string> NotClaimingPackages() =>
     [
+        "src/Stores/Sinew.Store.CosmosDb/Sinew.Store.CosmosDb.csproj",
         "src/Stores/Sinew.Store.EntityFrameworkCore/Sinew.Store.EntityFrameworkCore.csproj",
         "src/Sinew.Compat.MediatR/Sinew.Compat.MediatR.csproj",
         "src/Sinew.Testing/Sinew.Testing.csproj",
         "src/Sinew.Testing.Conformance/Sinew.Testing.Conformance.csproj",
         "src/Transports/Sinew.Transport.AzureServiceBus/Sinew.Transport.AzureServiceBus.csproj",
+        "src/Transports/Sinew.Transport.AzureEventHubs/Sinew.Transport.AzureEventHubs.csproj",
         "src/Transports/Sinew.Transport.AzureFunctions/Sinew.Transport.AzureFunctions.csproj",
         "src/Transports/Sinew.Transport.RabbitMq/Sinew.Transport.RabbitMq.csproj",
+        "src/Providers/Sinew.ClaimCheck.AzureBlob/Sinew.ClaimCheck.AzureBlob.csproj",
+        "src/Hosting/Sinew.Hosting.AzureContainerApps/Sinew.Hosting.AzureContainerApps.csproj",
+        "src/Hosting/Sinew.Hosting.AzureMonitor/Sinew.Hosting.AzureMonitor.csproj",
         "src/Sinew.Validation/Sinew.Validation.csproj",
     ];
 

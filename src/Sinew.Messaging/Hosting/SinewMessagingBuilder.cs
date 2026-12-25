@@ -30,6 +30,8 @@ public sealed class SinewMessagingBuilder
     private readonly HashSet<string> _orderedDestinations = new(StringComparer.Ordinal);
     private readonly List<Action<TraceContextOptions>> _traceContext = [];
     private TraceContextOptions? _builtTraceContext;
+    private ClaimCheckOptions? _claimCheck;
+    private int _maxPayloadBytes = new MessageSerializerOptions().MaxPayloadBytes;
 
     internal SinewMessagingBuilder(IServiceCollection services)
     {
@@ -50,6 +52,21 @@ public sealed class SinewMessagingBuilder
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
             _shards = value;
+        }
+    }
+
+    /// <summary>
+    /// The largest payload this service accepts, in bytes, whether it travelled in the message or through a claim-check store. A larger
+    /// one is refused as <see cref="RejectReason.Oversize"/> before it is fetched or decoded. Each delivery holds its payload in memory,
+    /// so allow for this many bytes times the deliveries in flight. At least 1. Default 1 MiB.
+    /// </summary>
+    public int MaxPayloadBytes
+    {
+        get => _maxPayloadBytes;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxPayloadBytes = value;
         }
     }
 
@@ -121,6 +138,42 @@ public sealed class SinewMessagingBuilder
 
         Services.AddSingleton(provider);
         return this;
+    }
+
+    /// <summary>
+    /// Sends a payload that is too large for the broker through a store: the message carries a reference, and the receiver fetches the
+    /// payload before it reads the message. The relay stores the payload when it sends, so a transaction that rolls back stores nothing.
+    /// Every service that reads such a message needs the same store. Raise <see cref="MaxPayloadBytes"/> in the receivers to accept
+    /// more than 1 MiB. Payloads of contracts that are not encrypted are stored in clear.
+    /// </summary>
+    /// <param name="store">Creates the store. It is a singleton and is called concurrently.</param>
+    /// <param name="configure">Sets which payloads are stored.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="InvalidOperationException">A claim-check store was already set.</exception>
+    public SinewMessagingBuilder UseClaimCheck(Func<IServiceProvider, IClaimCheckStore> store, Action<ClaimCheckOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        if (_claimCheck is not null)
+        {
+            throw new InvalidOperationException("A claim-check store was already set. A service has one.");
+        }
+
+        var options = new ClaimCheckOptions();
+        configure?.Invoke(options);
+        options.Validate();
+        _claimCheck = options;
+        Services.AddSingleton(store);
+        return this;
+    }
+
+    internal ClaimCheckOptions? BuildClaimCheckOptions(IEnumerable<string> knownDestinations)
+    {
+        if (_claimCheck is not null)
+        {
+            RequireKnown(_claimCheck.Excluded, knownDestinations, $"{nameof(ClaimCheckOptions)}.{nameof(ClaimCheckOptions.Exclude)}");
+        }
+
+        return _claimCheck;
     }
 
     /// <summary>
@@ -512,7 +565,7 @@ public sealed class SinewMessagingBuilder
         return transport;
     }
 
-    private static void RequireKnown(HashSet<string> configured, IEnumerable<string> knownDestinations, string method)
+    private static void RequireKnown(IReadOnlySet<string> configured, IEnumerable<string> knownDestinations, string method)
     {
         var known = new HashSet<string>(knownDestinations, StringComparer.Ordinal);
         if (configured.FirstOrDefault(destination => !known.Contains(destination)) is { } unknown)

@@ -28,4 +28,7 @@ internal static partial class ServiceBusLog
 
     [LoggerMessage(EventId = 407, Level = LogLevel.Information, Message = "No session was available on {Entity}; waiting for the next.")]
     public static partial void NoSession(ILogger logger, string entity);
+
+    [LoggerMessage(EventId = 430, Level = LogLevel.Error, Message = "The receive loop of {Entity} died with an unexpected error and delivers nothing more. The host replaces the receiver.")]
+    public static partial void PumpFaulted(ILogger logger, Exception exception, string entity);
 }

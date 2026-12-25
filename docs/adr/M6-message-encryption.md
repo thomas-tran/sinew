@@ -181,7 +181,7 @@ Reason details name the message ID and, for `UnknownKey`, the key ID. They never
 
 - Azure Key Vault, AWS KMS and Google Cloud KMS providers (Azure tier and later); per-tenant key catalog; DEK and KEK wrapping in the library; crypto-shredding workflow.
 - Redaction or masking driven by `[PersonalData]`.
-- Encryption of claim-check blobs (claim check is not built).
+- Encryption of claim-check blobs (built since: ADR M19 stores the ciphertext of an encrypted contract).
 - A per-key counter metric to support the 2^30 rotation rule. It touches `MessagingTelemetry`, which the consumer-host work is changing; it follows that merge.
 - Field-level encryption.
 

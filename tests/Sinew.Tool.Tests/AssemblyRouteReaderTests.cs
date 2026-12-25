@@ -135,4 +135,21 @@ public class AssemblyRouteReaderTests
         File.Copy(TestAssembly.Path, temp.File(name + ".dll"));
         return name;
     }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("..\\outside")]
+    [InlineData("C:outside")]
+    [InlineData("//server/share/outside")]
+    public void A_reference_name_that_is_a_path_is_not_followed_out_of_the_folder(string reference)
+    {
+        using var temp = new TestAssembly.TempDirectory();
+        var app = Directory.CreateDirectory(Path.Combine(temp.DirectoryPath, "app")).FullName;
+        File.WriteAllText(Path.Combine(temp.DirectoryPath, "outside.dll"), "not an assembly");
+        var target = HostAssembly.Write(app, "Host", reference);
+
+        var ex = Assert.Throws<ToolException>(() => AssemblyRouteReader.Read(target));
+
+        Assert.Contains("have no Sinew routes", ex.Message, StringComparison.Ordinal);
+    }
 }

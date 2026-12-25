@@ -216,10 +216,15 @@ public sealed class SagaDefinition<TSaga, TState> : ISagaDefinition
     {
         ArgumentNullException.ThrowIfNull(correlate);
         ArgumentNullException.ThrowIfNull(handle);
-        _registrations.Add((consumer, host) => consumer.Handle<TMessage>((message, context, ct) =>
+        _registrations.Add((consumer, host) => consumer.Handle<TMessage>(async (message, context, ct) =>
         {
+            if (host.AccessGuard is { } guard)
+            {
+                await guard(typeof(TMessage), context, ct).ConfigureAwait(false);
+            }
+
             var key = new SagaKey(context.Header.Tenant, Name, correlate(message));
-            return RunAsync(host.Runtime, context, key, canStart, saga => handle(saga, message), message, ct);
+            await RunAsync(host.Runtime, context, key, canStart, saga => handle(saga, message), message, ct).ConfigureAwait(false);
         }));
         return this;
     }
@@ -464,6 +469,9 @@ public sealed class SagaHost
         _definitions.Add(definition);
         return this;
     }
+
+    // Set by the consumer host, which has the services that decide. A saga host built by hand has none and checks nothing, like a consumer built by hand.
+    internal Func<Type, ConsumeContext, CancellationToken, ValueTask>? AccessGuard { get; init; }
 
     /// <summary>Registers every added saga's handlers, and the timeout handler, with a consumer. Call once, before the receiver starts.</summary>
     /// <param name="consumer">The consumer.</param>

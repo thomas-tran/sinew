@@ -74,7 +74,8 @@ public sealed class ServiceBusTriggerAdapter
 
         var delivery = new Delivery(this, message, actions);
         // A sink that throws leaves the message unsettled and the exception reaches the host, which abandons the message itself.
-        var decision = await sink.OnMessageAsync(ServiceBusMessageMapping.ToEnvelope(message, delivery), ct).ConfigureAwait(false);
+        var decision = ServiceBusMessageMapping.RefusalOf(message)
+            ?? await sink.OnMessageAsync(ServiceBusMessageMapping.ToEnvelope(message, delivery), ct).ConfigureAwait(false);
         if (decision.Kind == SettlementKind.Deferred)
         {
             throw new InvalidOperationException(
@@ -121,7 +122,7 @@ public sealed class ServiceBusTriggerAdapter
 
             if (Interlocked.Exchange(ref _settled, 1) == 1)
             {
-                throw new InvalidOperationException($"Message {message.MessageId} was already settled.");
+                throw new InvalidOperationException($"Message {ServiceBusMessageMapping.LogId(message)} was already settled.");
             }
 
             try
@@ -133,7 +134,7 @@ public sealed class ServiceBusTriggerAdapter
                         break;
                     case SettlementKind.Reject:
                         var reason = decision.Reason ?? "Rejected";
-                        ServiceBusLog.DeadLettered(owner._logger, Entity, message.MessageId, reason);
+                        ServiceBusLog.DeadLettered(owner._logger, Entity, ServiceBusMessageMapping.LogId(message), reason);
                         await actions.DeadLetterMessageAsync(message, ServiceBusMessageMapping.DeadLetterProperties(decision), reason, decision.Description, ct).ConfigureAwait(false);
                         break;
                     default:
@@ -153,7 +154,7 @@ public sealed class ServiceBusTriggerAdapter
 
     private void LockLost(ServiceBusReceivedMessage message)
     {
-        ServiceBusLog.LockLost(_logger, Entity, message.MessageId, "the service no longer knows the lock");
+        ServiceBusLog.LockLost(_logger, Entity, ServiceBusMessageMapping.LogId(message), "the service no longer knows the lock");
         _telemetry.LockLost(Entity);
     }
 }

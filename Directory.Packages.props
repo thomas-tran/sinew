@@ -56,11 +56,22 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Azure.Storage.Queues (Microsoft, MIT): the first-party Storage Queues client. Needed by Sinew.Transport.AzureStorageQueues; no other package covers the service. -->
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
+    <!-- Azure.Storage.Blobs (Microsoft, MIT): the first-party Blob Storage client. Needed by Sinew.ClaimCheck.AzureBlob for payloads and by Sinew.Transport.AzureEventHubs for checkpoints; no other package covers the service. -->
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
+    <!-- Azure.Messaging.EventHubs and Azure.Messaging.EventHubs.Processor (Microsoft, MIT): the first-party Event Hubs client, and the partition balancing and Blob Storage checkpoint store that go with it. Needed by Sinew.Transport.AzureEventHubs; no other package covers the service. -->
+    <PackageVersion Include="Azure.Messaging.EventHubs" Version="5.12.2" />
+    <PackageVersion Include="Azure.Messaging.EventHubs.Processor" Version="5.12.2" />
+    <!-- Microsoft.Azure.Cosmos (Microsoft, MIT): the first-party Azure Cosmos DB for NoSQL client. Needed by Sinew.Store.CosmosDb; no other package covers the service. -->
+    <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
+    <!-- Newtonsoft.Json (MIT): Microsoft.Azure.Cosmos fails the build of a project that does not reference it directly. Sinew serializes with System.Text.Json. 13.0.1 is the first version without GHSA-5crp-9r3c-p9vr. -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <!-- RabbitMQ.Client (Broadcom, Apache-2.0 and MPL-2.0 dual licence): the first-party .NET client for RabbitMQ over AMQP 0-9-1. Needed by Sinew.Transport.RabbitMq; no other package speaks the protocol. -->
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <!-- Azure.Security.KeyVault.Keys and Azure.Identity (Microsoft, MIT): the first-party Key Vault key client (CryptographyClient wraps and unwraps data keys) and DefaultAzureCredential (managed identity). Needed by Sinew.Messaging.KeyVault; no other package covers the service. -->
     <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <!-- Azure.Monitor.OpenTelemetry.Exporter (Microsoft, MIT): sends OpenTelemetry traces, metrics and logs to Application Insights. Needed by Sinew.Hosting.AzureMonitor; no other package speaks the service's ingestion protocol. -->
+    <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <!-- Azure.Messaging.ServiceBus (Microsoft, MIT): the first-party Service Bus client. Needed by Sinew.Transport.AzureServiceBus; no other package covers the service. -->
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
     <!-- Microsoft.Azure.Functions.Worker.Extensions.ServiceBus (Microsoft, MIT): defines ServiceBusMessageActions, the settlement object the isolated-worker trigger hands to a function. Needed by Sinew.Transport.AzureFunctions. -->
@@ -96,6 +107,10 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Testcontainers.Azurite (MIT, same release train as Testcontainers.PostgreSql) starts the Azurite storage emulator for the Storage Queues tests. Tests only. -->
     <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
+    <!-- Testcontainers.EventHubs (MIT, same release train) starts the Azure Event Hubs emulator for the Event Hubs tests, only when the person running the tests accepts the emulator licence terms (see EventHubsEmulatorFixture). Tests only. -->
+    <PackageVersion Include="Testcontainers.EventHubs" Version="4.17.0" />
+    <!-- Testcontainers.CosmosDb (MIT, same release train) starts the Azure Cosmos DB emulator for the Cosmos DB store tests. Tests only. -->
+    <PackageVersion Include="Testcontainers.CosmosDb" Version="4.17.0" />
     <!-- Testcontainers.RabbitMq (MIT, same release train) starts a RabbitMQ broker for the RabbitMQ transport tests. Tests only. -->
     <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- MQTTnet (MIT, the dotnet organisation on GitHub) publishes as a device in the test that reads MQTT messages from a RabbitMQ queue. No Microsoft package is a general MQTT client. Tests only. -->

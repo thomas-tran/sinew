@@ -18,6 +18,12 @@ internal sealed class FakeBroker(TimeProvider time)
     // Total of body and application properties; the Standard tier limit is 256 KB.
     public const int MaxMessageBytes = 256 * 1024;
 
+    /// <summary>A property a test sets to have the message arrive with an AMQP value body, which <see cref="ServiceBusMessage"/> cannot send.</summary>
+    public const string ValueBody = "test-value-body";
+
+    /// <summary>Makes every receive answer null, which breaks a receive loop outside the call it retries.</summary>
+    public bool ReturnNullBatches { get; set; }
+
     private readonly object _gate = new();
     private readonly Dictionary<string, FakeEntity> _entities = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _topics = new(StringComparer.Ordinal);

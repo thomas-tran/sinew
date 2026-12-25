@@ -270,7 +270,8 @@ function siteSidebar() {
             { text: 'Lightweight sagas', link: '/guide/messaging/lightweight-sagas' },
             { text: 'Idempotent delivery', link: '/guide/durability/idempotency' },
             { text: 'Idempotency receipts', link: '/guide/durability/idempotency-receipts' },
-            { text: 'Quarantine (dead letters)', link: '/guide/durability/quarantine' }
+            { text: 'Quarantine (dead letters)', link: '/guide/durability/quarantine' },
+            { text: 'Claim check (large payloads)', link: '/guide/durability/claim-check' }
           ]
         },
         {
@@ -283,12 +284,16 @@ function siteSidebar() {
             { text: 'PostgreSQL', link: '/guide/stores/postgresql' },
             { text: 'SQL Server', link: '/guide/stores/sql-server' },
             { text: 'Entity Framework Core', link: '/guide/stores/entity-framework-core' },
+            { text: 'Cosmos DB', link: '/guide/stores/cosmos-db' },
             { text: 'In-memory transport', link: '/guide/transports/in-memory' },
             { text: 'Azure Service Bus', link: '/guide/transports/azure-service-bus' },
             { text: 'Azure Functions trigger', link: '/guide/transports/azure-functions' },
             { text: 'Azure Storage Queues', link: '/guide/transports/azure-storage-queues' },
+            { text: 'Azure Event Hubs', link: '/guide/transports/azure-event-hubs' },
             { text: 'RabbitMQ', link: '/guide/transports/rabbitmq' },
-            { text: 'Azure', link: '/guide/cloud/azure' }
+            { text: 'Azure', link: '/guide/cloud/azure' },
+            { text: 'Azure Container Apps', link: '/guide/cloud/azure-container-apps' },
+            { text: 'Azure Monitor', link: '/guide/cloud/azure-monitor' }
           ]
         },
         {
@@ -299,7 +304,8 @@ function siteSidebar() {
             { text: 'Manifest and CI gate', link: '/guide/security/manifest' },
             { text: 'Message-body encryption', link: '/guide/security/encryption' },
             { text: 'Key Vault key provider', link: '/guide/security/key-vault' },
-            { text: 'Entra app-only callers', link: '/guide/security/entra-app-only' }
+            { text: 'Entra app-only callers', link: '/guide/security/entra-app-only' },
+            { text: 'OWASP Top 10', link: '/guide/security/owasp-top-10' }
           ]
         },
         { text: 'Using AI coding assistants', link: '/guide/ai-assistants' }
@@ -367,11 +373,8 @@ function siteSidebar() {
       text: 'Roadmap (not built)',
       collapsed: true,
       items: [
-        { text: 'Cosmos DB store (not built)', link: '/guide/stores/cosmos-db' },
         { text: 'DynamoDB store (not built)', link: '/guide/stores/dynamodb' },
         { text: 'Other stores (not built)', link: '/guide/stores/other-stores' },
-        { text: 'Claim check (not built)', link: '/guide/durability/claim-check' },
-        { text: 'Azure Event Hubs (not built)', link: '/guide/transports/azure-event-hubs' },
         { text: 'Kafka (not built)', link: '/guide/transports/kafka' },
         { text: 'Amazon SQS and SNS (not built)', link: '/guide/transports/amazon-sqs-sns' },
         { text: 'Google Pub/Sub (not built)', link: '/guide/transports/google-pubsub' },

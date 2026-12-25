@@ -12,7 +12,7 @@ namespace StorageQueuesShop;
 
 // #region order-placed-contract
 // The wire name and version identify the contract between services. Keep the payload small: a Storage Queues message holds
-// 48 KiB of headers and payload, and there is no claim check yet for anything larger.
+// 48 KiB of headers and payload, and anything larger needs a claim-check store.
 [Message("orders.order-placed", Version = 1)]
 public sealed record OrderPlaced(Guid OrderId, string Sku, int Quantity);
 // #endregion order-placed-contract

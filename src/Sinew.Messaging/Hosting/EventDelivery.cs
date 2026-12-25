@@ -24,8 +24,7 @@ internal sealed class EventDelivery(IServiceScopeFactory scopes, string consumer
             var services = scope.Services;
 
             // The workload identity is the consumer, never the originating user: the envelope user is for audit and not an access input.
-            services.GetRequiredService<ICallerContextAccessor>().Set(
-                CallerContext.Create(CallerKind.Workload, "consumer", serviceId: "consumer:" + consumer, tenant: context.Header.Tenant));
+            ContractAccess.SetCaller(services, consumer, context.Header.Tenant);
             var accessor = services.GetRequiredService<StoreTransactionAccessor>();
 
             // A store-less consumer has no transaction to make current. Marking the scope makes a handler that publishes, schedules or

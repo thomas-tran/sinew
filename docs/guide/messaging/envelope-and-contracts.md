@@ -40,7 +40,7 @@ A contract ties a wire name and version to a CLR type, a codec and a destination
 | `correlationid` | The business flow, as text (same rule as `id`). Defaults to the message's own ID, so a new flow starts at its first message. |
 | `causationid` | The message that caused this one, as text. A consumer sets it to the handled message. |
 | `businesskeyname`, `businesskey` | A name and value people search by, from `[BusinessKey]` on a property or `StageOptions.BusinessKey`. A message staged by a handler inherits the handled message's key. |
-| `claimcheck` | A pointer to a payload stored elsewhere. Carried only; Sinew has no blob store. |
+| `claimcheck` | A pointer to a payload your own code stored. Carried only. Sinew's own [claim check](/guide/durability/claim-check) uses the transport header `sinew-claimcheck` instead. |
 | `tenant`, `originsub`, `orderingkey` | Tenant, originating user subject and ordering key. |
 | `expiresat` | Absolute expiry. `StageOptions.ExpiresIn` counts from the delivery time, so a message scheduled for next week does not expire on arrival. |
 | `sinewenvversion` | The envelope format version: `1`, or `2` for an encrypted message. |
@@ -70,6 +70,6 @@ The consumer adds `NoHandler`, `IdConflict` and `RetriesExhausted` (see [consume
 
 ## Not built yet
 
-- A compact binary envelope, and a blob store that resolves the claim-check pointer (the attribute is carried only).
+- A compact binary envelope.
 - Upcasting between contract versions. Two versions of one name can be registered, but the receiver hands the handler the type of the version it received.
 - Signing of payloads. Payload encryption is built; see [encryption](/guide/security/encryption).

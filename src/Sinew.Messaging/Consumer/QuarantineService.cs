@@ -113,12 +113,12 @@ public sealed class QuarantineService
         var record = await GetAsync(quarantineId, ct).ConfigureAwait(false);
         if (record is null)
         {
-            return ReplayOutcome.NotFound;
+            return Refused(quarantineId, actor, ReplayOutcome.NotFound);
         }
 
         if (record.Status != QuarantineStatus.Active)
         {
-            return ReplayOutcome.NotActive;
+            return Refused(quarantineId, actor, ReplayOutcome.NotActive);
         }
 
         var entry = record.Entry;
@@ -129,7 +129,7 @@ public sealed class QuarantineService
 
         if (_consumers(entry.Consumer) is not { } consumer)
         {
-            return ReplayOutcome.UnknownConsumer;
+            return Refused(quarantineId, actor, ReplayOutcome.UnknownConsumer);
         }
 
         // Delivery count restarts at 1: the count belongs to the broker's attempts, and a policy that reads it would otherwise reject at once.
@@ -137,7 +137,7 @@ public sealed class QuarantineService
         {
             if (_logger is not null)
             {
-                QuarantineLog.Unreadable(_logger, quarantineId, entry.Consumer);
+                QuarantineLog.Unreadable(_logger, quarantineId, entry.Consumer, actor);
             }
 
             return ReplayOutcome.Unreadable;
@@ -151,7 +151,7 @@ public sealed class QuarantineService
         }
         catch (ReplayClaimLostException)
         {
-            return ReplayOutcome.NotActive;
+            return Refused(quarantineId, actor, ReplayOutcome.NotActive);
         }
 
         if (claim.IsCommitted)
@@ -162,14 +162,14 @@ public sealed class QuarantineService
         {
             if (_logger is not null)
             {
-                QuarantineLog.StillFailing(_logger, quarantineId, entry.Consumer, decision.Reason ?? decision.Kind.ToString());
+                QuarantineLog.StillFailing(_logger, quarantineId, entry.Consumer, actor, decision.Reason ?? decision.Kind.ToString());
             }
 
             return ReplayOutcome.StillFailing;
         }
         else if (!await ResolveAsync(quarantineId, QuarantineStatus.Replayed, actor, null, ct).ConfigureAwait(false) && _logger is not null)
         {
-            QuarantineLog.ResolvedDuringReplay(_logger, quarantineId, entry.Consumer);
+            QuarantineLog.ResolvedDuringReplay(_logger, quarantineId, entry.Consumer, actor);
         }
 
         if (_logger is not null)
@@ -178,6 +178,17 @@ public sealed class QuarantineService
         }
 
         return ReplayOutcome.Handled;
+    }
+
+    // The ID is what the operator typed, which may match no record, so it is shown escaped.
+    private ReplayOutcome Refused(string quarantineId, string actor, ReplayOutcome outcome)
+    {
+        if (_logger is not null)
+        {
+            QuarantineLog.ReplayRefused(_logger, WireText.Show(quarantineId), actor, outcome);
+        }
+
+        return outcome;
     }
 
     private async ValueTask<ReplayOutcome> ReleaseAsync(QuarantineEntry entry, string actor, CancellationToken ct)
@@ -196,7 +207,7 @@ public sealed class QuarantineService
         {
             if (_logger is not null)
             {
-                QuarantineLog.Unreadable(_logger, entry.QuarantineId, entry.Consumer);
+                QuarantineLog.Unreadable(_logger, entry.QuarantineId, entry.Consumer, actor);
             }
 
             return ReplayOutcome.Unreadable;
@@ -211,9 +222,9 @@ public sealed class QuarantineService
         switch (await store.ReleaseQuarantinedOutboxAsync(entry.QuarantineId, row, actor, ct).ConfigureAwait(false))
         {
             case OutboxReleaseOutcome.NotActive:
-                return ReplayOutcome.NotActive;
+                return Refused(entry.QuarantineId, actor, ReplayOutcome.NotActive);
             case OutboxReleaseOutcome.MessageIdInUse:
-                return ReplayOutcome.AlreadyInOutbox;
+                return Refused(entry.QuarantineId, actor, ReplayOutcome.AlreadyInOutbox);
             default:
                 _telemetry.QuarantineResolved("released");
                 if (_logger is not null)
@@ -238,9 +249,18 @@ public sealed class QuarantineService
         ArgumentException.ThrowIfNullOrEmpty(quarantineId);
         ArgumentException.ThrowIfNullOrWhiteSpace(actor);
         var resolved = await ResolveAsync(quarantineId, QuarantineStatus.Discarded, actor, note, ct).ConfigureAwait(false);
-        if (resolved && _logger is not null)
+        if (_logger is null)
+        {
+            return resolved;
+        }
+
+        if (resolved)
         {
             QuarantineLog.Discarded(_logger, quarantineId, actor);
+        }
+        else
+        {
+            QuarantineLog.DiscardRefused(_logger, WireText.Show(quarantineId), actor);
         }
 
         return resolved;
@@ -285,20 +305,26 @@ internal static partial class QuarantineLog
     [LoggerMessage(EventId = 210, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer} on replay by {Actor}.")]
     public static partial void Replayed(ILogger logger, string quarantineId, string consumer, string actor);
 
-    [LoggerMessage(EventId = 211, Level = LogLevel.Warning, Message = "Replay of quarantined message {QuarantineId} by consumer {Consumer} did not succeed ({Reason}). It stays quarantined.")]
-    public static partial void StillFailing(ILogger logger, string quarantineId, string consumer, string reason);
+    [LoggerMessage(EventId = 211, Level = LogLevel.Warning, Message = "Replay of quarantined message {QuarantineId} by consumer {Consumer}, started by {Actor}, did not succeed ({Reason}). It stays quarantined.")]
+    public static partial void StillFailing(ILogger logger, string quarantineId, string consumer, string actor, string reason);
 
     [LoggerMessage(EventId = 212, Level = LogLevel.Information, Message = "Quarantined message {QuarantineId} was discarded by {Actor}.")]
     public static partial void Discarded(ILogger logger, string quarantineId, string actor);
 
-    [LoggerMessage(EventId = 213, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} of consumer {Consumer} has a stored envelope this version cannot read. It stays quarantined.")]
-    public static partial void Unreadable(ILogger logger, string quarantineId, string consumer);
+    [LoggerMessage(EventId = 213, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} of consumer {Consumer} has a stored envelope this version cannot read, so the replay by {Actor} did nothing. It stays quarantined.")]
+    public static partial void Unreadable(ILogger logger, string quarantineId, string consumer, string actor);
 
-    [LoggerMessage(EventId = 214, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer}, which has no message store, and the record was resolved by someone else meanwhile.")]
-    public static partial void ResolvedDuringReplay(ILogger logger, string quarantineId, string consumer);
+    [LoggerMessage(EventId = 214, Level = LogLevel.Warning, Message = "Quarantined message {QuarantineId} was handled by consumer {Consumer}, which has no message store, on replay by {Actor}, and the record was resolved by someone else meanwhile.")]
+    public static partial void ResolvedDuringReplay(ILogger logger, string quarantineId, string consumer, string actor);
 
     [LoggerMessage(EventId = 215, Level = LogLevel.Information, Message = "Quarantined outbox row {QuarantineId} was put back in the outbox by {Actor}.")]
     public static partial void Released(ILogger logger, string quarantineId, string actor);
+
+    [LoggerMessage(EventId = 216, Level = LogLevel.Warning, Message = "Replay of quarantined message {QuarantineId} by {Actor} did nothing ({Outcome}).")]
+    public static partial void ReplayRefused(ILogger logger, string quarantineId, string actor, ReplayOutcome outcome);
+
+    [LoggerMessage(EventId = 217, Level = LogLevel.Warning, Message = "Discard of quarantined message {QuarantineId} by {Actor} did nothing: there is no active record with that ID.")]
+    public static partial void DiscardRefused(ILogger logger, string quarantineId, string actor);
 }
 
 /// <summary>A replay found its quarantine record already resolved when it tried to claim it. Nothing was handled.</summary>

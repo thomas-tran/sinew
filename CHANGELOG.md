@@ -37,6 +37,15 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - `sinew quarantine replay --all` replays the active messages that match `--consumer`, `--reason` and `--tenant`, one at a time and oldest first, at most `--rate` per second (10 by default). It stops at the first failure unless `--stop-after` allows more. `sinew quarantine list --group` counts messages with one cause. Both work against a 1.0.0 service.
 - The guide [Create the database and tables](docs/guide/stores/first-start.md) has a tested recipe for the first start with the PostgreSQL store and the EF Core store: several instances at once, a deployment step with an identity of its own, and the grants for the service's role. No API was added. `samples/EfCoreShop` creates its business tables with a migration; before, a second start failed because the tables existed.
 - `IncomingEnvelope.NativeRoutingKey` holds the routing key a RabbitMQ message was published with, also after a retry and in a quarantined message, so a wire profile can read an MQTT topic. The guide [MQTT](docs/guide/transports/mqtt.md) shows how to receive device messages through RabbitMQ's MQTT plugin. Copies in retry and dead-letter queues have a new header, `sinew.origin-routing-key`.
+- Claim check: a payload that is too large for the broker travels through a store, and the message carries a reference with its SHA-256. `SinewMessagingBuilder.UseClaimCheck` takes an `IClaimCheckStore` of your own, and the new package `Sinew.ClaimCheck.AzureBlob` has one for Azure Blob Storage. Off by default. Sinew never deletes a stored payload: give the container a lifecycle rule. Register the store in the receivers before the senders ([guide](docs/guide/durability/claim-check.md), [ADR M19](docs/adr/M19-claim-check.md)).
+- The package `Sinew.Store.CosmosDb`: `UseCosmosDb(...)` keeps the outbox, inbox, sagas, quarantine, receipts, schedules and leases in an Azure Cosmos DB for NoSQL container, and `CosmosDbStoreTransaction.Enlist` commits your own documents with them. The store and those documents share one logical partition, which has limits: read the [guide](docs/guide/stores/cosmos-db.md) first. Tested on the emulator only.
+- The package `Sinew.Transport.AzureEventHubs`: `UseAzureEventHubs(...)` sends and receives through Azure Event Hubs, with checkpoints in Blob Storage. An event hub is a log: retries wait in the process, and a rejected event is skipped ([guide](docs/guide/transports/azure-event-hubs.md)). Tested on the emulator only.
+- `MaxRowsPerTransaction` in `StoreConformanceTests` and `RetentionStoreConformanceTests`, for a custom store that limits a transaction. The default changes nothing.
+- `SinewMessagingBuilder.MaxPayloadBytes` sets the largest payload a receiver accepts. It was fixed at 1 MiB, which is still the default.
+- The package `Sinew.Hosting.AzureMonitor`: `AddSinewAzureMonitor()` exports the traces and metrics of Sinew, and the logs of the application, to Application Insights ([guide](docs/guide/cloud/azure-monitor.md)).
+- The package `Sinew.Hosting.AzureContainerApps`: `UseAzureContainerApps()` stops the messaging host inside the grace period of the platform and names the relay after its replica, and `MapSinewProbes()` maps the liveness and readiness probes ([guide](docs/guide/cloud/azure-container-apps.md)).
+- The counters `sinew.claimcheck.payloads`, `sinew.cosmosdb.sequence.conflicts`, `sinew.consumer.unreadable` and `sinew.access.denied`, and log events 560 (Cosmos DB store), 600 to 607 (Event Hubs transport), 4, 104 (`Sinew.AspNetCore`), 205, 216, 217, 326 and 430.
+- The page [OWASP Top 10](docs/guide/security/owasp-top-10.md) says what Sinew does about each risk of the 2025 list and what it leaves to you. It is a self-assessment.
 
 ### Fixed
 
@@ -53,6 +62,23 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ### Security
 
+These come from an assessment against the OWASP Top 10 of 2025. The findings are F20 to F31 of the [threat model](docs/engineering/threat-model.md).
+
+- A Service Bus message whose AMQP body is not binary data is dead-lettered as `InvalidEnvelope`. Before, one such message ended the receive loop, and no health check or log entry said so. The transport now also reports a loop that dies, and the host replaces the receiver. The Functions adapter refuses such a message in the same way.
+- A Storage Queues message with an unpaired surrogate in its headers is hidden and logged, as any other message that is not Sinew's. Before, it made the receiver fail again and again.
+- A payload whose converter throws anything but `JsonException` is refused as `DecodeFailed`. Before, the message was retried until its attempts ran out, and it failed a whole batch.
+- Sagas of `SubscribeSagas` check `[Access]` on the contract before they run, as event and batch handlers do. **If a contract that a saga handles has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its messages are now denied and go to the failure policy.**
+- The consumer checks the header a wire profile returns. Before, the plain-properties profile passed on a tenant, source or type of any length and with control characters. Such a message is now refused as `InvalidEnvelope`. IDs with line separators or bidirectional control characters are refused as well.
+- Every denial is logged at Warning (event 4) and counted. Before, most left only the outcome of the dispatch.
+- The quarantine log names the operator for a replay that failed and for a replay or discard that was refused.
+- `MapSinewQuarantine` refuses a replay or discard that a browser sends from another site without an `Authorization` header, and marks its answers `no-store`. **An admin page on another origin that uses cookies gets 403.** Send a token from it instead.
+- `WithIdempotency(requireKey: true)` also applies when `UseSinewCaller()` or your own middleware set the caller. Before, such a request without a key was accepted.
+- A 404 for a route that a nested dispatch did not find names the message type in Development only, and a converter that throws while a request is bound gives a 400 instead of a 500.
+- A policy that names authentication schemes logs a warning once, because a dispatch does not run them.
+- The host warns at the start about a consumer whose rejected messages would be lost, and when it does not keep a rejected message because its ID is already in the quarantine.
+- Message IDs from other senders are escaped in the logs of the Service Bus and RabbitMQ transports.
+- The `sinew` tool refuses assembly references that are not plain names, starts `dotnet` by its full path and never from the current directory, and escapes the text it prints from assemblies and servers.
+- Schema names that end in a line break are refused by the PostgreSQL and EF Core stores.
 - A batch subscription checks `[Access]` on its contract, once per batch, before the handler runs. Before, `SubscribeBatch` called `IBatchHandler<T>` with no access check, although a single delivery of the same event was checked (threat model F19). If a contract with a batch handler has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its batches are now denied and go to the failure policy. A contract without `[Access]` is not affected.
 
 ## [1.0.0] - 2026-12-14

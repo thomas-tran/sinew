@@ -52,7 +52,7 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 | Sagas | `Saga<TState>` and `SagaDefinition<,>`. Handlers are synchronous; `Send`, `Publish`, `Schedule` and `Complete` are recorded and applied in the same transaction as the state. See [lightweight sagas](/guide/messaging/lightweight-sagas). |
 | MassTransit state machines and routing slips; NServiceBus saga data and timeouts API | Not built. `Saga<TState>` is the only workflow construct. |
 | Local queues | Not built |
-| Claim check | Not built; the pointer attribute is carried and never resolved |
+| Claim check | `UseAzureBlobClaimCheck`, or `UseClaimCheck` with your own store ([guide](/guide/durability/claim-check)) |
 | Message encryption | `[Encrypted]` on the message, or `AddContract<T>(..., encrypt: true)`, with an `IMessageKeyProvider`; see [encryption](/guide/security/encryption) |
 | Idempotent receive | Inbox dedupe (`DedupeStrategies`), `IdempotentExecutor`, `.WithIdempotency()` on HTTP routes |
 
@@ -68,8 +68,8 @@ Each row names the Sinew member that exists. "Not built" means nothing equivalen
 
 These exist in the other frameworks and have no Sinew implementation. Keep them in the old framework, replace them with something else, or do not migrate that flow:
 
-- Transports other than Azure Service Bus, Azure Storage Queues, RabbitMQ and in-process. No Kafka, Amazon SQS or SNS, Google Pub/Sub, Event Hubs or Dapr.
-- Stores other than PostgreSQL and Entity Framework Core. No Cosmos DB, DynamoDB or event store.
+- Transports other than Azure Service Bus, Azure Storage Queues, Azure Event Hubs, RabbitMQ and in-process. No Kafka, Amazon SQS or SNS, Google Pub/Sub or Dapr.
+- Stores other than PostgreSQL, Entity Framework Core and Cosmos DB. No DynamoDB or event store.
 - Request/reply, topic publish, broadcast to every instance, local queues, per-tenant routing, cascading messages.
 - Envelope mappers for MassTransit, NServiceBus or Wolverine. Only the plain-properties profile and CloudEvents exist.
 - A bridge adapter that hosts the other framework behind Sinew's transport interface.

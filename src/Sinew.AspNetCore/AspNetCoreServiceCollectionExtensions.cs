@@ -22,6 +22,7 @@ public static class AspNetCoreServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.TryAddSingleton<PolicySchemeWarning>();
         services.TryAddScoped<IAccessPolicyEvaluator, AuthorizationPolicyEvaluator>();
         services.TryAddEnumerable(ServiceDescriptor.Transient<IApiDescriptionProvider, OperationIds>());
         return services;

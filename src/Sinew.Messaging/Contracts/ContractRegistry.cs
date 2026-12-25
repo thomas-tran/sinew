@@ -209,7 +209,7 @@ public sealed partial class ContractRegistryBuilder
         return this;
     }
 
-    [GeneratedRegex("^[a-z0-9]+([._-][a-z0-9]+)*$")]
+    [GeneratedRegex(@"^[a-z0-9]+([._-][a-z0-9]+)*\z")]
     private static partial Regex OutboundName();
 
     private static void CheckWireName(string wireName, bool inboundOnly)

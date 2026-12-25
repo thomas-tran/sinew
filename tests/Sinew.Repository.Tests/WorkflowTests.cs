@@ -103,6 +103,15 @@ public partial class WorkflowTests
     // The lock files record packages whose version follows the SDK (Microsoft.NET.ILLink.Tasks, ILCompiler). A floating
     // "10.0.x" installs each month's new SDK, and locked restore then fails in every job until the lock files are regenerated.
     // Exact versions make an SDK update a commit that regenerates the lock files with it.
+    // An advisory published after a commit is seen only by a job that runs without one.
+    [Theory]
+    [InlineData("bash build/check-vulnerable-packages.sh Sinew.slnx")]
+    [InlineData("npm --prefix docs audit --audit-level=moderate")]
+    public void The_nightly_run_checks_every_dependency_graph_for_new_advisories(string command)
+    {
+        Assert.Contains(Lines(".github/workflows/nightly.yml"), line => line.TrimEnd().EndsWith(command, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void CI_installs_exact_SDK_versions()
     {

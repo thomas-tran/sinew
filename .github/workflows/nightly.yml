@@ -36,3 +36,13 @@ jobs:
       - run: dotnet restore Sinew.slnx
       - name: Check the dependencies for known vulnerabilities
         run: bash build/check-vulnerable-packages.sh Sinew.slnx
+
+  vulnerable-docs-packages:
+    name: Known vulnerabilities in the documentation site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm --prefix docs audit --audit-level=moderate

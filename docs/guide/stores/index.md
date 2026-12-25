@@ -9,7 +9,7 @@ verified: 5457b84
 # Message stores
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql) and the EF Core store on SQL Server and PostgreSQL. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB. Not verified: Azure SQL, standbys, production scale. Not built: Cosmos DB, DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets).
+Built. Tested on .NET 10 and .NET 11: the in-memory store, the PostgreSQL store (Npgsql), the EF Core store on SQL Server and PostgreSQL, and the Cosmos DB store. Verified against: PostgreSQL 17.6 in Docker, SQL Server on LocalDB, the Cosmos DB emulator. Not verified: Azure SQL, standbys, production scale. Not built: DynamoDB, MongoDB, SQLite, MySQL, Spanner, a dedicated SQL Server package. Decision records: [ADR M4](/adr/M4-efcore-store), [ADR M15](/adr/M15-sql-assets), [ADR M21](/adr/M21-cosmos-db-store).
 :::
 
 A message store is the part of your service's own database that holds what must commit with your business data: the outbox, the inbox, saga state, quarantine, relay leases, idempotency receipts and recurring schedules. You pick one store per service.
@@ -54,24 +54,25 @@ See [PostgreSQL message store](/guide/stores/postgresql-message-store) and [EF C
 | Uses Npgsql or Dapper on PostgreSQL | [PostgreSQL store](/guide/stores/postgresql-message-store) | You join your own connection and transaction |
 | Uses SQL Server without EF Core | Not supported | There is no ADO.NET SQL Server store; see [SQL Server](/guide/stores/sql-server) |
 | Is a test | In-memory store | Same transaction rules, nothing persisted |
-| Uses Cosmos DB, DynamoDB or another database | Not supported | See [stores that are not built](/guide/stores/other-stores) |
+| Keeps its data in Azure Cosmos DB | [Cosmos DB store](/guide/stores/cosmos-db) | Your documents commit with the outbox, if they share its logical partition |
+| Uses DynamoDB or another database | Not supported | See [stores that are not built](/guide/stores/other-stores) |
 
 What each store supports today:
 
-| Capability | In-memory | PostgreSQL | EF Core |
-|---|---|---|---|
-| Outbox, inbox, sagas, leases | Yes | Yes | Yes |
-| Quarantine (`IQuarantineTransaction`) | Yes | Yes | Yes |
-| Quarantine of outbox rows (`IOutboxQuarantineStore`) | Yes | Yes | Yes |
-| Retention (`IRetentionStore`, `IOutboxBacklogStore`) | Yes | Yes | Yes |
-| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | Yes |
-| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | Yes |
-| Relay mode | Polling | Polling | Polling |
-| Native AOT | Yes | Yes | No (EF Core) |
+| Capability | In-memory | PostgreSQL | EF Core | Cosmos DB |
+|---|---|---|---|---|
+| Outbox, inbox, sagas, leases | Yes | Yes | Yes | Yes |
+| Quarantine (`IQuarantineTransaction`) | Yes | Yes | Yes | Yes |
+| Quarantine of outbox rows (`IOutboxQuarantineStore`) | Yes | Yes | Yes | Yes |
+| Retention (`IRetentionStore`, `IOutboxBacklogStore`) | Yes | Yes | Yes | Yes |
+| Idempotency receipts (`IReceiptTransaction`) | Yes | Yes | Yes | Yes |
+| Recurring schedules (`IRecurringTransaction`) | Yes | Yes | Yes | Yes |
+| Relay mode | Polling | Polling | Polling | Polling |
+| Native AOT | Yes | Yes | No (EF Core) | Not claimed |
 
 ## Configuration
 
-The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for PostgreSQL and the `schema` argument of `ModelBuilder.AddSinewMessaging` for EF Core. There is no `Sinew:Store:*` configuration section. Retention and relay options are on their own pages.
+The store options are `PostgreSqlStoreOptions.Schema` (default `sinew`) for PostgreSQL and the `schema` argument of `ModelBuilder.AddSinewMessaging` for EF Core. The Cosmos DB store has [its own](/guide/stores/cosmos-db#configuration). There is no `Sinew:Store:*` configuration section. Retention and relay options are on their own pages.
 
 ## Behaviour under failure
 

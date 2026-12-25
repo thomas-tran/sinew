@@ -109,6 +109,8 @@ The policy name is required: a blank name throws `ArgumentException`, and mappin
 
 List filters are `consumer`, `reason`, `tenant`, `status` (`active`, the default, `replayed`, `discarded` or `all`) and `max` (100 by default, 1000 at most). Every endpoint answers 401 to a caller that is not authenticated and 403 when the policy denies the caller. Replay and discard also need a `sub` claim (or a name identifier) on the caller and answer 403 with a problem body without one, because the record stores who resolved it. Listing and reading do not.
 
+Replay and discard answer 403 to a request that a browser sends from another site (`Sec-Fetch-Site` other than `same-origin` or `none`), unless it carries an `Authorization` header. This protects an operator who signs in with a cookie. The tool is not affected. All answers have `Cache-Control: no-store`.
+
 ```bash
 export SINEW_TOKEN=$(az account get-access-token --resource api://inventory-admin --query accessToken -o tsv)
 
@@ -171,7 +173,7 @@ The service has no bulk call: the tool sends one request per message, so every r
 
 ## Security considerations
 
-`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add the authorization policy you name, and record the caller's `sub` claim as the actor. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log (events 210, 212 and 215); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
+`QuarantineService` is an operator API with no authorization. It checks no caller and applies no tenant scope. The mapped endpoints add the authorization policy you name, and record the caller's `sub` claim as the actor. They apply no tenant scope either, so an operator who passes the policy can read and resolve any tenant's records. `ListAsync`, `GetAsync`, `ReplayAsync` and `DiscardAsync` act on any ID, and `QuarantineQuery.Tenant` is a filter, not an access check. The `actor` string is recorded as given and written to the log, for an action that succeeded (events 210, 212 and 215), a replay that failed (211, 213 and 214) and an action that was refused (216 and 217); Sinew does not authenticate it. Protect the endpoint that calls the service and pass the identity you verified, as the [Aspire shop sample](/guide/samples/aspire-shop-design#quarantine-and-replay) does. For per-tenant administrators, read the record with `GetAsync`, compare its `Tenant` with the caller's, then replay.
 
 Payloads are returned as stored, so an encrypted payload stays encrypted. A listing for display can leave them out with `QuarantineQuery.IncludeEnvelopeAndPayload = false`, which the endpoints do. The quarantine table holds message data, so protect the database as you protect business data.
 
@@ -190,7 +192,7 @@ Payloads are returned as stored, so an encrypted payload stays encrypted. A list
 | `sinew.quarantine.resolved` | `{message}` | `sinew.resolution` (`replayed`, `released`, `discarded`) | Records an operator resolved |
 | `sinew.relay.rows.quarantined` | `{row}` | `sinew.shard` | Damaged outbox rows the relay parked |
 
-Alert on a rising rate of `sinew.quarantine.added` per reason. A count of active records that keeps growing is an incident, not a retention problem.
+Alert on a rising rate of `sinew.quarantine.added` per reason. Two warnings mean that a message was not kept. Event 326, at the start, names a consumer whose transport has no dead-letter queue and that does not quarantine. Event 205 names a rejected message whose ID is already in the quarantine. A count of active records that keeps growing is an incident, not a retention problem.
 
 ## Compare and choose
 

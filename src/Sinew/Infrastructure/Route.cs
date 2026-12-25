@@ -118,7 +118,7 @@ public abstract class Route<TMessage> : Route
         {
             AuthorizationOutcome.Allow => null,
             AuthorizationOutcome.NotFound => new Failure(FailureKind.NotFound, "resource-not-found", "The resource does not exist."),
-            _ => new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."),
+            _ => Gate.Reported(new Failure(FailureKind.Denied, "resource-denied", "The caller may not use this resource."), Descriptor.Id, scope),
         };
     }
 }

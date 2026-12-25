@@ -146,7 +146,7 @@ The reasons are the constants of `RejectReason`. Rejected messages follow the co
 
 ## Limits and non-goals
 
-- Payload limit: 1 MiB (`MaxPayloadBytes`, not configurable through `AddSinewMessaging`). Larger bodies are not split. A claim-check pointer can be carried in the envelope (`StageOptions.ClaimCheck`); Sinew carries it and never resolves it.
+- Payload limit: 1 MiB (`SinewMessagingBuilder.MaxPayloadBytes`). Bodies above the limit of the transport need a [claim check](/guide/durability/claim-check). `StageOptions.ClaimCheck` is a different thing: a pointer to a body your own code stored, which Sinew carries and never resolves.
 - Message and correlation IDs are strings of 1 to 128 characters.
 - Not built: upcasters, build-time compatibility checks, codec packages other than JSON (a custom `IContractCodec<T>` can replace JSON for one contract), `[OrderingKey]` (use the `orderingKey` argument of `AddContract`), `[Delivery]`.
 

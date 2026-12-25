@@ -63,7 +63,7 @@ internal static class ManifestDiff
         {
             if (!byId.TryAdd(route.Id, route))
             {
-                throw new ToolException($"The {what} manifest lists the route '{route.Id}' more than once. Each route ID must be unique; regenerate the file with 'sinew manifest'.");
+                throw new ToolException($"The {what} manifest lists the route '{Display.Safe(route.Id)}' more than once. Each route ID must be unique; regenerate the file with 'sinew manifest'.");
             }
         }
 

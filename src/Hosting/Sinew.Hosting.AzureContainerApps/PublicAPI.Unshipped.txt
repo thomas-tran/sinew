@@ -1,0 +1,12 @@
+#nullable enable
+Sinew.Hosting.AzureContainerApps.AzureContainerAppsMessagingExtensions
+Sinew.Hosting.AzureContainerApps.AzureContainerAppsOptions
+Sinew.Hosting.AzureContainerApps.AzureContainerAppsOptions.AzureContainerAppsOptions() -> void
+Sinew.Hosting.AzureContainerApps.AzureContainerAppsOptions.TerminationGracePeriod.get -> System.TimeSpan
+Sinew.Hosting.AzureContainerApps.AzureContainerAppsOptions.TerminationGracePeriod.set -> void
+Sinew.Hosting.AzureContainerApps.Probes
+const Sinew.Hosting.AzureContainerApps.Probes.LivenessPath = "/health/live" -> string!
+const Sinew.Hosting.AzureContainerApps.Probes.ReadinessPath = "/health/ready" -> string!
+const Sinew.Hosting.AzureContainerApps.Probes.ReadyTag = "ready" -> string!
+static Sinew.Hosting.AzureContainerApps.AzureContainerAppsMessagingExtensions.UseAzureContainerApps(this Sinew.Messaging.SinewMessagingBuilder! builder, System.Action<Sinew.Hosting.AzureContainerApps.AzureContainerAppsOptions!>? configure = null) -> Sinew.Messaging.SinewMessagingBuilder!
+static Sinew.Hosting.AzureContainerApps.Probes.MapSinewProbes(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, int? port = null) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!

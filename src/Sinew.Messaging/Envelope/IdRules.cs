@@ -33,7 +33,7 @@ internal static class IdRules
         return TryCheckText(subject, value, out error);
     }
 
-    /// <summary>Checks free text that has no length rule of its own (the ordering key, subject, source and type): only control characters are refused.</summary>
+    /// <summary>Checks free text that has no length rule of its own (the ordering key, subject, source and type): only control characters and characters that break a line or reverse the reading direction are refused.</summary>
     /// <param name="subject">What the value is, as it should read in a sentence.</param>
     /// <param name="value">The value.</param>
     /// <param name="error">The sentence, when the method returns <see langword="false"/>. It never contains the value.</param>
@@ -42,7 +42,7 @@ internal static class IdRules
     {
         foreach (var c in value)
         {
-            if (char.IsControl(c))
+            if (char.IsControl(c) || BreaksDisplay(c))
             {
                 error = "The " + subject + " contains a control character, which is not allowed.";
                 return false;
@@ -52,4 +52,8 @@ internal static class IdRules
         error = null;
         return true;
     }
+
+    // Line and paragraph separators, and the characters that embed, override or isolate a writing direction. Log viewers and terminals act
+    // on them, so an ID that holds one could show another line or read backwards. Plain direction marks stay legal: names in Arabic or Hebrew use them.
+    private static bool BreaksDisplay(char c) => c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 }

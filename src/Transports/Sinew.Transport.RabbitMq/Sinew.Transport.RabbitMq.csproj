@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Sinew.Messaging\Envelope\WireText.cs" Link="Shared\WireText.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Sinew.Transport.RabbitMq.Tests" />
   </ItemGroup>
 

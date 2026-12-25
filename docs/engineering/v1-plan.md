@@ -16,7 +16,7 @@ Concretely, 1.0 contains:
 | Messaging core | Dispatcher-to-outbox, consumer host, error policies with quarantine and replay, scheduling, idempotency, ordering fix, traces and health checks | Saga state machines and routing slips |
 | Requested features | Batch processing, partitioned sequential messaging, message-body encryption | Compliance certification (Sinew supplies the control; the operator supplies key custody and policy) |
 | Transport | In-memory, **Azure Service Bus** (with existing-topology mode), **Azure Storage Queues**, **RabbitMQ**, **Azure Functions trigger adapter** | Kafka, AWS, Google (after 1.0) |
-| Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB, DynamoDB, a dedicated ADO.NET SQL Server store |
+| Store | In-memory, **PostgreSQL** (ADO.NET), **EF Core** (stages messages in the application's `DbContext` transaction; SQL Server and PostgreSQL through their EF providers) | Cosmos DB (built on 2026-12-25), DynamoDB, a dedicated ADO.NET SQL Server store |
 | Security | Caller identity and access (built), encryption with a pluggable key provider, Key Vault provider | Entra ID caller identity beyond the HTTP adapter |
 | Operations | OpenTelemetry traces and metrics, health checks, CLI for manifest, quarantine and replay | Monitoring UI |
 | Docs and samples | Rewritten, plain-language guides, migration guides, decision pages, **end-to-end e-commerce sample on .NET Aspire** | Ebook (follows 1.0) |
@@ -27,7 +27,7 @@ Why one broker and the stores above: "production ready" needs a real broker and 
 
 ## Adoption beside an existing messaging system
 
-The interop brief SG-01 to SG-16 was decided on 2026-12-06 ([interop-adoption.md](interop-adoption.md) has the per-gap verdicts). Its public-type changes (string IDs, wire profiles, the settlement decision) went in before the API freeze, and all of it is built. After 1.0: a blob claim-check store. `[PersonalData]` marking was built on 2026-12-23.
+The interop brief SG-01 to SG-16 was decided on 2026-12-06 ([interop-adoption.md](interop-adoption.md) has the per-gap verdicts). Its public-type changes (string IDs, wire profiles, the settlement decision) went in before the API freeze, and all of it is built. After 1.0: a blob claim-check store (built on 2026-12-25). `[PersonalData]` marking was built on 2026-12-23.
 
 ## Why Azure Storage Queues is in 1.0
 

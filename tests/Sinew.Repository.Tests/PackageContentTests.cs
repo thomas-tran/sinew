@@ -252,10 +252,13 @@ public class PackageContentTests
     [Fact]
     public void Packing_the_same_commit_twice_gives_identical_assemblies()
     {
-        if (!RequirePackages() || PackedPackages.SecondDirectory is not { } second)
+        if (!RequirePackages())
         {
             return;
         }
+
+        var second = PackedPackages.SecondDirectory;
+        Assert.SkipWhen(second is null, $"Set {PackedPackages.SecondDirectoryVariable} to a second pack of the same commit to compare the two.");
 
         var first = Nupkgs.ToDictionary(PackedPackages.IdOf, PackedPackages.AssemblyHashes);
         var again = PackedPackages.PackageFiles(second, ".nupkg").ToDictionary(PackedPackages.IdOf, PackedPackages.AssemblyHashes);
