@@ -11,7 +11,7 @@ verified: develop 7e4c371
 Marking a message type `[Encrypted]`, or registering its contract with `encrypt: true`, encrypts its payload with AES-256-GCM before the message is written to the outbox, so the body is ciphertext in the database, on the broker and in the inbox record. The envelope headers stay readable so brokers can route and the relay can order.
 
 ::: info Status
-Built and tested, in memory and on PostgreSQL. `[Encrypted]`, `[PersonalData]` and analyzer SNW0601 are in the source and not yet in a release (1.0.0 has `encrypt: true` only); tested on 2026-12-23. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Not built](#not-built) does not exist yet.
+Built and tested, in memory and on PostgreSQL. `[Encrypted]`, `[PersonalData]` and analyzer SNW0601 are new in `1.1.0-rc.1` (1.0.0 has `encrypt: true` only); tested on 2026-12-23. The reasoning, the threat model and the options that were rejected are in [ADR M6](/adr/M6-message-encryption). The design has not had an independent cryptography review. Anything under [Not built](#not-built) does not exist yet.
 :::
 
 ::: warning What this does and does not do

@@ -9,7 +9,7 @@ verified: develop e9aa58c
 # Cosmos DB store
 
 ::: info Status
-Built. New after 1.0.0, not on NuGet yet. Tested on .NET 10 and .NET 11. Verified against: the Azure Cosmos DB emulator for Linux (`vnext-EN20261123`) in Docker, in gateway mode. Not verified: a real Azure account, Entra ID sign-in and its roles, direct mode, session consistency between replicas, request-unit cost, real throttling, throughput. Decision record: [ADR M21](/adr/M21-cosmos-db-store).
+Built. New in `1.1.0-rc.1`. Tested on .NET 10 and .NET 11. Verified against: the Azure Cosmos DB emulator for Linux (`vnext-EN20261123`) in Docker, in gateway mode. Not verified: a real Azure account, Entra ID sign-in and its roles, direct mode, session consistency between replicas, request-unit cost, real throttling, throughput. Decision record: [ADR M21](/adr/M21-cosmos-db-store).
 :::
 
 `Sinew.Store.CosmosDb` keeps the messages of a service in a Cosmos DB container: outbox, inbox, sagas, quarantine, idempotency receipts, recurring schedules and relay leases. A message commits with your own documents, or not at all.

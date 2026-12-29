@@ -9,7 +9,7 @@ verified: develop 931c6cd
 # Claim check
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. Verified against: in-memory stores in tests, and Azurite for `Sinew.ClaimCheck.AzureBlob`. Not verified: a real storage account, Entra ID sign-in, lifecycle rules, throughput. Not built: encryption of its own (use [message encryption](/guide/security/encryption)), deletion of blobs, a store for Amazon S3 or Google Cloud Storage. Decision record: [ADR M19](/adr/M19-claim-check).
+Built. New in `1.1.0-rc.1`. Tested on .NET 10 and .NET 11. Verified against: in-memory stores in tests, and Azurite for `Sinew.ClaimCheck.AzureBlob`. Not verified: a real storage account, Entra ID sign-in, lifecycle rules, throughput. Not built: encryption of its own (use [message encryption](/guide/security/encryption)), deletion of blobs, a store for Amazon S3 or Google Cloud Storage. Decision record: [ADR M19](/adr/M19-claim-check).
 :::
 
 A broker refuses a message above its size limit: 48 KiB for [Azure Storage Queues](/guide/transports/azure-storage-queues), 256 KiB for [Azure Service Bus](/guide/transports/azure-service-bus) by default. The outbox row then blocks its shard. With a claim check the sender puts a large payload in a store and sends a small message that refers to it. The receiver fetches the payload before it reads the message, so your handler sees no difference.

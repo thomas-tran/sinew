@@ -11,13 +11,13 @@ verified: 3a2d6c4
 Sinew moves as many mistakes as possible to build time, and makes the rest visible from the command line. This page covers the `sinew` CLI, the startup checks and an overview of the analyzers. Use it when you want to know what a route actually does, or what is sitting in quarantine.
 
 ::: warning What is built
-The tool has these commands: `manifest`, `manifest check`, `explain`, `topology`, `topology check`, `environment check` and `quarantine`. `topology` and `environment` are in the release after `1.0.0`. The `manifest` commands, `explain` and `environment check` take a target: a built assembly, a project, or a folder that holds one project. `topology` takes a file the service wrote, and `quarantine` the address of a running service (`--url`). Installed as a global tool, the command is `sinew`; installed as a local tool, run it as `dotnet sinew`. Planned, not yet available: `diff`, `schedule` and `store` commands, and the `--project`, `--environment` and `--format` options.
+The tool has these commands: `manifest`, `manifest check`, `explain`, `topology`, `topology check`, `environment check` and `quarantine`. `topology` and `environment` are new in `1.1.0-rc.1`. The `manifest` commands, `explain` and `environment check` take a target: a built assembly, a project, or a folder that holds one project. `topology` takes a file the service wrote, and `quarantine` the address of a running service (`--url`). Installed as a global tool, the command is `sinew`; installed as a local tool, run it as `dotnet sinew`. Planned, not yet available: `diff`, `schedule` and `store` commands, and the `--project`, `--environment` and `--format` options.
 :::
 
 ## Quick start
 
 ```bash
-dotnet tool install --global Sinew.Tool --version 1.0.0      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.0.0
+dotnet tool install --global Sinew.Tool --version 1.1.0-rc.1      # or as a local tool: dotnet new tool-manifest && dotnet tool install Sinew.Tool --version 1.1.0-rc.1
 
 sinew explain Shop.Orders.PlaceOrder src/Orders.Api/bin/Release/net10.0/Orders.Api.dll
 ```
