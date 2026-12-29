@@ -194,7 +194,7 @@ If the update count of `MARK_SENT` is lower than the number of rows, a newer own
 
 ### Signal mode: run loop
 
-Built. `RunAsync` repeats the cycle over all shards. The wait after a cycle is `ActivePollInterval` (50 ms) when the cycle sent or released rows, `IdlePollInterval` (1 s) when it found nothing, and none when it sent at least `BatchSize` rows. A cycle that throws (a store outage) is logged as event 101 and retried after the backoff delay. On a graceful stop the loop finishes the cycle in progress, runs one last cycle, then releases its leases.
+Built. `RunAsync` repeats the cycle over all shards. The wait after a cycle is `ActivePollInterval` (50 ms) when the cycle sent or released rows, `IdlePollInterval` (1 s) when it found nothing, and none when it sent at least `BatchSize` rows. A cycle that throws (a store outage) is logged as event 101 and retried after the backoff delay. On a graceful stop the loop finishes the cycle in progress, runs one last cycle, then releases its leases. When the host is disposed without a stop, as after a failed start, the cycle in progress is cancelled and there is no last cycle. An `ObjectDisposedException` in a cancelled cycle ends the loop and is not logged, because the relay, the store or the transport may be disposed under it.
 
 #### Not built: wake-up paths
 

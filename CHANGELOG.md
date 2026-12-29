@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Fixed
+
+- A host that fails to start, or whose start is cancelled, no longer leaves the background work of Sinew running after it is disposed. The generic host only disposes its services then and does not stop them. The relay logged a failed cycle (event 101, `ObjectDisposedException`) with backoff until the process ended, the maintenance, retention, backlog and clock loops kept calling the store, and the receivers kept receiving. Disposal now cancels the loops and stops the receivers. It affects a process that lives on after a failed start, such as a test run.
+
 ## [1.1.0-rc.1] - 2026-12-29
 
 The first release candidate of 1.1. It adds public API and removes none. Two changes can refuse what 1.0.0 accepted, and both are under Security: a batch subscription checks `[Access]`, and the quarantine endpoints refuse a cross-site replay or discard. The [release notes](release-notes/v1.1.0-rc.1.md) say what to check before you upgrade.

@@ -53,6 +53,8 @@ The services start in the order maintenance, relay, receivers, and stop in the r
 
 The host's own stop token also ends the wait: when the host gives up, the relay and the handlers are cancelled.
 
+When another service of the application fails to start, or the start is cancelled, the generic host disposes its services and does not stop them. Disposing the host then cancels the relay, the receivers and the other loops without the drain above. Messages in flight go back to the broker, and claimed rows are released or lapse with their claim.
+
 ### When a process dies
 
 A process that is killed does not drain. Its claimed rows stay claimed and its leases stay held until they expire (30 seconds by default for the relay lease). Another instance then takes over the shard and sends those rows again, with the same message ID, and the consumer's inbox runs the handler once. A test kills a host in the middle of processing and checks that no message is lost and that the handler runs once.
