@@ -9,7 +9,7 @@ verified: develop 931c6cd
 # Azure Container Apps
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 in in-process hosts. **Never run in Azure Container Apps.** Not built: scale rules or Bicep generated from the topology. Decision record: [ADR M22](/adr/M22-azure-hosting-packages).
+Built. New in `1.1.0-rc.1`. Tested on .NET 10 and .NET 11 in in-process hosts. **Never run in Azure Container Apps.** Not built: scale rules or Bicep generated from the topology. Decision record: [ADR M22](/adr/M22-azure-hosting-packages).
 :::
 
 `Sinew.Hosting.AzureContainerApps` fits the messaging host to how Container Apps starts, names and stops a replica. It calls no Azure service.

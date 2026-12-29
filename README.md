@@ -9,7 +9,7 @@
 <a href="https://github.com/thomas-tran/sinew/blob/develop/LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Apache-2.0"></a>
 <img src="https://img.shields.io/badge/.NET-10%2B-512BD4" alt=".NET 10 or later">
 <img src="https://img.shields.io/badge/Native%20AOT-dispatch%20and%20messaging-2ea44f" alt="Native AOT: verified for a listed set of packages on .NET 10 and .NET 11, not the EF Core store">
-<img src="https://img.shields.io/badge/status-1.0.0-2ea44f" alt="Version 1.0.0">
+<img src="https://img.shields.io/badge/stable-1.0.0-2ea44f" alt="Latest stable version 1.0.0">
 </p>
 
 <p align="center">
@@ -66,13 +66,13 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 
 ## Try it
 
-Sinew is on NuGet. In an empty folder, with the .NET 10 SDK:
+Sinew is on NuGet. The program below uses `CreateSystemScope`, which is new in the release candidate `1.1.0-rc.1`. In an empty folder, with the .NET 10 SDK:
 
 ```shell
 mkdir GettingStarted
 cd GettingStarted
 dotnet new console --framework net10.0
-dotnet add package Sinew --version 1.0.0
+dotnet add package Sinew --version 1.1.0-rc.1
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -196,19 +196,19 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 | `Sinew.Messaging` | Outbox, relay, inbox consumer, sagas, `AddSinewMessaging` |
 | `Sinew.Store.PostgreSql` | PostgreSQL message store |
 | `Sinew.Store.EntityFrameworkCore` | Message store joined to your `DbContext` (SQL Server and PostgreSQL) |
-| `Sinew.Store.CosmosDb` | Azure Cosmos DB message store. New, not on NuGet yet |
+| `Sinew.Store.CosmosDb` | Azure Cosmos DB message store. New in `1.1.0-rc.1` |
 | `Sinew.Compat.MediatR` | MediatR-shaped API over the dispatcher, for migration |
 | `Sinew.Interop` | Plain-property wire profile for partner systems |
 | `Sinew.Transport.InMemory` | In-process transport for development and tests |
 | `Sinew.Transport.AzureServiceBus` | Azure Service Bus transport: queues, topics and subscriptions, managed identity, native duplicate detection and dead-lettering, scheduled delivery, sessions, existing-topology mode |
 | `Sinew.Transport.AzureFunctions` | Azure Functions isolated-worker adapter: runs the consumer pipeline for a Service Bus trigger message and settles through `ServiceBusMessageActions` |
 | `Sinew.Transport.AzureStorageQueues` | Azure Storage Queues transport: low cost, no topics, ordering or dead-letter queue, 48 KiB messages |
-| `Sinew.Transport.AzureEventHubs` | Azure Event Hubs transport. New, not on NuGet yet |
+| `Sinew.Transport.AzureEventHubs` | Azure Event Hubs transport. New in `1.1.0-rc.1` |
 | `Sinew.Transport.RabbitMq` | RabbitMQ transport: durable and quorum queues, fan-out exchanges, TTL retry queues, dead-letter queue, single-active-consumer ordering. New in `1.0.0-rc.2` |
 | `Sinew.Messaging.KeyVault` | Azure Key Vault key provider for message encryption: data keys wrapped by a Key Vault key, managed identity only, bounded key cache. Tested against a fake, not a real vault |
-| `Sinew.ClaimCheck.AzureBlob` | Sends payloads that are too large for the broker through Azure Blob Storage. New, not on NuGet yet |
-| `Sinew.Hosting.AzureContainerApps` | Shutdown inside the grace period, relay names and health probes in Azure Container Apps. New, not on NuGet yet |
-| `Sinew.Hosting.AzureMonitor` | Traces, metrics and logs to Application Insights with one call. New, not on NuGet yet |
+| `Sinew.ClaimCheck.AzureBlob` | Sends payloads that are too large for the broker through Azure Blob Storage. New in `1.1.0-rc.1` |
+| `Sinew.Hosting.AzureContainerApps` | Shutdown inside the grace period, relay names and health probes in Azure Container Apps. New in `1.1.0-rc.1` |
+| `Sinew.Hosting.AzureMonitor` | Traces, metrics and logs to Application Insights with one call. New in `1.1.0-rc.1` |
 | `Sinew.Testing.Conformance` | Test kits for custom stores and transports |
 | `Sinew.Tool` | The `sinew` CLI: route manifest, `explain`, messaging topology, environment check and quarantine commands |
 
@@ -216,7 +216,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 
 ## Status and limits
 
-`1.0.0` is the first stable release, on NuGet with 18 packages. The public API is frozen for the 1.0 line: a 1.x release adds members and removes none. [Release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.0.0). `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0` is the latest stable release, on NuGet with 18 packages. `1.1.0-rc.1` is a release candidate of the next minor version, with 23 packages ([release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.1.0-rc.1)). A 1.x release adds public API and removes none. `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 

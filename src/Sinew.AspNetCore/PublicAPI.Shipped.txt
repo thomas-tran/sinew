@@ -14,3 +14,5 @@ Sinew.AspNetCore.EntraAppOnlyOptions.ReportOnly.set -> void
 static Sinew.AspNetCore.AspNetCoreServiceCollectionExtensions.AddSinewEntraAppOnly(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Sinew.AspNetCore.EntraAppOnlyOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 Sinew.AspNetCore.SinewQuarantineEndpointRouteBuilderExtensions
 static Sinew.AspNetCore.SinewQuarantineEndpointRouteBuilderExtensions.MapSinewQuarantine(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, string! authorizationPolicy, string! pattern = "/sinew/quarantine") -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Sinew.AspNetCore.SinewApplicationBuilderExtensions
+static Sinew.AspNetCore.SinewApplicationBuilderExtensions.UseSinewCaller(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

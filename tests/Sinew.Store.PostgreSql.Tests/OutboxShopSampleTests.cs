@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Linq;
 using System.Threading;
@@ -335,7 +337,8 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         var connectionString = MissingDatabase();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
 
-        var running = FirstStart.RunAsync(connectionString, ["--environment", "Development"], stop.Token);
+        var (running, started) = RunService(connectionString, stop.Token);
+        await Task.WhenAny(running, started);
         while (!running.IsCompleted && !await LeaseTakenAsync(connectionString))
         {
             await Task.Delay(100, Ct);
@@ -346,7 +349,46 @@ public sealed class OutboxShopSampleTests(PostgresFixture postgres)
         await running;
     }
 
-    /// <summary>The relay takes a lease in its first cycle, so a lease row shows that the tables exist and the host runs.</summary>
+    /// <summary>
+    /// Runs the service and reports when its host has started: a stop before that cancels the start, which then throws. The sample keeps its
+    /// host to itself, so the host is taken from the event that it writes when it is built, on this thread and before the first await.
+    /// </summary>
+    private static (Task Running, Task Started) RunService(string connectionString, CancellationToken ct)
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hostEvents = new Observer<KeyValuePair<string, object?>>(e =>
+        {
+            if (e is { Key: "HostBuilt", Value: IHost host } && Environment.CurrentManagedThreadId == thread)
+            {
+                host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.Register(started.SetResult);
+            }
+        });
+        using var listening = DiagnosticListener.AllListeners.Subscribe(new Observer<DiagnosticListener>(listener =>
+        {
+            if (listener.Name == "Microsoft.Extensions.Hosting")
+            {
+                listener.Subscribe(hostEvents);
+            }
+        }));
+
+        return (FirstStart.RunAsync(connectionString, ["--environment", "Development"], ct), started.Task);
+    }
+
+    private sealed class Observer<T>(Action<T> onNext) : IObserver<T>
+    {
+        public void OnNext(T value) => onNext(value);
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+    }
+
+    /// <summary>The relay takes a lease in its first cycle, so a lease row shows that the tables exist and the relay runs.</summary>
     private static async Task<bool> LeaseTakenAsync(string connectionString)
     {
         await using var database = NpgsqlDataSource.Create(connectionString);
