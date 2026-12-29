@@ -266,8 +266,10 @@ public sealed class OutboxRelay : IDisposable
                         wait = TimeSpan.Zero;
                     }
                 }
-                catch (OperationCanceledException) when (abort.IsCancellationRequested)
+                catch (Exception ex) when (abort.IsCancellationRequested && ex is (OperationCanceledException or ObjectDisposedException))
                 {
+                    // A host that failed to start cancels the loop and disposes the relay, the store and the transport without waiting for
+                    // the cycle, so an object the cycle still uses can be gone. That is the end of the loop, not a failed cycle.
                     return;
                 }
 #pragma warning disable CA1031 // The loop must outlive a store outage; the failure is logged and retried with backoff.

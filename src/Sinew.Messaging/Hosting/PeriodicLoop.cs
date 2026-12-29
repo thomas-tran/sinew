@@ -32,9 +32,11 @@ internal sealed class PeriodicLoop : IDisposable
         await _loop.WaitAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>Cancels the loop without waiting for it.</summary>
+    /// <remarks>The source is not disposed, because the loop may still use its token. Without a timer it holds nothing to release.</remarks>
     public void Dispose()
     {
-        _stop?.Dispose();
+        _stop?.Cancel();
         _stop = null;
         _loop = null;
     }

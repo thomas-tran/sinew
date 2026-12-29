@@ -59,6 +59,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 - A Service Bus message that arrives just after the drain time of a stopping receiver ran out goes back to the entity at once, or is left to its lock, as `DrainOptions` says, and is not handled. Before, it was handled with a cancelled token and came back only when its lock ran out.
 - A Service Bus receiver that stops waits for the settlements still in progress before it closes. Before, a message in a delayed retry on a subscription without sessions, or one being completed as the drain time ran out, could come back only when its lock ran out.
 - `InMemoryTransport` counts `DrainOptions.Timeout` once for the whole drain. Before, the time started again after each message that finished. A stop that follows a cancelled one no longer waits for its whole drain time when the handlers have finished.
+- A host that fails to start, or whose start is cancelled, no longer leaves the background work of Sinew running after it is disposed. The generic host only disposes its services then and does not stop them. The relay logged a failed cycle (event 101, `ObjectDisposedException`) with backoff until the process ended, the maintenance, retention, backlog and clock loops kept calling the store, and the receivers kept receiving. Disposal now cancels the loops and stops the receivers. It affects a process that lives on after a failed start, such as a test run.
 
 ### Security
 

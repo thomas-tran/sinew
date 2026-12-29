@@ -66,11 +66,11 @@ internal sealed class RelayHostedService(OutboxRelay relay, MessagingHostOptions
         await _loop.ConfigureAwait(false);
     }
 
-    public void Dispose()
-    {
-        _stop?.Dispose();
-        _abort?.Dispose();
-    }
+    /// <summary>
+    /// Cancels the loop without waiting for it: a host that failed to start disposes its services and never calls <see cref="StopAsync"/>.
+    /// </summary>
+    /// <remarks>The sources are not disposed, because a loop or a stop still in progress may use them. Without a timer they hold nothing to release.</remarks>
+    public void Dispose() => _abort?.Cancel();
 }
 
 /// <summary>
@@ -82,7 +82,7 @@ internal sealed class ReceiverHostedService(
     IServiceProvider services,
     ITransport transport,
     IReadOnlyList<SubscriptionRegistration> subscriptions,
-    MessagingHostOptions options) : IHostedService, IDisposable
+    MessagingHostOptions options) : IHostedService, IDisposable, IAsyncDisposable
 {
     private readonly List<SupervisedReceiver> _receivers = [];
     private readonly ConsumerBacklogs _backlogs = new();
@@ -156,7 +156,18 @@ internal sealed class ReceiverHostedService(
         }
     }
 
-    public void Dispose() => _sampling.Dispose();
+    /// <summary>Starts what <see cref="DisposeAsync"/> does and does not wait for it.</summary>
+    public void Dispose() => _ = DisposeAsync().AsTask();
+
+    /// <summary>
+    /// Stops receivers that still run, with no wait for their handlers: a host that failed to start never calls <see cref="StopAsync"/>.
+    /// The container awaits this before it disposes the transport and the store, which the receivers use.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        _sampling.Dispose();
+        await Task.WhenAll(_receivers.Select(receiver => receiver.DisposeAsync().AsTask())).ConfigureAwait(false);
+    }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

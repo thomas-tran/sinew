@@ -143,6 +143,8 @@ The host renews message leases while a hook runs (every `HookLeaseRenewInterval`
 
 Each receiver is supervised. When an adapter reports that its delivery loop died (`IFaultReportingReceiver`), the host replaces the receiver after a delay that starts at `ReceiverRestartMinDelay` (1 s) and doubles after each failed attempt and each restart, up to `ReceiverRestartMaxDelay` (1 min). The delay returns to the minimum when the receiver had run at least `ReceiverHealthyAfter` (1 min) before it died. `ReceiversHealthCheck` reports unhealthy while a receiver waits to be replaced. On stop, the host calls `IReceiver.StopAsync` on every receiver with `DrainOptions(ShutdownTimeout, RetryUnfinished: true)`, `ShutdownTimeout` 25 s by default. Keep it below the host's `HostOptions.ShutdownTimeout`. When the host runs out of time, a second stop with no wait cancels the handlers still running; their transactions roll back and the broker redelivers.
 
+The generic host does not stop its services after a failed or cancelled start; it only disposes them. Disposing a hosted service therefore ends its loop. The relay and the periodic loops are cancelled and not waited for. The receivers are stopped with no drain time, and the container waits for that before it disposes the transport and the store. A failure to stop a receiver is logged (event 322) and does not fail the disposal.
+
 ### Quarantine
 
 The built quarantine service replays and discards rejected messages and records who resolved each one, when and how ([ADR M16](/adr/M16-quarantine-operator-endpoints-and-cli)).
@@ -158,6 +160,7 @@ The built quarantine service replays and discards rejected messages and records 
 | Hostile or malformed payload | Checks before decoding | Rejected with a reason code | No type resolved from the wire |
 | Quarantine write fails | Exception from the sink | The broker redelivers | No rejection without a record |
 | Store unavailable | Transaction error | Failure policy retries; the broker redelivers | No settle without commit |
+| Host fails to start, or its start is cancelled | The host disposes its services without stopping them | Disposal cancels the loops and stops the receivers with no wait | No background work outlives the host |
 | Receiver loop dies | `IFaultReportingReceiver.Faulted` | Receiver replaced with backoff | Receiving resumes without a host restart |
 
 ### Metrics

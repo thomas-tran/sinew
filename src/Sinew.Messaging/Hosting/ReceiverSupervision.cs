@@ -101,7 +101,7 @@ internal sealed class SupervisedReceiver(
     MessagingTelemetry telemetry,
     TimeProvider time,
     ILogger? logger,
-    CircuitBreaker? breaker = null) : IDisposable
+    CircuitBreaker? breaker = null) : IDisposable, IAsyncDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private IReceiver? _current;
@@ -111,6 +111,24 @@ internal sealed class SupervisedReceiver(
     private string? _lastFault;
 
     public void Dispose() => _stop.Dispose();
+
+    /// <summary>Stops and disposes a receiver that still runs, with no wait for its handlers. A failure is logged, so the rest of the host is still disposed.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await StopAsync(new DrainOptions(TimeSpan.Zero, RetryUnfinished: true), CancellationToken.None).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The receiver was disposed all the same, and an exception here would hide why the host failed to start.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (logger is not null)
+            {
+                ReceiverLog.DisposeFailed(logger, ex, consumer);
+            }
+        }
+    }
 
     public string Consumer => consumer;
 
