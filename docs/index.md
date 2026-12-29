@@ -156,7 +156,7 @@ Start with in-process commands and queries. Add the outbox and sagas when a serv
 
 ## Where it stands
 
-The latest published version is 1.0.0, the first stable release. The public API surface is recorded in the `PublicAPI.Shipped.txt` files, and package validation compares each build with the latest published release. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
+The latest stable version is 1.0.0; 1.1.0-rc.1 is a release candidate of the next minor version. The public API surface is recorded in the `PublicAPI.Shipped.txt` files, and package validation compares each build with the latest published release. The [status page](https://github.com/thomas-tran/sinew/blob/develop/docs/engineering/stages.md) has the full list.
 
 | Area | Status |
 |---|---|

@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.1.0-rc.1] - 2026-12-29
+
+The first release candidate of 1.1. It adds public API and removes none. Two changes can refuse what 1.0.0 accepted, and both are under Security: a batch subscription checks `[Access]`, and the quarantine endpoints refuse a cross-site replay or discard. The [release notes](release-notes/v1.1.0-rc.1.md) say what to check before you upgrade.
+
 ### Added
 
 - `SubscribeSagas(destination, consumer, sagas => ...)` runs sagas in the consumer host. The receiver is supervised, reported to the health check and drained like that of any subscription, and `QuarantineService` can replay a message a saga rejected. Before, a saga needed a hosted service written by hand.
@@ -67,7 +71,7 @@ These come from an assessment against the OWASP Top 10 of 2025. The findings are
 - A Service Bus message whose AMQP body is not binary data is dead-lettered as `InvalidEnvelope`. Before, one such message ended the receive loop, and no health check or log entry said so. The transport now also reports a loop that dies, and the host replaces the receiver. The Functions adapter refuses such a message in the same way.
 - A Storage Queues message with an unpaired surrogate in its headers is hidden and logged, as any other message that is not Sinew's. Before, it made the receiver fail again and again.
 - A payload whose converter throws anything but `JsonException` is refused as `DecodeFailed`. Before, the message was retried until its attempts ran out, and it failed a whole batch.
-- Sagas of `SubscribeSagas` check `[Access]` on the contract before they run, as event and batch handlers do. **If a contract that a saga handles has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its messages are now denied and go to the failure policy.**
+- Sagas of `SubscribeSagas`, which is new in this version, check `[Access]` on the contract before they run, as event and batch handlers do. **If you move a saga from a `SagaHost` of your own, which checks nothing, and its contract has an `[Access]` that excludes `Workload` callers, or a policy that denies the consumer, its messages are denied and go to the failure policy.**
 - The consumer checks the header a wire profile returns. Before, the plain-properties profile passed on a tenant, source or type of any length and with control characters. Such a message is now refused as `InvalidEnvelope`. IDs with line separators or bidirectional control characters are refused as well.
 - Every denial is logged at Warning (event 4) and counted. Before, most left only the outcome of the dispatch.
 - The quarantine log names the operator for a replay that failed and for a replay or discard that was refused.
@@ -271,7 +275,10 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.1.0-rc.1...develop
+[1.1.0-rc.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0...v1.1.0-rc.1
+[1.0.0]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.3...v1.0.0
+[1.0.0-rc.3]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.3...v1.0.0-rc.2
 [1.0.0-rc.1.3]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.2...v1.0.0-rc.1.3
 [1.0.0-rc.1.2]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.1.1...v1.0.0-rc.1.2

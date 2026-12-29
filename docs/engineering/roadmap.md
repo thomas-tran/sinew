@@ -52,7 +52,7 @@ The numbers are the item IDs that other pages refer to. "Built" means the code i
 
 ## Built after 1.0
 
-On the branch for the next minor version, not on NuGet yet. None of it has run against a real Azure service.
+In the release candidate `1.1.0-rc.1`. None of it has run against a real Azure service.
 
 | Item | Decision record |
 |---|---|

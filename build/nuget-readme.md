@@ -13,7 +13,7 @@ Sinew is an open-source library for .NET 10 or later: a MediatR alternative with
 ## Get started
 
 ```
-dotnet add package Sinew
+dotnet add package Sinew --prerelease
 ```
 
 ```csharp
@@ -29,18 +29,18 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 - **Mistakes fail the build:** a missing or duplicate handler is a compile error.
 - **Access you can audit:** every route and its rule is written to a manifest that `sinew manifest check` compares in CI.
 - **AI agents are their own kind of caller,** under the same rules as users and services.
-- **Transactional outbox and inbox** with PostgreSQL and EF Core stores, and Azure Service Bus, Azure Storage Queues and in-memory transports.
+- **Transactional outbox and inbox** with PostgreSQL, EF Core and Azure Cosmos DB stores, and Azure Service Bus, Azure Storage Queues, Azure Event Hubs, RabbitMQ and in-memory transports.
 - **Native AOT** verified on .NET 10 for the core, messaging, PostgreSQL, Storage Queues and ASP.NET Core packages.
 - **Migrate from MediatR** one project at a time with `Sinew.Compat.MediatR`.
 - **Apache-2.0,** with no paid tier, no licence key and no commercial dependencies.
 
 ## Packages
 
-Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`, `Sinew.Messaging`, a store (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`) and a transport (`Sinew.Transport.AzureServiceBus`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Transport.AzureFunctions`, `Sinew.Transport.RabbitMq`, `Sinew.Transport.InMemory`) as you need them. The `sinew` CLI is the `Sinew.Tool` package.
+Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`, `Sinew.Messaging`, a store (`Sinew.Store.PostgreSql`, `Sinew.Store.EntityFrameworkCore`, `Sinew.Store.CosmosDb`) and a transport (`Sinew.Transport.AzureServiceBus`, `Sinew.Transport.AzureStorageQueues`, `Sinew.Transport.AzureEventHubs`, `Sinew.Transport.AzureFunctions`, `Sinew.Transport.RabbitMq`, `Sinew.Transport.InMemory`) as you need them. `Sinew.ClaimCheck.AzureBlob`, `Sinew.Hosting.AzureContainerApps` and `Sinew.Hosting.AzureMonitor` are optional. The `sinew` CLI is the `Sinew.Tool` package.
 
 ## Status
 
-Sinew 1.0.0 is the first stable release. `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached nuget.org only in part: do not use them. The public API is frozen for the 1.0 line. Azure transports were tested against the official emulator and Azurite, not a real subscription; one outside security review has been done, not a dedicated cryptography review. The full list of what is built and verified is in the repository.
+Sinew 1.1.0-rc.1 is a release candidate of 1.1. The latest stable release is 1.0.0. Read the release notes before you upgrade: some messages that 1.0.0 handled without an access check are now denied. A 1.x release adds public API and removes none. The Azure packages were tested against emulators, Azurite and fakes, not a real subscription; one outside security review has been done, not a dedicated cryptography review. The full list of what is built and verified is in the repository.
 
 ## Learn more
 

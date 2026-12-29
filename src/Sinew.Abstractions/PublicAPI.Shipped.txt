@@ -108,3 +108,7 @@ Sinew.HandlerLifetimeAttribute.Lifetime.get -> Sinew.HandlerLifetime
 Sinew.BusinessKeyAttribute.Name.get -> string?
 Sinew.BusinessKeyAttribute
 Sinew.BusinessKeyAttribute.BusinessKeyAttribute(string? name = null) -> void
+Sinew.EncryptedAttribute
+Sinew.EncryptedAttribute.EncryptedAttribute() -> void
+Sinew.PersonalDataAttribute
+Sinew.PersonalDataAttribute.PersonalDataAttribute() -> void

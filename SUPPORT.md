@@ -23,6 +23,7 @@ A new analyzer that reports an error on code that used to compile is a breaking 
 ### Release candidates
 
 - The versions before 1.0.0 are release candidates (`1.0.0-rc.N`), published from 2026-12-09 to 2026-12-13. They get no fixes: use 1.0.0 or later. Earlier `0.0.0-preview.0.N` builds were never published.
+- `1.1.0-rc.1` is a release candidate of 1.1. A fix for it goes into the next candidate or into 1.1.0. Until 1.1.0 is out, 1.0.0 is the latest stable version.
 - The public API is frozen for the 1.0 line since `1.0.0-rc.1`: a pack fails if it removes or changes a member that the latest release shipped. Wire, schema and behavior changes between releases are listed in [CHANGELOG.md](CHANGELOG.md).
 - Every fix is made on `develop` first. `develop` is the branch where all work and CI happen; `main` is the repository default but is not maintained (see [SECURITY.md](SECURITY.md)).
 

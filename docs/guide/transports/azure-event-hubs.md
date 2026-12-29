@@ -9,7 +9,7 @@ verified: develop e9aa58c
 # Azure Event Hubs
 
 ::: info Status
-Built. New after 1.0.0, not on NuGet yet. Tested on .NET 10 and .NET 11. Verified against: the Azure Event Hubs emulator 2.2.1 and Azurite in Docker, and fakes. Not verified: a real namespace or storage account, Entra ID sign-in and its roles, throughput, many partitions or instances. Decision record: [ADR M20](/adr/M20-azure-event-hubs-transport).
+Built. New in `1.1.0-rc.1`. Tested on .NET 10 and .NET 11. Verified against: the Azure Event Hubs emulator 2.2.1 and Azurite in Docker, and fakes. Not verified: a real namespace or storage account, Entra ID sign-in and its roles, throughput, many partitions or instances. Decision record: [ADR M20](/adr/M20-azure-event-hubs-transport).
 :::
 
 `Sinew.Transport.AzureEventHubs` sends and receives through Azure Event Hubs. An event hub is a log, not a queue. Events stay for a set time, and each consumer group keeps its own position in every partition.

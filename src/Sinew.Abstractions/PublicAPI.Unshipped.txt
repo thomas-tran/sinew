@@ -1,5 +1,1 @@
 #nullable enable
-Sinew.EncryptedAttribute
-Sinew.EncryptedAttribute.EncryptedAttribute() -> void
-Sinew.PersonalDataAttribute
-Sinew.PersonalDataAttribute.PersonalDataAttribute() -> void

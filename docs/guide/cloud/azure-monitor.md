@@ -9,7 +9,7 @@ verified: develop 931c6cd
 # Azure Monitor
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11 against a local stand-in for the ingestion endpoint, which shows what is sent and not what Azure does with it. Not verified: a real Application Insights resource, Entra ID sign-in, live metrics. Decision record: [ADR M22](/adr/M22-azure-hosting-packages).
+Built. New in `1.1.0-rc.1`. Tested on .NET 10 and .NET 11 against a local stand-in for the ingestion endpoint, which shows what is sent and not what Azure does with it. Not verified: a real Application Insights resource, Entra ID sign-in, live metrics. Decision record: [ADR M22](/adr/M22-azure-hosting-packages).
 :::
 
 `Sinew.Hosting.AzureMonitor` registers Microsoft's Azure Monitor exporter for OpenTelemetry and subscribes it to the traces and metrics named `Sinew`.

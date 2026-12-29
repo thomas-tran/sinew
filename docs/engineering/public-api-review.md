@@ -4,7 +4,7 @@ Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files 
 
 **Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
 
-Counts refreshed on 2026-12-11 from the 17 `PublicAPI.Shipped.txt` files: 271 public types, 1940 members. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+Counts refreshed on 2026-12-29, for `1.1.0-rc.1`, from the 22 `PublicAPI.Shipped.txt` files: 306 public types, 2171 members. What was added after 1.0.0 is in the counts and not in the tables below: it was not judged here. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
@@ -116,7 +116,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Abstractions
 
-28 types, 81 members (`src/Sinew.Abstractions/PublicAPI.Shipped.txt`).
+30 types, 83 members (`src/Sinew.Abstractions/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -151,7 +151,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew
 
-34 types, 110 members (`src/Sinew/PublicAPI.Shipped.txt`).
+35 types, 112 members (`src/Sinew/PublicAPI.Shipped.txt`).
 
 **Area: Infrastructure**
 
@@ -204,7 +204,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.AspNetCore
 
-4 types, 11 members (`src/Sinew.AspNetCore/PublicAPI.Shipped.txt`).
+5 types, 12 members (`src/Sinew.AspNetCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -250,7 +250,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Messaging
 
-135 types, 1228 members (`src/Sinew.Messaging/PublicAPI.Shipped.txt`).
+148 types, 1306 members (`src/Sinew.Messaging/PublicAPI.Shipped.txt`).
 
 **Area: Consumer**
 
@@ -459,23 +459,23 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.ClaimCheck.AzureBlob
 
-0 types, 0 members (`src/Providers/Sinew.ClaimCheck.AzureBlob/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+1 types, 2 members (`src/Providers/Sinew.ClaimCheck.AzureBlob/PublicAPI.Shipped.txt`). New in `1.1.0-rc.1`. The surface moved to `Shipped` for that release and was not judged type by type here.
 
 ### Sinew.Hosting.AzureContainerApps
 
-0 types, 0 members (`src/Hosting/Sinew.Hosting.AzureContainerApps/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+3 types, 8 members (`src/Hosting/Sinew.Hosting.AzureContainerApps/PublicAPI.Shipped.txt`). New in `1.1.0-rc.1`. The surface moved to `Shipped` for that release and was not judged type by type here.
 
 ### Sinew.Hosting.AzureMonitor
 
-0 types, 0 members (`src/Hosting/Sinew.Hosting.AzureMonitor/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+1 types, 1 members (`src/Hosting/Sinew.Hosting.AzureMonitor/PublicAPI.Shipped.txt`). New in `1.1.0-rc.1`. The surface moved to `Shipped` for that release and was not judged type by type here.
 
 ### Sinew.Store.CosmosDb
 
-0 types, 0 members (`src/Stores/Sinew.Store.CosmosDb/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+5 types, 52 members (`src/Stores/Sinew.Store.CosmosDb/PublicAPI.Shipped.txt`). New in `1.1.0-rc.1`. The surface moved to `Shipped` for that release and was not judged type by type here.
 
 ### Sinew.Transport.AzureEventHubs
 
-0 types, 0 members (`src/Transports/Sinew.Transport.AzureEventHubs/PublicAPI.Shipped.txt`). New after 1.0, so nothing is shipped yet.
+5 types, 33 members (`src/Transports/Sinew.Transport.AzureEventHubs/PublicAPI.Shipped.txt`). New in `1.1.0-rc.1`. The surface moved to `Shipped` for that release and was not judged type by type here.
 
 ### Sinew.Messaging.KeyVault
 
@@ -490,7 +490,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.PostgreSql
 
-5 types, 48 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
+5 types, 51 members (`src/Stores/Sinew.Store.PostgreSql/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -502,7 +502,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Store.EntityFrameworkCore
 
-7 types, 41 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Shipped.txt`).
+8 types, 57 members (`src/Stores/Sinew.Store.EntityFrameworkCore/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -516,7 +516,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Transport.InMemory
 
-5 types, 52 members (`src/Transports/Sinew.Transport.InMemory/PublicAPI.Shipped.txt`).
+5 types, 56 members (`src/Transports/Sinew.Transport.InMemory/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -573,7 +573,7 @@ The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that 
 
 ### Sinew.Testing
 
-4 types, 39 members (`src/Sinew.Testing/PublicAPI.Shipped.txt`).
+4 types, 40 members (`src/Sinew.Testing/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
@@ -584,7 +584,7 @@ The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that 
 
 ### Sinew.Testing.Conformance
 
-6 types, 141 members (`src/Sinew.Testing.Conformance/PublicAPI.Shipped.txt`).
+8 types, 169 members (`src/Sinew.Testing.Conformance/PublicAPI.Shipped.txt`).
 
 | Type | Kind | Mem. | Used by | Flags | Rec. | Note |
 |---|---|---|---|---|---|---|
