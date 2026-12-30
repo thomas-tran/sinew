@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -64,13 +63,13 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
             return new Process(services.BuildServiceProvider(validateScopes: true), dataSource);
         }
 
-        public async Task<List<string>> ListenAsync()
+        public async Task<Deliveries> ListenAsync()
         {
-            var ids = new List<string>();
+            var deliveries = new Deliveries();
             var receiver = await Broker.CreateReceiverAsync(
-                new SubscriptionDescriptor { Subscription = "test", Source = "orders", MaxInFlight = 1 }, new IdSink(ids), Ct);
+                new SubscriptionDescriptor { Subscription = "test", Source = "orders", MaxInFlight = 1 }, deliveries, Ct);
             await receiver.StartAsync(Ct);
-            return ids;
+            return deliveries;
         }
 
         public async ValueTask DisposeAsync()
@@ -78,22 +77,6 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
             await _scope.DisposeAsync();
             await _provider.DisposeAsync();
             await _dataSource.DisposeAsync();
-        }
-    }
-
-    private sealed class IdSink(List<string> ids) : IMessageSink
-    {
-        public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
-        {
-            if (CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _))
-            {
-                lock (ids)
-                {
-                    ids.Add(header.Id);
-                }
-            }
-
-            return new ValueTask<SettlementDecision>(SettlementDecision.Complete);
         }
     }
 
@@ -119,11 +102,12 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         time.Advance(TimeSpan.FromMinutes(1));
         var due = await restarted.Relay.RunOnceAsync(Ct);
         var again = await restarted.Relay.RunOnceAsync(Ct);
+        await delivered.WaitAsync(1);
 
         Assert.Equal(0, early.Sent);
         Assert.Equal(1, due.Sent);
         Assert.Equal(0, again.Sent);
-        Assert.Equal(scheduled, Assert.Single(delivered));
+        Assert.Equal(scheduled, Assert.Single(delivered.Ids));
     }
 
     [Fact]
@@ -145,7 +129,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
 
         Assert.True(cancelled);
         Assert.Equal(0, result.Sent);
-        Assert.Empty(delivered);
+        Assert.Empty(delivered.Ids);
     }
 
     [Fact]
@@ -159,9 +143,10 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         await process.Relay.RunOnceAsync(Ct);
 
         var cancelled = await process.Scheduler.CancelScheduledAsync(id, Ct);
+        await delivered.WaitAsync(1);
 
         Assert.False(cancelled);
-        Assert.Equal(id.Value, Assert.Single(delivered));
+        Assert.Equal(id.Value, Assert.Single(delivered.Ids));
     }
 
     [Fact]
@@ -191,9 +176,10 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         }
 
         var result = await process.Relay.RunOnceAsync(Ct);
+        await delivered.WaitAsync(1);
 
         Assert.Equal(1, result.Sent);
-        Assert.Single(delivered);
+        Assert.Single(delivered.Ids);
     }
 
     [Fact]
@@ -204,6 +190,7 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
         await using var process = await Process.StartAsync(postgres.ConnectionString, schema, time);
         var delivered = await process.ListenAsync();
         var contradictions = 0;
+        var totalSent = 0;
 
         for (var round = 0; round < 60; round++)
         {
@@ -214,13 +201,17 @@ public sealed class PostgreSqlSchedulingTests(PostgresFixture postgres)
             var laterCycle = await process.Relay.RunOnceAsync(Ct);
 
             var sent = (await relayTask).Sent + laterCycle.Sent;
+            totalSent += sent;
             if (await cancelTask == (sent == 1))
             {
                 contradictions++;
             }
         }
 
+        await delivered.WaitAsync(totalSent);
+
         Assert.Equal(0, contradictions);
-        Assert.Equal(delivered.Count, delivered.Distinct().Count());
+        Assert.Equal(totalSent, delivered.Ids.Length);
+        Assert.Equal(totalSent, delivered.Ids.Distinct().Count());
     }
 }
