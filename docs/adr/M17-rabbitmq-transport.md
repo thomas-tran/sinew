@@ -42,7 +42,7 @@ Queues are quorum queues by default (`RabbitMqQueueType.Classic` is available), 
 
 | SPI | RabbitMQ |
 |---|---|
-| Send | Persistent message, publisher confirms, one channel serialized per sender. A queue send sets `mandatory`; an exchange send does not, because a fan-out with no bound queue is legal. |
+| Send | Persistent message, publisher confirms, one channel serialized per sender. A queue send sets `mandatory`; an exchange send does not, because a fan-out with no bound queue is legal, unless `RequireBoundQueue` names the destination ([addendum](#addendum-2026-12-30-an-exchange-with-no-bound-queue)). |
 | `OutgoingEnvelope.MessageId`, `Headers` | `MessageId` and headers, text. Names starting `sinew.` are reserved and refused on send. The client's own `x-` headers are not mapped back. |
 | Batch send | Sequential publish with a confirm for each; the first failure at index i reports indexes i onward (the prefix rule). |
 | `Complete` | Ack. |
@@ -98,6 +98,25 @@ Settlement per message; no native deduplication; no native delayed delivery; nat
 **Invariant: a publisher cannot choose the routing key a consumer sees, other than by publishing with it.** The MQTT plugin turns user properties into headers, so a device can send that header itself. The adapter believes it only on a message from the default exchange, where its retry copies arrive and which an MQTT client cannot publish to, and it overwrites it on every copy it makes. An AMQP client that may write to the default exchange can set it; such a client can already send anything to the queue.
 
 **Revisit when** an adopter has only an MQTT broker and cannot bridge it, a service must send commands to devices with the outbox guarantee (a send-only adapter avoids most of the points against B), or an edge gateway with a local store is built.
+
+## Addendum 2026-12-30: an exchange with no bound queue
+
+**Status:** Implemented. The product owner asked for the option on 2026-12-30; the scope below is not yet reviewed.
+
+**The question.** A reader of the code pointed out that the broker confirms and drops an event sent to an exchange with no bound queue, so the outbox marks a lost event as sent. A test confirms it. The `mandatory` flag makes the broker return the message, and the send fails. Where is it set?
+
+| Option | For | Against |
+|---|---|---|
+| **A. Per exchange, off by default (chosen)** | Whether an event may have no consumer is a fact about the event. One service can send both kinds | An owner has to know the option exists |
+| B. For the whole transport | One line | One event with no consumer blocks its outbox shard until somebody binds a queue, so a service with a single optional event cannot turn it on |
+| C. Both, with the exchange overriding the transport | Short for a service whose events all need a consumer | Two settings and a precedence rule for one flag. It can be added later without a breaking change; it cannot be removed |
+| D. Always on | No event is lost this way | Breaks 1.0 behaviour, and an event with no consumer is legal |
+
+**Invariant: an event for an exchange that requires a bound queue is marked sent only after the broker has put it in at least one queue.** The flag says nothing about which queues, so a second consumer that has not bound its queue still misses the event.
+
+`RequireBoundQueue(destination)` is a method of its own because an optional parameter on `Exchange` would break binary compatibility with 1.0. A name that is not mapped to an exchange is refused, so a typing error does not switch the protection off silently.
+
+**Revisit when** adopters repeat the call for every exchange (then add C), or need a send to wait for a named set of consumers.
 
 ## Not verified
 

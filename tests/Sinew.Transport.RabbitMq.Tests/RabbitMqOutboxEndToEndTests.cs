@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Sinew.Messaging;
 
 namespace Sinew.Transport.RabbitMq.Tests;
@@ -51,6 +52,23 @@ public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
             handled.Settled();
             return decision;
         }
+    }
+
+    private ServiceProvider ComposeFanOut(string destination, Handled handled, TimeProvider time)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(handled);
+        services.AddSingleton(time);
+        services.AddSinewMessaging(messaging =>
+        {
+            messaging.ServiceName = "shop";
+            messaging.UseInMemoryStore();
+            // #region require-bound-queue
+            messaging.UseRabbitMq(broker.Uri, options => options.Exchange(destination).RequireBoundQueue(destination));
+            // #endregion require-bound-queue
+            messaging.AddContract(EndToEndJson.Default.OrderPlaced, destination: destination);
+        });
+        return services.BuildServiceProvider(validateScopes: true);
     }
 
     private ServiceProvider Compose(string destination, Handled handled, Action<SinewMessagingBuilder>? configure = null)
@@ -128,6 +146,28 @@ public sealed class RabbitMqOutboxEndToEndTests(RabbitMqFixture broker)
         Assert.Equal(1, first.Sent);
         Assert.Equal(0, second.Sent);
         Assert.Equal(1, handled.Runs);
+        Assert.Equal(orderId, handled.Last!.OrderId);
+    }
+
+    [Fact]
+    public async Task An_event_for_an_exchange_that_requires_a_bound_queue_stays_in_the_outbox_until_a_consumer_binds_one()
+    {
+        var destination = RabbitMqFixture.NewQueueName();
+        using var handled = new Handled();
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var provider = ComposeFanOut(destination, handled, time);
+        var relay = provider.GetRequiredService<OutboxRelay>();
+        var orderId = await PlaceAsync(provider, Ct);
+
+        var before = await relay.RunOnceAsync(Ct);
+        Assert.Equal(new RelayCycleResult(Sent: 0, Released: 1, LeasesLost: 0), before);
+
+        await using var receiver = await SubscribeAsync(provider, destination, Consumer(provider, handled, failFirst: 0), handled);
+        time.Advance(TimeSpan.FromMinutes(1));
+        var after = await relay.RunOnceAsync(Ct);
+        await handled.WaitAsync(Ct);
+
+        Assert.Equal(1, after.Sent);
         Assert.Equal(orderId, handled.Last!.OrderId);
     }
 

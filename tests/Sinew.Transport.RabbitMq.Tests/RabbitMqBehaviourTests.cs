@@ -73,6 +73,50 @@ public sealed class RabbitMqBehaviourTests(RabbitMqFixture broker)
     }
 
     [Fact]
+    public async Task A_send_to_an_exchange_with_no_bound_queue_succeeds_and_the_message_is_gone()
+    {
+        var exchange = RabbitMqFixture.NewQueueName();
+        await using var harness = new RabbitMqHarness(broker, o => o.Exchange(exchange));
+        await harness.SendAsync(exchange, Envelope(NewId()));
+        var billing = await harness.ListenAsync(exchange, subscription: "billing");
+        var later = NewId();
+
+        await harness.SendAsync(exchange, Envelope(later));
+
+        Assert.Equal(later, IdOf(await billing.NextAsync()));
+    }
+
+    [Fact]
+    public async Task A_send_to_an_exchange_that_requires_a_bound_queue_fails_until_one_is_bound()
+    {
+        var exchange = RabbitMqFixture.NewQueueName();
+        await using var harness = new RabbitMqHarness(broker, o => o.Exchange(exchange).RequireBoundQueue(exchange));
+        var sender = await harness.SenderAsync(exchange);
+        var batch = new[] { Envelope(NewId()), Envelope(NewId()) };
+
+        var error = await Assert.ThrowsAsync<SendBatchException>(async () => await sender.SendBatchAsync(batch, Ct));
+        var billing = await harness.ListenAsync(exchange, subscription: "billing");
+        await sender.SendBatchAsync(batch, Ct);
+
+        Assert.Equal([0, 1], error.FailedIndexes);
+        Assert.Contains(exchange, error.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Equal(batch[0].MessageId, IdOf(await billing.NextAsync()));
+        Assert.Equal(batch[1].MessageId, IdOf(await billing.NextAsync()));
+    }
+
+    [Fact]
+    public async Task Requiring_a_bound_queue_on_one_exchange_leaves_the_others_as_they_were()
+    {
+        var required = RabbitMqFixture.NewQueueName();
+        var optional = RabbitMqFixture.NewQueueName();
+        await using var harness = new RabbitMqHarness(broker, o => o.Exchange(required).Exchange(optional).RequireBoundQueue(required));
+
+        await harness.SendAsync(optional, Envelope(NewId()));
+
+        await Assert.ThrowsAsync<SendBatchException>(async () => await harness.SendAsync(required, Envelope(NewId())));
+    }
+
+    [Fact]
     public async Task Consumers_of_one_queue_compete_and_each_message_is_handled_once()
     {
         await using var harness = new RabbitMqHarness(broker);

@@ -56,7 +56,28 @@ With `UseHost()`, the consumer host starts the relay and one receiver per subscr
 | `options.Exchange("order-events")` | A fan-out exchange `order-events`; each consumer reads its own queue `order-events.<consumer>` |
 | `options.Subscription("order-events", "billing", "billing.order-events")` | Names the queue that the `billing` consumer reads |
 
-The topology mode says what the adapter does with them:
+### Keep an event until a queue is bound
+
+RabbitMQ drops a message that is published to an exchange with no bound queue, and still confirms it. The outbox then marks the event as sent, and nothing reports the loss. This happens when a service sends before any consumer has started for the first time.
+
+`RequireBoundQueue` makes that send fail. The relay logs the error, which names the exchange, keeps the event in the outbox and sends it again after a backoff:
+
+<<< @/../tests/Sinew.Transport.RabbitMq.Tests/RabbitMqOutboxEndToEndTests.cs#require-bound-queue{csharp}
+
+It is off by default and set per exchange, because only you know whether an event may have no consumer:
+
+| The event | Setting |
+|---|---|
+| Must reach a consumer, such as `OrderPlaced` | `Exchange(...).RequireBoundQueue(...)` |
+| May have no consumer, such as a notification that others can subscribe to later | `Exchange(...)` only |
+
+- **It blocks what comes after it.** While no queue is bound, the relay holds back the later messages of the same outbox shard, for other destinations too. Other shards go on.
+- **One bound queue is enough.** If `billing` has bound its queue and `shipping` has not, the send succeeds and `shipping` misses the event. Start every consumer once, or create and bind its queue, before the first send.
+- **A destination that is not mapped with `Exchange` is refused** when the transport is created. A send to a queue needs no setting: it already fails when the queue is missing.
+
+### Topology modes
+
+The topology mode says what the adapter does with queues and exchanges:
 
 | `Topology` | Behaviour |
 |---|---|
@@ -99,7 +120,7 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 - **Retry.** The adapter has no per-message delay, so a retry waits in a queue `<queue>.retry.<ms>`: its messages expire after the step and return to the main queue. The delay is rounded **up** to the next step, and a delay longer than the last step waits the last step. The message is republished to the step queue and the original is acknowledged. A crash between the two duplicates the message; the inbox absorbs it. If the republish fails, the message goes back to the queue at once.
 - **Reject.** A copy goes to `<queue>.dead` with the reason, the description and the settlement properties as `sinew.reject-*` headers, and the original is acknowledged. The quarantine of the message store still applies first when `QuarantineRejected` is on.
 - **Ordered subscriptions.** The queue is declared with a single active consumer, and one message is in flight. A retry is held by the consumer for the delay (up to `MaxHeldRetry`) instead of going through a retry queue, because a message that left the queue would be overtaken by the ones after it. A sender accepts a queue that already exists as it is. A subscription whose ordering differs from the queue on the broker fails with a message that says they must agree, so call `KeepOrder(destination)` in a service that only sends to it. Its relay then creates the queue with a single active consumer. A queue that was already created without one has to be deleted and created again.
-- **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering. The broker drops a message published to an exchange that has no queue bound yet, so start the consumers, or create and bind their queues, before the first send.
+- **Fan-out.** An exchange destination gives each consumer its own queue, so every consumer gets every message. There is no routing key and no broker-side filtering. The broker drops a message published to an exchange that has no queue bound yet, so start the consumers, or create and bind their queues, before the first send, or [keep the event until a queue is bound](#keep-an-event-until-a-queue-is-bound).
 - **Deferred messages.** A message whose settlement the host does later stays unacknowledged until the host settles it.
 - **Stop.** The consumer is cancelled, handlers get the drain time, and unfinished messages return to the queue.
 - **Backlog.** The receiver reports the queue's message count to `sinew.consumer.backlog`.
@@ -116,6 +137,7 @@ Queues are quorum queues, which are replicated and count deliveries. Set `QueueT
 | A name starting `amq.` | `ArgumentException` |
 | A connection factory with automatic or topology recovery off | `InvalidOperationException` at registration |
 | `Existing` mode and a missing queue, exchange or retry queue | `InvalidOperationException` naming it |
+| `RequireBoundQueue` for a destination that is not mapped with `Exchange` | `ArgumentException` naming it |
 | A subscription whose ordering differs from a queue that exists | `InvalidOperationException` that says "agree on ordering" |
 
 ## Testing
@@ -126,6 +148,7 @@ The tests start RabbitMQ in a container with the Testcontainers package and the 
 |---|---|
 | Reject | A copy in `<queue>.dead` with its reason; off: nothing kept |
 | Fan-out | Two consumers each get every message |
+| Exchange with no bound queue | The message is lost by default; with `RequireBoundQueue` the send fails and the event stays in the outbox until a queue is bound |
 | Competing consumers | Every message handled once |
 | `Existing` mode | A missing queue fails naming it; prepared queues work and nothing is declared |
 | Size limit | Earlier messages sent, the rest reported failed |
