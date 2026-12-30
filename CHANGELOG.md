@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+### Added
+
+- `RabbitMqOptions.RequireBoundQueue(destination)` keeps an event in the outbox while no queue is bound to its exchange. RabbitMQ confirms and drops such a message, so the outbox marked a lost event as sent. It is set per exchange and off by default, because an event with no consumer is legal and would hold back its outbox shard ([RabbitMQ guide](docs/guide/transports/rabbitmq.md), [ADR M17, addendum](docs/adr/M17-rabbitmq-transport.md)).
+
 ### Fixed
 
 - A host that fails to start, or whose start is cancelled, no longer leaves the background work of Sinew running after it is disposed. The generic host only disposes its services then and does not stop them. The relay logged a failed cycle (event 101, `ObjectDisposedException`) with backoff until the process ended, the maintenance, retention, backlog and clock loops kept calling the store, and the receivers kept receiving. Disposal now cancels the loops and stops the receivers. It affects a process that lives on after a failed start, such as a test run.

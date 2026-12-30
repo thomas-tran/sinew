@@ -32,6 +32,7 @@ public sealed class RabbitMqOptions
 {
     private readonly List<RabbitMqDestination> _destinations = [];
     private readonly List<RabbitMqSubscriptionMapping> _subscriptions = [];
+    private readonly HashSet<string> _boundQueueRequired = new(StringComparer.Ordinal);
 
     /// <summary>What the transport does with queues and exchanges. Defaults to <see cref="RabbitMqTopologyMode.CreateMissing"/>.</summary>
     public RabbitMqTopologyMode Topology { get; set; } = RabbitMqTopologyMode.CreateMissing;
@@ -79,6 +80,8 @@ public sealed class RabbitMqOptions
 
     internal IReadOnlyList<RabbitMqSubscriptionMapping> SubscriptionMappings => new ReadOnlyCollection<RabbitMqSubscriptionMapping>(_subscriptions);
 
+    internal IReadOnlySet<string> BoundQueueRequired => _boundQueueRequired;
+
     /// <summary>Maps a destination to a queue. A destination that is not mapped is a queue with the destination's name.</summary>
     /// <param name="destination">The Sinew destination.</param>
     /// <param name="queueName">The queue name on the broker. Defaults to the destination.</param>
@@ -107,6 +110,21 @@ public sealed class RabbitMqOptions
         ArgumentException.ThrowIfNullOrWhiteSpace(consumer);
         ArgumentException.ThrowIfNullOrWhiteSpace(queueName);
         _subscriptions.Add(new RabbitMqSubscriptionMapping(destination, consumer, queueName));
+        return this;
+    }
+
+    /// <summary>
+    /// Makes a send to an exchange fail while no queue is bound to it, so the outbox keeps the message and sends it again. Without this the broker
+    /// accepts the message and drops it. Use it for a message that must reach a consumer, not for one that may have none: the relay holds back the
+    /// later messages of the same outbox shard until a queue is bound. One bound queue is enough, so a second consumer that has not bound its queue
+    /// yet still misses the message.
+    /// </summary>
+    /// <param name="destination">The Sinew destination, mapped with <see cref="Exchange"/> before or after this call. A send to a queue always fails when the queue is missing.</param>
+    /// <returns>The same options.</returns>
+    public RabbitMqOptions RequireBoundQueue(string destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        _boundQueueRequired.Add(destination);
         return this;
     }
 

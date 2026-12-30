@@ -254,7 +254,7 @@ Decisions and options: [ADR M12](../adr/M12-azure-service-bus-and-functions.md) 
 |---|---|
 | Package | `Sinew.Transport.RabbitMq`: `RabbitMqTransport`, `RabbitMqOptions`, `RabbitMqTopologyMode`, `RabbitMqQueueType`, `UseRabbitMq` (AMQP URI, or a `ConnectionFactory`). `RabbitMQ.Client` 7.3.0. Not claimed for Native AOT |
 | Destinations | A durable queue, or a fan-out exchange with one queue per consumer (`exchange.consumer`, or a mapped name). Quorum queues by default, classic optional, `x-delivery-limit=-1` so the broker never drops a message on its own |
-| Send | Persistent messages, publisher confirms, one serialized channel per sender; `mandatory` for a queue send; failures follow the prefix rule (`SendBatchException`); size limit from `MaxMessageBytes` |
+| Send | Persistent messages, publisher confirms, one serialized channel per sender; `mandatory` for a queue send, and for an exchange named in `RequireBoundQueue` (added 2026-12-30, off by default); failures follow the prefix rule (`SendBatchException`); size limit from `MaxMessageBytes` |
 | Receive | Prefetch equals `MaxInFlight`; deferred messages stay unacknowledged; graceful stop returns unfinished messages; backlog reported to `sinew.consumer.backlog` |
 | Retry | TTL queues `<queue>.retry.<ms>` (1 s, 5 s, 30 s, 2 min, 10 min, 1 h), delay rounded up; the delivery count survives in `sinew.redeliveries` |
 | Reject | A copy in `<queue>.dead` with the reason as headers; or dropped when `DeadLetterQueue` is off |

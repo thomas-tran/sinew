@@ -111,7 +111,7 @@ public sealed class RabbitMqTransport : ITransport, ITransportTopology
         if (destination.Kind == RabbitMqEntityKind.Exchange)
         {
             await EnsureExchangeAsync(destination.EntityName, ct).ConfigureAwait(false);
-            return new RabbitMqSender(this, destination.EntityName, string.Empty, mandatory: false, _options.MaxMessageBytes);
+            return new RabbitMqSender(this, destination.EntityName, string.Empty, mandatory: _options.BoundQueueRequired.Contains(destination.Destination), _options.MaxMessageBytes);
         }
 
         await EnsureSenderQueueAsync(destination.EntityName, route.Ordered, ct).ConfigureAwait(false);
@@ -567,6 +567,14 @@ public sealed class RabbitMqTransport : ITransport, ITransportTopology
         {
             throw new ArgumentException(
                 $"{nameof(RabbitMqOptions.HandlerFailureDelay)} must not be negative and {nameof(RabbitMqOptions.MaxHeldRetry)} must be positive.", nameof(options));
+        }
+
+        var notAnExchange = options.BoundQueueRequired.FirstOrDefault(required => !options.Destinations.Any(d => d.Destination == required && d.Kind == RabbitMqEntityKind.Exchange));
+        if (notAnExchange is not null)
+        {
+            throw new ArgumentException(
+                $"{nameof(RabbitMqOptions.RequireBoundQueue)} names destination '{notAnExchange}', which is not mapped to an exchange. Map it with {nameof(RabbitMqOptions.Exchange)}, " +
+                "or remove the call: a send to a queue already fails when the queue is missing.", nameof(options));
         }
 
         if (options.RetryDelays.Count == 0)

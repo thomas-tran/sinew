@@ -142,6 +142,24 @@ public sealed class RabbitMqConfigurationTests
     }
 
     [Fact]
+    public void Requiring_a_bound_queue_for_a_destination_that_is_not_an_exchange_is_refused_by_name()
+    {
+        var unmapped = Assert.Throws<ArgumentException>(() => Transport(o => o.RequireBoundQueue("order-events")));
+        var queue = Assert.Throws<ArgumentException>(() => Transport(o => o.Queue("orders").RequireBoundQueue("orders")));
+
+        Assert.Contains("'order-events'", unmapped.Message, StringComparison.Ordinal);
+        Assert.Contains("'orders'", queue.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Requiring_a_bound_queue_does_not_depend_on_the_order_of_the_calls()
+    {
+        var error = Record.Exception(() => Transport(o => o.RequireBoundQueue("order-events").Exchange("order-events", "shop.order-events")));
+
+        Assert.Null(error);
+    }
+
+    [Fact]
     public void The_registration_needs_automatic_recovery_on_the_connection_factory()
     {
         var services = new ServiceCollection();
