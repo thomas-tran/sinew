@@ -34,7 +34,7 @@ Then subscribe it. The consumer host runs the saga's receiver like any other sub
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#subscribe-sagas{csharp}
 
-`SubscribeSagas` was added after `1.0.0`. With `1.0.0`, or in a process without the consumer host, register the saga on a `MessageConsumer` and run the receiver yourself. `OrderSagaService` in the [Aspire shop](/guide/samples/aspire-shop), which uses the `1.0.0` packages, does that:
+`SubscribeSagas` was added after `1.0.0`. With `1.0.0`, or in a process without the consumer host, register the saga on a `MessageConsumer` and run the receiver yourself. `OrderSagaService` in the [Aspire shop](/guide/samples/aspire-shop), which was written for the `1.0.0` packages, still does that:
 
 <<< @/../tests/Sinew.Messaging.Tests/DocSamples/MessagingSamples.cs#wire-saga{csharp}
 
