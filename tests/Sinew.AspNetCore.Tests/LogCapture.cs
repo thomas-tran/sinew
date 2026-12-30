@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 
 namespace Sinew.AspNetCore.Tests;
 
-/// <summary>Keeps every log entry of an application.</summary>
+/// <summary>Keeps every log entry of an application. The server still logs after a test has its response, so <see cref="Entries"/> is a snapshot.</summary>
 internal sealed class LogCapture : ILoggerProvider
 {
-    public List<(LogLevel Level, string Message)> Entries { get; } = [];
+    private readonly ConcurrentQueue<(LogLevel Level, string Message)> _entries = new();
+
+    public IReadOnlyList<(LogLevel Level, string Message)> Entries => _entries.ToArray();
 
     public ILogger CreateLogger(string categoryName) => new Logger(this);
 
@@ -22,12 +25,7 @@ internal sealed class LogCapture : ILoggerProvider
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            lock (owner.Entries)
-            {
-                owner.Entries.Add((logLevel, formatter(state, exception)));
-            }
-        }
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            owner._entries.Enqueue((logLevel, formatter(state, exception)));
     }
 }
