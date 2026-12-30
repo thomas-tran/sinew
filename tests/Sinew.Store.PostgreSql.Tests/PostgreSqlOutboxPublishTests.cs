@@ -1,9 +1,7 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -70,34 +68,6 @@ public sealed class PostgreSqlOutboxPublishTests(PostgresFixture postgres)
         }
 
         public ValueTask<int> PurgeSagasAsync(int maxRecords, CancellationToken ct) => inner.PurgeSagasAsync(maxRecords, ct);
-    }
-
-    private sealed class Deliveries : IMessageSink
-    {
-        private readonly Channel<int> _handled = Channel.CreateUnbounded<int>();
-        private readonly ConcurrentQueue<string> _ids = new();
-
-        public string[] Ids => _ids.ToArray();
-
-        public ValueTask<SettlementDecision> OnMessageAsync(IncomingEnvelope envelope, CancellationToken ct)
-        {
-            if (CloudEventsHeaders.TryRead(envelope.Headers, out var header, out _))
-            {
-                _ids.Enqueue(header.Id);
-            }
-
-            _handled.Writer.TryWrite(1);
-            return new ValueTask<SettlementDecision>(SettlementDecision.Complete);
-        }
-
-        public async Task WaitAsync(int count)
-        {
-            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            for (var i = 0; i < count; i++)
-            {
-                await _handled.Reader.ReadAsync(guard.Token);
-            }
-        }
     }
 
     /// <summary>One service process: its own container, data source, relay and broker over a shared schema, as after a restart.</summary>
