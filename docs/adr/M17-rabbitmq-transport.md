@@ -101,7 +101,7 @@ Settlement per message; no native deduplication; no native delayed delivery; nat
 
 ## Addendum 2026-12-30: an exchange with no bound queue
 
-**Status:** Implemented. The product owner asked for the option on 2026-12-30; the scope below is not yet reviewed.
+**Status:** Accepted by the product owner on 2026-12-31, including the per-exchange scope (option A); implemented. The owner asked for the option on 2026-12-30.
 
 **The question.** A reader of the code pointed out that the broker confirms and drops an event sent to an exchange with no bound queue, so the outbox marks a lost event as sent. A test confirms it. The `mandatory` flag makes the broker return the message, and the send fails. Where is it set?
 
