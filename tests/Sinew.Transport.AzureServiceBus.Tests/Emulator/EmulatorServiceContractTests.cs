@@ -114,7 +114,7 @@ public sealed class EmulatorServiceContractTests(ServiceBusEmulatorFixture emula
     }
 
     [Fact]
-    public async Task A_session_lock_that_ran_out_fails_settlement_and_renewal_with_session_lock_lost_and_the_message_returns()
+    public async Task A_session_lock_that_ran_out_closes_the_receiver_so_settlement_and_renewal_fail_and_the_message_returns()
     {
         await using var harness = EmulatorHarness.Create(emulator);
         var queue = await harness.CreateQueueAsync("session-locks", o =>
@@ -128,13 +128,12 @@ public sealed class EmulatorServiceContractTests(ServiceBusEmulatorFixture emula
         var message = await session.ReceiveMessageAsync(TimeSpan.FromSeconds(10), Ct);
         await Task.Delay(TimeSpan.FromSeconds(7), Ct);
 
-        var complete = await Assert.ThrowsAsync<ServiceBusException>(async () => await session.CompleteMessageAsync(message!, Ct));
-        var renew = await Assert.ThrowsAsync<ServiceBusException>(async () => await session.RenewSessionLockAsync(Ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.CompleteMessageAsync(message!, Ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.RenewSessionLockAsync(Ct));
         await using var again = await harness.Raw.AcceptNextSessionAsync(queue, cancellationToken: Ct);
         var redelivered = await again.ReceiveMessageAsync(TimeSpan.FromSeconds(10), Ct);
 
-        Assert.Equal(ServiceBusFailureReason.SessionLockLost, complete.Reason);
-        Assert.Equal(ServiceBusFailureReason.SessionLockLost, renew.Reason);
+        Assert.True(session.IsClosed);
         Assert.Equal(message!.MessageId, redelivered!.MessageId);
         Assert.Equal(2, redelivered.DeliveryCount);
     }

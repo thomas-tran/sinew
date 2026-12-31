@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure.Messaging.ServiceBus.Administration;
 using Sinew.Messaging;
 
 namespace Sinew.Transport.AzureServiceBus.Tests.Emulator;
@@ -115,5 +116,32 @@ public sealed class EmulatorSessionTests(ServiceBusEmulatorFixture emulator)
 
         Assert.Equal([first, second], listener.Ids);
         Assert.False(await listener.ReceivesWithinAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
+    public async Task The_host_settling_after_the_session_lock_ran_out_does_not_see_an_exception_and_the_message_returns()
+    {
+        var queue = ServiceBusEmulatorFixture.NewName("sessions");
+        // The queue's lock is shorter than the transport's renewal interval, so it runs out while the handler works.
+        await using var harness = Sessions(queue, o => o.Topology = ServiceBusTopologyMode.ExistingUnchecked);
+        await harness.Admin.CreateQueueAsync(new CreateQueueOptions(queue) { RequiresSession = true, LockDuration = TimeSpan.FromSeconds(5) }, Ct);
+        var settled = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = await harness.ListenAsync("keyed", async (env, ct) =>
+        {
+            if (env.DeliveryCount > 1)
+            {
+                return SettlementDecision.Complete;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(7), ct);
+            settled.TrySetResult(await Record.ExceptionAsync(async () => await env.Received!.CompleteAsync(ct)));
+            return SettlementDecision.Deferred;
+        }, ordered: true);
+
+        await harness.SendAsync("keyed", ServiceBusHarness.Envelope(ServiceBusHarness.NewId(), orderingKey: "k"));
+        var seen = await listener.NextAsync(2);
+
+        Assert.Null(await settled.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+        Assert.Equal([1, 2], seen.Select(e => e.DeliveryCount));
     }
 }

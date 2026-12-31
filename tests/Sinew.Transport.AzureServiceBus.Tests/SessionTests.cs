@@ -153,6 +153,73 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public async Task Settling_on_a_session_receiver_the_client_closed_is_counted_as_a_lost_lock_and_the_message_returns()
+    {
+        await using var harness = Sessions();
+        using var lost = harness.Meters.Probe("sinew.consumer.lease.lost");
+        var listener = await harness.ListenAsync("orders", (env, _) =>
+        {
+            if (env.DeliveryCount == 1)
+            {
+                harness.Client.SessionReceivers[^1].LoseLock();
+            }
+
+            return Decide(SettlementDecision.Complete);
+        }, ordered: true);
+
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId(), orderingKey: "k"));
+        var seen = await listener.NextAsync(2);
+
+        Assert.Equal(1, lost.Total);
+        Assert.Equal([1, 2], seen.Select(e => e.DeliveryCount));
+    }
+
+    [Fact]
+    public async Task The_host_settling_on_a_session_receiver_the_client_closed_does_not_see_an_exception()
+    {
+        await using var harness = Sessions();
+        var settled = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.ListenAsync("orders", async (env, _) =>
+        {
+            if (env.DeliveryCount > 1)
+            {
+                return SettlementDecision.Complete;
+            }
+
+            harness.Client.SessionReceivers[^1].LoseLock();
+            settled.TrySetResult(await Record.ExceptionAsync(async () => await env.Received!.CompleteAsync(Ct)));
+            return SettlementDecision.Deferred;
+        }, ordered: true);
+
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId(), orderingKey: "k"));
+
+        Assert.Null(await settled.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct));
+    }
+
+    [Fact]
+    public async Task The_handler_token_is_cancelled_at_the_next_renewal_when_the_client_closed_the_session_receiver()
+    {
+        var time = new FakeTimeProvider();
+        await using var harness = Sessions(o => o.LockRenewInterval = TimeSpan.FromSeconds(20), time);
+        using var lost = harness.Meters.Probe("sinew.consumer.lease.lost");
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = await harness.ListenAsync("orders", async (_, ct) =>
+        {
+            using var registration = ct.Register(() => cancelled.TrySetResult());
+            await Task.Delay(Timeout.Infinite, ct);
+            return SettlementDecision.Complete;
+        }, ordered: true);
+        await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId(), orderingKey: "k"));
+        await listener.NextAsync();
+
+        harness.Client.SessionReceivers[^1].LoseLock();
+        time.Advance(TimeSpan.FromSeconds(20));
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(1, lost.Total);
+    }
+
+    [Fact]
     public async Task A_session_that_goes_quiet_is_released_so_another_session_can_be_served()
     {
         await using var harness = Sessions();

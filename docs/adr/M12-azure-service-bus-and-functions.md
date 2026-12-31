@@ -102,7 +102,7 @@ Name kept parallel to the other transport packages. It is not a transport (it cr
 
 ## Consequences
 
-- A new dependency set: `Azure.Messaging.ServiceBus` 7.20.1, `Azure.Identity` (already used by Key Vault), `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus` 5.24.0. All Microsoft, MIT. 7.21.0 of the client exists; 7.20.1 was pinned because it is the version that was restored and tested here. Raised to 7.21.0 on 2026-12-31.
+- A new dependency set: `Azure.Messaging.ServiceBus` 7.20.1, `Azure.Identity` (already used by Key Vault), `Microsoft.Azure.Functions.Worker.Extensions.ServiceBus` 5.24.0. All Microsoft, MIT. 7.21.0 of the client exists; 7.20.1 was pinned because it is the version that was restored and tested here. Raised to 7.21.0 on 2026-12-31: that client throws `ObjectDisposedException` on a session receiver it closed because the lock ran out or the link dropped, so the receiver counts that as a lost lock too.
 - `Sinew.Messaging` gains one public type, `SubscriptionSinks`.
 - Sessions are unreachable through the host until it marks routes ordered.
 

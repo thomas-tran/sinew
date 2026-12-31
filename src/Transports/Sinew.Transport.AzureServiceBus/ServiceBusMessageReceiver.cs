@@ -441,6 +441,11 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
             session is not null ? session.RenewSessionLockAsync(ct) : Receiver.RenewMessageLockAsync(message, ct);
 
         public DateTimeOffset LockedUntil(ServiceBusReceivedMessage message) => session?.SessionLockedUntil ?? message.LockedUntil;
+
+        // The client closes a session receiver by itself when the session lock runs out or its link drops, and from 7.21 its calls then
+        // throw ObjectDisposedException. This receiver disposes a session only after its last delivery, so that is never our own close.
+        public bool IsLockLost(Exception ex) =>
+            ex is ServiceBusException failure ? ServiceBusMessageMapping.IsLockLost(failure) : ex is ObjectDisposedException && session is { IsClosed: true };
     }
 
     /// <summary>
@@ -601,7 +606,7 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
 
                 await SettleWithBrokerAsync(decision).ConfigureAwait(false);
             }
-            catch (ServiceBusException ex) when (IsLockLost(ex))
+            catch (Exception ex) when (_scope.IsLockLost(ex))
             {
                 LockLost("the service no longer knows the lock");
             }
@@ -746,7 +751,7 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
                 _lockedUntil = _scope.LockedUntil(_message);
                 return true;
             }
-            catch (ServiceBusException ex) when (IsLockLost(ex))
+            catch (Exception ex) when (_scope.IsLockLost(ex))
             {
                 LockLost("the service no longer knows the lock");
                 return false;
@@ -791,8 +796,6 @@ internal sealed class ServiceBusMessageReceiver : IFaultReportingReceiver
             await _renewCts.CancelAsync().ConfigureAwait(false);
             await _renewal.ConfigureAwait(false);
         }
-
-        private static bool IsLockLost(ServiceBusException ex) => ServiceBusMessageMapping.IsLockLost(ex);
 
         private static string NativeId(ServiceBusReceivedMessage message) => ServiceBusMessageMapping.NativeId(message);
 
