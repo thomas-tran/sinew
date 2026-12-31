@@ -391,7 +391,7 @@ Full reasoning and options: [ADR M10](../adr/M10-consumer-lifecycle-and-failure-
 - **`MaxMessageBytes` is an option** (256 KiB), not read from the namespace tier.
 - **Package placement**: `src/Transports`, next to the other transports, not `src/Providers` as the brief said.
 - **The Functions adapter drops retry delays** (abandon at once) and refuses `Deferred`; it needs auto-complete off, which it cannot detect. `SubscriptionSinks` was added to `Sinew.Messaging` so a host without receivers gets the same consumer.
-- **Azure.Messaging.ServiceBus 7.20.1 is pinned**, although 7.21.0 exists; 7.20.1 is what was restored and tested.
+- **Azure.Messaging.ServiceBus 7.20.1 is pinned**, although 7.21.0 exists; 7.20.1 is what was restored and tested. Raised to 7.21.0 on 2026-12-31.
 - **Not verified:** the emulator (including its management port), a real namespace, a Functions host, Native AOT.
 ## Implementation, retention, observability gauges and receiver supervision (roadmap 0.2, 0.3 and 0.7; decisions taken while building, review against the design)
 

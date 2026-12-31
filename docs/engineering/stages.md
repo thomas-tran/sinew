@@ -593,7 +593,7 @@ Branch `wt/hardening`. Supply-chain and release-readiness work for the [1.0 gate
 - CI restores in locked mode (`RestoreLockedMode`, set when `GITHUB_ACTIONS` is `true`). It is off when the .NET 11 SDK is missing, because an SDK 10 restore has a different target framework set (`NU1004`); the `.NET 10 SDK only` job therefore restores unlocked by design.
 - The Native AOT samples list `RuntimeIdentifiers` so their lock files record `linux-x64` and `win-x64`. A publish with `-r` on the command line fails the locked restore of the referenced projects, so CI publishes without `-r`.
 - A restore with only the .NET 10 SDK rewrites the lock files without the `net11.0` graph. This is a local-workflow hazard, not prevented by tooling; the procedure is in [CONTRIBUTING](https://github.com/thomas-tran/sinew/blob/develop/CONTRIBUTING.md).
-- Verified: a locked restore of the whole solution (`GITHUB_ACTIONS=true`, SDK 11.0.100) and of the AOT sample publish succeed; an SDK 10.0.115 restore in locked mode fails as described above, which is why the condition exists. Not verified: Dependabot updating the lock files (its behaviour with `packages.lock.json` was not tested here).
+- Verified: a locked restore of the whole solution (`GITHUB_ACTIONS=true`, SDK 11.0.100) and of the AOT sample publish succeed; an SDK 10.0.115 restore in locked mode fails as described above, which is why the condition exists. Dependabot does not keep the lock files consistent (seen on 2026-12-31): its NuGet pull requests leave out projects that reference the package through another project, so the locked restore fails with `NU1004`. Take such an update by hand with the procedure in CONTRIBUTING.
 
 ### Native AOT and trimming of the messaging packages
 

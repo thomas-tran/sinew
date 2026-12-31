@@ -214,14 +214,14 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
 
     public void Complete(ServiceBusReceivedMessage message)
     {
-        AssertCanSettle();
+        AssertUsable();
         Entity.Settle(FakeTokens.Of(message), FakeState.Completed);
     }
 
     public async Task AbandonAsync(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify)
     {
         await (Entity.HoldAbandon ?? Task.CompletedTask).ConfigureAwait(false);
-        AssertCanSettle();
+        AssertUsable();
         Entity.Settle(FakeTokens.Of(message), FakeState.Active, m =>
         {
             m.LockToken = Guid.Empty;
@@ -234,7 +234,7 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
 
     public void DeadLetter(ServiceBusReceivedMessage message, IDictionary<string, object>? propertiesToModify, string reason, string? description)
     {
-        AssertCanSettle();
+        AssertUsable();
         Entity.Settle(FakeTokens.Of(message), FakeState.DeadLettered, m =>
         {
             m.DeadLetterReason = reason;
@@ -256,7 +256,7 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
 
     public void RenewSessionLock()
     {
-        AssertSessionLocked();
+        AssertUsable();
         Renewals++;
     }
 
@@ -271,8 +271,15 @@ internal sealed class ReceiverCore(FakeBroker broker, string path, FakeEntity? e
         }
     }
 
-    // The SDK refuses to settle on a receiver that was closed.
-    private void AssertCanSettle()
+    /// <summary>Simulates the session lock running out as the SDK reports it: the client closes the receiver by itself.</summary>
+    public void LoseSessionLock()
+    {
+        Close();
+        Entity.ExpireSessionLock(sessionId!);
+    }
+
+    // The SDK refuses to settle or renew on a receiver that was closed.
+    private void AssertUsable()
     {
         ObjectDisposedException.ThrowIf(Closed, typeof(ServiceBusReceiver));
         AssertSessionLocked();
@@ -380,6 +387,8 @@ internal sealed class FakeSessionReceiver : ServiceBusSessionReceiver
     }
 
     public int SessionRenewals { get; private set; }
+
+    public void LoseLock() => _core.LoseSessionLock();
 
     public override string EntityPath => _entityPath;
 
