@@ -68,7 +68,7 @@
     <!-- RabbitMQ.Client (Broadcom, Apache-2.0 and MPL-2.0 dual licence): the first-party .NET client for RabbitMQ over AMQP 0-9-1. Needed by Sinew.Transport.RabbitMq; no other package speaks the protocol. -->
     <PackageVersion Include="RabbitMQ.Client" Version="7.3.0" />
     <!-- Azure.Security.KeyVault.Keys and Azure.Identity (Microsoft, MIT): the first-party Key Vault key client (CryptographyClient wraps and unwraps data keys) and DefaultAzureCredential (managed identity). Needed by Sinew.Messaging.KeyVault; no other package covers the service. -->
-    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.10.2" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.11.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <!-- Azure.Monitor.OpenTelemetry.Exporter (Microsoft, MIT): sends OpenTelemetry traces, metrics and logs to Application Insights. Needed by Sinew.Hosting.AzureMonitor; no other package speaks the service's ingestion protocol. -->
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
