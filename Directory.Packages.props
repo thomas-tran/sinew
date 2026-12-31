@@ -73,7 +73,7 @@
     <!-- Azure.Monitor.OpenTelemetry.Exporter (Microsoft, MIT): sends OpenTelemetry traces, metrics and logs to Application Insights. Needed by Sinew.Hosting.AzureMonitor; no other package speaks the service's ingestion protocol. -->
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <!-- Azure.Messaging.ServiceBus (Microsoft, MIT): the first-party Service Bus client. Needed by Sinew.Transport.AzureServiceBus; no other package covers the service. -->
-    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
+    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <!-- Microsoft.Azure.Functions.Worker.Extensions.ServiceBus (Microsoft, MIT): defines ServiceBusMessageActions, the settlement object the isolated-worker trigger hands to a function. Needed by Sinew.Transport.AzureFunctions. -->
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
