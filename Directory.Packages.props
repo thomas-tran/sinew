@@ -52,7 +52,7 @@
     <PackageVersion Include="Npgsql" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Npgsql" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Microsoft.EntityFrameworkCore.Relational (MIT, Microsoft): the EF Core store. Same 10.x and 11.x split as Microsoft.Extensions.*. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <!-- Azure.Storage.Queues (Microsoft, MIT): the first-party Storage Queues client. Needed by Sinew.Transport.AzureStorageQueues; no other package covers the service. -->
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
@@ -76,7 +76,7 @@
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <!-- Microsoft.Azure.Functions.Worker.Extensions.ServiceBus (Microsoft, MIT): defines ServiceBusMessageActions, the settlement object the isolated-worker trigger hands to a function. Needed by Sinew.Transport.AzureFunctions. -->
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
 
@@ -101,7 +101,7 @@
     <!-- Testcontainers.MsSql (MIT) starts SQL Server for the EF Core store tests, only when the person running the tests accepts the SQL Server EULA (see SqlServerFixture). Tests only. -->
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <!-- EF Core providers, tests and the EfCoreShop sample only: Microsoft.EntityFrameworkCore.SqlServer (MIT, Microsoft) and Npgsql.EntityFrameworkCore.PostgreSQL (PostgreSQL licence, like Npgsql). The store package references neither. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" Condition="'$(TargetFramework)' != 'net11.0'" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" Condition="'$(TargetFramework)' != 'net11.0'" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
