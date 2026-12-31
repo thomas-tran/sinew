@@ -11,7 +11,7 @@ verified: 5457b84
 This tutorial starts in an empty folder and ends with a running program. You create a console project, add Sinew from NuGet, write a product query, an order command with validation and an access rule, and a local event, then run it. It takes about 10 minutes.
 
 ::: info Status
-Built. Run on 2026-12-29 from an empty folder with a clean package cache against the `Sinew` 1.1.0-rc.1 package on nuget.org (a local pack of the release commit gave the same output before the tag), on Windows, with the .NET 10 SDK (10.0.116) and the .NET 11 SDK (11.0.101), targeting `net10.0`. The two C# files on this page are `samples/GettingStarted/Program.cs` and `Shop.cs`, which CI builds against the source and publishes with Native AOT. Not verified with the package: Linux, macOS and a `net11.0` target.
+Built. Run on 2027-01-01 from an empty folder with a clean package cache against a local pack of `Sinew` 1.1.0-rc.2, before the version was on nuget.org, on Windows, with the .NET 10 SDK (10.0.116) and the .NET 11 SDK (11.0.101), targeting `net10.0`. The two C# files on this page are `samples/GettingStarted/Program.cs` and `Shop.cs`, which CI builds against the source and publishes with Native AOT. Not verified with the package: Linux, macOS and a `net11.0` target.
 :::
 
 ## Prerequisites
@@ -32,7 +32,7 @@ The folder name becomes the project and assembly name, `GettingStarted`. The nam
 ## 2. Add the packages
 
 ```shell
-dotnet add package Sinew --version 1.1.0-rc.1
+dotnet add package Sinew --version 1.1.0-rc.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -43,7 +43,7 @@ The project file now has these references:
 ```xml
 <ItemGroup>
   <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-  <PackageReference Include="Sinew" Version="1.1.0-rc.1" />
+  <PackageReference Include="Sinew" Version="1.1.0-rc.2" />
 </ItemGroup>
 ```
 

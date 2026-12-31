@@ -13,6 +13,7 @@ Sinew.Transport.RabbitMq.RabbitMqOptions.Queue(string! destination, string? queu
 Sinew.Transport.RabbitMq.RabbitMqOptions.QueueType.get -> Sinew.Transport.RabbitMq.RabbitMqQueueType
 Sinew.Transport.RabbitMq.RabbitMqOptions.QueueType.set -> void
 Sinew.Transport.RabbitMq.RabbitMqOptions.RabbitMqOptions() -> void
+Sinew.Transport.RabbitMq.RabbitMqOptions.RequireBoundQueue(string! destination) -> Sinew.Transport.RabbitMq.RabbitMqOptions!
 Sinew.Transport.RabbitMq.RabbitMqOptions.RetryDelays.get -> System.Collections.Generic.IList<System.TimeSpan>!
 Sinew.Transport.RabbitMq.RabbitMqOptions.Subscription(string! destination, string! consumer, string! queueName) -> Sinew.Transport.RabbitMq.RabbitMqOptions!
 Sinew.Transport.RabbitMq.RabbitMqOptions.Topology.get -> Sinew.Transport.RabbitMq.RabbitMqTopologyMode

@@ -4,7 +4,7 @@ Release gate 1 ([v1 plan](v1-plan.md)) says the `PublicAPI.Unshipped.txt` files 
 
 **Status 2026-12-08 (branch `wt/api-freeze`): the review is done and the files are moved.** Every `PublicAPI.Unshipped.txt` is empty (the `#nullable enable` header only), and the analyzers `RS0016` and `RS0017` enforce the surface in `PublicAPI.Shipped.txt` from now on. Nothing is frozen for consumers until the owner tags `v1.0.0-rc.1`. Until that tag is on nuget.org, moving lines back is free: nothing was published, so no removal or signature change can break anyone. After it, a removal or signature change breaks package validation ([release mechanics](release-mechanics.md)).
 
-Counts refreshed on 2026-12-29, for `1.1.0-rc.1`, from the 22 `PublicAPI.Shipped.txt` files: 306 public types, 2171 members. What was added after 1.0.0 is in the counts and not in the tables below: it was not judged here. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
+Counts refreshed on 2027-01-01, for `1.1.0-rc.2`, from the 22 `PublicAPI.Shipped.txt` files: 306 public types, 2172 members. What was added after 1.0.0 is in the counts and not in the tables below: it was not judged here. A type is an entry with no signature (no `->`); a member is every other entry. `PublicApiFreezeTests` compares the per-package counts below with the files. The "Used by" column was computed on 2026-12-07 by a word match and was **not** recomputed; a type added or renamed since then carries its old figure. The judgements in the Rec. and Note columns and in the findings are mine and were checked against the code where a note says so. A type with no Rec. was not judged, only measured.
 
 ## How to read it
 
@@ -559,7 +559,7 @@ Columns: **Kind** (from the declaration); **Mem.** members listed in `PublicAPI.
 
 ### Sinew.Transport.RabbitMq
 
-5 types, 29 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
+5 types, 30 members (`src/Transports/Sinew.Transport.RabbitMq/PublicAPI.Shipped.txt`).
 
 The package is new in `1.0.0-rc.2`, and its surface moved to `Shipped` for that release. `rc.2` is published, and the baseline is now `rc.2`, so the package is validated from the next pack.
 
