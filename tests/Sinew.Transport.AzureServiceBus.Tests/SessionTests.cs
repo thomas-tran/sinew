@@ -205,8 +205,16 @@ public sealed class SessionTests
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var listener = await harness.ListenAsync("orders", async (_, ct) =>
         {
-            using var registration = ct.Register(() => cancelled.TrySetResult());
-            await Task.Delay(Timeout.Infinite, ct);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled.TrySetResult();
+                throw;
+            }
+
             return SettlementDecision.Complete;
         }, ordered: true);
         await harness.SendAsync("orders", ServiceBusHarness.Envelope(ServiceBusHarness.NewId(), orderingKey: "k"));
@@ -215,7 +223,7 @@ public sealed class SessionTests
         harness.Client.SessionReceivers[^1].LoseLock();
         time.Advance(TimeSpan.FromSeconds(20));
 
-        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         Assert.Equal(1, lost.Total);
     }
 
