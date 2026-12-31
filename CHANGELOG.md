@@ -13,6 +13,7 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 ### Changed
 
 - `Sinew.Transport.AzureServiceBus` and `Sinew.Transport.AzureFunctions` now depend on `Azure.Messaging.ServiceBus` 7.21.0 (was 7.20.1), and `Sinew.Messaging.KeyVault` on `Azure.Security.KeyVault.Keys` 4.11.0 (was 4.10.2). Both bring a later `Azure.Core`.
+- `Sinew.Store.EntityFrameworkCore` now depends on `Microsoft.EntityFrameworkCore.Relational` 10.0.16 on `net10.0`, and `Sinew.Abstractions` on `Microsoft.Bcl.AsyncInterfaces` 10.0.16 on `netstandard2.0` (both were 10.0.15).
 
 ### Fixed
 
