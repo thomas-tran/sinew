@@ -30,6 +30,10 @@ updates:
       - /.github/actions/setup
     schedule:
       interval: weekly
+    groups:
+      # CodeQL fails unless its init and analyze steps run the same version.
+      codeql:
+        patterns: ["github/codeql-action/*"]
   - package-ecosystem: npm
     directory: /docs
     target-branch: develop
