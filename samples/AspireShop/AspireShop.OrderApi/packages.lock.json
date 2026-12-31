@@ -4,12 +4,12 @@
     "net10.0": {
       "Sinew.AspNetCore": {
         "type": "Direct",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "Vn2G6hVcSHQEMYsEHrsXTy2qMVp/6HsKRWSjdp5KZy9PiZm6CXD2kZH7tt/HS7sk3G6DH4Zsy7bi89UMywbazg==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "72WzOFrAlHglsZl8JNtpPHo+4mfsUwbcMwst1Oj+neLZNBvy1uScPrsycFbNeVvZSZjnD2mKiivYKNwxZg2Cwg==",
         "dependencies": {
-          "Sinew": "1.1.0-rc.1",
-          "Sinew.Messaging": "1.1.0-rc.1",
+          "Sinew": "1.1.0-rc.2",
+          "Sinew.Messaging": "1.1.0-rc.2",
           "System.IO.Hashing": "10.0.16"
         }
       },
@@ -82,8 +82,8 @@
       },
       "Sinew.Abstractions": {
         "type": "Transitive",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "3TEZjzTl4zpFTLoOJQuB6+mdujpPpLxmzBIu+betexuO/p5Dz9bVJLx2oqD9k/yP59XJWPljc342ev/JxcK0CA=="
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "Cg7pMeu8DtBMfrHu51WNezVXprhnEa+wq84KCyMEuoHb8GNUZBeQZBS7V/wil0VnqGmZPJMif5sgJWvEyuO6yA=="
       },
       "System.ClientModel": {
         "type": "Transitive",
@@ -111,11 +111,11 @@
       "aspireshop.common": {
         "type": "Project",
         "dependencies": {
-          "Sinew": "[1.1.0-rc.1, )",
-          "Sinew.Messaging": "[1.1.0-rc.1, )",
-          "Sinew.Messaging.KeyVault": "[1.1.0-rc.1, )",
-          "Sinew.Store.PostgreSql": "[1.1.0-rc.1, )",
-          "Sinew.Transport.AzureStorageQueues": "[1.1.0-rc.1, )"
+          "Sinew": "[1.1.0-rc.2, )",
+          "Sinew.Messaging": "[1.1.0-rc.2, )",
+          "Sinew.Messaging.KeyVault": "[1.1.0-rc.2, )",
+          "Sinew.Store.PostgreSql": "[1.1.0-rc.2, )",
+          "Sinew.Transport.AzureStorageQueues": "[1.1.0-rc.2, )"
         }
       },
       "aspireshop.servicedefaults": {
@@ -215,57 +215,57 @@
       },
       "Sinew": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "Tp9QO1K44Mo7YzrZ/eZwIWQrql/JKJRJWBgdluoAH8x90QEJWCiLYNe+AtuQl1yNSawfGTOhj/kj6KDn+rndMQ==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "PEsdA++IUwWUi89KIvplXV87Cixd+8bjPDDNn7/NSEJgHBuZLaSEmHcF3RBhXY4/oJKcFCtxyHmLyMbFSPMe+A==",
         "dependencies": {
-          "Sinew.Abstractions": "1.1.0-rc.1"
+          "Sinew.Abstractions": "1.1.0-rc.2"
         }
       },
       "Sinew.Messaging": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "c119Lw9jBbRVe2As3ajKMLTNZZGV4i5Su0As4QAge2bjrO8nznFp3WPK3TOoTYLytrvmzfo/j5c7t/45hK86cA==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "iHsXugVxfRHKThEFelpM8tp+7dDQNRribt6uj3CK4gc9jfWgvFbKNxstd85dGIBg3jp/fBQ/FEX8jD5SSmEd+g==",
         "dependencies": {
-          "Sinew": "1.1.0-rc.1",
-          "Sinew.Abstractions": "1.1.0-rc.1",
+          "Sinew": "1.1.0-rc.2",
+          "Sinew.Abstractions": "1.1.0-rc.2",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Messaging.KeyVault": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "t8ltOuiZuzPmu6fgum/SISh/zX1O/E2sPy0uQ5ZfpTfLKaa2PC8QCvdc2fyN1+v10JTCrnlrb5e41TCV4bkADw==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "xjQVgrA2mdEwtOrh8XEgATI1jYt4zWi4Vma+B0oshcdHQNPR3XQPkmWQ6ftlp73xsvhbr5394Ef6ETswAHmgXQ==",
         "dependencies": {
           "Azure.Identity": "1.21.0",
-          "Azure.Security.KeyVault.Keys": "4.10.2",
-          "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
-          "Sinew.Messaging": "1.1.0-rc.1",
+          "Azure.Security.KeyVault.Keys": "4.11.0",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.16",
+          "Sinew.Messaging": "1.1.0-rc.2",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Store.PostgreSql": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "Xe+iGDDcY8Kz6VGOd4RBIamW3iwziaSYQaL7F5oOakDYkWuSCR0sIjXpiPklMx8Q0/OhyGz8WDemaxVkwoJy0A==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "fJUCywSL0mZgh1Y2S2/XhWjNw5RyFbUyviXLKH5ujnTdqNIx4/o6lWduhIJni5fNXO6qIdVD0bcLZvSAdPV/nA==",
         "dependencies": {
           "Npgsql": "10.0.4",
-          "Sinew.Messaging": "1.1.0-rc.1",
+          "Sinew.Messaging": "1.1.0-rc.2",
           "System.IO.Hashing": "10.0.16"
         }
       },
       "Sinew.Transport.AzureStorageQueues": {
         "type": "CentralTransitive",
-        "requested": "[1.1.0-rc.1, )",
-        "resolved": "1.1.0-rc.1",
-        "contentHash": "PnltTpV1aoLK5BlQYhjFHej/122kNypa+TmaXD2CBu9ZQewoKQDYiLxjSPk8MBiaFd91rcTYZGSVvMScxpwHeQ==",
+        "requested": "[1.1.0-rc.2, )",
+        "resolved": "1.1.0-rc.2",
+        "contentHash": "LlPDDSIqvp1pqDwEqEEf2jv75kcnNRtO2dIbH8euEVEVL4PVVGHL1DfB13MqS6TwJey+985I43ZbYMbcTrxafg==",
         "dependencies": {
           "Azure.Storage.Queues": "12.28.2",
-          "Microsoft.Bcl.AsyncInterfaces": "10.0.15",
-          "Sinew.Messaging": "1.1.0-rc.1",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.16",
+          "Sinew.Messaging": "1.1.0-rc.2",
           "System.IO.Hashing": "10.0.16"
         }
       },
