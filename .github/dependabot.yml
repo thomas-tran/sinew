@@ -19,6 +19,10 @@ updates:
       # for every project (seen in the first run). A major bump is made by hand when the minimum .NET version changes.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
+      # Only the netstandard2.0 build of Sinew.Abstractions references it. It stays on 10.x, like Microsoft.Extensions, so that the
+      # contracts package does not force 11.x on the applications that use it.
+      - dependency-name: "Microsoft.Bcl.AsyncInterfaces"
+        update-types: ["version-update:semver-major"]
       # The generator and analyzers stay on Roslyn 5.0 so that they load in the .NET 10 SDK (docs/adr/S4-generator-on-the-dotnet-10-sdk.md).
       - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
