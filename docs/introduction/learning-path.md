@@ -9,7 +9,7 @@ verified: 5457b84
 # Learning path
 
 ::: info Status
-Built. Tested on .NET 10 and .NET 11. This page only orders other pages; their status banners say what each one verified. The latest stable version is 1.0.0; 1.1.0-rc.1 is a release candidate of the next minor version.
+Built. Tested on .NET 10 and .NET 11. This page only orders other pages; their status banners say what each one verified. The latest stable version is 1.0.0; 1.1.0-rc.2 is a release candidate of the next minor version.
 :::
 
 The site has eight sections. You do not need all of them. This page gives the order that works for most readers and the shortcuts for the rest.

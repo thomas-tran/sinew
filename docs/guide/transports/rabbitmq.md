@@ -60,7 +60,7 @@ With `UseHost()`, the consumer host starts the relay and one receiver per subscr
 
 RabbitMQ drops a message that is published to an exchange with no bound queue, and still confirms it. The outbox then marks the event as sent, and nothing reports the loss. This happens when a service sends before any consumer has started for the first time.
 
-`RequireBoundQueue` makes that send fail. The relay logs the error, which names the exchange, keeps the event in the outbox and sends it again after a backoff:
+`RequireBoundQueue` (new in `1.1.0-rc.2`) makes that send fail. The relay logs the error, which names the exchange, keeps the event in the outbox and sends it again after a backoff:
 
 <<< @/../tests/Sinew.Transport.RabbitMq.Tests/RabbitMqOutboxEndToEndTests.cs#require-bound-queue{csharp}
 

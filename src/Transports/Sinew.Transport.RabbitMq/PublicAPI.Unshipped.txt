@@ -1,2 +1,1 @@
 #nullable enable
-Sinew.Transport.RabbitMq.RabbitMqOptions.RequireBoundQueue(string! destination) -> Sinew.Transport.RabbitMq.RabbitMqOptions!

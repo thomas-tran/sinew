@@ -8,7 +8,7 @@ You will get an acknowledgement, and a fix or a mitigation plan, as quickly as t
 
 ## Supported versions
 
-Sinew 1.0.0 is the latest stable release, and 1.1.0-rc.1 is a release candidate. [SUPPORT.md](SUPPORT.md) has the full policy; the table is the short form.
+Sinew 1.0.0 is the latest stable release, and 1.1.0-rc.2 is a release candidate. [SUPPORT.md](SUPPORT.md) has the full policy; the table is the short form.
 
 | Version | Security fixes |
 |---|---|

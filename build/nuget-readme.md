@@ -40,7 +40,7 @@ Start with `Sinew`. Add `Sinew.AspNetCore`, `Sinew.Validation`, `Sinew.Testing`,
 
 ## Status
 
-Sinew 1.1.0-rc.1 is a release candidate of 1.1. The latest stable release is 1.0.0. Read the release notes before you upgrade: some messages that 1.0.0 handled without an access check are now denied. A 1.x release adds public API and removes none. The Azure packages were tested against emulators, Azurite and fakes, not a real subscription; one outside security review has been done, not a dedicated cryptography review. The full list of what is built and verified is in the repository.
+Sinew 1.1.0-rc.2 is a release candidate of 1.1. The latest stable release is 1.0.0. Read the release notes before you upgrade: some messages that 1.0.0 handled without an access check are now denied. A 1.x release adds public API and removes none. The Azure packages were tested against emulators, Azurite and fakes, not a real subscription; one outside security review has been done, not a dedicated cryptography review. The full list of what is built and verified is in the repository.
 
 ## Learn more
 

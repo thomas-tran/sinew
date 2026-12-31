@@ -66,13 +66,13 @@ That attribute is the whole access rule. A caller who is not a user, or who fail
 
 ## Try it
 
-Sinew is on NuGet. The program below uses `CreateSystemScope`, which is new in the release candidate `1.1.0-rc.1`. In an empty folder, with the .NET 10 SDK:
+Sinew is on NuGet. The program below uses `CreateSystemScope`, which 1.0.0 does not have, so it installs the release candidate `1.1.0-rc.2`. In an empty folder, with the .NET 10 SDK:
 
 ```shell
 mkdir GettingStarted
 cd GettingStarted
 dotnet new console --framework net10.0
-dotnet add package Sinew --version 1.1.0-rc.1
+dotnet add package Sinew --version 1.1.0-rc.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.16
 ```
 
@@ -216,7 +216,7 @@ Each of these exists in Sinew's code today. [Feature parity](https://github.com/
 
 ## Status and limits
 
-`1.0.0` is the latest stable release, on NuGet with 18 packages. `1.1.0-rc.1` is a release candidate of the next minor version, with 23 packages ([release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.1.0-rc.1)). A 1.x release adds public API and removes none. `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
+`1.0.0` is the latest stable release, on NuGet with 18 packages. `1.1.0-rc.2` is a release candidate of the next minor version, with 23 packages ([release notes](https://github.com/thomas-tran/sinew/releases/tag/v1.1.0-rc.2)). A 1.x release adds public API and removes none. `1.0.0-rc.1.1` and `1.0.0-rc.1.2` reached NuGet only in part: do not use them.
 
 What you should know before adopting it:
 

@@ -6,6 +6,10 @@ The first release candidate, `1.0.0-rc.1`, was published to NuGet on 2026-12-09.
 
 ## [Unreleased]
 
+## [1.1.0-rc.2] - 2027-01-01
+
+The second release candidate of 1.1. It fixes two defects in the consumer host and the Service Bus transport, adds one RabbitMQ option and updates dependencies. It changes no default and needs no code change from `1.1.0-rc.1`. If you come from 1.0.0, read the [release notes](release-notes/v1.1.0-rc.2.md) first.
+
 ### Added
 
 - `RabbitMqOptions.RequireBoundQueue(destination)` keeps an event in the outbox while no queue is bound to its exchange. RabbitMQ confirms and drops such a message, so the outbox marked a lost event as sent. It is set per exchange and off by default, because an event with no consumer is legal and would hold back its outbox shard ([RabbitMQ guide](docs/guide/transports/rabbitmq.md), [ADR M17, addendum](docs/adr/M17-rabbitmq-transport.md)).
@@ -289,7 +293,8 @@ These are designed, documented as planned, and not built: Cosmos DB and DynamoDB
 - No independent security review has been done. The threat model lists what a reviewer should look at first.
 - Packages are not author-signed. nuget.org signs each package it hosts with a repository signature; the release workflow also attests build provenance, so a consumer can run `gh attestation verify`.
 
-[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.1.0-rc.1...develop
+[Unreleased]: https://github.com/thomas-tran/sinew/compare/v1.1.0-rc.2...develop
+[1.1.0-rc.2]: https://github.com/thomas-tran/sinew/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/thomas-tran/sinew/compare/v1.0.0...v1.1.0-rc.1
 [1.0.0]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/thomas-tran/sinew/compare/v1.0.0-rc.2...v1.0.0-rc.3
