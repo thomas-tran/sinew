@@ -19,6 +19,11 @@ updates:
       # for every project (seen in the first run). A major bump is made by hand when the minimum .NET version changes.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
+      # The generator and analyzers stay on Roslyn 5.0 so that they load in the .NET 10 SDK (docs/adr/S4-generator-on-the-dotnet-10-sdk.md).
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # 12.5.0 is the last Apache-2.0 release; later majors are commercially licensed. It is only a benchmark baseline.
       - dependency-name: MediatR
         update-types: ["version-update:semver-major"]
