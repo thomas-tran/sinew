@@ -76,7 +76,7 @@
     <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <!-- Microsoft.Azure.Functions.Worker.Extensions.ServiceBus (Microsoft, MIT): defines ServiceBusMessageActions, the settlement object the isolated-worker trigger hands to a function. Needed by Sinew.Transport.AzureFunctions. -->
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" Version="5.24.0" />
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
   </ItemGroup>
 
