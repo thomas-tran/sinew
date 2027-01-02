@@ -125,7 +125,7 @@
     <!-- Transitive of the Aspire AppHost SDK, which asks for 18.1.0 (GHSA-r5w3-c3gf-w53h, high). Remove this pin when Aspire asks for 18.1.2 or later. -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- OpenTelemetry .NET (Apache-2.0, CNCF): the OTLP exporter and ASP.NET Core, HTTP and runtime instrumentation that the Aspire dashboard reads. Sinew itself emits through System.Diagnostics and needs none of them. -->
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
